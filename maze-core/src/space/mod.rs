@@ -6,6 +6,7 @@ use std::hash::Hash;
 use std::sync::Arc;
 
 mod auto_zones;
+mod enclosed_areas;
 pub mod brick;
 pub mod cairo;
 pub mod cell_type;
@@ -40,6 +41,7 @@ pub mod voronoi;
 pub mod zone;
 
 pub use auto_zones::{AutoZone, AutoZoneFloor, AutoZoneKey, compute_auto_zones};
+pub use enclosed_areas::{EnclosedArea, enclosed_areas};
 pub use brick::{BrickFace, BrickPoint, BrickTessellation};
 pub use cairo::{CairoFace, CairoPoint, CairoTessellation, CairoTileKind, cairo_rect};
 pub use cell_type::{CellType, CellTypeId, CellTypeTable, cell_type_by_key};

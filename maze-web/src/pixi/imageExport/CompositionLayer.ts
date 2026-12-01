@@ -1,13 +1,14 @@
 import { Container } from "pixi.js";
 import { useMazeStore } from "../../store/mazeStore";
 import type { Composition } from "../../composition/compositionModel";
-import { COMPOSITION_ELEMENT_DISPLAYS } from "./compositionElementDisplays";
+import { compositionActive } from "../../composition/elementTypes";
+import { COMPOSITION_ELEMENT_DISPLAYS, type CompositionDisplay } from "./compositionElementDisplays";
 
 /** The Pixi object built for one element, kept while its `type` and `data` stay the same. */
 interface BuiltDisplay {
   type: string;
   data: unknown;
-  display: Container;
+  display: CompositionDisplay;
 }
 
 /** Draws the active composition's visible elements on the main canvas, bottom of the z-order first (GitHub issue #1099).
@@ -20,6 +21,7 @@ export class CompositionLayer {
   private unsubscribe: (() => void) | null = null;
   private shown: Composition | undefined;
   private readonly built = new Map<string, BuiltDisplay>();
+  private viewport: [number, number, number, number, number] | null = null;
 
   constructor(parent: Container) {
     this.root = new Container();
@@ -34,7 +36,7 @@ export class CompositionLayer {
   private rebuild(composition: Composition | undefined): void {
     this.shown = composition;
     const kept = new Set<string>();
-    const ordered: Container[] = [];
+    const ordered: CompositionDisplay[] = [];
     for (const element of composition?.elements ?? []) {
       if (!element.visible) continue;
       const factory = COMPOSITION_ELEMENT_DISPLAYS[element.type];
@@ -43,6 +45,7 @@ export class CompositionLayer {
       if (!entry || entry.type !== element.type || entry.data !== element.data) {
         entry?.display.destroy({ children: true });
         entry = { type: element.type, data: element.data, display: factory(element.data) };
+        if (this.viewport) entry.display.onViewportChanged?.(...this.viewport);
         this.built.set(element.id, entry);
       }
       kept.add(element.id);
@@ -59,6 +62,12 @@ export class CompositionLayer {
     for (const display of ordered) this.root.addChild(display);
   }
 
+  /** The canvas viewport (the same call the maze renderers get), passed on to the displays that draw the maze. */
+  onViewportChanged(x: number, y: number, w: number, h: number, scale: number): void {
+    this.viewport = [x, y, w, h, scale];
+    for (const entry of this.built.values()) entry.display.onViewportChanged?.(x, y, w, h, scale);
+  }
+
   destroy(): void {
     this.unsubscribe?.();
     this.built.clear();
@@ -66,6 +75,8 @@ export class CompositionLayer {
   }
 }
 
+/** The composition belongs to the Image Export feature: with any other card open nothing of it is built or drawn. */
 function activeComposition(state: ReturnType<typeof useMazeStore.getState>): Composition | undefined {
+  if (!compositionActive(state)) return undefined;
   return state.compositions.find((c) => c.id === state.activeCompositionId);
 }

@@ -38,12 +38,18 @@ export const createCompositionSlice: StateCreator<MazeStore, [], [], Composition
   ...defaultCompositionState(),
   ...compositionTransientUi,
 
-  addCompositionElement: (typeId) => set((s) => {
+  addCompositionElement: (typeId, init) => set((s) => {
     const type = resolveElementType(typeId);
-    if (!type) return {};
+    if (!type || (type.needsInit && !init)) return {};
+    let data: unknown;
+    try {
+      data = init ? type.validateData(init.data, "data") : undefined;
+    } catch {
+      return {};
+    }
     const ordinal = (activeOf(s)?.elements.filter((e) => e.type === typeId).length ?? 0) + 1;
     const id = `element_${s.nextElementNumber}`;
-    const element = { id, type: typeId, name: type.defaultName(ordinal), visible: true, locked: false, data: type.createData(ordinal) };
+    const element = { id, type: typeId, name: init?.name?.trim() || type.defaultName(ordinal), visible: true, locked: false, data: init ? data : type.createData(ordinal) };
     return {
       ...editActive(s, (c) => withElementAdded(c, element)),
       nextElementNumber: s.nextElementNumber + 1,

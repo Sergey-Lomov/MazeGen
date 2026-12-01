@@ -12,6 +12,7 @@ use maze_core::ids::IdGenerator;
 use maze_core::space::{
     Field, FoldActivity, FoldEnd, FoldGroupId, InactiveReason, NewFold, Tessellation,
     TessellationFingerprint, Topology, TopologyEditError, TopologyError, boundary_contours,
+    enclosed_areas,
 };
 use serde::{Deserialize, Serialize};
 use std::sync::Arc;
@@ -122,9 +123,20 @@ pub struct TopologyInfo {
     /// boundary walk does not close.
     pub contours: Vec<Vec<FoldEndDto>>,
     pub contours_error: Option<TopologyErrorDto>,
+    /// The parts of the floor enclosed by gluings (maze areas, GitHub issue #1100), ordered by their
+    /// smallest cell. The floor itself is not listed.
+    pub areas: Vec<EnclosedAreaDto>,
 }
 
-/// Activity and boundary contours of the floor.
+/// One part of a floor enclosed by gluings: `index` names it among all the connected parts of the
+/// floor (stable while the parts keep their smallest cells), `cells` are its wire points.
+#[derive(Debug, Clone, Serialize, PartialEq, Eq)]
+pub struct EnclosedAreaDto {
+    pub index: usize,
+    pub cells: Vec<[i32; 2]>,
+}
+
+/// Activity, boundary contours and enclosed areas of the floor.
 pub fn topology_info(request: &TopologyFloor) -> Result<TopologyInfo, String> {
     build_tessellation(&request.tessellation, Info { request })?
 }
@@ -374,10 +386,25 @@ impl TessellationVisitor for Info<'_> {
                 },
             })
             .collect();
+        let areas = enclosed_areas(&field)
+            .into_iter()
+            .map(|area| EnclosedAreaDto {
+                index: area.index,
+                cells: area
+                    .cells
+                    .into_iter()
+                    .map(|cell| {
+                        let (x, y) = (codec.to_xy)(cell);
+                        [x, y]
+                    })
+                    .collect(),
+            })
+            .collect();
         Ok(TopologyInfo {
             activity,
             contours,
             contours_error,
+            areas,
         })
     }
 }
@@ -506,6 +533,46 @@ mod tests {
         let (bottom, mut top) = (run(0), run(3));
         top.reverse();
         glue(floor(4, 4, Some(cylinder(4, 4))), bottom, top)
+    }
+
+    /// A 3x3x3 box floor from the preset: its cells and its gluing, `by_faces` laying the six faces apart.
+    fn box_floor(by_faces: bool) -> TopologyFloor {
+        use crate::runner::field_ops::{PresetRequest, build_preset, preset_topology};
+        let request = PresetRequest {
+            tessellation: floor(1, 1, None).tessellation,
+            preset: "box".to_string(),
+            params: [
+                ("width", 3),
+                ("height", 3),
+                ("depth", 3),
+                ("net", 1),
+                ("mode", u32::from(by_faces)),
+                ("aspect", 100),
+            ]
+            .into_iter()
+            .map(|(k, v)| (k.to_string(), v))
+            .collect(),
+        };
+        TopologyFloor {
+            tessellation: request.tessellation.clone(),
+            field_cells: build_preset(&request).unwrap(),
+            topology: preset_topology(&request).unwrap(),
+        }
+    }
+
+    #[test]
+    fn info_lists_the_faces_of_a_box_laid_out_by_faces_as_areas() {
+        let areas = topology_info(&box_floor(true)).unwrap().areas;
+        assert_eq!(areas.len(), 6);
+        assert!(areas.iter().all(|a| a.cells.len() == 9));
+        let indices: Vec<_> = areas.iter().map(|a| a.index).collect();
+        assert!(indices.windows(2).all(|w| w[0] < w[1]));
+    }
+
+    #[test]
+    fn info_lists_no_areas_for_a_box_net_that_is_one_piece_or_a_floor_without_folds() {
+        assert!(topology_info(&box_floor(false)).unwrap().areas.is_empty());
+        assert!(topology_info(&floor(4, 4, None)).unwrap().areas.is_empty());
     }
 
     #[test]

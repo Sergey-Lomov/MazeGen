@@ -7,6 +7,7 @@ import { creaseStyleOf, drawExportCreases, selectExportCreases, shiftCreases } f
 import { drawExportEdgeMarkers, edgeMarkerStyleOf, selectExportEdgeMarkers, shiftEdgeMarkers } from "./edgeMarkerExport";
 import { resolveActiveCutPlan } from "./exportContent";
 import type { ExportMargin } from "../../domain/imageExport/exportMargins";
+import { liveView, type StateView } from "../floorView";
 
 /// What the overlay is drawn from: it redraws only when one of these changes.
 function creaseOverlayInputs(st: MazeStore): readonly unknown[] {
@@ -28,10 +29,11 @@ export class CreaseExportOverlay implements ViewportListener {
   private readonly unsubscribe: () => void;
 
   /// `getMargin` is the active mode's export margin, which the cut region keeps around the field.
-  constructor(container: Container, private readonly getMargin: () => ExportMargin) {
+  /// `floorOf` maps the live state to the floor drawn (GitHub issue #1100).
+  constructor(container: Container, private readonly getMargin: () => ExportMargin, private readonly floorOf: StateView = liveView) {
     container.addChild(this.mask);
     container.addChild(this.graphics);
-    this.unsubscribe = watchStoreInputs(creaseOverlayInputs, () => this.redraw());
+    this.unsubscribe = watchStoreInputs(creaseOverlayInputs, () => this.redraw(), floorOf);
   }
 
   onViewportChanged(): void {
@@ -43,7 +45,7 @@ export class CreaseExportOverlay implements ViewportListener {
     g.clear();
     this.mask.clear();
     g.mask = null;
-    const st = useMazeStore.getState();
+    const st = this.floorOf(useMazeStore.getState());
     const mode = st.activeRenderMode;
     if (!mode || st.openCard !== "image_export" || st.nodes.length === 0) return;
     const style = creaseStyleOf(st, mode);

@@ -10,6 +10,11 @@ import { EditIconButton } from "../EditIconButton";
 import { ui, radius, typography, spacing } from "../../styles/theme";
 import { sharedStyles } from "../../styles/shared";
 import { ELEMENT_TYPES, resolveElementType } from "../../composition/elementTypes";
+import { elementProblem } from "../../composition/elementProblems";
+import { elementSummary } from "../../composition/elementSummary";
+import { WarningIcon } from "../WarningIcon";
+import { MazeAreaDialog } from "./MazeAreaDialog";
+import { useShallow } from "zustand/react/shallow";
 import * as m from "~/paraglide/messages";
 
 /** Side panel of the export composition (GitHub issue #1099): the add buttons and the element list. The elements
@@ -28,6 +33,11 @@ export function CompositionPanel() {
   const [renamingId, setRenamingId] = useState<string | null>(null);
   const [renameDraft, setRenameDraft] = useState("");
   const [pendingRemoveId, setPendingRemoveId] = useState<string | null>(null);
+  const [areaDialogOpen, setAreaDialogOpen] = useState(false);
+  // One message per element, `null` while it is fine; an element that cannot be drawn is marked in the list.
+  const problems = useMazeStore(useShallow((s) => (s.compositions.find((c) => c.id === s.activeCompositionId)?.elements ?? []).map((e) => elementProblem(e, s))));
+
+  const summaries = useMazeStore(useShallow((s) => (s.compositions.find((c) => c.id === s.activeCompositionId)?.elements ?? []).map((e) => elementSummary(e, s))));
 
   if (!composition) return null;
   const pendingRemove = composition.elements.find((e) => e.id === pendingRemoveId);
@@ -73,8 +83,12 @@ export function CompositionPanel() {
                 }}
               />
             ) : (
-              <span title={resolveElementType(element.type)?.label()}>{element.name}</span>
+              <>
+                <span title={resolveElementType(element.type)?.label()}>{element.name}</span>
+                {problems[index] && <WarningIcon messages={[problems[index]!]} />}
+              </>
             )}
+            details={<span style={styles.summary} title={summaries[index]}>{summaries[index]}</span>}
             actions={(
               <>
                 <ListCellAction action="move-up" title={m["composition.move_up"]()} disabled={element.locked || index === composition.elements.length - 1} onAction={() => moveElement(element.id, index + 1)} />
@@ -103,13 +117,17 @@ export function CompositionPanel() {
       </div>
       <Stack gap="itemGap" style={styles.panelBody}>
         {rows.length === 0 && <span style={styles.empty}>{m["composition.empty"]()}</span>}
-        {ELEMENT_TYPES.map((type) => (
+        {ELEMENT_TYPES.filter((type) => !type.needsInit).map((type) => (
           <Button key={type.id} variant="primary" layoutStyle={styles.fullWidth} onClick={() => addElement(type.id)}>
             {m["composition.add_element"]({ type: type.label() })}
           </Button>
         ))}
+        <Button variant="primary" layoutStyle={styles.fullWidth} onClick={() => setAreaDialogOpen(true)}>
+          {m["composition.add_area"]()}
+        </Button>
       </Stack>
     </SidePanel>
+    {areaDialogOpen && <MazeAreaDialog onClose={() => setAreaDialogOpen(false)} />}
     {pendingRemove && (
       <ConfirmModal
         message={m["composition.confirm_remove"]({ name: pendingRemove.name })}
@@ -137,5 +155,6 @@ const styles: Record<string, CSSProperties> = {
     minWidth: 0,
   },
   empty: { ...typography.body, color: ui.text.secondary },
+  summary: { ...typography.body, color: ui.text.disabled, flex: 1, minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" },
   fullWidth: { width: "100%" },
 };

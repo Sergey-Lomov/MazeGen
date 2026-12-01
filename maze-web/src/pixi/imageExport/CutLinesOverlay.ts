@@ -10,6 +10,7 @@ import { activeCutLines, cutEditingActive } from "./CutLineDragController";
 import { cutLineColors, cutLineStyleOf } from "./cutLineStyle";
 import { clipSpans, cutLineSides, lineInside, type Vec2 } from "./cutLines";
 import { drawnSideSpans } from "./cutLineSpans";
+import { liveView, type StateView } from "../floorView";
 
 const LINE_PX = 2;
 const HOVER_LINE_PX = 4;
@@ -36,9 +37,11 @@ export class CutLinesOverlay implements ViewportListener {
   private view = { x: 0, y: 0, w: 0, h: 0, scale: 1 };
   private readonly unsubscribe: () => void;
 
-  constructor(container: Container) {
+  /** `floorOf` maps the live state to the floor drawn (GitHub issue #1100): a composition's maze area draws the lines of its
+   *  own floor as they appear on the image, never the editing ones that belong to the active floor's topology panel. */
+  constructor(container: Container, private readonly floorOf: StateView = liveView) {
     container.addChild(this.graphics);
-    this.unsubscribe = watchStoreInputs(cutLinesOverlayInputs, () => this.redraw());
+    this.unsubscribe = watchStoreInputs(cutLinesOverlayInputs, () => this.redraw(), floorOf);
   }
 
   onViewportChanged(x: number, y: number, w: number, h: number, scale: number): void {
@@ -57,8 +60,8 @@ export class CutLinesOverlay implements ViewportListener {
   private redraw(): void {
     const g = this.graphics;
     g.clear();
-    const st = useMazeStore.getState();
-    const editing = cutEditingActive(st);
+    const st = this.floorOf(useMazeStore.getState());
+    const editing = this.floorOf === liveView && cutEditingActive(st);
     const mode = st.activeRenderMode;
     const style = mode ? cutLineStyleOf(st, mode) : null;
     // Out of the topology panel the lines are part of the picture, as the style of the render mode draws them.

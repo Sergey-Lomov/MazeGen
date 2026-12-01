@@ -3,9 +3,11 @@ import { useMazeStore } from "../store/mazeStore";
 import { defaultCompositionState, compositionTransientUi } from "../store/slices/compositionSlice";
 import { parseAndValidate, serializeProject } from "../store/projectExport";
 import { Container } from "pixi.js";
-import { ELEMENT_TYPES, TEST_TEXT_TYPE, compositionShowsMaze } from "../composition/elementTypes";
+import { ELEMENT_TYPES, TEST_TEXT_TYPE, compositionShowsMaze, floorPictureShown } from "../composition/elementTypes";
 import { CompositionLayer } from "../pixi/imageExport/CompositionLayer";
 import { makeState } from "./projectExportKit";
+import { MAZE_AREA_TYPE_ID } from "../composition/mazeAreaData";
+import * as m from "~/paraglide/messages";
 
 const store = () => useMazeStore.getState();
 const elements = () => store().compositions.find((c) => c.id === store().activeCompositionId)!.elements;
@@ -36,6 +38,19 @@ describe("composition slice (GitHub issue #1099)", () => {
     expect(list.map((e) => e.id)).toEqual(["element_1", "element_2"]);
     expect(new Set(list.map((e) => e.name)).size).toBe(2);
     expect(store().selectedCompositionElementId).toBe("element_2");
+  });
+
+  it("adds a type that needs its data only with it, named as given, and refuses bad data", () => {
+    const data = { floorId: "floor_1", area: null, offset: { x: 5, y: 6 } };
+    store().addCompositionElement(MAZE_AREA_TYPE_ID);
+    expect(elements()).toEqual([]);
+    store().addCompositionElement(MAZE_AREA_TYPE_ID, { data: { ...data, area: -1 } });
+    expect(elements()).toEqual([]);
+    store().addCompositionElement(MAZE_AREA_TYPE_ID, { data, name: "  Floor 1  " });
+    store().addCompositionElement(MAZE_AREA_TYPE_ID, { data });
+    expect(elements().map((e) => e.data)).toEqual([data, data]);
+    expect(elements()[0].name).toBe("Floor 1");
+    expect(elements()[1].name).toBe(m["composition.element.default_name.maze_area"]({ number: 2 }));
   });
 
   it("ignores an unregistered element type", () => {
@@ -101,7 +116,7 @@ describe("composition layer on the main canvas", () => {
   const colorsOf = (layer: Container) => layer.children[0].children.map((c) => (c as Container).label);
 
   it("shows visible elements of the active composition in z-order and follows the store", () => {
-    useMazeStore.setState({ ...defaultCompositionState(), ...compositionTransientUi });
+    useMazeStore.setState({ ...defaultCompositionState(), ...compositionTransientUi, openCard: "image_export" });
     const parent = new Container();
     const layer = new CompositionLayer(parent);
     for (let i = 0; i < 3; i++) store().addCompositionElement(TEST_TEXT_TYPE.id);
@@ -115,7 +130,7 @@ describe("composition layer on the main canvas", () => {
   });
 
   it("reuses an element's display across a rename, a lock and a reorder, and rebuilds it when its data changes", () => {
-    useMazeStore.setState({ ...defaultCompositionState(), ...compositionTransientUi });
+    useMazeStore.setState({ ...defaultCompositionState(), ...compositionTransientUi, openCard: "image_export" });
     const parent = new Container();
     const layer = new CompositionLayer(parent);
     for (let i = 0; i < 2; i++) store().addCompositionElement(PLACEHOLDER);
@@ -140,7 +155,7 @@ describe("composition layer on the main canvas", () => {
   });
 
   it("destroys the display of a hidden element and rebuilds it when shown again", () => {
-    useMazeStore.setState({ ...defaultCompositionState(), ...compositionTransientUi });
+    useMazeStore.setState({ ...defaultCompositionState(), ...compositionTransientUi, openCard: "image_export" });
     const parent = new Container();
     const layer = new CompositionLayer(parent);
     store().addCompositionElement(PLACEHOLDER);
@@ -149,6 +164,19 @@ describe("composition layer on the main canvas", () => {
     expect(first.destroyed).toBe(true);
     store().setCompositionElementVisible("element_1", true);
     expect(parent.children[0].children).toHaveLength(1);
+    layer.destroy();
+  });
+
+  it("belongs to the Image Export feature: nothing is built with another card open, and it appears when export opens", () => {
+    useMazeStore.setState({ ...defaultCompositionState(), ...compositionTransientUi, openCard: "generation" });
+    store().addCompositionElement(PLACEHOLDER);
+    const parent = new Container();
+    const layer = new CompositionLayer(parent);
+    expect(colorsOf(parent)).toEqual([]);
+    useMazeStore.setState({ openCard: "image_export" });
+    expect(colorsOf(parent)).toHaveLength(1);
+    useMazeStore.setState({ openCard: "post_edit" });
+    expect(colorsOf(parent)).toEqual([]);
     layer.destroy();
   });
 
@@ -185,6 +213,14 @@ describe("maze picture on the composition canvas", () => {
   });
 });
 
+describe("floor picture outside the export feature", () => {
+  it("is always shown with another card open, and in export only while the composition shows it", () => {
+    const composition = { compositions: [{ id: "c", name: "C", elements: [] }], activeCompositionId: "c" };
+    expect(floorPictureShown({ ...composition, openCard: "generation" })).toBe(true);
+    expect(floorPictureShown({ ...composition, openCard: "image_export" })).toBe(false);
+  });
+});
+
 describe("composition in the project file", () => {
   it("round-trips compositions, their order and counters", () => {
     let state = makeState();
@@ -202,6 +238,18 @@ describe("composition in the project file", () => {
   function savedSection() {
     return JSON.parse(JSON.stringify(serializeProject(makeState())));
   }
+
+  it("round-trips maze areas, including the same area added twice, and rejects bad area data", () => {
+    useMazeStore.setState({ ...defaultCompositionState() });
+    const data = { floorId: "floor_1", area: 3, offset: { x: 10, y: -4 } };
+    store().addCompositionElement(MAZE_AREA_TYPE_ID, { data });
+    store().addCompositionElement(MAZE_AREA_TYPE_ID, { data: { ...data, offset: { x: 90, y: -4 } } });
+    const { compositions, activeCompositionId, nextCompositionNumber, nextElementNumber } = store();
+    const json = JSON.parse(JSON.stringify(serializeProject(makeState({ compositions, activeCompositionId, nextCompositionNumber, nextElementNumber }))));
+    expect(parseAndValidate(structuredClone(json)).compositions.compositions).toEqual(compositions);
+    json.compositions.compositions[0].elements[0].data.area = "x";
+    expect(() => parseAndValidate(json)).toThrow(/area/);
+  });
 
   it("rejects a file without the compositions section", () => {
     const json = savedSection();

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { validateVectorByCorridorsSettings, validateVectorByWallsSettings } from "../store/projectExport/validateImageExport";
-import { glueTabOn, shiftTab, selectExportGlueTabLayout, selectExportGlueTabs, type GlueTab } from "../pixi/imageExport/glueTabExport";
+import { glueTabOn, shiftTab, tabsOfCells, selectExportGlueTabLayout, selectExportGlueTabs, type GlueTab } from "../pixi/imageExport/glueTabExport";
 import { buildCutPlan, cutTabShift, sheetSpan } from "../pixi/imageExport/cutLines";
 import { computeGlueTabWarnings } from "../pixi/selectors/glueTabWarnings";
 import { DEFAULT_GLUE_TAB_STYLE } from "../store/slices/imageExportDefaults";
@@ -313,5 +313,23 @@ describe("hasCuts on a hex tessellation (GitHub issue #1014)", () => {
     warmCartesianCache(hexField, topology);
     expect(selectExportGlueTabLayout(stateWith({ mode: "auto", offset: 0 }), style()).hasCuts).toBe(true);
     expect(selectExportGlueTabLayout(stateWith(null), style()).hasCuts).toBe(false);
+  });
+});
+
+describe("tabs of a part of the floor", () => {
+  const square = (x: number): [number, number][] => [[x, 0], [x + 10, 0], [x + 10, 10], [x, 10]];
+  // A tab glued to the right edge of the first square, one to the right edge of the second, one far away.
+  const tabAt = (x: number): GlueTab => [[x, 2], [x, 8], [x + 3, 7], [x + 3, 3]];
+
+  it("keeps the tabs whose base lies on a cell of the part, and drops the others", () => {
+    const tabs = [tabAt(10), tabAt(20), tabAt(100)];
+    expect(tabsOfCells(tabs, [square(0)])).toEqual([tabs[0]]);
+    expect(tabsOfCells(tabs, [square(0), square(10)])).toEqual([tabs[0], tabs[1]]);
+    expect(tabsOfCells(tabs, [])).toEqual([]);
+  });
+
+  it("keeps a tab whose base runs over the cell, like one along a cut line", () => {
+    const over: GlueTab = [[5, 2], [5, 8], [8, 7], [8, 3]];
+    expect(tabsOfCells([over], [square(0)])).toEqual([over]);
   });
 });

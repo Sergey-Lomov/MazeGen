@@ -4,7 +4,8 @@ import { createFloorNodesSelector } from "../../domain/selectors/mazeSelectors";
 import { computePrintExportFit, computeSheetScreenLayout, computePrintPlacementFromViewport, computeViewportFromPrintPlacement, DPI_BY_DENSITY, mmToPx } from "../../domain/imageExport/printFit";
 import { computeDigitalExportFit } from "../../domain/imageExport/exportFit";
 import { resolveBackgroundColor, resolveContentBoundsBasis } from "../../domain/imageExport/exportMargins";
-import { resolveCutPlan, resolveExportContent } from "./exportContent";
+import { NO_MARGIN, resolveCutPlan, resolveExportContent } from "./exportContent";
+import { compositionBounds } from "./compositionBounds";
 import { contrastGray } from "../../domain/colorTokens";
 import type { ViewportListener } from "../sceneTypes";
 import type { PrintExportSettings } from "../../store/storeTypes";
@@ -196,6 +197,9 @@ export class ExportFrameOverlay implements ViewportListener {
    * when a glue has a cut line (GitHub issue #859). */
   private resolveContent(state: ReturnType<typeof useMazeStore.getState>) {
     const modeMargin = this.resolveMargin(state);
+    // A composition replaces the floor's picture: the frame surrounds all its elements (their bounds already hold the margin).
+    const box = compositionBounds(state, () => modeMargin);
+    if (box) return { margin: NO_MARGIN, basis: { box } };
     const plan = resolveCutPlan({
       cfg: state.activeFieldConfig,
       floorId: state.activeFloorId,

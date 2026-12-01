@@ -278,7 +278,7 @@ describe("PngExportSettingsPanel", () => {
   it("warns about a too small side with the print-sizing dialog's warning (GitHub issue #1006)", () => {
     setBaseState({ pngExportSettings: { ...DEFAULT_PNG_EXPORT_SETTINGS, outputMode: "print" as const, print: { ...DEFAULT_PNG_EXPORT_SETTINGS.print, scale: 0.2 } } });
     render(<PngExportSettingsPanel />);
-    expect(screen.getByText(/hard to print and to solve|трудно печатать/)).toBeInTheDocument();
+    expect(screen.getByText(/may be hard to print and to solve|может быть трудно печатать/)).toBeInTheDocument();
   });
 
   it("reports the ring thickness instead of the cell size and minimum side for a radial field (GitHub issue #1002)", () => {

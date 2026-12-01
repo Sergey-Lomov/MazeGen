@@ -21,6 +21,27 @@ describe("CompositionPanel (GitHub issue #1099)", () => {
     expect(within(screen.getAllByTestId("composition-row")[1]).queryByTestId("list-cell-current")).not.toBeNull();
   });
 
+  it("adds a maze area from the dialog, naming it by its floor, and has no plain add button for it", () => {
+    render(<CompositionPanel />);
+    expect(screen.queryByRole("button", { name: m["composition.add_element"]({ type: m["composition.type.maze_area"]() }) })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: m["composition.add_area"]() }));
+    fireEvent.click(screen.getByRole("button", { name: m["composition.area_dialog.add"]() }));
+    const [element] = useMazeStore.getState().compositions[0].elements;
+    expect(element.type).toBe("maze_area");
+    expect(element.data).toMatchObject({ floorId: useMazeStore.getState().floors[0].id, area: null, offset: { x: 0, y: 0 } });
+    expect(element.name).toBe(useMazeStore.getState().floors[0].title);
+    expect(screen.queryByRole("dialog")).toBeNull();
+  });
+
+  it("marks an area whose floor is gone with a warning", () => {
+    useMazeStore.getState().addCompositionElement("maze_area", { data: { floorId: "gone", area: null, offset: { x: 0, y: 0 } } });
+    useMazeStore.getState().addCompositionElement("test_text");
+    render(<CompositionPanel />);
+    const [textRow, areaRow] = screen.getAllByTestId("composition-row");
+    expect(within(areaRow).queryByText(m["composition.area.problem.floor_missing"]())).not.toBeNull();
+    expect(within(textRow).queryByText(m["composition.area.problem.floor_missing"]())).toBeNull();
+  });
+
   it("renames through the edit action", () => {
     useMazeStore.getState().addCompositionElement("test_text");
     render(<CompositionPanel />);

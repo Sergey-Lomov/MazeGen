@@ -196,7 +196,7 @@ export const imageExportTransientUi = {
 } satisfies Partial<ImageExportState>;
 
 const buildImageExportSlice = (set: GuardedSet): ImageExportState & ImageExportActions => ({
-  activeRenderMode: null,
+  activeRenderMode: "vector_by_walls",
   ...imageExportTransientUi,
   openRenderModeSettings: null,
   vectorByWallsSectionsExpanded: {},
