@@ -5,7 +5,8 @@ import type { MazeStore } from "../store/storeTypes";
 /// every update. The geometry cache is rewarmed by a store subscriber of its own (`topologySync`), so the draw is
 /// deferred to a microtask: it runs after the notification has reached every subscriber and reads the warmed snapshot.
 /// Returns the unsubscribe.
-export function watchStoreInputs(inputs: (state: MazeStore) => readonly unknown[], redraw: () => void): () => void {
+/// `view` maps the store state to the state `inputs` reads (a floor view, GitHub issue #1100); the live state by default.
+export function watchStoreInputs(inputs: (state: MazeStore) => readonly unknown[], redraw: () => void, view: (state: MazeStore) => MazeStore = (state) => state): () => void {
   let pending = false;
   const schedule = (): void => {
     if (pending) return;
@@ -16,8 +17,8 @@ export function watchStoreInputs(inputs: (state: MazeStore) => readonly unknown[
     });
   };
   const unsubscribe = useMazeStore.subscribe((state, prev) => {
-    const now = inputs(state);
-    const before = inputs(prev);
+    const now = inputs(view(state));
+    const before = inputs(view(prev));
     if (now.length !== before.length || now.some((value, i) => !Object.is(value, before[i]))) schedule();
   });
   redraw();

@@ -18,7 +18,7 @@ Computed by `computeImageExportCard` (`FeaturesPanel.tsx`), covered by `features
 
 ## Switcher: one active mode, no default
 
-`activeRenderMode: RenderModeId | null` (`imageExportSlice.ts`) starts as `null` — the switcher has **no default selection**. The user must explicitly pick a mode; until then the card shows the `warning` status above. While the Image Export card is open with no mode, the canvas draws nothing, so `NoExportRendererHint` (`components/NoExportRendererHint.tsx`, mounted in `App.tsx` over the canvas column, GitHub issue #882) shows a centered localized hint (`image_export.no_renderer_hint`); it ignores pointer events and disappears once a mode is selected.
+`activeRenderMode: RenderModeId | null` (`imageExportSlice.ts`) starts as `"vector_by_walls"` (the walls mode is selected by default; a new project and `reset()` both start there) and is `null` only for a project file that names an unknown mode (see `resolveRenderMode` below), where the switcher has no selection and the card shows the `warning` status above. While the Image Export card is open with no mode, the canvas draws nothing, so `NoExportRendererHint` (`components/NoExportRendererHint.tsx`, mounted in `App.tsx` over the canvas column, GitHub issue #882) shows a centered localized hint (`image_export.no_renderer_hint`); it ignores pointer events and disappears once a mode is selected.
 
 Clicking a switcher item (`ImageExportFeature.tsx`) makes it the active mode when needed and shows
 its settings `SidePanel` (`setOpenRenderModeSettings(mode)`). If that panel is already mounted
@@ -1271,6 +1271,8 @@ Both output modes show a result-info block (image size in px for digital, sheet 
 ## Scene integration
 
 `MazeScene` wires `ImageExportRenderer` the same way as every other feature-renderer: its own synced layer container, its own entry in `viewportListeners`, `image_export` added to `TESSELLATION_CONFIG_BY_CARD` (which resolves to `activeFieldConfig`, as generation/post-edit/analytics do) and to `refit()`'s `showsMaze` gate. Image-export renderers therefore use the active floor's shape consistently for drawing, measured export margins, preview placement, and the exported PNG. `ExportFrameOverlay` is wired as the **last** `viewportListeners` entry (after `imageExportRenderer`) so the frame's own canvas-position sync always sees every other listener's up-to-date state first.
+
+`ImageExportRenderer` also owns the composition layer (GitHub issue #1099, `Specs/composition.md`). The maze picture (the active mode's renderer and the cut sheet) is drawn only while the active composition has a visible element of a type that renders the maze (`compositionShowsMaze`); until such a type exists the canvas shows only the composition's elements. No type has `rendersMaze`: maze areas (GitHub issue #1100) draw their own floor and part through a floor view of the state (`pixi/floorView.ts`), so the maze picture stays hidden and the cut-lines container of `MazeScene` (cut lines, creases, warning highlight and connector editing of the active floor) is hidden with it; the frame and the seam arrows are not affected. A maze area builds its picture with `createSheetCopy` (`sheetCopies.ts`, shared with this renderer's cut sheet): one copy per `CutPlan` offset of its floor, clipped to the plan's region and then to the area's cells.
 
 ## Seams in export (GitHub issue #842)
 

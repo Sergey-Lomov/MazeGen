@@ -139,6 +139,29 @@ describe("ExportFrameOverlay — print anchor guard", () => {
     withOther.overlay.destroy();
   });
 
+  it("places the print layout by the whole composition, not the active floor, while the composition replaces the floor picture (GitHub issue #1100)", () => {
+    const print = { ...DEFAULT_PNG_EXPORT_SETTINGS, outputMode: "print" as const, print: { ...DEFAULT_PNG_EXPORT_SETTINGS.print, scaleAutoFit: false, anchor: "center" as const } };
+    const withText = (x: number) => ({
+      pngExportSettings: print,
+      compositions: [{
+        id: "c1",
+        name: "c1",
+        elements: [{ id: "e1", type: "test_text", name: "t", visible: true, locked: false, data: { x, y: 0, text: "X", fontSize: 24, color: "#ff0000" } }],
+      }],
+      activeCompositionId: "c1",
+    });
+
+    setBaseState(withText(0));
+    const near = makeOverlay();
+    const nearTransform = near.setViewportTransform.mock.calls.at(-1)!;
+    near.overlay.destroy();
+
+    setBaseState(withText(5000));
+    const far = makeOverlay();
+    expect(far.setViewportTransform.mock.calls.at(-1)).not.toEqual(nearTransform);
+    far.overlay.destroy();
+  });
+
   it("does not overwrite a fixed anchor when onViewportChanged reports the same x/y/scale as before (resize echo, not a real pan/zoom)", () => {
     setBaseState({
       pngExportSettings: { ...DEFAULT_PNG_EXPORT_SETTINGS, outputMode: "print", print: { ...DEFAULT_PNG_EXPORT_SETTINGS.print, scaleAutoFit: false, anchor: "center" } },

@@ -1,24 +1,15 @@
 import { Container, Graphics } from "pixi.js";
 import { useMazeStore } from "../../store/mazeStore";
 import { createModeRenderer, type ModeRenderer } from "./modeRendererFactory";
+import { COPY_LAYERS, createSheetCopy, destroySheetCopy, type CopyLayer, type SheetCopy } from "./sheetCopies";
 import type { RenderModeId } from "../../store/storeTypes";
 import type { ViewportListener } from "../sceneTypes";
 import { SeamArrowLayer } from "../seamArrowSync";
 import { exportSeamLayerShown } from "../SeamHoverTracker";
 import { NO_MARGIN, resolveActiveCutPlan } from "./exportContent";
 import type { ConnectorEditPath } from "../renderers/teleportConnectorRouting";
-
-type CopyLayer = "content" | "overlay" | "highlight";
-const COPY_LAYERS: readonly CopyLayer[] = ["content", "overlay", "highlight"];
-
-/** One shifted copy of the mode's picture on the cut sheet: a renderer building the geometry once, whose content and
- *  overlay layers sit in the sheet's shared layers, each inside its own holder that carries the copy's offset. */
-interface SheetCopy {
-  /** Detached: only holds the copy's backdrop, which is never shown. */
-  root: Container;
-  renderer: ModeRenderer;
-  holders: Container[];
-}
+import { CompositionLayer } from "./CompositionLayer";
+import { floorPictureShown } from "../../composition/elementTypes";
 
 type MazeState = ReturnType<typeof useMazeStore.getState>;
 
@@ -61,6 +52,8 @@ export class ImageExportRenderer implements ViewportListener {
   private lastCutInputs: unknown[] = [];
   private readonly seamArrowContainer = new Container();
   private readonly seamLayer: SeamArrowLayer;
+  /** The composition's elements, above the maze picture and below the seam arrows (GitHub issue #1099). */
+  private readonly compositionLayer: CompositionLayer;
   private unsubscribe: (() => void) | null = null;
   private lastViewport = { x: 0, y: 0, w: 0, h: 0, scale: 1 };
 
@@ -69,6 +62,7 @@ export class ImageExportRenderer implements ViewportListener {
     this.container.addChild(this.sheet);
     for (const layer of COPY_LAYERS) this.sheet.addChild(this.layers[layer]);
     this.container.addChild(this.mask);
+    this.compositionLayer = new CompositionLayer(this.container);
     this.container.addChild(this.seamArrowContainer);
     this.seamLayer = new SeamArrowLayer(this.seamArrowContainer);
     this.seamArrowContainer.visible = exportSeamLayerShown(useMazeStore.getState());
@@ -102,17 +96,15 @@ export class ImageExportRenderer implements ViewportListener {
   }
 
   private syncVisibility(activeMode: RenderModeId | null): void {
+    const showsMaze = floorPictureShown(useMazeStore.getState());
+    this.sheet.visible = showsMaze;
     for (const [mode, modeContainer] of this.modeContainers) {
-      modeContainer.visible = mode === activeMode;
+      modeContainer.visible = showsMaze && mode === activeMode;
     }
   }
 
   private destroyCopies(): void {
-    for (const copy of this.copies) {
-      copy.renderer.destroy();
-      for (const holder of copy.holders) holder.destroy({ children: true });
-      copy.root.destroy({ children: true });
-    }
+    for (const copy of this.copies) destroySheetCopy(copy);
     this.copies = [];
     this.copiesMode = null;
   }
@@ -128,18 +120,7 @@ export class ImageExportRenderer implements ViewportListener {
 
   /** A copy of `mode`'s picture without its backdrop, whose content and overlay are moved into the sheet's shared layers. */
   private createCopy(mode: RenderModeId): SheetCopy {
-    const root = new Container();
-    const renderer = createModeRenderer(mode, root);
-    renderer.setRenderPass("foreground");
-    const { x, y, w, h, scale } = this.lastViewport;
-    renderer.onViewportChanged(x, y, w, h, scale);
-    const holders = COPY_LAYERS.map((layer) => {
-      const holder = new Container();
-      holder.addChild(renderer.layers[layer]);
-      this.layers[layer].addChild(holder);
-      return holder;
-    });
-    return { root, renderer, holders };
+    return createSheetCopy(mode, this.layers, this.lastViewport);
   }
 
   /** Brings the canvas in line with the cut plan: the region mask and the shifted content copies of the
@@ -179,13 +160,21 @@ export class ImageExportRenderer implements ViewportListener {
 
   private subscribe(): void {
     let prevMode = useMazeStore.getState().activeRenderMode;
+    let prevShowsMaze = floorPictureShown(useMazeStore.getState());
     this.unsubscribe = useMazeStore.subscribe((state) => {
       this.seamArrowContainer.visible = exportSeamLayerShown(state);
+      const showsMaze = floorPictureShown(state);
+      if (showsMaze !== prevShowsMaze) {
+        prevShowsMaze = showsMaze;
+        this.syncVisibility(state.activeRenderMode);
+        // The hidden picture skipped viewport updates, so bring it up to date when it comes back.
+        if (showsMaze) this.applyViewport();
+      }
       if (state.activeRenderMode !== prevMode) {
         prevMode = state.activeRenderMode;
         if (prevMode) this.ensureMode(prevMode);
         this.syncVisibility(prevMode);
-        if (prevMode) {
+        if (prevMode && showsMaze) {
           this.modeRenderers.get(prevMode)?.onViewportChanged(
             this.lastViewport.x, this.lastViewport.y, this.lastViewport.w, this.lastViewport.h, this.lastViewport.scale,
           );
@@ -197,6 +186,13 @@ export class ImageExportRenderer implements ViewportListener {
 
   onViewportChanged(x: number, y: number, w: number, h: number, scale: number): void {
     this.lastViewport = { x, y, w, h, scale };
+    this.compositionLayer.onViewportChanged(x, y, w, h, scale);
+    // A picture hidden by the composition (no maze element) is not redrawn for the viewport.
+    if (floorPictureShown(useMazeStore.getState())) this.applyViewport();
+  }
+
+  private applyViewport(): void {
+    const { x, y, w, h, scale } = this.lastViewport;
     const activeMode = useMazeStore.getState().activeRenderMode;
     if (activeMode) this.modeRenderers.get(activeMode)?.onViewportChanged(x, y, w, h, scale);
     for (const copy of this.copies) copy.renderer.onViewportChanged(x, y, w, h, scale);
@@ -204,6 +200,7 @@ export class ImageExportRenderer implements ViewportListener {
 
   destroy(): void {
     this.unsubscribe?.();
+    this.compositionLayer.destroy();
     this.seamLayer.destroy();
     this.seamArrowContainer.destroy();
     this.destroyCopies();

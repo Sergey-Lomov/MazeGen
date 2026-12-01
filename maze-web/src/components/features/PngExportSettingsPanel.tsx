@@ -20,7 +20,8 @@ import { applyPhysicalZoom } from "../../pixi/viewportScaleBridge";
 import { useCalibratedCssPpi } from "./useCalibratedCssPpi";
 import { ScreenDpiCalibrationModal } from "./ScreenDpiCalibrationModal";
 import { resolveContentBoundsBasis } from "../../domain/imageExport/exportMargins";
-import { resolveCutPlan, resolveExportContent } from "../../pixi/imageExport/exportContent";
+import { NO_MARGIN, resolveCutPlan, resolveExportContent } from "../../pixi/imageExport/exportContent";
+import { compositionBounds } from "../../pixi/imageExport/compositionBounds";
 import { resolveEffectiveEndpoints } from "../../pixi/imageExport/VectorByWallsRenderer";
 import { createModeRenderer } from "../../pixi/imageExport/modeRendererFactory";
 import { Container } from "pixi.js";
@@ -148,9 +149,23 @@ export function PngExportSettingsPanel() {
     () => resolveCutPlan({ cfg, floorId: activeFloorId, topology, cuts, floorNodes, margin: () => margin }),
     [cfg, activeFloorId, topology, cuts, floorNodes, margin],
   );
+  // A composition replaces the floor's picture: every fit below measures all of its elements (their box already holds the
+  // mode's margin) instead of the active floor.
+  const compositions = useMazeStore((s) => s.compositions);
+  const activeCompositionId = useMazeStore((s) => s.activeCompositionId);
+  const floorFields = useMazeStore((s) => s.floorFields);
+  const floorTopology = useMazeStore((s) => s.floorTopology);
+  const smoothPrimitives = useMazeStore((s) => s.smoothPrimitives);
+  const compositionBox = useMemo(
+    () => compositionBounds(useMazeStore.getState(), () => margin),
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- the box reads the store snapshot; these are the slices it reads
+    [compositions, activeCompositionId, floorFields, floorTopology, smoothPrimitives, floors, activeFloorId, nodes, cuts, cfg, margin],
+  );
   const { margin: fitMargin, basis } = useMemo(
-    () => resolveExportContent(cutPlan, margin, activeRenderMode ? resolveContentBoundsBasis(activeRenderMode) : "cell"),
-    [cutPlan, margin, activeRenderMode],
+    () => (compositionBox
+      ? { margin: NO_MARGIN, basis: { box: compositionBox } }
+      : resolveExportContent(cutPlan, margin, activeRenderMode ? resolveContentBoundsBasis(activeRenderMode) : "cell")),
+    [compositionBox, cutPlan, margin, activeRenderMode],
   );
 
   const digitalFit = useMemo(

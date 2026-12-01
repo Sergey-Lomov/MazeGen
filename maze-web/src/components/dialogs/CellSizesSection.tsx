@@ -93,12 +93,7 @@ export function SmallSideWarning({ sizes }: { sizes: PrintCellTypeSize[] }) {
   if (small.length === 0) return null;
   return (
     <WarningBubble
-      message={m["field.print_sizing.warning_small_side"]({
-        types: small
-          .map((type) => `${cellTypeLabel(type.key)} ${m["field.print_sizing.length_mm"]({ value: Math.min(...type.sidesMm).toFixed(1) })}`)
-          .join(", "),
-        min: String(MIN_COMFORTABLE_CELL_SIDE_MM),
-      })}
+      message={m["field.print_sizing.warning_small_side"]({ min: String(MIN_COMFORTABLE_CELL_SIDE_MM) })}
     />
   );
 }
