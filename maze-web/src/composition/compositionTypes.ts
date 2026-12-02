@@ -25,6 +25,9 @@ export interface CompositionActions {
   /** Moves an element to `toIndex` in the z-order (bottom is 0). */
   moveCompositionElement: (elementId: string, toIndex: number) => void;
   renameCompositionElement: (elementId: string, name: string) => void;
+  /** Replaces the `data` of an element with `data`, validated by its type; locked elements, unknown ids and refused data
+   *  change nothing. `data` is replaced, never mutated (the canvas layer keeps a display per data object). */
+  updateCompositionElementData: (elementId: string, data: unknown) => void;
   setCompositionElementVisible: (elementId: string, visible: boolean) => void;
   setCompositionElementLocked: (elementId: string, locked: boolean) => void;
   selectCompositionElement: (elementId: string | null) => void;

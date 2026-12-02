@@ -17,7 +17,7 @@ import { createFloorsSlice } from "./slices/floorsSlice";
 import { createTopologySlice } from "./slices/topologySlice";
 import { createZonesSlice } from "./slices/zonesSlice";
 import { createCoordinateWarningSlice } from "./slices/coordinateWarningSlice";
-import { createCompositionSlice } from "./slices/compositionSlice";
+import { createCompositionSlice, defaultCompositionState } from "./slices/compositionSlice";
 import { TRANSIENT_UI_STATE } from "./transientUiState";
 import { installTopologySync } from "./topologySync";
 import { installAutoZoneSync } from "./autoZoneSync";
@@ -50,7 +50,9 @@ export type {
 
 export { decodePoint };
 
-export const useMazeStore = create<MazeStore>()((...a) => raisePanelsOnOpen(guardPresetEdits({
+export const useMazeStore = create<MazeStore>()((...a) => {
+  const floorsSlice = createFloorsSlice(...a);
+  return raisePanelsOnOpen(guardPresetEdits({
   ...createTessellationSlice(...a),
   ...createFloorFieldSlice(...a),
   ...createPresetConnectionsSlice(...a),
@@ -58,11 +60,13 @@ export const useMazeStore = create<MazeStore>()((...a) => raisePanelsOnOpen(guar
   ...createAnalyticsOverlaySlice(...a),
   ...createPostEditSlice(...a),
   ...createImageExportSlice(...a),
-  ...createFloorsSlice(...a),
+  ...floorsSlice,
   ...createTopologySlice(...a),
   ...createZonesSlice(...a),
   ...createCoordinateWarningSlice(...a),
   ...createCompositionSlice(...a),
+  // The first floor exists only now (its id is random), so the new project's composition is seeded here.
+  ...defaultCompositionState(floorsSlice.floors[0]),
 
   loadProject: async (file) => {
     const [set, get] = a;
@@ -425,7 +429,8 @@ export const useMazeStore = create<MazeStore>()((...a) => raisePanelsOnOpen(guar
       if (projectLoadRequestId === latestProjectLoadRequestId) set({ projectLoadInProgress: false });
     }
   },
-}, a[0], a[1])));
+}, a[0], a[1]));
+});
 
 installTopologySync(useMazeStore);
 installAutoZoneSync(useMazeStore);

@@ -102,7 +102,7 @@ const ICON_CHIP_OFF: BubbleColors = { bg: "transparent", text: ui.text.secondary
 
 /** The weights a font family offers: the baked weights of an MSDF font, the installed faces of a
  *  browser font. */
-function weightsOf(family: string): number[] {
+export function weightsOf(family: string): number[] {
   return isMsdfFamily(family) ? msdfFontWeights(family) : rasterFontWeights(family);
 }
 

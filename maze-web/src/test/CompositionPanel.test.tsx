@@ -11,7 +11,7 @@ describe("CompositionPanel (GitHub issue #1099)", () => {
   });
 
   it("lists elements top-most first as list cells and marks only the selected one as current", () => {
-    for (let i = 0; i < 2; i++) useMazeStore.getState().addCompositionElement("test_text");
+    for (let i = 0; i < 2; i++) useMazeStore.getState().addCompositionElement("text");
     render(<CompositionPanel />);
     const rows = screen.getAllByTestId("composition-row");
     expect(rows.map((r) => r.getAttribute("data-element-id"))).toEqual(["element_2", "element_1"]);
@@ -35,37 +35,101 @@ describe("CompositionPanel (GitHub issue #1099)", () => {
 
   it("marks an area whose floor is gone with a warning", () => {
     useMazeStore.getState().addCompositionElement("maze_area", { data: { floorId: "gone", area: null, offset: { x: 0, y: 0 } } });
-    useMazeStore.getState().addCompositionElement("test_text");
+    useMazeStore.getState().addCompositionElement("text");
     render(<CompositionPanel />);
     const [textRow, areaRow] = screen.getAllByTestId("composition-row");
     expect(within(areaRow).queryByText(m["composition.area.problem.floor_missing"]())).not.toBeNull();
     expect(within(textRow).queryByText(m["composition.area.problem.floor_missing"]())).toBeNull();
   });
 
-  it("renames through the edit action", () => {
-    useMazeStore.getState().addCompositionElement("test_text");
+  it("opens the edit panel from the edit action: renames and edits the text, color and font of a text", () => {
+    useMazeStore.getState().addCompositionElement("text");
     render(<CompositionPanel />);
     fireEvent.click(screen.getByRole("button", { name: m["composition.edit"]() }));
-    const input = screen.getByRole("textbox");
-    fireEvent.change(input, { target: { value: "Caption" } });
-    fireEvent.keyDown(input, { key: "Enter" });
-    expect(useMazeStore.getState().compositions[0].elements[0].name).toBe("Caption");
+    expect(screen.getByText(m["composition.edit_title"]())).not.toBeNull();
+    fireEvent.change(document.querySelector(`input[name="${m["composition.edit.name"]()}"]`)!, { target: { value: "Caption" } });
+    const element = () => useMazeStore.getState().compositions[0].elements[0];
+    expect(element().name).toBe("Caption");
+    fireEvent.change(document.querySelector("textarea[name=composition-element-text]")!, { target: { value: "Line 1\nLine 2" } });
+    expect((element().data as { text: string }).text).toBe("Line 1\nLine 2");
+    // The default font is bundled Roboto, which offers two weights.
+    fireEvent.change(screen.getByTestId("composition-text-align"), { target: { value: "bottom_center" } });
+    expect((element().data as { align: string }).align).toBe("bottom_center");
+    // The frame is not sized here, and the style rows live in the collapsible "Font" section.
+    expect(document.querySelector(`input[name="${m["image_export.floors.width"]()}"]`)).toBeNull();
+    const [fontHeader] = screen.getAllByText(m["composition.edit.font_section"]());
+    fireEvent.click(fontHeader);
+    expect(screen.queryByTestId("composition-text-weight")).toBeNull();
+    fireEvent.click(fontHeader);
+    expect(screen.queryByTestId("composition-text-weight")).not.toBeNull();
+    const row = (label: string) => document.querySelector(`input[name="${label}"]`);
+    const rounding = () => row(m["image_export.floors.corner_radius"]());
+    const skew = () => row(m["image_export.floors.skew"]());
+    fireEvent.change(screen.getByTestId("composition-plate-shape"), { target: { value: "parallelogram" } });
+    expect((element().data as { backgroundShape: string }).backgroundShape).toBe("parallelogram");
+    // Rounding and slant apply to a parallelogram; a capsule is rounded by half its height, so it has neither row.
+    expect(rounding()).not.toBeNull();
+    expect(skew()).not.toBeNull();
+    fireEvent.change(screen.getByTestId("composition-plate-shape"), { target: { value: "capsule" } });
+    expect(rounding()).toBeNull();
+    expect(skew()).toBeNull();
+    fireEvent.change(screen.getByTestId("composition-plate-shape"), { target: { value: "rectangle" } });
+    expect(rounding()).not.toBeNull();
+    expect(skew()).toBeNull();
+    fireEvent.change(screen.getByTestId("composition-plate-shape"), { target: { value: "parallelogram" } });
+    fireEvent.change(screen.getByTestId("composition-text-weight"), { target: { value: "400" } });
+    expect((element().data as { font: { weight: number } }).font.weight).toBe(400);
   });
 
-  it("cancels a rename on Escape", () => {
-    useMazeStore.getState().addCompositionElement("test_text");
-    const before = useMazeStore.getState().compositions[0].elements[0].name;
+  it("keeps the edits on Confirm and restores the element when the panel is closed another way", () => {
+    useMazeStore.getState().addCompositionElement("text");
+    const element = () => useMazeStore.getState().compositions[0].elements[0];
+    const before = { name: element().name, data: element().data };
+    const edit = () => {
+      fireEvent.click(screen.getByRole("button", { name: m["composition.edit"]() }));
+      fireEvent.change(document.querySelector(`input[name="${m["composition.edit.name"]()}"]`)!, { target: { value: "Caption" } });
+      fireEvent.change(document.querySelector("textarea[name=composition-element-text]")!, { target: { value: "Changed" } });
+    };
     render(<CompositionPanel />);
+
+    edit();
+    expect(element().name).toBe("Caption");
+    const editPanel = document.querySelector(`[data-side-panel-title="${m["composition.edit_title"]()}"]`)!;
+    fireEvent.click(within(editPanel as HTMLElement).getByRole("button", { name: "Close" }));
+    expect(screen.queryByText(m["composition.edit_title"]())).toBeNull();
+    expect(element().name).toBe(before.name);
+    expect(element().data).toEqual(before.data);
+
+    edit();
+    fireEvent.click(screen.getByRole("button", { name: m["composition.edit.confirm"]() }));
+    expect(screen.queryByText(m["composition.edit_title"]())).toBeNull();
+    expect(element().name).toBe("Caption");
+    expect((element().data as { text: string }).text).toBe("Changed");
+  });
+
+  it("drops the selection on the first Escape and closes the panel only on the next one", () => {
+    useMazeStore.getState().addCompositionElement("text");
+    useMazeStore.setState({ compositionPanelOpen: true });
+    render(<CompositionPanel />);
+    expect(useMazeStore.getState().selectedCompositionElementId).toBe("element_1");
+    fireEvent.keyDown(window, { key: "Escape" });
+    expect(useMazeStore.getState().selectedCompositionElementId).toBeNull();
+    expect(useMazeStore.getState().compositionPanelOpen).toBe(true);
+    fireEvent.keyDown(window, { key: "Escape" });
+    expect(useMazeStore.getState().compositionPanelOpen).toBe(false);
+  });
+
+  it("offers only the name for a maze area", () => {
+    render(<CompositionPanel />);
+    fireEvent.click(screen.getByRole("button", { name: m["composition.add_area"]() }));
+    fireEvent.click(screen.getByRole("button", { name: m["composition.area_dialog.add"]() }));
     fireEvent.click(screen.getByRole("button", { name: m["composition.edit"]() }));
-    const input = screen.getByRole("textbox");
-    fireEvent.change(input, { target: { value: "Dropped" } });
-    fireEvent.keyDown(input, { key: "Escape" });
-    expect(screen.queryByRole("textbox")).toBeNull();
-    expect(useMazeStore.getState().compositions[0].elements[0].name).toBe(before);
+    expect(document.querySelector("textarea")).toBeNull();
+    expect(screen.queryByTestId("composition-text-weight")).toBeNull();
   });
 
   it("moves, hides and locks through the row actions, and a locked row cannot be edited, moved or deleted", () => {
-    for (let i = 0; i < 2; i++) useMazeStore.getState().addCompositionElement("test_text");
+    for (let i = 0; i < 2; i++) useMazeStore.getState().addCompositionElement("text");
     render(<CompositionPanel />);
     const elements = () => useMazeStore.getState().compositions[0].elements;
     const topRow = () => screen.getAllByTestId("composition-row")[0];
@@ -87,7 +151,7 @@ describe("CompositionPanel (GitHub issue #1099)", () => {
   });
 
   it("deletes only after the confirmation", () => {
-    useMazeStore.getState().addCompositionElement("test_text");
+    useMazeStore.getState().addCompositionElement("text");
     render(<CompositionPanel />);
     const elements = () => useMazeStore.getState().compositions[0].elements;
     fireEvent.click(screen.getByRole("button", { name: m["composition.remove"]() }));

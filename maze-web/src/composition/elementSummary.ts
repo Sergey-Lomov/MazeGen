@@ -3,7 +3,7 @@ import * as m from "~/paraglide/messages";
 import type { CompositionElement } from "./compositionModel";
 import { mazeAreaCellCount } from "./mazeArea";
 import { MAZE_AREA_TYPE_ID, type MazeAreaData } from "./mazeAreaData";
-import { TEST_TEXT_TYPE, type TestTextData } from "./elementTypes";
+import { TEXT_TYPE_ID, type TextData } from "./textData";
 
 /** The muted second line of an element's list cell: its kind, then what tells one element of that kind from another
  *  (the size in cells of a maze area, the text itself in quotes). An area that does not resolve shows only its kind. */
@@ -13,8 +13,8 @@ export function elementSummary(element: CompositionElement, state: MazeStore): s
       const cells = mazeAreaCellCount(state, element.data as MazeAreaData);
       return cells === null ? m["composition.type.maze_area"]() : m["composition.summary.maze_area"]({ cells });
     }
-    case TEST_TEXT_TYPE.id:
-      return m["composition.summary.text"]({ text: (element.data as TestTextData).text });
+    case TEXT_TYPE_ID:
+      return m["composition.summary.text"]({ text: (element.data as TextData).text.replace(/\s*\n\s*/g, " ") });
     default:
       return "";
   }

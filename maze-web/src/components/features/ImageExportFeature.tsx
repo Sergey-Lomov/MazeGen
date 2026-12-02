@@ -1,4 +1,4 @@
-import { useRef, useState, type CSSProperties } from "react";
+import { useEffect, useRef, useState, type CSSProperties } from "react";
 import { useMazeStore } from "../../store/mazeStore";
 import type { RenderModeId, ExportFormatId, PngExportSettings } from "../../store/mazeStore";
 import { Button } from "../Button";
@@ -48,6 +48,12 @@ export function ImageExportFeature({ onExportPng, onFocusTeleportConnector = () 
   const teleportConnectorEdit = useMazeStore((s) => s.teleportConnectorEdit);
   const finishTeleportConnectorEdit = useMazeStore((s) => s.finishTeleportConnectorEdit);
   const [pendingDownload, setPendingDownload] = useState<{ kind: "png" | "style"; defaultBaseName: string; extension: string } | null>(null);
+
+  // Opening the feature shows the active renderer's settings panel at once, unless a panel is already open.
+  useEffect(() => {
+    const state = useMazeStore.getState();
+    if (state.activeRenderMode !== null && state.openRenderModeSettings === null && state.openExportFormatSettings === null) state.setOpenRenderModeSettings(state.activeRenderMode);
+  }, []);
 
   function handleClick(mode: RenderModeId) {
     if (mode !== activeRenderMode) setActiveRenderMode(mode);

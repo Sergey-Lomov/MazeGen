@@ -75,6 +75,9 @@ export const R = {
   floorLabelOn: (_, s) => s.floorLabel?.enabled !== false,
   floorLabelIndexMode: (_, s) => s.floorLabel?.labelMode === "index",
   floorLabelBackground: (_, s) => s.floorLabel?.backgroundShape !== "none",
+  /** The plate has rounded corners of its own: a capsule is rounded by half its height, nothing to set. */
+  floorLabelRounding: (_, s) => s.floorLabel?.backgroundShape !== "none" && s.floorLabel?.backgroundShape !== "capsule",
+  floorLabelSlanted: (_, s) => s.floorLabel?.backgroundShape === "parallelogram",
   /** The background plate has an outline — the border color matters only then. */
   floorLabelBorder: (_, s) => s.floorLabel?.backgroundShape !== "none" && (s.floorLabel?.borderWidth ?? 1) > 0,
   /** The random wall color palette replaces the single wall color (GitHub issue #965). */

@@ -1,8 +1,8 @@
 import * as m from "~/paraglide/messages";
 import type { CompositionState } from "./compositionTypes";
 import type { MazeStore } from "../store/storeTypes";
-import { assertNumber, assertObject, assertString } from "../validation/validatePrimitives";
 import { MAZE_AREA_TYPE_ID, validateMazeAreaData } from "./mazeAreaData";
+import { TEXT_TYPE_ID, defaultTextData, validateTextData } from "./textData";
 
 /** A kind of composition element. Adding a type means adding one entry to `ELEMENT_TYPES` and its display factory to
  *  `COMPOSITION_ELEMENT_DISPLAYS` (`pixi/imageExport/compositionElementDisplays.ts`): the list panel, the composition
@@ -24,43 +24,13 @@ export interface CompositionElementType {
   needsInit?: boolean;
 }
 
-/** Data of the test text type: one line of text at a position of the main canvas, in its world units. */
-export interface TestTextData {
-  x: number;
-  y: number;
-  text: string;
-  fontSize: number;
-  /** `#RRGGBB`. */
-  color: string;
-}
-
-const COLOR_PATTERN = /^#[0-9a-fA-F]{6}$/;
-const TEST_TEXT_COLORS = ["#4f8cff", "#ff9f43", "#2ecc71", "#e74c3c", "#9b59b6"];
-
-/** Stand-in element until the real types arrive (GitHub issues #1100 to #1103, the text element is #1101): it lets the
- *  list, the main canvas and the project file be exercised end to end. */
-export const TEST_TEXT_TYPE: CompositionElementType = {
-  id: "test_text",
-  label: () => m["composition.type.test_text"](),
-  defaultName: (ordinal) => m["composition.element.default_name.test_text"]({ number: ordinal }),
-  createData: (ordinal) => {
-    const step = 40 * ((ordinal - 1) % 8);
-    return {
-      x: 20 + step,
-      y: 20 + step,
-      text: m["composition.element.default_name.test_text"]({ number: ordinal }),
-      fontSize: 24,
-      color: TEST_TEXT_COLORS[(ordinal - 1) % TEST_TEXT_COLORS.length],
-    } satisfies TestTextData;
-  },
-  validateData: (raw, path) => {
-    const obj = assertObject(raw, path);
-    const color = assertString(obj.color, `${path}.color`);
-    if (!COLOR_PATTERN.test(color)) throw new Error(`Expected ${path}.color to be #RRGGBB`);
-    const fontSize = assertNumber(obj.fontSize, `${path}.fontSize`);
-    if (!(fontSize > 0)) throw new Error(`Expected ${path}.fontSize to be positive`);
-    return { x: assertNumber(obj.x, `${path}.x`), y: assertNumber(obj.y, `${path}.y`), text: assertString(obj.text, `${path}.text`), fontSize, color } satisfies TestTextData;
-  },
+/** Free text on the main canvas (GitHub issue #1101): multiline, in a frame of its own size, rotatable. */
+export const TEXT_TYPE: CompositionElementType = {
+  id: TEXT_TYPE_ID,
+  label: () => m["composition.type.text"](),
+  defaultName: (ordinal) => m["composition.element.default_name.text"]({ number: ordinal }),
+  createData: (ordinal) => defaultTextData(ordinal, m["composition.element.default_name.text"]({ number: ordinal })),
+  validateData: validateTextData,
 };
 
 /** A floor or a part of it enclosed by gluings (GitHub issue #1100). Added from the area dialog, which fixes the floor, the
@@ -76,7 +46,7 @@ export const MAZE_AREA_TYPE: CompositionElementType = {
   needsInit: true,
 };
 
-export const ELEMENT_TYPES: readonly CompositionElementType[] = [TEST_TEXT_TYPE, MAZE_AREA_TYPE];
+export const ELEMENT_TYPES: readonly CompositionElementType[] = [TEXT_TYPE, MAZE_AREA_TYPE];
 
 export function resolveElementType(id: string): CompositionElementType | null {
   return ELEMENT_TYPES.find((t) => t.id === id) ?? null;

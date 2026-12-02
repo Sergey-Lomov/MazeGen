@@ -111,7 +111,7 @@ export function collectTextFitEntries(
     }
   }
 
-  // The floor label is a fixed rectangular/parallelogram plate centered on every floor. Its
+  // The floor label is a fixed rectangular/parallelogram/capsule plate centered on every floor. Its
   // parallelogram geometry is passed through to text-fit checks so slanted edges are respected.
   const floorLabel = settings.floorLabel;
   if (floorLabel.enabled && floorLabel.backgroundShape !== "none") {
@@ -124,6 +124,7 @@ export function collectTextFitEntries(
       plateWidth: floorLabel.width,
       plateHeight: floorLabel.height,
       plateShape: floorLabel.backgroundShape,
+      plateSkew: floorLabel.skew,
       fontSize: floorLabel.textSize,
       margin: floorLabel.textMargin,
       nodes: [],
@@ -223,7 +224,7 @@ function computeTextFitItems(
       }
       result[entry.kind].push({
         text: entry.text, font: entry.font, shape: entry.shape, plateSize: entry.plateSize,
-        plateWidth: entry.plateWidth, plateHeight: entry.plateHeight, plateShape: entry.plateShape, margin: entry.margin,
+        plateWidth: entry.plateWidth, plateHeight: entry.plateHeight, plateShape: entry.plateShape, plateSkew: entry.plateSkew, margin: entry.margin,
       });
     }
   }

@@ -1,4 +1,5 @@
 import type { ParamDescriptor } from "./parameterLinks";
+import type { TextPlateShape } from "./imageExportTypes";
 import { isSchemaPathActive, type LinkMode } from "./parameterLinkSchema";
 
 /** Maze-derived flags that gate whole sections/subsections of the render-mode settings panels
@@ -57,7 +58,7 @@ export interface ParamActivitySettings {
   oneWayPattern?: string;
   startOpening?: { mode?: string; pattern?: string };
   finishOpening?: { mode?: string; pattern?: string };
-  floorLabel?: { enabled: boolean; labelMode: "index" | "title"; backgroundShape: "none" | "rectangle" | "parallelogram"; borderWidth?: number };
+  floorLabel?: { enabled: boolean; labelMode: "index" | "title"; backgroundShape: TextPlateShape; borderWidth?: number };
   randomWallColorMode?: "off" | "per_pass" | "per_segment";
 }
 

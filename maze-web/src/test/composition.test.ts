@@ -2,8 +2,8 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { useMazeStore } from "../store/mazeStore";
 import { defaultCompositionState, compositionTransientUi } from "../store/slices/compositionSlice";
 import { parseAndValidate, serializeProject } from "../store/projectExport";
-import { Container } from "pixi.js";
-import { ELEMENT_TYPES, TEST_TEXT_TYPE, compositionShowsMaze, floorPictureShown } from "../composition/elementTypes";
+import { Container, Graphics } from "pixi.js";
+import { ELEMENT_TYPES, TEXT_TYPE, compositionShowsMaze, floorPictureShown } from "../composition/elementTypes";
 import { CompositionLayer } from "../pixi/imageExport/CompositionLayer";
 import { makeState } from "./projectExportKit";
 import { MAZE_AREA_TYPE_ID } from "../composition/mazeAreaData";
@@ -11,14 +11,15 @@ import * as m from "~/paraglide/messages";
 
 const store = () => useMazeStore.getState();
 const elements = () => store().compositions.find((c) => c.id === store().activeCompositionId)!.elements;
-const PLACEHOLDER = TEST_TEXT_TYPE.id;
+const PLACEHOLDER = TEXT_TYPE.id;
 const MAZE_TYPE_ID = "test_maze";
+const noMargin = () => ({ left: 0, right: 0, top: 0, bottom: 0 });
 
 // The real display needs an installed MSDF font; the layer's ordering is what is under test here.
 vi.mock("../pixi/imageExport/compositionElementDisplays", async () => {
   const { Container: PixiContainer } = await import("pixi.js");
   const display = (data: unknown) => Object.assign(new PixiContainer(), { label: (data as { text: string }).text });
-  return { COMPOSITION_ELEMENT_DISPLAYS: { test_text: display } };
+  return { COMPOSITION_ELEMENT_DISPLAYS: { text: display } };
 });
 
 describe("composition slice (GitHub issue #1099)", () => {
@@ -118,8 +119,8 @@ describe("composition layer on the main canvas", () => {
   it("shows visible elements of the active composition in z-order and follows the store", () => {
     useMazeStore.setState({ ...defaultCompositionState(), ...compositionTransientUi, openCard: "image_export" });
     const parent = new Container();
-    const layer = new CompositionLayer(parent);
-    for (let i = 0; i < 3; i++) store().addCompositionElement(TEST_TEXT_TYPE.id);
+    const layer = new CompositionLayer(parent, noMargin);
+    for (let i = 0; i < 3; i++) store().addCompositionElement(TEXT_TYPE.id);
     store().setCompositionElementVisible("element_2", false);
     expect(colorsOf(parent)).toEqual(["Text 1", "Text 3"]);
     store().moveCompositionElement("element_1", 2);
@@ -129,10 +130,31 @@ describe("composition layer on the main canvas", () => {
     layer.destroy();
   });
 
+  it("outlines the frame of the selected element in the focus blue, and nothing for a hidden or no selection", () => {
+    useMazeStore.setState({ ...defaultCompositionState(), ...compositionTransientUi, openCard: "image_export" });
+    const parent = new Container();
+    const layer = new CompositionLayer(parent, noMargin);
+    const selection = () => parent.children.find((c) => c instanceof Graphics) as Graphics;
+    const outlined = () => selection().context.instructions.length > 0;
+    expect(outlined()).toBe(false);
+    store().addCompositionElement(TEXT_TYPE.id);
+    expect(outlined()).toBe(true);
+    expect(selection().bounds.maxX - selection().bounds.minX).toBeGreaterThan(0);
+    const stroke = selection().context.instructions.find((i) => i.action === "stroke") as { data: { style: { color: number } } };
+    expect(stroke.data.style.color).toBe(0x4a9eff);
+    store().selectCompositionElement(null);
+    expect(outlined()).toBe(false);
+    store().selectCompositionElement("element_1");
+    expect(outlined()).toBe(true);
+    store().setCompositionElementVisible("element_1", false);
+    expect(outlined()).toBe(false);
+    layer.destroy();
+  });
+
   it("reuses an element's display across a rename, a lock and a reorder, and rebuilds it when its data changes", () => {
     useMazeStore.setState({ ...defaultCompositionState(), ...compositionTransientUi, openCard: "image_export" });
     const parent = new Container();
-    const layer = new CompositionLayer(parent);
+    const layer = new CompositionLayer(parent, noMargin);
     for (let i = 0; i < 2; i++) store().addCompositionElement(PLACEHOLDER);
     const displays = () => [...parent.children[0].children];
     const [bottom, top] = displays();
@@ -157,7 +179,7 @@ describe("composition layer on the main canvas", () => {
   it("destroys the display of a hidden element and rebuilds it when shown again", () => {
     useMazeStore.setState({ ...defaultCompositionState(), ...compositionTransientUi, openCard: "image_export" });
     const parent = new Container();
-    const layer = new CompositionLayer(parent);
+    const layer = new CompositionLayer(parent, noMargin);
     store().addCompositionElement(PLACEHOLDER);
     const [first] = parent.children[0].children;
     store().setCompositionElementVisible("element_1", false);
@@ -171,7 +193,7 @@ describe("composition layer on the main canvas", () => {
     useMazeStore.setState({ ...defaultCompositionState(), ...compositionTransientUi, openCard: "generation" });
     store().addCompositionElement(PLACEHOLDER);
     const parent = new Container();
-    const layer = new CompositionLayer(parent);
+    const layer = new CompositionLayer(parent, noMargin);
     expect(colorsOf(parent)).toEqual([]);
     useMazeStore.setState({ openCard: "image_export" });
     expect(colorsOf(parent)).toHaveLength(1);
@@ -183,9 +205,9 @@ describe("composition layer on the main canvas", () => {
   it("stops following the store once destroyed", () => {
     useMazeStore.setState({ ...defaultCompositionState(), ...compositionTransientUi });
     const parent = new Container();
-    const layer = new CompositionLayer(parent);
+    const layer = new CompositionLayer(parent, noMargin);
     layer.destroy();
-    expect(() => store().addCompositionElement(TEST_TEXT_TYPE.id)).not.toThrow();
+    expect(() => store().addCompositionElement(TEXT_TYPE.id)).not.toThrow();
   });
 
   it("has a display factory and a unique id for every registered element type", async () => {
@@ -206,7 +228,7 @@ describe("maze picture on the composition canvas", () => {
     expect(compositionShowsMaze(stateWith())).toBe(false);
     expect(compositionShowsMaze(stateWith(element(PLACEHOLDER)))).toBe(false);
     expect(compositionShowsMaze(stateWith(element(MAZE_TYPE_ID)))).toBe(false);
-    const mazeType = { ...TEST_TEXT_TYPE, id: MAZE_TYPE_ID, rendersMaze: true };
+    const mazeType = { ...TEXT_TYPE, id: MAZE_TYPE_ID, rendersMaze: true };
     const resolve = (id: string) => (id === MAZE_TYPE_ID ? mazeType : null);
     expect(compositionShowsMaze(stateWith(element(MAZE_TYPE_ID)), resolve)).toBe(true);
     expect(compositionShowsMaze(stateWith(element(MAZE_TYPE_ID, false)), resolve)).toBe(false);
@@ -271,10 +293,12 @@ describe("composition in the project file", () => {
     };
     expect(withMutation((s) => { s.compositions = []; })).toThrow(/at least one composition/);
     expect(withMutation((s) => { s.activeCompositionId = "missing"; })).toThrow(/activeCompositionId/);
-    const element = { id: "e", type: PLACEHOLDER, name: "E", visible: true, locked: false, data: { x: 0, y: 0, text: "T", fontSize: 10, color: "#000000" } };
+    const element = { id: "e", type: PLACEHOLDER, name: "E", visible: true, locked: false, data: { x: 0, y: 0, width: 50, height: 20, rotation: 0, text: "T", font: { family: "", weight: 400 }, fontSize: 10, color: "#000000", align: "top_left", textMargin: 1, backgroundShape: "none", cornerRadius: 3, skew: 20, gap: 0, borderWidth: 0, fillColor: 0, borderColor: 0 } };
     expect(withMutation((s) => { s.compositions[0].elements = [{ ...element, type: "mystery" }]; })).toThrow(/unknown composition element type "mystery"/);
     expect(withMutation((s) => { s.compositions[0].elements = [element, element]; })).toThrow(/Duplicate composition element id/);
-    expect(withMutation((s) => { s.compositions[0].elements = [{ ...element, data: { ...element.data, color: "red" } }]; })).toThrow(/color/);
+    expect(withMutation((s) => { s.compositions[0].elements = [{ ...element, data: "not an object" }]; })).toThrow(/data/);
+    // A bad field in the data is read leniently (the text data takes its default), not rejected.
+    expect(withMutation((s) => { s.compositions[0].elements = [{ ...element, data: { ...element.data, color: "red" } }]; })).not.toThrow();
   });
 
   it("loads the saved compositions and resets the transient selection", async () => {

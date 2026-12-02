@@ -3,6 +3,7 @@ import type { MazeStore } from "../storeTypes";
 import type { CompositionState, CompositionActions } from "../../composition/compositionTypes";
 import { emptyComposition, withElementAdded, withElementMoved, withElementPatched, withElementRemoved, type Composition } from "../../composition/compositionModel";
 import { resolveElementType } from "../../composition/elementTypes";
+import { MAZE_AREA_TYPE_ID, type MazeAreaData } from "../../composition/mazeAreaData";
 
 /** Resting value of the composition selection and panel; loading a project resets them. */
 export const compositionTransientUi = {
@@ -12,12 +13,19 @@ export const compositionTransientUi = {
 
 export const DEFAULT_COMPOSITION_ID = "composition_1";
 
-export function defaultCompositionState(): Pick<CompositionState, "compositions" | "activeCompositionId" | "nextCompositionNumber" | "nextElementNumber"> {
+/** The state of a new project. With `firstFloor` the composition starts with one element: the whole of that floor, named after it
+ *  (a new project starts showing its maze); without it the composition is empty. */
+export function defaultCompositionState(firstFloor?: { id: string; title: string }): Pick<CompositionState, "compositions" | "activeCompositionId" | "nextCompositionNumber" | "nextElementNumber"> {
+  const composition = emptyComposition(DEFAULT_COMPOSITION_ID, "Composition 1");
+  if (firstFloor) {
+    const data: MazeAreaData = { floorId: firstFloor.id, area: null, offset: { x: 0, y: 0 } };
+    composition.elements.push({ id: "element_1", type: MAZE_AREA_TYPE_ID, name: firstFloor.title, visible: true, locked: false, data });
+  }
   return {
-    compositions: [emptyComposition(DEFAULT_COMPOSITION_ID, "Composition 1")],
+    compositions: [composition],
     activeCompositionId: DEFAULT_COMPOSITION_ID,
     nextCompositionNumber: 2,
-    nextElementNumber: 1,
+    nextElementNumber: firstFloor ? 2 : 1,
   };
 }
 
@@ -69,6 +77,18 @@ export const createCompositionSlice: StateCreator<MazeStore, [], [], Composition
     const target = activeOf(s)?.elements.find((e) => e.id === elementId);
     if (!target || target.locked || trimmed === "" || trimmed === target.name) return {};
     return editActive(s, (c) => withElementPatched(c, elementId, { name: trimmed }));
+  }),
+  updateCompositionElementData: (elementId, data) => set((s) => {
+    const target = activeOf(s)?.elements.find((e) => e.id === elementId);
+    const type = target && resolveElementType(target.type);
+    if (!target || !type || target.locked) return {};
+    let valid: unknown;
+    try {
+      valid = type.validateData(data, "data");
+    } catch {
+      return {};
+    }
+    return editActive(s, (c) => withElementPatched(c, elementId, { data: valid }));
   }),
   setCompositionElementVisible: (elementId, visible) => set((s) => editActive(s, (c) => withElementPatched(c, elementId, { visible }))),
   setCompositionElementLocked: (elementId, locked) => set((s) => editActive(s, (c) => withElementPatched(c, elementId, { locked }))),

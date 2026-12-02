@@ -50,7 +50,7 @@ export function withElementMoved(composition: Composition, elementId: string, to
 }
 
 /** Patches one element; a patch that changes nothing returns the same composition, so subscribers (the canvas layer) do not rebuild. */
-export function withElementPatched(composition: Composition, elementId: string, patch: Partial<Pick<CompositionElement, "name" | "visible" | "locked">>): Composition {
+export function withElementPatched(composition: Composition, elementId: string, patch: Partial<Pick<CompositionElement, "name" | "visible" | "locked" | "data">>): Composition {
   const target = composition.elements.find((e) => e.id === elementId);
   if (!target || (Object.keys(patch) as (keyof typeof patch)[]).every((k) => target[k] === patch[k])) return composition;
   return { ...composition, elements: composition.elements.map((e) => (e.id === elementId ? { ...e, ...patch } : e)) };

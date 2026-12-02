@@ -1,4 +1,4 @@
-import { useState, type CSSProperties } from "react";
+import { useCallback, useEffect, useState, type CSSProperties } from "react";
 import { Eye, EyeOff, Lock, LockOpen } from "lucide-react";
 import { useMazeStore } from "../../store/mazeStore";
 import { SidePanel } from "../SidePanel";
@@ -7,14 +7,15 @@ import { Stack } from "../Layout";
 import { Button } from "../Button";
 import { ListCell, ListCellAction } from "../ListCell";
 import { EditIconButton } from "../EditIconButton";
-import { ui, radius, typography, spacing } from "../../styles/theme";
-import { sharedStyles } from "../../styles/shared";
+import { ui, typography, spacing } from "../../styles/theme";
 import { ELEMENT_TYPES, resolveElementType } from "../../composition/elementTypes";
 import { elementProblem } from "../../composition/elementProblems";
 import { elementSummary } from "../../composition/elementSummary";
 import { WarningIcon } from "../WarningIcon";
 import { MazeAreaDialog } from "./MazeAreaDialog";
+import { CompositionElementEditPanel } from "./CompositionElementEditPanel";
 import { useShallow } from "zustand/react/shallow";
+import { claimEscape, escapePriority } from "../../keyboard/escapeResponder";
 import * as m from "~/paraglide/messages";
 
 /** Side panel of the export composition (GitHub issue #1099): the add buttons and the element list. The elements
@@ -26,12 +27,10 @@ export function CompositionPanel() {
   const addElement = useMazeStore((s) => s.addCompositionElement);
   const removeElement = useMazeStore((s) => s.removeCompositionElement);
   const moveElement = useMazeStore((s) => s.moveCompositionElement);
-  const renameElement = useMazeStore((s) => s.renameCompositionElement);
   const setVisible = useMazeStore((s) => s.setCompositionElementVisible);
   const setLocked = useMazeStore((s) => s.setCompositionElementLocked);
   const select = useMazeStore((s) => s.selectCompositionElement);
-  const [renamingId, setRenamingId] = useState<string | null>(null);
-  const [renameDraft, setRenameDraft] = useState("");
+  const [editingId, setEditingId] = useState<string | null>(null);
   const [pendingRemoveId, setPendingRemoveId] = useState<string | null>(null);
   const [areaDialogOpen, setAreaDialogOpen] = useState(false);
   // One message per element, `null` while it is fine; an element that cannot be drawn is marked in the list.
@@ -39,14 +38,22 @@ export function CompositionPanel() {
 
   const summaries = useMazeStore(useShallow((s) => (s.compositions.find((c) => c.id === s.activeCompositionId)?.elements ?? []).map((e) => elementSummary(e, s))));
 
+  // Escape first drops the selection (and with it the frame on the canvas); only the next one reaches the side panels and
+  // closes them. The claim outranks the panels' own (`escapePriority.panel`) and exists only while something is selected.
+  const hasSelection = selectedId !== null;
+  useEffect(() => {
+    if (!hasSelection) return;
+    return claimEscape(() => {
+      select(null);
+      return true;
+    }, escapePriority.transient);
+  }, [hasSelection, select]);
+
+  const closeEdit = useCallback(() => setEditingId(null), []);
+
   if (!composition) return null;
   const pendingRemove = composition.elements.find((e) => e.id === pendingRemoveId);
   const rows = composition.elements.map((element, index) => ({ element, index })).reverse();
-
-  function commitRename() {
-    if (renamingId !== null) renameElement(renamingId, renameDraft);
-    setRenamingId(null);
-  }
 
   return (
     <>
@@ -63,26 +70,7 @@ export function CompositionPanel() {
             current={element.id === selectedId}
             actionsPlacement="title"
             truncateTitle
-            title={renamingId === element.id ? (
-              <input
-                style={styles.titleInput}
-                name="composition-element-name"
-                aria-label={m["composition.rename"]()}
-                value={renameDraft}
-                autoFocus
-                onChange={(e) => setRenameDraft(e.target.value)}
-                onBlur={commitRename}
-                onClick={(e) => e.stopPropagation()}
-                onKeyDown={(e) => {
-                  if (e.key === "Enter") commitRename();
-                  if (e.key === "Escape") {
-                    // The panel must stay open: Escape only cancels the rename.
-                    e.preventDefault();
-                    setRenamingId(null);
-                  }
-                }}
-              />
-            ) : (
+            title={(
               <>
                 <span title={resolveElementType(element.type)?.label()}>{element.name}</span>
                 {problems[index] && <WarningIcon messages={[problems[index]!]} />}
@@ -105,8 +93,7 @@ export function CompositionPanel() {
                   disabled={element.locked}
                   onClick={(e) => {
                     e.stopPropagation();
-                    setRenamingId(element.id);
-                    setRenameDraft(element.name);
+                    setEditingId(element.id);
                   }}
                 />
                 <ListCellAction action="delete" title={m["composition.remove"]()} danger disabled={element.locked} onAction={() => setPendingRemoveId(element.id)} />
@@ -127,6 +114,7 @@ export function CompositionPanel() {
         </Button>
       </Stack>
     </SidePanel>
+    {editingId !== null && <CompositionElementEditPanel key={editingId} elementId={editingId} onClose={closeEdit} />}
     {areaDialogOpen && <MazeAreaDialog onClose={() => setAreaDialogOpen(false)} />}
     {pendingRemove && (
       <ConfirmModal
@@ -145,15 +133,6 @@ export function CompositionPanel() {
 const styles: Record<string, CSSProperties> = {
   list: { display: "flex", flexDirection: "column", borderTop: `1px solid ${ui.border.default}` },
   panelBody: { padding: spacing.groupGap },
-  titleInput: {
-    ...typography.body,
-    background: ui.bg.input,
-    border: `1px solid ${ui.border.strong}`,
-    borderRadius: radius.sm,
-    padding: sharedStyles.inputSm.padding,
-    width: 160,
-    minWidth: 0,
-  },
   empty: { ...typography.body, color: ui.text.secondary },
   summary: { ...typography.body, color: ui.text.disabled, flex: 1, minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" },
   fullWidth: { width: "100%" },

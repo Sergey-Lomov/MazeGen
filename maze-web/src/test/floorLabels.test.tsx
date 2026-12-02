@@ -8,7 +8,7 @@ import { DEFAULT_VECTOR_BY_WALLS_SETTINGS as BASE_WALLS_SETTINGS, DEFAULT_VECTOR
 import { DEFAULT_VECTOR_BY_WALLS_LINKS, DEFAULT_VECTOR_BY_CORRIDORS_LINKS } from "../store/slices/parameterLinksDefaults";
 import { convertFloorLabelPosition, floorLabelCenter, floorLabelPosition, floorLabelText, floorLabelTextX } from "../pixi/renderers/FloorLabelRenderer";
 import { FloorLabelDragController } from "../pixi/imageExport/FloorLabelDragController";
-import { requiredTextPlateDimensions, textOverflows } from "../pixi/textFit";
+import { capsuleHalfWidth, rectangularTextFrameHalfExtents, requiredTextPlateDimensions, textOverflows } from "../pixi/textFit";
 import { maxFittingFontSize } from "../pixi/textFit";
 import { FLOOR_LABEL_TEXT_SIZE_RANGE } from "../domain/renderConstants";
 import { computeTextFitItemsAcrossFloors, computeVectorByWallsWarningsAcrossFloors } from "../pixi/selectors/exportWarnings";
@@ -76,7 +76,8 @@ describe("export floor labels", () => {
 
   it("keeps aligned text inside the narrow part of a parallelogram", () => {
     const settings = { ...DEFAULT_VECTOR_BY_WALLS_SETTINGS.floorLabel, backgroundShape: "parallelogram" as const, textAlignment: "left" as const, width: 100, height: 40, textMargin: 5 };
-    expect(floorLabelTextX(settings, 200, { left: -15, right: 15 })).toBe(183.5);
+    // Usable half width 50 - 12.74 (skew 14.56 leaning in at the text rows) - 5.32 (the margin across the slanted side) = 31.94.
+    expect(floorLabelTextX(settings, 200, { left: -15, right: 15 })).toBeCloseTo(183.06, 2);
   });
 
   it("resolves all three per-floor positioning modes", () => {
@@ -409,6 +410,25 @@ describe("export floor labels", () => {
     expect(wideOnly).not.toBeNull();
     expect(dimensions!.width).toBeGreaterThan(wideOnly!.width);
     expect(dimensions!.height).toBe(wideOnly!.height);
+  });
+
+  it("fits text to a capsule's inscribed text area and to the parallelogram's margin across its slanted sides", () => {
+    const item = { text: "XXXXX", font: { family: "", weight: 400 } as const, shape: "square" as const, plateSize: 0, plateWidth: 120, plateHeight: 40, margin: 4 };
+    // Capsule: arc radius (40 - 8) / 2 = 16; the narrowest area is the inner width less the two arcs, and a flatter block is wider.
+    expect(rectangularTextFrameHalfExtents(120, 40, "capsule", 4)).toEqual({ hw: 56 - 16, hh: 16 });
+    expect(capsuleHalfWidth(120, 40, 4, 8)).toBeCloseTo(56 - 16 + Math.sqrt(16 * 16 - 8 * 8));
+    // The text's real outline is checked: a short text fits a capsule far above the narrowest rectangle's width.
+    const capsule = { ...item, plateShape: "capsule" as const };
+    expect(textOverflows(capsule, 12)).toBe(false);
+    // The fitted plate holds the text it was fitted to, for every shape and slant.
+    for (const plate of [{ plateShape: "capsule" as const }, { plateShape: "parallelogram" as const, plateSkew: 0 }, { plateShape: "parallelogram" as const, plateSkew: 45 }]) {
+      const fitted = requiredTextPlateDimensions([{ ...item, ...plate }], 24)!;
+      expect(textOverflows({ ...item, ...plate, plateWidth: fitted.width, plateHeight: fitted.height }, 24)).toBe(false);
+      expect(textOverflows({ ...item, ...plate, plateWidth: fitted.width - 6, plateHeight: fitted.height }, 24)).toBe(true);
+    }
+    // A steeper slant needs a wider plate.
+    const widthAt = (plateSkew: number) => requiredTextPlateDimensions([{ ...item, plateShape: "parallelogram", plateSkew }], 24)!.width;
+    expect(widthAt(45)).toBeGreaterThan(widthAt(10));
   });
 
   it("accounts for slanted parallelogram edges when fitting floor-label text", () => {

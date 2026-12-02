@@ -146,7 +146,7 @@ describe("ExportFrameOverlay — print anchor guard", () => {
       compositions: [{
         id: "c1",
         name: "c1",
-        elements: [{ id: "e1", type: "test_text", name: "t", visible: true, locked: false, data: { x, y: 0, text: "X", fontSize: 24, color: "#ff0000" } }],
+        elements: [{ id: "e1", type: "text", name: "t", visible: true, locked: false, data: { x, y: 0, width: 100, height: 40, rotation: 0, text: "X", font: { family: "", weight: 400 }, fontSize: 24, color: "#ff0000", align: "top_left", textMargin: 1, backgroundShape: "none", cornerRadius: 3, skew: 20, gap: 0, borderWidth: 0, fillColor: 0, borderColor: 0 } }],
       }],
       activeCompositionId: "c1",
     });

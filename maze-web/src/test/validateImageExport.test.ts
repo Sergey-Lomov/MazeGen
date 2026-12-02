@@ -458,6 +458,15 @@ describe("validateFloorLabelSettings", () => {
     expect(validateFloorLabelSettings({ textSize: 1, width: 1 }, "path", fallback)).toMatchObject({ textSize: 6, width: 20 });
   });
 
+  it("reads the plate shape (capsule included) and clamps the parallelogram skew, old files taking the default", () => {
+    const fallback = DEFAULT_VECTOR_BY_WALLS_SETTINGS.floorLabel;
+    expect(validateFloorLabelSettings({ backgroundShape: "capsule" }, "path", fallback).backgroundShape).toBe("capsule");
+    expect(validateFloorLabelSettings({ backgroundShape: "oval" }, "path", fallback).backgroundShape).toBe(fallback.backgroundShape);
+    expect(validateFloorLabelSettings({}, "path", fallback).skew).toBe(fallback.skew);
+    expect(validateFloorLabelSettings({ skew: 500 }, "path", fallback).skew).toBe(60);
+    expect(validateFloorLabelSettings({ skew: -5 }, "path", fallback).skew).toBe(0);
+  });
+
   it("defaults old projects to centered text and preserves valid alignment", () => {
     const fallback = DEFAULT_VECTOR_BY_WALLS_SETTINGS.floorLabel;
     expect(validateFloorLabelSettings({}, "path", fallback).textAlignment).toBe("center");

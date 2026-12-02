@@ -59,7 +59,7 @@ describe("maze areas of a floor (GitHub issue #1100)", () => {
     const element = (area: number | null) => ({ id: "e", type: MAZE_AREA_TYPE_ID, name: "E", visible: true, locked: false, data: { floorId: floorId(), area, offset: { x: 0, y: 0 } } });
     expect(elementProblem(element(1), state())).toBeNull();
     expect(elementProblem(element(2), state())).toBe(m["composition.area.problem.part_missing"]());
-    expect(elementProblem({ ...element(2), type: "test_text" }, state())).toBeNull();
+    expect(elementProblem({ ...element(2), type: "text" }, state())).toBeNull();
   });
 
   it("puts the first area where it lies and each next one to the right of the others, tops aligned", () => {
@@ -89,7 +89,7 @@ describe("composition list summary and bounds (GitHub issue #1100)", () => {
   const margin = () => ({ left: 0, right: 0, top: 0, bottom: 0 });
   const el = (id: string, type: string, data: unknown, visible = true) => ({ id, type, name: id, visible, locked: false, data });
   const area = (areaIndex: number | null, offset = { x: 0, y: 0 }) => el("a", MAZE_AREA_TYPE_ID, { floorId: floorId(), area: areaIndex, offset });
-  const text = (x: number, y: number, visible = true) => el("t", "test_text", { x, y, text: "Hi", fontSize: 10, color: "#ffffff" }, visible);
+  const text = (x: number, y: number, visible = true) => el("t", "text", { x, y, width: 50, height: 20, rotation: 0, text: "Hi", font: { family: "", weight: 400 }, fontSize: 10, color: "#ffffff", align: "top_left", textMargin: 1, backgroundShape: "none", cornerRadius: 3, skew: 20, gap: 0, borderWidth: 0, fillColor: 0, borderColor: 0 }, visible);
   const withComposition = (...elements: ReturnType<typeof el>[]) => {
     const s = defaultCompositionState();
     useMazeStore.setState({ ...s, compositions: [{ ...s.compositions[0], elements }] });

@@ -17,6 +17,7 @@ import { buildProjectActivity } from "./selectors/projectActivity";
 import type { ExportSettings } from "./selectors/colorFieldRegistry";
 import { isSchemaPathActive, schemaEntriesFor, type LinkMode } from "../store/parameterLinkSchema";
 import { getParamValue } from "../store/slices/parameterLinksEngine";
+import { TEXT_TYPE_ID, type TextData } from "../composition/textData";
 
 /** Fonts found under each settings node. Settings are updated immutably, so a subtree that did
  *  not change keeps its identity and is answered from here: a settings change that touches one slider
@@ -75,6 +76,19 @@ export function collectDrawnLabelFonts(state: MazeStore): Map<string, LabelFont>
     for (const path of DRAWN_FONT_PATHS[mode]) {
       if (!isSchemaPathActive(path, mode, activity, settings)) continue;
       for (const font of collectLabelFonts(getParamValue(settings, path)).values()) addFont(fonts, font);
+    }
+  }
+  for (const font of collectCompositionFonts(state).values()) addFont(fonts, font);
+  return fonts;
+}
+
+/** Fonts of the visible text elements of the compositions (GitHub issue #1101): they are drawn on the main canvas by the
+ *  export feature, so a project that opens with one must load and convert its font like any other text. */
+function collectCompositionFonts(state: MazeStore): Map<string, LabelFont> {
+  const fonts = new Map<string, LabelFont>();
+  for (const composition of state.compositions ?? []) {
+    for (const element of composition.elements) {
+      if (element.visible && element.type === TEXT_TYPE_ID) collectLabelFonts((element.data as TextData).font, fonts);
     }
   }
   return fonts;
@@ -166,6 +180,7 @@ export function installLabelFontSync(store: StoreApi<MazeStore>): () => void {
       && state.nodes === prev.nodes
       && state.edges === prev.edges
       && state.floors === prev.floors
+      && state.compositions === prev.compositions
     ) return;
     request(state);
   });

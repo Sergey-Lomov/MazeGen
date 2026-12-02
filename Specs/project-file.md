@@ -120,7 +120,7 @@ params change.
 
 ## Compositions (`compositions`)
 
-GitHub issue #1099. Required section `compositions: ProjectFileCompositions` (`types.ts`), specified in `Specs/composition.md`. Its introduction bumped `CURRENT_VERSION` to 7; a file of an older version fails with the usual `No migration for version <v>` error, and a version 7 file without the section is rejected. A project always has at least one composition.
+GitHub issue #1099. Required section `compositions: ProjectFileCompositions` (`types.ts`), specified in `Specs/composition.md`. Its introduction bumped `CURRENT_VERSION` to 7; a file of an older version fails with the usual `No migration for version <v>` error, and a version 7 file without the section is rejected. A project always has at least one composition. Reading policy: what refers to the maze or defines the file's structure (floor and area references, ids, element types) is read strictly and a bad value rejects the file; presentation (render settings, the look of a text element) is read leniently, a bad or missing value taking its default.
 
 ## Zones (`zones`)
 

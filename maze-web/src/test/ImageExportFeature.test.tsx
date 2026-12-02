@@ -41,6 +41,19 @@ beforeEach(() => {
 });
 
 describe("ImageExportFeature", () => {
+  it("opens the active renderer's settings panel when the feature opens, unless a panel is already open", () => {
+    useMazeStore.setState({ activeRenderMode: "vector_by_walls", openRenderModeSettings: null, openExportFormatSettings: null });
+    const first = render(<ImageExportFeature onExportPng={() => Promise.resolve(null)} />);
+    expect(useMazeStore.getState().openRenderModeSettings).toBe("vector_by_walls");
+    first.unmount();
+    useMazeStore.setState({ openRenderModeSettings: null, openExportFormatSettings: "png" });
+    render(<ImageExportFeature onExportPng={() => Promise.resolve(null)} />);
+    expect(useMazeStore.getState().openRenderModeSettings).toBeNull();
+    useMazeStore.setState({ activeRenderMode: null, openExportFormatSettings: null });
+    render(<ImageExportFeature onExportPng={() => Promise.resolve(null)} />);
+    expect(useMazeStore.getState().openRenderModeSettings).toBeNull();
+  });
+
   it("first click on an inactive mode both activates it AND opens its settings panel", () => {
     render(<ImageExportFeature onExportPng={() => Promise.resolve(null)} />);
     fireEvent.click(screen.getByRole("button", { name: m["image_export.mode.vector_by_walls.label"]() }));

@@ -1,5 +1,6 @@
 import type { MazeStore } from "../../store/storeTypes";
-import type { TestTextData } from "../../composition/elementTypes";
+import type { CompositionElement } from "../../composition/compositionModel";
+import { TEXT_TYPE_ID, textFrameCorners, type TextData } from "../../composition/textData";
 import type { MazeAreaData } from "../../composition/mazeAreaData";
 import { compositionShowsMaze } from "../../composition/elementTypes";
 import { resolveMazeArea } from "../../composition/mazeArea";
@@ -7,7 +8,6 @@ import { cellBounds } from "../../domain/tessellationGeometry";
 import { floorView } from "../floorView";
 import type { ExportMargin } from "../../domain/imageExport/exportMargins";
 import { activeFloorNodes, resolveCutPlan } from "./exportContent";
-import { testTextLayout } from "./testTextLayout";
 
 /** A box in the main canvas's world units. */
 export interface WorldBox {
@@ -24,11 +24,12 @@ export type BoundsState = MazeStore;
  *  (`COMPOSITION_ELEMENT_DISPLAYS`); a type without one has no bounds and does not take part in the fit. */
 type ElementBounds = (data: unknown, state: BoundsState, margin: () => ExportMargin) => WorldBox | null;
 
-/** The glyph ink of the line, as the display draws it (`testTextLayout`). */
-function testTextBounds(raw: unknown): WorldBox {
-  const d = raw as TestTextData;
-  const { width, height } = testTextLayout(d);
-  return { minX: d.x, minY: d.y, maxX: d.x + width, maxY: d.y + height };
+/** The text's frame, turned by its rotation: the box of its corners. The text itself may run outside the frame. */
+function textBounds(raw: unknown): WorldBox {
+  const corners = textFrameCorners(raw as TextData);
+  const xs = corners.map((c) => c.x);
+  const ys = corners.map((c) => c.y);
+  return { minX: Math.min(...xs), minY: Math.min(...ys), maxX: Math.max(...xs), maxY: Math.max(...ys) };
 }
 
 /** The cells of the area (the cut sheet's region for a whole floor with cut lines), grown by the mode's margin and moved
@@ -64,9 +65,18 @@ function mazeAreaBounds(raw: unknown, state: BoundsState, margin: () => ExportMa
 }
 
 const ELEMENT_BOUNDS: Record<string, ElementBounds> = {
-  test_text: testTextBounds,
+  [TEXT_TYPE_ID]: textBounds,
   maze_area: mazeAreaBounds,
 };
+
+/** The outline of the element's own frame, as a closed polygon in world units: a text's turned frame, the box of any other
+ *  element. `null` when the element draws nothing. It is what the canvas marks around the element selected in the list. */
+export function elementFrame(element: CompositionElement, state: BoundsState, margin: () => ExportMargin): { x: number; y: number }[] | null {
+  if (element.type === TEXT_TYPE_ID) return textFrameCorners(element.data as TextData);
+  const box = ELEMENT_BOUNDS[element.type]?.(element.data, state, margin);
+  if (!box) return null;
+  return [{ x: box.minX, y: box.minY }, { x: box.maxX, y: box.minY }, { x: box.maxX, y: box.maxY }, { x: box.minX, y: box.maxY }];
+}
 
 /** The box the whole active composition occupies on the main canvas: the union of its visible elements' pictures. `null`
  *  when no element draws anything, and also while the composition still shows the active floor's own picture
