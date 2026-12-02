@@ -319,6 +319,7 @@ export class VectorByWallsRenderer {
   private readonly floorContainer: Container;
   private readonly closedCellsContainer: Container;
   private readonly wallsContainer: Container;
+  private readonly openingsContainer: Container;
   private readonly splitJunctionContainer: Container;
   private readonly teleportContainer: Container;
   private readonly verticalContainer: Container;
@@ -406,6 +407,7 @@ export class VectorByWallsRenderer {
     this.closedCellsContainer = new Container();
     this.innerGridContainer = new Container();
     this.wallsContainer = new Container();
+    this.openingsContainer = new Container();
     this.splitJunctionContainer = new Container();
     this.teleportContainer = new Container();
     this.verticalContainer = new Container();
@@ -418,6 +420,8 @@ export class VectorByWallsRenderer {
     this.mazeContent.addChild(this.closedCellsContainer);
     this.mazeContent.addChild(this.innerGridContainer);
     this.mazeContent.addChild(this.wallsContainer);
+    // Own container above the walls: the wall renderers are created lazily, after this one, and would otherwise draw over the pointers.
+    this.mazeContent.addChild(this.openingsContainer);
     this.mazeContent.addChild(this.splitJunctionContainer);
     this.mazeContent.addChild(this.markerIndexGapContainer);
     this.mazeContent.addChild(this.teleportContainer);
@@ -434,7 +438,7 @@ export class VectorByWallsRenderer {
     this.closedCells = new VariantPool(() => new CellFillRenderer(this.closedCellsContainer));
     this.innerGrids = new VariantPool(() => new GridRenderer(this.innerGridContainer, "vector export inner grid"));
     this.walls = new VariantPool(() => new WallRenderer(this.wallsContainer));
-    this.openings = new WaypointOpeningRenderer(this.wallsContainer);
+    this.openings = new WaypointOpeningRenderer(this.openingsContainer);
     this.splitJunctions = new VariantPool(() => new SplitJunctionRenderer(this.splitJunctionContainer));
     this.teleports = new VariantPool(() => new TeleportRenderer(this.teleportContainer));
     this.verticalConnections = new VariantPool(() => new VerticalConnectionRenderer(this.verticalContainer));
@@ -492,6 +496,7 @@ export class VectorByWallsRenderer {
     this.closedCellsContainer.visible = visible;
     this.innerGridContainer.visible = visible && state.vectorByWallsSettings.showInnerGrid;
     this.wallsContainer.visible = visible;
+    this.openingsContainer.visible = visible;
     this.splitJunctionContainer.visible = visible;
     this.teleportContainer.visible = visible;
     this.verticalContainer.visible = visible;
@@ -550,7 +555,7 @@ export class VectorByWallsRenderer {
     const floorNodes = selectFloorScopedMaze(state.nodes, state.edges, state.floors, state.activeFloorId).nodes;
     const cellBounds = exactCellBounds(floorNodes, state.activeFieldConfig);
     return measureContentMargin(
-      [this.floorContainer, this.closedCellsContainer, this.wallsContainer, this.splitJunctionContainer, this.teleportContainer, this.verticalContainer, this.markersContainer, this.markerIndexGapContainer, this.markerIndexBodyContainer, this.floorLabelContainer],
+      [this.floorContainer, this.closedCellsContainer, this.wallsContainer, this.openingsContainer, this.splitJunctionContainer, this.teleportContainer, this.verticalContainer, this.markersContainer, this.markerIndexGapContainer, this.markerIndexBodyContainer, this.floorLabelContainer],
       cellBounds,
     );
   }
@@ -958,6 +963,7 @@ export class VectorByWallsRenderer {
     this.closedCellsContainer.destroy();
     this.innerGridContainer.destroy();
     this.wallsContainer.destroy();
+    this.openingsContainer.destroy();
     this.splitJunctionContainer.destroy();
     this.teleportContainer.destroy();
     this.verticalContainer.destroy();
