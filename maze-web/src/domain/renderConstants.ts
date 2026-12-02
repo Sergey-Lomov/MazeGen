@@ -50,6 +50,9 @@ export const ZONE_HUE_BASE_COLOR = 0x2b965b;
 export const GLUE_HOVER_LIGHTNESS = 10;
 export const EDGE_MARKER_SIZE_RANGE ={ min: 2, max: 40 } as const;
 export const TEXT_MARGIN_RANGE = { min: 0, max: 10, step: 0.5 } as const;
+/** Slant of a parallelogram text plate, in degrees from the vertical: the angle stays when the plate is resized. */
+export const PLATE_SKEW_RANGE = { min: 0, max: 60, step: 1 } as const;
+export const DEFAULT_PLATE_SKEW = 20;
 
 /** Corner radius (display units) of a highlighted warning polygon (topology warnings, connector warnings). */
 export const POLYGON_HIGHLIGHT_RADIUS = 3;

@@ -2,6 +2,7 @@ import { CoordinateWarningHighlight } from "../CoordinateWarningHighlight";
 import { Container, Graphics, type GraphicsContext } from "pixi.js";
 import { floorIdsWithCut } from "./exportContent";
 import { useMazeStore } from "../../store/mazeStore";
+import { liveState, type StateSource } from "../floorView";
 import { buildCorridorSegments, shortestCorridorFaceAcrossFloors, buildMazeMarkers, buildTeleportEdges, buildTeleportFloorInputs, buildSplitPassages, maxSplitNodeCount, selectFloorScopedMaze, selectNodeLevelResolver, selectVerticalPassagePairSet, buildVerticalConnectionMarkers, buildMarkerIndexLabels, markerIndexPlateFootprint, buildTeleportAvoidanceWaypoints, type CorridorSegment } from "../../domain/selectors/mazeSelectors";
 import { LABEL_FONT_LOADED_EVENT } from "../../domain/renderers/fontChoice";
 import type { ElevatorBadgeObstacle } from "../renderers/elevatorBadgeLayout";
@@ -71,7 +72,7 @@ type SplitOneWayStyle = { color: number; thickness: number; width: number; join:
  * comment. */
 export class VectorByCorridorsRenderer implements ModeRenderer {
   getTeleportConnectorPaths(): readonly import("../renderers/teleportConnectorRouting").ConnectorEditPath[] {
-    this.renderAll(useMazeStore.getState());
+    this.renderAll(this.source());
     return this.teleports.renderers.flatMap((renderer) => renderer.getConnectorPaths());
   }
   private readonly glueTabRenderer: GlueTabRenderer;
@@ -140,7 +141,7 @@ export class VectorByCorridorsRenderer implements ModeRenderer {
   private viewport: Viewport = { x: 0, y: 0, w: 0, h: 0, scale: 1 };
   private unsubscribe: (() => void) | null = null;
   private readonly rerenderLoadedFont = () => {
-    const state = useMazeStore.getState();
+    const state = this.source();
     if (state.openCard === "image_export") this.renderAll(state);
   };
 
@@ -183,7 +184,7 @@ export class VectorByCorridorsRenderer implements ModeRenderer {
   /** Contour tile shapes by key, kept across rebuilds so an edit only builds shapes it hasn't seen. */
   private readonly contourShapeCache: CorridorShapeCache = new Map();
 
-  constructor(root: Container) {
+  constructor(root: Container, private readonly source: StateSource = liveState) {
     window.addEventListener(LABEL_FONT_LOADED_EVENT, this.rerenderLoadedFont);
     this.backgroundGrid = new BackgroundGridLayer(root);
     this.glueTabRenderer = new GlueTabRenderer(this.backgroundGrid.glueTabs);
@@ -245,13 +246,14 @@ export class VectorByCorridorsRenderer implements ModeRenderer {
     this.warningHighlightContainer.addChildAt(coordinateWarningContainer, 1);
     this.coordinateWarning = new CoordinateWarningHighlight(coordinateWarningContainer, (state) => state.openCard === "image_export");
 
-    this.syncVisibility(useMazeStore.getState());
+    this.syncVisibility(this.source());
     this.subscribe();
   }
 
   private subscribe(): void {
-    let prev = useMazeStore.getState();
-    this.unsubscribe = useMazeStore.subscribe((state) => {
+    let prev = this.source();
+    this.unsubscribe = useMazeStore.subscribe((live) => {
+      const state = this.source === liveState ? live : this.source();
       const visibilityChanged = state.openCard !== prev.openCard;
       if (visibilityChanged) this.syncVisibility(state);
 
@@ -303,7 +305,7 @@ export class VectorByCorridorsRenderer implements ModeRenderer {
   onViewportChanged(x: number, y: number, w: number, h: number, scale: number): void {
     this.viewport = { x, y, w, h, scale };
     this.backgroundGrid.onViewportChanged(this.viewport);
-    const state = useMazeStore.getState();
+    const state = this.source();
     if (state.openCard === "image_export") {
       this.backgroundGrid.render(state.vectorByCorridorsSettings, state.activeFieldConfig);
     }
@@ -320,7 +322,7 @@ export class VectorByCorridorsRenderer implements ModeRenderer {
    *  The background fill/grid and warning highlight are excluded; glue tabs are included because
    *  they are exported artwork that can extend beyond the cells. */
   getRequiredExportMargin(): ExportMargin {
-    const state = useMazeStore.getState();
+    const state = this.source();
     if (state.nodes.length === 0) return { left: 0, right: 0, top: 0, bottom: 0 };
     this.renderAll(state);
 
@@ -351,7 +353,7 @@ export class VectorByCorridorsRenderer implements ModeRenderer {
   }
 
   getBackgroundColor(): number {
-    const state = useMazeStore.getState();
+    const state = this.source();
     return resolveBackgroundColor("vector_by_corridors", { vectorByWallsSettings: state.vectorByWallsSettings, vectorByCorridorsSettings: state.vectorByCorridorsSettings });
   }
 

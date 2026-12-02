@@ -376,7 +376,8 @@ export const LINK_SCHEMA = {
   ...prefixed("floorLabel", section(BOTH, { group: G.floorsBackground, active: and(R.multipleFloors, R.floorLabelOn, R.floorLabelBackground), update: "floorLabel" }, {
     width: f("number", "image_export.floors.width"),
     height: f("number", "image_export.floors.height"),
-    cornerRadius: f("number", "image_export.floors.corner_radius"),
+    cornerRadius: f("number", "image_export.floors.corner_radius", { active: R.floorLabelRounding }),
+    skew: f("number", "image_export.floors.skew", { active: R.floorLabelSlanted }),
     gap: f("number", "image_export.floors.gap"),
     borderWidth: f("number", "image_export.floors.border_width"),
     fillColor: f("color", "image_export.floors.color"),

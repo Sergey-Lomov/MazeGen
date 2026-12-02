@@ -1,3 +1,4 @@
+import type { RenderModeId } from "./imageExportTypes";
 import type { NodeDto, EdgeDto, NavNodeDto, NavEdgeDto, MazeStatisticsDto, RouteInfoDto, IssueDto, RuleParamDescriptor } from "../wasm/types";
 import type { DisplayOrientation, FieldConfig, FieldShape, PresetFieldShape, PresetFieldShapeName, TessellationConfig } from "../fieldConfig";
 import { hexOrientationOf, tessellationConfigOf, triOrientationOf } from "../fieldConfig";
@@ -653,7 +654,7 @@ export function buildResetDownstreamState() {
     postEditDraftEdges: null, postEditDraftTeleports: [], postEditTeleportPendingFrom: null,
     _nextPostEditTeleportId: 1, postEditDraftMeta: null, postEditEdges: null,
     postEditTeleportEdges: [], postEditMeta: null, postEditAnalytics: null, postEditRefreshError: null,
-    postEditDirty: false, mazeDirty: false, activeRenderMode: null, floorLabelDrag: null, openRenderModeSettings: null,
+    postEditDirty: false, mazeDirty: false, activeRenderMode: "vector_by_walls" as RenderModeId | null, floorLabelDrag: null, openRenderModeSettings: null,
     postEditDraftSplitPoints: {},
     postEditDraftVerticalPassages: [], postEditVerticalPassagePending: null,
     _nextPostEditVerticalPassageId: 1, postEditDraftElevators: [], postEditElevatorPending: null,

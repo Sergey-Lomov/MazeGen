@@ -628,7 +628,24 @@ export interface BadgeSettings extends MarkerAppearance, TextStyleFields {
   labelType: IndexLabelStyle;
 }
 
-export type FloorLabelBackgroundShape = "none" | "rectangle" | "parallelogram";
+export const TEXT_PLATE_SHAPES = ["none", "rectangle", "parallelogram", "capsule"] as const;
+export type TextPlateShape = (typeof TEXT_PLATE_SHAPES)[number];
+/** The backplate of a text: its shape and size, rounded corners (`cornerRadius`, not used by a capsule, which is rounded by half
+ *  its height), the parallelogram's slant (`skew`, degrees), the gap ring between plate and surface, the border and the
+ *  colors. Shared by the floor label and the composition text element (`drawTextPlate`); the text's own margin inside it is
+ *  `TextStyleFields.textMargin`. */
+export interface TextPlateStyle {
+  backgroundShape: TextPlateShape;
+  width: number;
+  height: number;
+  cornerRadius: number;
+  skew: number;
+  gap: number;
+  borderWidth: number;
+  fillColor: number;
+  borderColor: number;
+}
+export type FloorLabelBackgroundShape = TextPlateShape;
 export type FloorLabelMode = "index" | "title";
 
 export const FLOOR_LABEL_ANCHORS = [
@@ -646,20 +663,12 @@ export type FloorLabelPosition =
   | { mode: "free"; x: number; y: number };
 
 /** Label overlaid on the active floor for multi-floor mazes. */
-export interface FloorLabelSettings extends TextStyleFields {
+export interface FloorLabelSettings extends TextStyleFields, TextPlateStyle {
   textAlignment: TextHorizontalAlignment;
   enabled: boolean;
   labelMode: FloorLabelMode;
   prefix: string;
   labelType: IndexLabelStyle;
-  backgroundShape: FloorLabelBackgroundShape;
-  width: number;
-  height: number;
-  cornerRadius: number;
-  gap: number;
-  borderWidth: number;
-  fillColor: number;
-  borderColor: number;
   /** Placement is keyed by stable floor id, so floor reorder and rename preserve it. */
   positionsByFloorId: Record<string, FloorLabelPosition>;
 }

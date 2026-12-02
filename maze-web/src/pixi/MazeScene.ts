@@ -22,6 +22,8 @@ import { NO_MARGIN, resolveActiveCutPlan } from "./imageExport/exportContent";
 import { makeProjection } from "../domain/tessellationProjection";
 import type { TessellationProjection } from "../domain/tessellationProjection";
 import { useMazeStore } from "../store/mazeStore";
+import { floorPictureShown } from "../composition/elementTypes";
+import { compositionBounds } from "./imageExport/compositionBounds";
 import { backgroundImageEditMode, isFloorLabelDragActive, isTeleportConnectorEditActive } from "./sceneTypes";
 import type { ViewportListener, PointerHandler } from "./sceneTypes";
 import { SceneInteraction } from "./SceneInteraction";
@@ -119,6 +121,7 @@ export class MazeScene {
   private cutLinesContainer: Container;
   private hoverProvider: DefaultHoverProvider;
   private hoverCallback: ((info: HoverInfo | null) => void) | null = null;
+  private unsubscribeCompositionMaze: (() => void) | null = null;
   private viewportScaleCallback: ((scale: number) => void) | null = null;
   private lastSyncedViewport = { x: 0, y: 0, scale: 1 };
   private fieldSizeCallback: ((readout: FieldSizeReadout) => void) | null = null;
@@ -334,6 +337,10 @@ export class MazeScene {
     // Renderers react to store updates by editing Pixi objects, which the scheduler's render-group
     // hooks already pick up; this explicit request is the safety net for any update path they miss.
     this.unsubscribeRender = useMazeStore.subscribe(() => { this.renderScheduler.requestRender(); this.teleportConnectorEditController.render(); });
+    // The active floor's cut lines, creases and connector editing sit on its picture: hidden with it (GitHub issue #1099).
+    const syncCompositionMaze = (state: ReturnType<typeof useMazeStore.getState>): void => { this.cutLinesContainer.visible = floorPictureShown(state); };
+    syncCompositionMaze(useMazeStore.getState());
+    this.unsubscribeCompositionMaze = useMazeStore.subscribe(syncCompositionMaze);
     this.subscribeToEditField();
     this.subscribeToPreview();
     this.subscribeToQualityOpen();
@@ -724,11 +731,13 @@ export class MazeScene {
     const activeFloorIndex = Math.max(floors.findIndex((f) => f.id === activeFloorId), 0);
     const state = useMazeStore.getState();
     const activeMode = state.activeRenderMode;
-    const cutBounds = resolveActiveCutPlan(
-      state,
-      () => (activeMode ? this.imageExportRenderer.getModeRenderer(activeMode)?.getRequiredExportMargin() : undefined) ?? NO_MARGIN,
-    )?.bounds;
-    const { x, y, scale } = cutBounds
+    const modeMargin = () => (activeMode ? this.imageExportRenderer.getModeRenderer(activeMode)?.getRequiredExportMargin() : undefined) ?? NO_MARGIN;
+    // The composition replaces the active floor's picture, so the fit follows all of its elements, not one floor or cut sheet.
+    const compositionBox = openCard === "image_export" ? compositionBounds(state, modeMargin) : null;
+    const cutBounds = compositionBox ? undefined : resolveActiveCutPlan(state, modeMargin)?.bounds;
+    const { x, y, scale } = compositionBox
+      ? fitBoundsViewport(compositionBox, this.app.screen.width, this.app.screen.height)
+      : cutBounds
       ? fitBoundsViewport(cutBounds, this.app.screen.width, this.app.screen.height)
       : showsMaze
       ? fitMazeViewport(
@@ -758,6 +767,7 @@ export class MazeScene {
     this.unsubscribePreview?.();
     this.unsubscribeQualityOpen?.();
     this.unsubscribeQualityRules?.();
+    this.unsubscribeCompositionMaze?.();
     if (this.qualityRulesConfirmTimer !== null) clearTimeout(this.qualityRulesConfirmTimer);
     this.generationRenderer.destroy();
     this.tessellationRenderer.destroy();

@@ -1,4 +1,4 @@
-import { useRef, useState, type CSSProperties } from "react";
+import { useEffect, useRef, useState, type CSSProperties } from "react";
 import { useMazeStore } from "../../store/mazeStore";
 import type { RenderModeId, ExportFormatId, PngExportSettings } from "../../store/mazeStore";
 import { Button } from "../Button";
@@ -8,6 +8,7 @@ import { ui, inset, spacing } from "../../styles/theme";
 import { Stack } from "../Layout";
 import { SidePanel } from "../SidePanel";
 import { ExportTopologyPanel } from "./ExportTopologyPanel";
+import { CompositionPanel } from "./CompositionPanel";
 import { TeleportConnectorEditorPanel } from "./TeleportConnectorEditorPanel";
 import { RENDER_MODES, resolveRenderMode } from "./imageExportRegistry";
 import { EXPORT_FORMATS, resolveExportFormat } from "./exportFormatRegistry";
@@ -41,10 +42,18 @@ export function ImageExportFeature({ onExportPng, onFocusTeleportConnector = () 
   const pngExportSettings = useMazeStore((s) => s.pngExportSettings);
   const loadVisualPreset = useMazeStore((s) => s.loadVisualPreset);
   const presetInputRef = useRef<HTMLInputElement>(null);
+  const compositionPanelOpen = useMazeStore((s) => s.compositionPanelOpen);
+  const setCompositionPanelOpen = useMazeStore((s) => s.setCompositionPanelOpen);
   const exportTopologyOpen = useMazeStore((s) => s.exportTopologyOpen);
   const teleportConnectorEdit = useMazeStore((s) => s.teleportConnectorEdit);
   const finishTeleportConnectorEdit = useMazeStore((s) => s.finishTeleportConnectorEdit);
   const [pendingDownload, setPendingDownload] = useState<{ kind: "png" | "style"; defaultBaseName: string; extension: string } | null>(null);
+
+  // Opening the feature shows the active renderer's settings panel at once, unless a panel is already open.
+  useEffect(() => {
+    const state = useMazeStore.getState();
+    if (state.activeRenderMode !== null && state.openRenderModeSettings === null && state.openExportFormatSettings === null) state.setOpenRenderModeSettings(state.activeRenderMode);
+  }, []);
 
   function handleClick(mode: RenderModeId) {
     if (mode !== activeRenderMode) setActiveRenderMode(mode);
@@ -120,6 +129,16 @@ export function ImageExportFeature({ onExportPng, onFocusTeleportConnector = () 
 
       <div style={{ borderTop: `1px solid ${ui.border.default}` }} />
 
+      <Button
+        variant="secondary"
+        layoutStyle={{ width: "100%" }}
+        onClick={() => setCompositionPanelOpen(true)}
+      >
+        {m["composition.title"]()}
+      </Button>
+
+      <div style={{ borderTop: `1px solid ${ui.border.default}` }} />
+
       {EXPORT_FORMATS.map((format) => (
         <Stack key={format.id} gap="itemGap">
           {format.id === "png" && (
@@ -174,6 +193,7 @@ export function ImageExportFeature({ onExportPng, onFocusTeleportConnector = () 
         </SidePanel>
       )}
 
+      {compositionPanelOpen && <CompositionPanel />}
       {exportTopologyOpen && <ExportTopologyPanel />}
       {teleportConnectorEdit && <TeleportConnectorEditorPanel onClose={finishTeleportConnectorEdit} onFocusPath={onFocusTeleportConnector} />}
 

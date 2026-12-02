@@ -5,6 +5,7 @@ import type { RenderModeId } from "../../store/storeTypes";
 import type { ViewportListener } from "../sceneTypes";
 import type { ExportMargin } from "../../domain/imageExport/exportMargins";
 import type { ConnectorEditPath } from "../renderers/teleportConnectorRouting";
+import type { StateSource } from "../floorView";
 
 /** See `ModeRenderer.setRenderPass`. */
 export type RenderPass = "full" | "backdrop" | "content" | "overlay" | "foreground";
@@ -40,12 +41,13 @@ export interface ModeRenderer extends ViewportListener {
 /** Single place that switches on `RenderModeId` to build a mode's renderer instance — shared by
  * `ImageExportRenderer` (one live instance per active mode) and `PngExporter` (one temporary,
  * export-only instance, never sharing a container with the live one). Adding a new mode means
- * adding one case here — no other switch to keep in sync. */
-export function createModeRenderer(mode: RenderModeId, container: Container): ModeRenderer {
+ * adding one case here — no other switch to keep in sync. `source` is the state the renderer draws (the active floor by
+ * default; a floor view draws another floor, GitHub issue #1100). */
+export function createModeRenderer(mode: RenderModeId, container: Container, source?: StateSource): ModeRenderer {
   switch (mode) {
     case "vector_by_walls":
-      return new VectorByWallsRenderer(container);
+      return new VectorByWallsRenderer(container, source);
     case "vector_by_corridors":
-      return new VectorByCorridorsRenderer(container);
+      return new VectorByCorridorsRenderer(container, source);
   }
 }

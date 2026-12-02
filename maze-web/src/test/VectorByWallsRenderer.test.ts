@@ -466,6 +466,19 @@ describe("VectorByWallsRenderer", () => {
     expect(floor.render).toHaveBeenCalledWith(expect.anything(), secondFloorCfg);
   });
 
+  it("stacks the external-passage pointers above the walls, which are created lazily after them", () => {
+    currentState = baseState();
+    const renderer = new VectorByWallsRenderer({ addChild: vi.fn() } as never);
+    const { mazeContent, wallsContainer, openingsContainer } = renderer as unknown as {
+      mazeContent: { addChild: ReturnType<typeof vi.fn> };
+      wallsContainer: unknown;
+      openingsContainer: unknown;
+    };
+    const order = mazeContent.addChild.mock.calls.map(([child]) => child);
+    expect(order.indexOf(openingsContainer)).toBeGreaterThan(order.indexOf(wallsContainer));
+    expect(order.indexOf(wallsContainer)).toBeGreaterThanOrEqual(0);
+  });
+
   it("draws the cells of a zone with that zone's own settings (GitHub issue #1040)", () => {
     const nodes: NodeDto[] = [
       { id: 10, x: 0, y: 0, i: 0 },

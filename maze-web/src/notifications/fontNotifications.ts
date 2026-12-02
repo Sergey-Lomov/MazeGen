@@ -36,7 +36,7 @@ registerNotificationCode(FONT_CODES.conversionFailed, {
 });
 registerNotificationCode(FONT_CODES.glyphsMissing, {
   severity: "warning",
-  dedupParams: ["font", "chars"],
+  dedupParams: ["font"],
   message: (p) => m["fonts.glyphs_missing"]({ font: String(p.font), chars: String(p.chars) }),
 });
 registerNotificationCode(FONT_CODES.atlasFull, {

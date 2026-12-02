@@ -25,7 +25,7 @@ import { DEFAULT_MARKER_LAYOUT_MODE, DEFAULT_MARKER_SCALE } from "../../domain/s
 import { canvas } from "../../domain/colorTokens";
 import { DEFAULT_LABEL_FONT } from "../../domain/renderers/fontChoice";
 import { TILE_SIZE } from "../../domain/constants";
-import { AUTO_HUE_BASE_COLOR, DEFAULT_MARKER_TEXT_SIZE, DEFAULT_ELEVATOR_BADGE_TEXT_SIZE, DEFAULT_TEXT_MARGIN } from "../../domain/renderConstants";
+import { AUTO_HUE_BASE_COLOR, DEFAULT_MARKER_TEXT_SIZE, DEFAULT_ELEVATOR_BADGE_TEXT_SIZE, DEFAULT_TEXT_MARGIN, DEFAULT_PLATE_SKEW } from "../../domain/renderConstants";
 import { DEFAULT_MAZE_RENDER_STYLE, type MazeRenderStyle } from "../../domain/defaultMazeRenderStyle";
 import { propagate } from "./parameterLinksEngine";
 import { DEFAULT_VECTOR_BY_WALLS_LINKS, DEFAULT_VECTOR_BY_CORRIDORS_LINKS } from "./parameterLinksDefaults";
@@ -110,6 +110,7 @@ export const DEFAULT_FLOOR_LABEL_SETTINGS: FloorLabelSettings = {
   width: 72,
   height: 28,
   cornerRadius: 3,
+  skew: DEFAULT_PLATE_SKEW,
   gap: 8,
   borderWidth: 2,
   fillColor: 0xf0c900,

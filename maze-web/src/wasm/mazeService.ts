@@ -261,6 +261,14 @@ export interface TopologyInfo {
   contours: WireFoldEnd[][];
   /// Set when a boundary walk does not close (`contours` is then empty).
   contours_error?: TopologyErrorDto | null;
+  /// The parts of the floor enclosed by gluings (maze areas, GitHub issue #1100), by smallest cell; the floor itself is not listed.
+  areas: EnclosedAreaDto[];
+}
+
+/// One part of a floor enclosed by gluings: `index` names it among the floor's connected parts, `cells` are its wire points.
+export interface EnclosedAreaDto {
+  index: number;
+  cells: [number, number][];
 }
 
 /// One topology edit; applied as a whole or not at all (`runner::topology_edit::TopologyOp`).

@@ -4,10 +4,11 @@ import { FLOOR_LABEL_ANCHORS, type FloorLabelAnchor, type FloorLabelPosition, ty
 import { useMazeStore } from "../../store/mazeStore";
 import type { ColorField, ProjectColorEntry } from "../../pixi/selectors/projectColorsSelector";
 import { indent, spacing, typography } from "../../styles/theme";
-import { LinkedColorRow, LinkedSelectRow, LinkedSliderRow, LinkedTextFieldRow, LinkedToggleRow } from "./LinkedRows";
+import { LinkedSelectRow, LinkedSliderRow, LinkedTextFieldRow, LinkedToggleRow } from "./LinkedRows";
 import { LabelFontRow } from "./LabelFontRow";
+import { LINKED_ROWS, TextPlateRows, TextStyleRows } from "./TextSettingsRows";
 import { useGate } from "./LinkContext";
-import { FLOOR_LABEL_TEXT_SIZE_RANGE, FLOOR_LABEL_WIDTH_RANGE, TEXT_MARGIN_RANGE } from "../../domain/renderConstants";
+import { FLOOR_LABEL_TEXT_SIZE_RANGE, FLOOR_LABEL_WIDTH_RANGE } from "../../domain/renderConstants";
 import { SectionHeader } from "../SectionHeader";
 import { AutoFitButton } from "./TextFitContext";
 import { TextInput } from "../TextInput";
@@ -126,34 +127,35 @@ export function FloorLabelSection<P extends LinkPath>({ renderMode, settings, on
               onChange={(textAlignment) => onChange({ textAlignment })}
               linkTarget={null}
             />
-            <LinkedSliderRow label={m["image_export.floors.size"]()} value={settings.textSize} onChange={(textSize) => onChange({ textSize })} min={FLOOR_LABEL_TEXT_SIZE_RANGE.min} max={FLOOR_LABEL_TEXT_SIZE_RANGE.max} step={FLOOR_LABEL_TEXT_SIZE_RANGE.step} format={String} linkTarget={"floorLabel.textSize" as P} trailingAction={<AutoFitButton resolve={(ctx) => ctx.fitFor("floorLabel")} onApply={(textSize) => onChange({ textSize })} />} />
-            <LinkedSliderRow label={m["image_export.floors.padding"]()} value={settings.textMargin} onChange={(textMargin) => onChange({ textMargin })} min={TEXT_MARGIN_RANGE.min} max={TEXT_MARGIN_RANGE.max} step={TEXT_MARGIN_RANGE.step} format={String} linkTarget={"floorLabel.textMargin" as P} />
-            <LinkedColorRow label={m["image_export.floors.text_color"]()} color={settings.textColor} onChange={(textColor) => onChange({ textColor })} field={fields.text} defaultColor={defaults.text} priorityColors={priorities.text} linkTarget={"floorLabel.textColor" as P} />
+            <TextStyleRows
+              rows={LINKED_ROWS}
+              value={{ size: settings.textSize, margin: settings.textMargin, color: settings.textColor }}
+              onChange={(patch) => onChange({
+                ...(patch.size !== undefined && { textSize: patch.size }),
+                ...(patch.margin !== undefined && { textMargin: patch.margin }),
+                ...(patch.color !== undefined && { textColor: patch.color }),
+              })}
+              sizeRange={FLOOR_LABEL_TEXT_SIZE_RANGE}
+              sizeTrailing={<AutoFitButton resolve={(ctx) => ctx.fitFor("floorLabel")} onApply={(textSize) => onChange({ textSize })} />}
+              links={{ size: "floorLabel.textSize", margin: "floorLabel.textMargin", color: "floorLabel.textColor" }}
+              color={{ field: fields.text, defaultColor: defaults.text, priorityColors: priorities.text }}
+            />
           </div>}
           <SectionHeader label={m["image_export.floors.background_subsection"]()} expanded={expanded.backplate} onToggle={() => toggle("backplate")} />
           {expanded.backplate && <div style={styles.group}>
-            <LinkedSelectRow
-              label={m["image_export.floors.shape"]()}
-              value={settings.backgroundShape}
-              options={[
-                { value: "none", label: m["image_export.floors.shape_none"]() },
-                { value: "rectangle", label: m["image_export.floors.shape_rectangle"]() },
-                { value: "parallelogram", label: m["image_export.floors.shape_parallelogram"]() },
-              ]}
-              onChange={(backgroundShape) => onChange({ backgroundShape })}
-              linkTarget={null}
-            />
-            {hasBackground && (
-              <>
+            <TextPlateRows
+              rows={LINKED_ROWS}
+              plate={settings}
+              onChange={onChange}
+              details={hasBackground}
+              links={{ cornerRadius: "floorLabel.cornerRadius", skew: "floorLabel.skew", gap: "floorLabel.gap", borderWidth: "floorLabel.borderWidth", fillColor: "floorLabel.fillColor", borderColor: "floorLabel.borderColor" }}
+              fill={{ field: fields.fill, defaultColor: defaults.fill, priorityColors: priorities.fill }}
+              border={{ field: fields.border, defaultColor: defaults.border, priorityColors: priorities.border }}
+              sizeRows={<>
                 <LinkedSliderRow label={m["image_export.floors.width"]()} value={settings.width} onChange={(width) => onChange({ width: Math.round(width) })} min={FLOOR_LABEL_WIDTH_RANGE.min} max={FLOOR_LABEL_WIDTH_RANGE.max} step={FLOOR_LABEL_WIDTH_RANGE.step} format={String} linkTarget={"floorLabel.width" as P} trailingAction={<AutoFitButton resolve={(ctx) => clamp(ctx.fitFloorLabelWidth(), FLOOR_LABEL_WIDTH_RANGE.min, FLOOR_LABEL_WIDTH_RANGE.max)} onApply={(width) => onChange({ width })} tooltipTitle={m["image_export.floors.autofit_width_primary"]()} tooltipDescription={m["image_export.floors.autofit_width_tooltip"]()} />} />
                 <LinkedSliderRow label={m["image_export.floors.height"]()} value={settings.height} onChange={(height) => onChange({ height: Math.round(height) })} min={16} max={100} step={1} format={String} linkTarget={"floorLabel.height" as P} trailingAction={<AutoFitButton resolve={(ctx) => clamp(ctx.fitFloorLabelHeight(), 16, 100)} onApply={(height) => onChange({ height })} tooltipTitle={m["image_export.floors.autofit_height_primary"]()} tooltipDescription={m["image_export.floors.autofit_height_tooltip"]()} />} />
-                <LinkedSliderRow label={m["image_export.floors.corner_radius"]()} value={settings.cornerRadius} onChange={(cornerRadius) => onChange({ cornerRadius })} min={0} max={20} step={1} format={String} linkTarget={"floorLabel.cornerRadius" as P} />
-                <LinkedSliderRow label={m["image_export.floors.gap"]()} value={settings.gap} onChange={(gap) => onChange({ gap })} min={0} max={30} step={1} format={String} linkTarget={"floorLabel.gap" as P} />
-                <LinkedSliderRow label={m["image_export.floors.border_width"]()} value={settings.borderWidth} onChange={(borderWidth) => onChange({ borderWidth })} min={0} max={10} step={1} format={String} linkTarget={"floorLabel.borderWidth" as P} />
-                <LinkedColorRow label={m["image_export.floors.color"]()} color={settings.fillColor} onChange={(fillColor) => onChange({ fillColor })} field={fields.fill} defaultColor={defaults.fill} priorityColors={priorities.fill} linkTarget={"floorLabel.fillColor" as P} />
-                <LinkedColorRow label={m["image_export.floors.border_color"]()} color={settings.borderColor} onChange={(borderColor) => onChange({ borderColor })} field={fields.border} defaultColor={defaults.border} priorityColors={priorities.border} linkTarget={"floorLabel.borderColor" as P} />
-              </>
-            )}
+              </>}
+            />
           </div>}
         </>
       )}

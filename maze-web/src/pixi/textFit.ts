@@ -4,7 +4,7 @@ import { MSDF_FONTS, type LabelFont } from "../domain/renderers/fontChoice";
 import { msdfFontFamily } from "./renderers/msdfFont";
 import { isLabelFontLoaded, labelFontCss, labelFontMetricsKey, usesCanvasText } from "./renderers/labelFont";
 import { rasterAtlasSignature } from "./renderers/rasterFont/rasterMsdf";
-import { TEXT_SIZE_RANGE, DEFAULT_TEXT_MARGIN } from "../domain/renderConstants";
+import { TEXT_SIZE_RANGE, DEFAULT_TEXT_MARGIN, DEFAULT_PLATE_SKEW } from "../domain/renderConstants";
 import type { MarkerShape } from "../domain/renderers/types";
 import { markerPolygonPoints } from "../domain/renderers/markerShapes";
 
@@ -51,7 +51,9 @@ export interface TextFitItem {
   plateWidth?: number;
   plateHeight?: number;
   /** Shape of a rectangular plate. Parallelograms use the same skew as floor-label rendering. */
-  plateShape?: "rectangle" | "parallelogram";
+  plateShape?: "rectangle" | "parallelogram" | "capsule";
+  /** Slant of a parallelogram plate in degrees (`DEFAULT_PLATE_SKEW` when omitted). */
+  plateSkew?: number;
   /** Distance (px) the glyph ink must keep from the plate edge (`TextStyleFields.textMargin`);
    *  `DEFAULT_TEXT_MARGIN` when omitted. */
   margin?: number;
@@ -361,18 +363,50 @@ function itemMargin(item: TextFitItem): number {
   return Math.max(item.margin ?? DEFAULT_TEXT_MARGIN, 0);
 }
 
+/** Horizontal offset (px) of a parallelogram's top edge from its bottom edge: `height * tan(angle)`, never more than 40% of the
+ *  width, so the plate stays a parallelogram however narrow it gets. The one place the drawing, the text area and auto-fit agree. */
+export function plateSkewPx(width: number, height: number, angleDeg: number): number {
+  const angle = Math.min(Math.max(angleDeg, 0), 89);
+  return Math.min(height * Math.tan((angle * Math.PI) / 180), width * 0.4);
+}
+
+/** Half width of the widest rectangle, centred in a capsule `width` x `height` less `margin`, that is `2 * blockHalfHeight` high:
+ *  the capsule's end arcs have radius `r` (half the inner height), and a rectangle reaching up to `y` from the middle may extend
+ *  `sqrt(r^2 - y^2)` into each arc. A flatter block gets a wider area, so text fits the capsule by its real outline.
+ *  `Infinity` gives the narrowest case, a block as high as the capsule. */
+export function capsuleHalfWidth(width: number, height: number, margin: number, blockHalfHeight: number): number {
+  const m = Math.max(margin, 0);
+  const innerWidth = Math.max(width - m * 2, 0);
+  const radius = Math.max(height - m * 2, 0) / 2;
+  const y = Math.min(Math.max(blockHalfHeight, 0), radius);
+  return Math.max(innerWidth / 2 - radius + Math.sqrt(radius * radius - y * y), 0);
+}
+
 /** Conservative inner half-extents for rectangular text frames. Parallelograms use their
- *  narrowest horizontal slice so rendering, overflow validation, and auto-fit share one frame. */
+ *  narrowest horizontal slice and capsules their narrowest slice too (a block as high as the capsule; see `capsuleHalfWidth` for
+ *  a lower one), so rendering, overflow validation, and auto-fit share one frame. `skewAngle` is the parallelogram's slant. */
 export function rectangularTextFrameHalfExtents(
   width: number,
   height: number,
-  shape: "rectangle" | "parallelogram",
+  shape: "rectangle" | "parallelogram" | "capsule",
   margin: number,
+  skewAngle: number = DEFAULT_PLATE_SKEW,
 ): { hw: number; hh: number } {
   const innerWidth = Math.max(width - Math.max(margin, 0) * 2, 0);
   const innerHeight = Math.max(height - Math.max(margin, 0) * 2, 0);
-  const skew = shape === "parallelogram" ? Math.min(innerHeight * 0.45, innerWidth * 0.2) : 0;
-  return { hw: Math.max(innerWidth / 2 - skew, 0), hh: innerHeight / 2 };
+  if (shape === "capsule") {
+    return { hw: capsuleHalfWidth(width, height, margin, Infinity), hh: innerHeight / 2 };
+  }
+  if (shape === "parallelogram") {
+    // The text's rectangle must keep `margin` from the slanted sides, measured across them: along a row that is
+    // margin / cos(slant), and the sides lean further in at the rectangle's top and bottom rows than at the plate's middle.
+    const m = Math.max(margin, 0);
+    const skew = plateSkewPx(width, height, skewAngle);
+    const lean = skew * Math.max(0, 1 - (height > 0 ? m / height : 0));
+    const across = m * Math.sqrt(1 + (height > 0 ? (skew / height) ** 2 : 0));
+    return { hw: Math.max(width / 2 - lean - across, 0), hh: innerHeight / 2 };
+  }
+  return { hw: Math.max(innerWidth / 2, 0), hh: innerHeight / 2 };
 }
 
 /** Radius of the shape the ink must stay inside: the plate's circle-equivalent radius less the
@@ -384,7 +418,7 @@ function plateRadius(item: TextFitItem): number {
 /** Half extents of a rectangular plate (margin applied), or `null` for a shaped plate. */
 function plateHalfExtents(item: TextFitItem): { hw: number; hh: number } | null {
   if (item.plateWidth === undefined || item.plateHeight === undefined) return null;
-  if (item.plateShape === "parallelogram") return null;
+  if (item.plateShape === "parallelogram" || item.plateShape === "capsule") return null;
   return rectangularTextFrameHalfExtents(item.plateWidth, item.plateHeight, "rectangle", itemMargin(item));
 }
 
@@ -393,7 +427,18 @@ function parallelogramInnerHalfExtents(item: TextFitItem): { hw: number; hh: num
   // Use the narrowest horizontal slice of the plate. This is deliberately stricter than checking
   // only the text's current y-coordinates: BitmapText's ink pivot can differ by a few pixels from
   // the metric box, and the label must remain clear of both slanted sides in that case too.
-  return rectangularTextFrameHalfExtents(item.plateWidth, item.plateHeight, "parallelogram", itemMargin(item));
+  return rectangularTextFrameHalfExtents(item.plateWidth, item.plateHeight, "parallelogram", itemMargin(item), item.plateSkew);
+}
+
+function isCapsule(item: TextFitItem): item is TextFitItem & { plateWidth: number; plateHeight: number } {
+  return item.plateShape === "capsule" && item.plateWidth !== undefined && item.plateHeight !== undefined;
+}
+
+/** Whether the point (`x`, `y` from the plate's centre) lies inside the item's capsule less the text margin. */
+function pointInCapsule(item: TextFitItem & { plateWidth: number; plateHeight: number }, x: number, y: number): boolean {
+  const radius = Math.max(item.plateHeight - itemMargin(item) * 2, 0) / 2;
+  const absY = Math.abs(y);
+  return absY <= radius + 1e-9 && Math.abs(x) <= capsuleHalfWidth(item.plateWidth, item.plateHeight, itemMargin(item), absY) + 1e-9;
 }
 
 /** Whether `item` drawn at `fontSize` px exceeds its plate shape. */
@@ -407,6 +452,13 @@ export function textOverflows(item: TextFitItem, fontSize: number): boolean {
 
 /** Whether every ink point, scaled by `scale`, lies inside the item's plate. */
 function inkFitsPlate(item: TextFitItem, points: number[], scale: number): boolean {
+  if (isCapsule(item)) {
+    // Each point must lie in the capsule at its own height: the outline is checked, not a rectangle inside it.
+    for (let i = 0; i < points.length; i += 2) {
+      if (!pointInCapsule(item, points[i] * scale, points[i + 1] * scale)) return false;
+    }
+    return true;
+  }
   const parallelogram = parallelogramInnerHalfExtents(item);
   if (parallelogram) {
     for (let i = 0; i < points.length; i += 2) {
@@ -424,6 +476,8 @@ function inkFitsPlate(item: TextFitItem, points: number[], scale: number): boole
 
 /** Whether a `width` x `height` centred rectangle lies inside the item's plate. */
 function extentFitsPlate(item: TextFitItem, width: number, height: number): boolean {
+  // The extent's rectangle fits a capsule when its corner does.
+  if (isCapsule(item)) return pointInCapsule(item, width / 2, height / 2);
   const parallelogram = parallelogramInnerHalfExtents(item);
   if (parallelogram) {
     return width / 2 <= parallelogram.hw + 1e-9 && height / 2 <= parallelogram.hh + 1e-9;
@@ -435,7 +489,7 @@ function extentFitsPlate(item: TextFitItem, width: number, height: number): bool
 
 /** Upper bound of the bisection range: any scale beyond it overflows regardless of shape. */
 function plateReach(item: TextFitItem): number {
-  if (item.plateShape === "parallelogram" && item.plateWidth !== undefined && item.plateHeight !== undefined) {
+  if ((item.plateShape === "parallelogram" || item.plateShape === "capsule") && item.plateWidth !== undefined && item.plateHeight !== undefined) {
     return Math.max(item.plateWidth, item.plateHeight) / 2;
   }
   const half = plateHalfExtents(item);
@@ -464,7 +518,7 @@ export function maxFittingFontSize(items: readonly TextFitItem[], range: { min: 
   const seen = new Set<string>();
   for (const item of items) {
     if (item.text.length === 0) continue;
-    const key = `${item.text}|${item.font.family}|${item.font.weight}|${item.shape}|${item.plateSize}|${item.plateWidth}|${item.plateHeight}|${item.plateShape}|${itemMargin(item)}`;
+    const key = `${item.text}|${item.font.family}|${item.font.weight}|${item.shape}|${item.plateSize}|${item.plateWidth}|${item.plateHeight}|${item.plateShape}|${item.plateSkew}|${itemMargin(item)}`;
     if (seen.has(key)) continue;
     seen.add(key);
     const reachLimit = plateReach(item);
@@ -510,14 +564,20 @@ export function requiredTextPlateDimensions(items: readonly TextFitItem[], fontS
     const baseWidth = extent.width + margin * 2;
     const baseHeight = extent.height + margin * 2;
     if (item.plateShape === "parallelogram") {
-      // The renderer skews the top/bottom edges by min(height * .45, width * .2). The usable
-      // centre width is therefore width - skew, so solve that dependency before rounding.
+      // Invert `rectangularTextFrameHalfExtents`: the skew depends on the width (`plateSkewPx`), so solve that before rounding.
+      // The height is rounded up at the end, so the slant is solved for the rounded height the plate will have.
+      const plateHeight = Math.ceil(baseHeight);
       let requiredWidth = baseWidth;
-      for (let i = 0; i < 8; i++) {
-        const skew = Math.min(baseHeight * 0.45, requiredWidth * 0.2);
-        requiredWidth = baseWidth + skew * 2;
+      for (let i = 0; i < 60; i++) {
+        const skew = plateSkewPx(Math.ceil(requiredWidth), plateHeight, item.plateSkew ?? DEFAULT_PLATE_SKEW);
+        const lean = skew * (1 - margin / plateHeight);
+        requiredWidth = extent.width + lean * 2 + margin * 2 * Math.sqrt(1 + (skew / plateHeight) ** 2);
       }
       width = Math.max(width, requiredWidth);
+    } else if (item.plateShape === "capsule") {
+      // The text's corner on the end arc (`capsuleHalfWidth` with the block as high as the capsule's inner height): the
+      // capsule is as long as the text plus its own height.
+      width = Math.max(width, extent.width + extent.height + margin * 2);
     } else {
       width = Math.max(width, baseWidth);
     }

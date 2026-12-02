@@ -39,11 +39,21 @@ export function AutoFitButton({ resolve, onApply, tooltipTitle, tooltipDescripti
   const ctx = useTextFit();
   if (!ctx) return null;
   const size = resolve(ctx);
+  return <AutoFitIcon disabled={size === null} onClick={() => { if (size !== null) onApply(size); }} tooltipTitle={tooltipTitle} tooltipDescription={tooltipDescription} />;
+}
+
+/** The auto-fit icon itself, with no fit context: for a control that computes its size on click (the composition text) or reads
+ *  it from `useTextFit` (`AutoFitButton`). */
+export function AutoFitIcon({ disabled, onClick, tooltipTitle, tooltipDescription }: {
+  disabled: boolean;
+  onClick: () => void;
+  tooltipTitle?: string;
+  tooltipDescription?: string;
+}): React.ReactElement {
   const label = m["image_export.vector_by_walls.text_autofit_button"]();
-  const description = size === null
+  const description = disabled
     ? m["image_export.vector_by_walls.text_autofit_nothing"]()
     : tooltipDescription ?? m["image_export.vector_by_walls.text_autofit_tooltip"]();
-  const disabled = size === null;
   return (
     <ToolTooltip title={tooltipTitle ?? m["image_export.vector_by_walls.text_autofit_primary"]()} description={description}><span
       className={disabled ? undefined : "hoverable"}
@@ -51,7 +61,7 @@ export function AutoFitButton({ resolve, onApply, tooltipTitle, tooltipDescripti
       role="button"
       aria-label={label}
       aria-disabled={disabled}
-      onClick={() => { if (size !== null) onApply(size); }}
+      onClick={() => { if (!disabled) onClick(); }}
     >
       <Maximize2 size={controlRowHeight - 9} color={disabled ? ui.text.disabled : ui.text.secondary} strokeWidth={2.5} />
     </span></ToolTooltip>

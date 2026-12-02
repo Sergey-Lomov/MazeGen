@@ -231,3 +231,43 @@ function computeGlueTabs(
   }
   return layout;
 }
+
+/// How far (display units) a tab's base may lie from a polygon and still belong to it: the base runs along the cell's edge.
+const TAB_BASE_TOLERANCE = 1e-3;
+
+function nearPolygon([x, y]: Vec2, polygon: readonly Vec2[], tolerance: number): boolean {
+  let inside = false;
+  for (let i = 0, j = polygon.length - 1; i < polygon.length; j = i++) {
+    const [x1, y1] = polygon[i];
+    const [x2, y2] = polygon[j];
+    if ((y1 > y) !== (y2 > y) && x < ((x2 - x1) * (y - y1)) / (y2 - y1) + x1) inside = !inside;
+    const dx = x2 - x1;
+    const dy = y2 - y1;
+    const lengthSq = dx * dx + dy * dy;
+    const t = lengthSq === 0 ? 0 : Math.max(0, Math.min(1, ((x - x1) * dx + (y - y1) * dy) / lengthSq));
+    if (Math.hypot(x - (x1 + t * dx), y - (y1 + t * dy)) <= tolerance) return true;
+  }
+  return inside;
+}
+
+/// The tabs that belong to a part of the floor: those whose base midpoint lies on or in one of its cells' polygons (a tab's
+/// base runs along the edge of the cell it is glued to, a cut-line tab along the line over the cells).
+export function tabsOfCells(tabs: readonly GlueTab[], cells: readonly (readonly Vec2[])[]): GlueTab[] {
+  const boxes = cells.map((polygon) => {
+    let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+    for (const [x, y] of polygon) {
+      if (x < minX) minX = x;
+      if (y < minY) minY = y;
+      if (x > maxX) maxX = x;
+      if (y > maxY) maxY = y;
+    }
+    return { minX: minX - TAB_BASE_TOLERANCE, minY: minY - TAB_BASE_TOLERANCE, maxX: maxX + TAB_BASE_TOLERANCE, maxY: maxY + TAB_BASE_TOLERANCE };
+  });
+  return tabs.filter((tab) => {
+    const mid: Vec2 = [(tab[0][0] + tab[1][0]) / 2, (tab[0][1] + tab[1][1]) / 2];
+    return cells.some((polygon, i) => {
+      const box = boxes[i];
+      return mid[0] >= box.minX && mid[0] <= box.maxX && mid[1] >= box.minY && mid[1] <= box.maxY && nearPolygon(mid, polygon, TAB_BASE_TOLERANCE);
+    });
+  });
+}

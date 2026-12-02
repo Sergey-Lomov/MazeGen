@@ -1,11 +1,11 @@
-import { Container, Graphics } from "pixi.js";
+import { Container } from "pixi.js";
 import type { FieldConfig as TessellationConfig } from "../../fieldConfig";
 import { FLOOR_LABEL_ANCHORS, type FloorLabelAnchor, type FloorLabelPosition, type FloorLabelSettings } from "../../store/imageExportTypes";
 import { getCellCenter, nearestCellCoord } from "../../domain/tessellationGeometry";
 import { formatIndexLabel } from "../../domain/renderers/indexLabel";
 import { makeCenteredLabel } from "./msdfFont";
-import { drawRoundedPolygon, drawRoundedRect, offsetPolygonPath } from "../../domain/renderers/markerShapes";
-import { measureText, rectangularTextFrameHalfExtents, type TextExtent } from "../textFit";
+import { drawTextPlate, textPlateAreaHalfExtents } from "./textPlate";
+import { measureText, type TextExtent } from "../textFit";
 
 export interface FloorBounds {
   minX: number;
@@ -26,8 +26,7 @@ export function floorLabelTextX(
   textBounds: Pick<TextExtent, "left" | "right">,
 ): number {
   if (settings.textAlignment === "center") return centerX;
-  const shape = settings.backgroundShape === "parallelogram" ? "parallelogram" : "rectangle";
-  const { hw } = rectangularTextFrameHalfExtents(settings.width, settings.height, shape, settings.textMargin);
+  const { hw } = textPlateAreaHalfExtents(settings, settings.textMargin);
   return settings.textAlignment === "left"
     ? centerX - hw - textBounds.left
     : centerX + hw - textBounds.right;
@@ -130,56 +129,8 @@ export class FloorLabelRenderer {
     label.x = floorLabelTextX(settings, center.x, measureText(text, settings.textFont, settings.textSize));
     label.y = center.y;
 
-    if (settings.backgroundShape === "none") {
-      this.layer.addChild(label);
-      return;
-    }
-
-    const width = Math.max(1, settings.width);
-    const height = Math.max(1, settings.height);
-    const x = center.x - width / 2;
-    const y = center.y - height / 2;
-    const gap = Math.max(0, settings.gap);
-    const borderWidth = Math.max(0, settings.borderWidth);
-    // A sharp body must retain sharp corners in its outward border and gap layers. For a rounded
-    // body, grow the radius alongside the offset so the layers stay concentric.
-    const offsetRadius = (radius: number, outset: number) => radius === 0 ? 0 : radius + outset;
-    const body = new Graphics();
-
-    if (settings.backgroundShape === "rectangle") {
-      const radius = Math.min(Math.max(0, settings.cornerRadius), width / 2, height / 2);
-      if (gap > 0) {
-        const outset = borderWidth + gap;
-        drawRoundedRect(body, x - outset, y - outset, width + outset * 2, height + outset * 2, offsetRadius(radius, outset));
-        body.fill(surfaceColor);
-      }
-      if (borderWidth > 0) {
-        drawRoundedRect(body, x - borderWidth, y - borderWidth, width + borderWidth * 2, height + borderWidth * 2, offsetRadius(radius, borderWidth));
-        body.fill(settings.borderColor);
-      }
-      drawRoundedRect(body, x, y, width, height, radius);
-      body.fill(settings.fillColor);
-    } else {
-      const skew = Math.min(height * 0.45, width * 0.2);
-      const points = [x + skew, y, x + width, y, x + width - skew, y + height, x, y + height];
-      const radius = Math.min(Math.max(0, settings.cornerRadius), height / 2, width / 4);
-      if (gap > 0) {
-        const outset = borderWidth + gap;
-        // Offset the four sharp vertices first, then round those four vertices. Using a rounded
-        // offset join here creates extra arc points that `drawRoundedPolygon` treats as corners,
-        // which leaves the parallelogram's border visibly less rounded than its fill.
-        drawRoundedPolygon(body, offsetPolygonPath(points, outset, 4, "miter"), offsetRadius(radius, outset));
-        body.fill(surfaceColor);
-      }
-      if (borderWidth > 0) {
-        drawRoundedPolygon(body, offsetPolygonPath(points, borderWidth, 4, "miter"), offsetRadius(radius, borderWidth));
-        body.fill(settings.borderColor);
-      }
-      drawRoundedPolygon(body, points, radius);
-      body.fill(settings.fillColor);
-    }
-
-    this.layer.addChild(body);
+    const body = drawTextPlate(settings, center, surfaceColor);
+    if (body) this.layer.addChild(body);
     this.layer.addChild(label);
   }
 

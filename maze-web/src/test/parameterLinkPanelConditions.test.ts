@@ -73,6 +73,7 @@ function scanConditions(): string[] {
 }
 
 const ALLOWED_CONDITIONS: Record<string, string> = {
+  "TextSettingsRows.tsx: show": "a plain row is hidden by the plate shape; a linked row ignores it, the link schema decides",
   "EdgeMarkerSettingsSubsection.tsx: hasCollision": "warning icon of a marker cell that looks like another one",
   "EdgeMarkerSettingsSubsection.tsx: keys.length > 0": "the per-edge override list is shown only for floors that have edge markers",
   "FloorLabelSection.tsx: position.mode !== \"anchored\"": "picks the editor of the label-position union variant",
@@ -91,6 +92,7 @@ const ALLOWED_CONDITIONS: Record<string, string> = {
   "TeleportSettingsSection.tsx: connectorShown": "the connector colour is hidden while the colour-visibility registry says it is not drawn",
   "TeleportSettingsSection.tsx: hasCollision": "warning icon of a group that looks like another one",
   "TeleportSettingsSection.tsx: teleportGroups.length > 0": "the group list is shown only when there are groups",
+  "TextSettingsRows.tsx: details": "the caller says whether the plate is on: the floor label passes its schema gate, the text element its shape",
   "TopologySettingsSection.tsx: onTrimWallsAtFaceBoundaries": "the caller opts into the row (only 'Vector by walls' trims walls)",
   "VectorByWallsSettingsPanel.tsx: PC.tilesWall.isVisible(colorVisibility)": "the colour-visibility registry decides whether the tile wall colour is drawn",
   "VectorByWallsSettingsPanel.tsx: !zone": "the global-only Settings section is hidden inside a zone context",

@@ -137,9 +137,9 @@ describe("mazeStore image export", () => {
     expect(useMazeStore.getState().pngExportSettings.print.scale).toBe(scale * DPI_BY_DENSITY.high_600 / DPI_BY_DENSITY.print_300);
   });
 
-  it("starts with no active render mode and no open settings panel", () => {
-    const s = useMazeStore.getState();
-    expect(s.activeRenderMode).toBeNull();
+  it("starts with the walls render mode and no open settings panel", () => {
+    const s = useMazeStore.getInitialState();
+    expect(s.activeRenderMode).toBe("vector_by_walls");
     expect(s.openRenderModeSettings).toBeNull();
   });
 
@@ -159,11 +159,11 @@ describe("mazeStore image export", () => {
     expect(useMazeStore.getState().activeRenderMode).toBe("vector_by_walls");
   });
 
-  it("reset() clears activeRenderMode and openRenderModeSettings", () => {
+  it("reset() restores the default render mode and clears openRenderModeSettings", () => {
     useMazeStore.getState().setActiveRenderMode("vector_by_walls");
     useMazeStore.getState().setOpenRenderModeSettings("vector_by_walls");
     useMazeStore.getState().reset();
-    expect(useMazeStore.getState().activeRenderMode).toBeNull();
+    expect(useMazeStore.getState().activeRenderMode).toBe("vector_by_walls");
     expect(useMazeStore.getState().openRenderModeSettings).toBeNull();
   });
 });

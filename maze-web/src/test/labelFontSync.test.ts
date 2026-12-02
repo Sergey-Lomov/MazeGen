@@ -367,3 +367,25 @@ describe("installLabelFontSync", () => {
     });
   });
 });
+
+describe("fonts of composition texts (GitHub issue #1101)", () => {
+  const textElement = (id: string, family: string, visible = true) => ({
+    id, type: "text", name: id, visible, locked: false,
+    data: { x: 0, y: 0, width: 10, height: 10, rotation: 0, text: "T", font: { family, weight: 400 }, fontSize: 10, color: "#000000", align: "top_left", textMargin: 1, backgroundShape: "none", cornerRadius: 3, skew: 20, gap: 0, borderWidth: 0, fillColor: 0, borderColor: 0 },
+  });
+  const stateWith = (...elements: ReturnType<typeof textElement>[]) =>
+    ({ compositions: [{ id: "c", name: "c", elements }], activeCompositionId: "c" }) as never;
+
+  it("counts the font of a visible text as drawn, and not the font of a hidden one", () => {
+    expect([...collectDrawnLabelFontFamilies(stateWith(textElement("a", "Mono"), textElement("b", "Serif", false)))]).toEqual(["Mono"]);
+  });
+
+  it("starts the download of a composition font when the compositions change", () => {
+    const store = createStore<never>(() => ({ compositions: [] }) as never);
+    const dispose = installLabelFontSync(store as never);
+    loadMsdfFamily.mockClear();
+    (store as unknown as { setState: (s: unknown) => void }).setState(stateWith(textElement("a", "Mono")));
+    expect(loadMsdfFamily).toHaveBeenCalledWith("Mono");
+    dispose();
+  });
+});

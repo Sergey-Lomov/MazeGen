@@ -8,7 +8,8 @@ import { PRINT_SIZE_MODES, type PrintSizeMode } from "../../domain/geometry/tess
 import { CSS_FONT_WEIGHTS, DEFAULT_LABEL_FONT, type LabelFont } from "../../domain/renderers/fontChoice";
 import { TELEPORT_GROUP_ROLES } from "../teleportGroupLinks";
 import { sanitizeMarkerGlyph } from "../../domain/renderers/markerGlyph";
-import { DEFAULT_MARKER_TEXT_SIZE, DEFAULT_TEXT_MARGIN, TEXT_SIZE_RANGE, TEXT_MARGIN_RANGE, CREASE_LINE_WIDTH_RANGE, CREASE_MARK_SIZE_RANGE, CREASE_MARK_TIP_LENGTH_RANGE, GLUE_TAB_INSET_RANGE, GLUE_TAB_LINE_WIDTH_RANGE, GLUE_TAB_WIDTH_RANGE, EDGE_MARKER_SIZE_RANGE, MARKER_INDEX_MIN_HEIGHT, MARKER_INDEX_WIDTH_RANGE, FLOOR_LABEL_TEXT_SIZE_RANGE, FLOOR_LABEL_WIDTH_RANGE } from "../../domain/renderConstants";
+import { DEFAULT_MARKER_TEXT_SIZE, DEFAULT_TEXT_MARGIN, TEXT_SIZE_RANGE, TEXT_MARGIN_RANGE, CREASE_LINE_WIDTH_RANGE, CREASE_MARK_SIZE_RANGE, CREASE_MARK_TIP_LENGTH_RANGE, GLUE_TAB_INSET_RANGE, GLUE_TAB_LINE_WIDTH_RANGE, GLUE_TAB_WIDTH_RANGE, EDGE_MARKER_SIZE_RANGE, MARKER_INDEX_MIN_HEIGHT, MARKER_INDEX_WIDTH_RANGE, FLOOR_LABEL_TEXT_SIZE_RANGE, FLOOR_LABEL_WIDTH_RANGE, PLATE_SKEW_RANGE } from "../../domain/renderConstants";
+import { TEXT_PLATE_SHAPES } from "../imageExportTypes";
 import type { RenderModeId, LinkIconVisibility, ZoneOverrideDisplay } from "../mazeStore";
 import type { ProjectFileImageExport } from "./types";
 import { DEFAULT_VECTOR_BY_WALLS_SETTINGS, DEFAULT_VECTOR_BY_CORRIDORS_SETTINGS, DEFAULT_PNG_EXPORT_SETTINGS } from "../slices/imageExportSlice";
@@ -18,7 +19,7 @@ import { validateLinkGraph, linksMatchDefaults } from "../slices/parameterLinksE
 import { VECTOR_BY_WALLS_PARAM_REGISTRY, VECTOR_BY_CORRIDORS_PARAM_REGISTRY, type VectorByWallsParamPath, type VectorByCorridorsParamPath } from "../parameterLinksRegistry";
 import { WAYPOINT_OPENING_MODES, type WaypointOpeningMode } from "../../domain/waypointOpeningMode";
 import { MARKER_LAYOUT_MODES, type MarkerLayoutMode } from "../../domain/selectors/mazeSelectors/markerLayout";
-import { assertObject, assertArray, assertBoolRecord, optBool, optNumber, optEnum } from "./validatePrimitives";
+import { assertObject, assertArray, assertBoolRecord, optBool, optNumber, optEnum } from "../../validation/validatePrimitives";
 
 // ─── Image Export (GitHub issue #295) ────────────────────────────────────────
 
@@ -406,10 +407,11 @@ export function validateFloorLabelSettings(v: unknown, path: string, fallback: F
     textSize: clampTextSize(optNumber(obj, "textSize", fallback.textSize), FLOOR_LABEL_TEXT_SIZE_RANGE),
     textMargin: readTextMargin(obj, fallback.textMargin),
     textColor: optNumber(obj, "textColor", fallback.textColor),
-    backgroundShape: optEnum(obj, "backgroundShape", ["none", "rectangle", "parallelogram"] as const, fallback.backgroundShape),
+    backgroundShape: optEnum(obj, "backgroundShape", TEXT_PLATE_SHAPES, fallback.backgroundShape),
     width: Math.min(FLOOR_LABEL_WIDTH_RANGE.max, Math.max(FLOOR_LABEL_WIDTH_RANGE.min, optNumber(obj, "width", fallback.width))),
     height: optNumber(obj, "height", fallback.height),
     cornerRadius: optNumber(obj, "cornerRadius", fallback.cornerRadius),
+    skew: Math.min(PLATE_SKEW_RANGE.max, Math.max(PLATE_SKEW_RANGE.min, optNumber(obj, "skew", fallback.skew))),
     gap: optNumber(obj, "gap", fallback.gap),
     borderWidth: optNumber(obj, "borderWidth", fallback.borderWidth),
     fillColor: optNumber(obj, "fillColor", fallback.fillColor),

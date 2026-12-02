@@ -2,6 +2,7 @@ import { CoordinateWarningHighlight } from "../CoordinateWarningHighlight";
 import { Container, Graphics } from "pixi.js";
 import { floorIdsWithCut } from "./exportContent";
 import { useMazeStore } from "../../store/mazeStore";
+import { liveState, type StateSource } from "../floorView";
 import { LABEL_FONT_LOADED_EVENT } from "../../domain/renderers/fontChoice";
 import { CellFillRenderer } from "../renderers/CellFillRenderer";
 import { WallRenderer } from "../renderers/WallRenderer";
@@ -309,7 +310,7 @@ export class VectorByWallsRenderer {
   getTeleportConnectorPaths(): readonly import("../renderers/teleportConnectorRouting").ConnectorEditPath[] {
     // The base renderer can be in a backdrop-only pass while a cut sheet is displayed. Refreshing
     // its plan here keeps the editor independent of that presentation pass.
-    this.renderAll(useMazeStore.getState());
+    this.renderAll(this.source());
     return this.teleports.renderers.flatMap((renderer) => renderer.getConnectorPaths());
   }
   private readonly mazeContent: Container;
@@ -318,6 +319,7 @@ export class VectorByWallsRenderer {
   private readonly floorContainer: Container;
   private readonly closedCellsContainer: Container;
   private readonly wallsContainer: Container;
+  private readonly openingsContainer: Container;
   private readonly splitJunctionContainer: Container;
   private readonly teleportContainer: Container;
   private readonly verticalContainer: Container;
@@ -366,7 +368,7 @@ export class VectorByWallsRenderer {
   private viewport: Viewport = { x: 0, y: 0, w: 0, h: 0, scale: 1 };
   private unsubscribe: (() => void) | null = null;
   private readonly rerenderLoadedFont = () => {
-    const state = useMazeStore.getState();
+    const state = this.source();
     if (state.openCard === "image_export") this.renderAll(state);
   };
 
@@ -393,7 +395,7 @@ export class VectorByWallsRenderer {
     verticalConnectionMarkers: VerticalConnectionMarker[];
   } | null = null;
 
-  constructor(root: Container) {
+  constructor(root: Container, private readonly source: StateSource = liveState) {
     window.addEventListener(LABEL_FONT_LOADED_EVENT, this.rerenderLoadedFont);
     this.backgroundGrid = new BackgroundGridLayer(root);
     const container = this.backgroundGrid.content;
@@ -405,6 +407,7 @@ export class VectorByWallsRenderer {
     this.closedCellsContainer = new Container();
     this.innerGridContainer = new Container();
     this.wallsContainer = new Container();
+    this.openingsContainer = new Container();
     this.splitJunctionContainer = new Container();
     this.teleportContainer = new Container();
     this.verticalContainer = new Container();
@@ -417,6 +420,8 @@ export class VectorByWallsRenderer {
     this.mazeContent.addChild(this.closedCellsContainer);
     this.mazeContent.addChild(this.innerGridContainer);
     this.mazeContent.addChild(this.wallsContainer);
+    // Own container above the walls: the wall renderers are created lazily, after this one, and would otherwise draw over the pointers.
+    this.mazeContent.addChild(this.openingsContainer);
     this.mazeContent.addChild(this.splitJunctionContainer);
     this.mazeContent.addChild(this.markerIndexGapContainer);
     this.mazeContent.addChild(this.teleportContainer);
@@ -433,7 +438,7 @@ export class VectorByWallsRenderer {
     this.closedCells = new VariantPool(() => new CellFillRenderer(this.closedCellsContainer));
     this.innerGrids = new VariantPool(() => new GridRenderer(this.innerGridContainer, "vector export inner grid"));
     this.walls = new VariantPool(() => new WallRenderer(this.wallsContainer));
-    this.openings = new WaypointOpeningRenderer(this.wallsContainer);
+    this.openings = new WaypointOpeningRenderer(this.openingsContainer);
     this.splitJunctions = new VariantPool(() => new SplitJunctionRenderer(this.splitJunctionContainer));
     this.teleports = new VariantPool(() => new TeleportRenderer(this.teleportContainer));
     this.verticalConnections = new VariantPool(() => new VerticalConnectionRenderer(this.verticalContainer));
@@ -446,13 +451,14 @@ export class VectorByWallsRenderer {
     this.warningHighlightContainer.addChildAt(coordinateWarningContainer, 1);
     this.coordinateWarning = new CoordinateWarningHighlight(coordinateWarningContainer, (state) => state.openCard === "image_export");
 
-    this.syncVisibility(useMazeStore.getState());
+    this.syncVisibility(this.source());
     this.subscribe();
   }
 
   private subscribe(): void {
-    let prev = useMazeStore.getState();
-    this.unsubscribe = useMazeStore.subscribe((state) => {
+    let prev = this.source();
+    this.unsubscribe = useMazeStore.subscribe((live) => {
+      const state = this.source === liveState ? live : this.source();
       const visibilityChanged = state.openCard !== prev.openCard;
       if (visibilityChanged) this.syncVisibility(state);
 
@@ -490,6 +496,7 @@ export class VectorByWallsRenderer {
     this.closedCellsContainer.visible = visible;
     this.innerGridContainer.visible = visible && state.vectorByWallsSettings.showInnerGrid;
     this.wallsContainer.visible = visible;
+    this.openingsContainer.visible = visible;
     this.splitJunctionContainer.visible = visible;
     this.teleportContainer.visible = visible;
     this.verticalContainer.visible = visible;
@@ -505,7 +512,7 @@ export class VectorByWallsRenderer {
   onViewportChanged(x: number, y: number, w: number, h: number, scale: number): void {
     this.viewport = { x, y, w, h, scale };
     this.backgroundGrid.onViewportChanged(this.viewport);
-    const state = useMazeStore.getState();
+    const state = this.source();
     if (state.openCard === "image_export") {
       this.backgroundGrid.render(state.vectorByWallsSettings, state.activeFieldConfig);
       this.innerGridContainer.visible = state.vectorByWallsSettings.showInnerGrid;
@@ -540,7 +547,7 @@ export class VectorByWallsRenderer {
    *  `margin_cells`, `fixed_size`, print) with no separate "settings-only worst case" variant
    *  needed anywhere. */
   getRequiredExportMargin(): ExportMargin {
-    const state = useMazeStore.getState();
+    const state = this.source();
     if (state.nodes.length === 0) return { left: 0, right: 0, top: 0, bottom: 0 };
     this.renderAll(state);
 
@@ -549,7 +556,7 @@ export class VectorByWallsRenderer {
     const floorNodes = selectFloorScopedMaze(state.nodes, state.edges, state.floors, state.activeFloorId).nodes;
     const cellBounds = exactCellBounds(floorNodes, state.activeFieldConfig);
     return measureContentMargin(
-      [this.backgroundGrid.glueTabs, this.floorContainer, this.closedCellsContainer, this.wallsContainer, this.splitJunctionContainer, this.teleportContainer, this.verticalContainer, this.markersContainer, this.markerIndexGapContainer, this.markerIndexBodyContainer, this.floorLabelContainer],
+      [this.backgroundGrid.glueTabs, this.floorContainer, this.closedCellsContainer, this.wallsContainer, this.openingsContainer, this.splitJunctionContainer, this.teleportContainer, this.verticalContainer, this.markersContainer, this.markerIndexGapContainer, this.markerIndexBodyContainer, this.floorLabelContainer],
       cellBounds,
     );
   }
@@ -567,7 +574,7 @@ export class VectorByWallsRenderer {
   }
 
   getBackgroundColor(): number {
-    const state = useMazeStore.getState();
+    const state = this.source();
     return resolveBackgroundColor("vector_by_walls", { vectorByWallsSettings: state.vectorByWallsSettings, vectorByCorridorsSettings: state.vectorByCorridorsSettings });
   }
 
@@ -957,6 +964,7 @@ export class VectorByWallsRenderer {
     this.closedCellsContainer.destroy();
     this.innerGridContainer.destroy();
     this.wallsContainer.destroy();
+    this.openingsContainer.destroy();
     this.splitJunctionContainer.destroy();
     this.teleportContainer.destroy();
     this.verticalContainer.destroy();

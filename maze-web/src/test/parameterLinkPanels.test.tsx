@@ -185,6 +185,8 @@ const SETTING_VALUES: { [K in keyof ParamActivitySettings]-?: NonNullable<ParamA
     { enabled: true, labelMode: "title", backgroundShape: "none" },
     { enabled: false, labelMode: "index", backgroundShape: "parallelogram" },
     { enabled: true, labelMode: "index", backgroundShape: "rectangle", borderWidth: 0 },
+    { enabled: true, labelMode: "index", backgroundShape: "parallelogram" },
+    { enabled: true, labelMode: "index", backgroundShape: "capsule" },
   ],
   randomWallColorMode: ["off", "per_pass", "per_segment"],
 };
