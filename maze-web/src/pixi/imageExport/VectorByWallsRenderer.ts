@@ -526,8 +526,9 @@ export class VectorByWallsRenderer {
    *  own throwaway measurement-only instance, or any renderer queried before its card was ever
    *  opened, would otherwise measure stale/empty containers and silently return a garbage margin.
    *  Cheap to always do — pure geometry recording, no GPU/canvas work happens until an actual
-   *  `renderer.render()` call, which this never triggers. `backgroundGrid`/`warningHighlightContainer`
-   *  are excluded from the bounds union — not maze content. `floorContainer` is included even though
+   *  `renderer.render()` call, which this never triggers.
+   *  The background fill/grid and warning highlight are excluded; glue tabs are included because
+   *  they are exported artwork that can extend beyond the cells. `floorContainer` is included even though
    *  a plain (non-closed) cell's floor fill reaches exactly the cell's own polygon boundary — same
    *  "basis: cell" extent `exactCellBounds` used to approximate — so this naturally still returns ~0
    *  margin past `exactCellBounds` wherever no marker/indicator pokes further, without needing a
@@ -548,7 +549,7 @@ export class VectorByWallsRenderer {
     const floorNodes = selectFloorScopedMaze(state.nodes, state.edges, state.floors, state.activeFloorId).nodes;
     const cellBounds = exactCellBounds(floorNodes, state.activeFieldConfig);
     return measureContentMargin(
-      [this.floorContainer, this.closedCellsContainer, this.wallsContainer, this.splitJunctionContainer, this.teleportContainer, this.verticalContainer, this.markersContainer, this.markerIndexGapContainer, this.markerIndexBodyContainer, this.floorLabelContainer],
+      [this.backgroundGrid.glueTabs, this.floorContainer, this.closedCellsContainer, this.wallsContainer, this.splitJunctionContainer, this.teleportContainer, this.verticalContainer, this.markersContainer, this.markerIndexGapContainer, this.markerIndexBodyContainer, this.floorLabelContainer],
       cellBounds,
     );
   }

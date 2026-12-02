@@ -51,6 +51,38 @@ describe("VectorByCorridorsRenderer lifecycle and rendering", () => {
     expect(margin).toEqual({ left: 0, right: 0, top: 30, bottom: 0 });
   });
 
+  it("includes glue tabs in the export margin (GitHub issue #1109)", () => {
+    const nodes: NodeDto[] = [];
+    for (let y = 0; y < 3; y++) for (let x = 0; x < 3; x++) nodes.push({ id: y * 3 + x, x, y, i: 0 });
+    mockStore.current = baseState({ nodes, vectorByCorridorsSettings: settingsA, activeFieldConfig: fieldOf("square", { shape: "rect", cols: 3, rows: 3 }) });
+    const renderer = makeRenderer();
+    const asAny = renderer as unknown as {
+      corridorsContainer: { getLocalBounds: () => FakeBounds };
+      splitLines: { getLocalBounds: () => FakeBounds };
+      splitShapesLayer: { getLocalBounds: () => FakeBounds };
+      markerWidenContainer: { getLocalBounds: () => FakeBounds };
+      teleportContainer: { getLocalBounds: () => FakeBounds };
+      markersContainer: { getLocalBounds: () => FakeBounds };
+      verticalContainer: { getLocalBounds: () => FakeBounds };
+      markerIndexGapContainer: { getLocalBounds: () => FakeBounds };
+      markerIndexBodyContainer: { getLocalBounds: () => FakeBounds };
+      floorLabelContainer: { getLocalBounds: () => FakeBounds };
+      backgroundGrid: { glueTabs: { getLocalBounds: () => FakeBounds } };
+    };
+    asAny.corridorsContainer.getLocalBounds = () => makeBounds(20, -100, 100, -20);
+    asAny.splitLines.getLocalBounds = () => makeEmptyBounds();
+    asAny.splitShapesLayer.getLocalBounds = () => makeEmptyBounds();
+    asAny.markerWidenContainer.getLocalBounds = () => makeEmptyBounds();
+    asAny.teleportContainer.getLocalBounds = () => makeEmptyBounds();
+    asAny.markersContainer.getLocalBounds = () => makeEmptyBounds();
+    asAny.verticalContainer.getLocalBounds = () => makeEmptyBounds();
+    asAny.markerIndexGapContainer.getLocalBounds = () => makeEmptyBounds();
+    asAny.markerIndexBodyContainer.getLocalBounds = () => makeEmptyBounds();
+    asAny.floorLabelContainer.getLocalBounds = () => makeEmptyBounds();
+    asAny.backgroundGrid.glueTabs = { getLocalBounds: () => makeBounds(20, -130, 100, -20) };
+
+    expect(renderer.getRequiredExportMargin()).toEqual({ left: 0, right: 0, top: 30, bottom: 0 });
+  });
   it("lifts everything but the corridor network into the overlay layer (GitHub issue #888)", () => {
     mockStore.current = baseState({ vectorByCorridorsSettings: settingsB });
     const renderer = makeRenderer();

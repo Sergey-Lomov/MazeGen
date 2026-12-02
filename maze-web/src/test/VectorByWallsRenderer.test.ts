@@ -548,6 +548,20 @@ describe("VectorByWallsRenderer", () => {
     expect(margin).toEqual({ left: 15, right: 0, top: 0, bottom: 0 });
   });
 
+  it("includes glue tabs in the export margin (GitHub issue #1109)", () => {
+    const nodes: NodeDto[] = [];
+    for (let y = 0; y < 3; y++) for (let x = 0; x < 3; x++) nodes.push({ id: y * 3 + x, x, y, i: 0 });
+    currentState = baseState({ nodes, activeFieldConfig: fieldOf("square", { shape: "rect", cols: 3, rows: 3 }) });
+    const renderer = new VectorByWallsRenderer({ addChild: vi.fn() } as never);
+    const asAny = renderer as unknown as {
+      floorContainer: { getLocalBounds: () => FakeBounds };
+      backgroundGrid: { glueTabs: { getLocalBounds: () => FakeBounds } };
+    };
+    asAny.floorContainer.getLocalBounds = () => makeBounds(0, -120, 120, 0);
+    asAny.backgroundGrid.glueTabs.getLocalBounds = () => makeBounds(0, -150, 120, 0);
+
+    expect(renderer.getRequiredExportMargin()).toEqual({ left: 0, right: 0, top: 30, bottom: 0 });
+  });
   it("getBackgroundColor resolves to the mode's own configurable background", () => {
     currentState = baseState({ vectorByWallsSettings: baseSettings({ background: 0xabcdef }) });
     const renderer = new VectorByWallsRenderer({ addChild: vi.fn() } as never);
