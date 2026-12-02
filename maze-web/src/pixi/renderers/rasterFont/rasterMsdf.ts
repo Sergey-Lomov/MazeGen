@@ -19,6 +19,10 @@ import { notify } from "../../../notifications/notificationStore";
  *  many (least recently used first out); atlases of fonts the project uses are never evicted. */
 export const MAX_IDLE_RASTER_FONTS = 4;
 
+/** The lacking-character toast lists at most this many characters, then an ellipsis: a long text in a font that
+ *  covers little would otherwise grow it without bound. */
+const MAX_LISTED_LACKING = 20;
+
 interface Entry {
   /** `weight|family` of the face the atlas holds. */
   id: string;
@@ -260,7 +264,10 @@ export function rasterCoversText(font: LabelFont, text: string): boolean {
   if (entry.queue.size > 0 && !entry.flushing) void flush(entry);
   if (lackingNow.length > 0) {
     // Text fit and warning memos call this while a component renders: a toast (a store update) must not start there.
-    const params = { font: fontDisplayName(entry.family), chars: lackingNow.join(" ") };
+    // One toast per font: it lists every lacking character reported so far, so typing a word updates it, not spams.
+    const reported = [...entry.reportedLacking];
+    const chars = reported.slice(0, MAX_LISTED_LACKING).join(" ") + (reported.length > MAX_LISTED_LACKING ? " …" : "");
+    const params = { font: fontDisplayName(entry.family), chars };
     queueMicrotask(() => { notify({ source: FONT_SOURCE, code: FONT_CODES.glyphsMissing, params }); });
   }
   return covered;

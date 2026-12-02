@@ -414,6 +414,39 @@ describe("raster font pipeline", () => {
     expect(warnings[0].params.chars).toBe("中");
   }, 30_000);
 
+  it("keeps one warning per font while a word is typed, listing every lacking character", async () => {
+    await upload(ROBOTO_REGULAR);
+    await loadRasterFont({ family, weight: 400 });
+    const font = { family, weight: 400 };
+    for (const text of ["中", "中文", "中文字"]) {
+      const settled = new Promise<void>((done) => window.addEventListener("mazegen:label-font-loaded", () => done(), { once: true }));
+      rasterCoversText(font, text);
+      await settled;
+      rasterCoversText(font, text);
+      await Promise.resolve();
+    }
+    const warnings = useNotificationStore.getState().notices.filter((n) => n.code === "fonts.glyphs_missing");
+    expect(warnings).toHaveLength(1);
+    expect(warnings[0].params.chars).toBe("中 文 字");
+  }, 30_000);
+
+  it("lists at most 20 lacking characters in the warning, then an ellipsis", async () => {
+    await upload(ROBOTO_REGULAR);
+    await loadRasterFont({ family, weight: 400 });
+    const font = { family, weight: 400 };
+    const text = Array.from({ length: 22 }, (_, i) => String.fromCodePoint(0x4e00 + i)).join("");
+    const settled = new Promise<void>((done) => window.addEventListener("mazegen:label-font-loaded", () => done(), { once: true }));
+    rasterCoversText(font, text);
+    await settled;
+    rasterCoversText(font, text);
+    await Promise.resolve();
+    const warnings = useNotificationStore.getState().notices.filter((n) => n.code === "fonts.glyphs_missing");
+    expect(warnings).toHaveLength(1);
+    const listed = String(warnings[0].params.chars).split(" ");
+    expect(listed).toHaveLength(21);
+    expect(listed[20]).toBe("…");
+  }, 30_000);
+
   it("does not build an installed font whose file is not a font", async () => {
     registerLocalFaces([{ family: "Broken", style: "Regular", blob: () => Promise.resolve(asBlob(new Uint8Array(200))) }]);
     await expect(loadRasterFont({ family: "Broken", weight: 400 })).resolves.toBe(false);
