@@ -550,6 +550,14 @@ describe("optLabelFont", () => {
   });
 });
 
+describe("validatePrintExportSettings mirror (GitHub issue #1112)", () => {
+  it("keeps a boolean mirror and falls back to false for a missing or non-boolean one", () => {
+    expect(validatePrintExportSettings({ mirror: true }, "print").mirror).toBe(true);
+    expect(validatePrintExportSettings({}, "print").mirror).toBe(false);
+    expect(validatePrintExportSettings({ mirror: "yes" }, "print").mirror).toBe(false);
+  });
+});
+
 describe("validatePrintExportSettings size mode (GitHub issue #1054)", () => {
   it("keeps a known size mode and falls back to the default for a missing or unknown one", () => {
     expect(validatePrintExportSettings({ sizeMode: "cell_size" }, "print").sizeMode).toBe("cell_size");

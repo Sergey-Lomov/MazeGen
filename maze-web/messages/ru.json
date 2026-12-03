@@ -2471,6 +2471,7 @@
   "image_export.format.png.print.anchor_bottom_center": "Снизу по центру",
   "image_export.format.png.print.anchor_bottom_right": "Снизу справа",
   "image_export.format.png.print.anchor_custom": "Пользовательский",
+  "image_export.format.png.print.mirror": "Зеркалить для двусторонней печати",
   "image_export.format.png.print.screen_calibration": "Калибровка экрана",
   "image_export.format.png.print.screen_calibration_uncalibrated": "не калибровано",
   "image_export.format.png.print.screen_calibration_value": "{ppi} CSS PPI",

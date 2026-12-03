@@ -12,6 +12,7 @@ import type { CutPlan } from "./cutLines";
 import { creaseStyleOf, drawExportCreases, selectExportCreases } from "./creaseExport";
 import { drawExportEdgeMarkers, edgeMarkerStyleOf, selectExportEdgeMarkers } from "./edgeMarkerExport";
 import type { PngExportSettings } from "../../store/storeTypes";
+import { isPrintMirrorOn, mirrorCanvasHorizontally } from "./mirrorCanvas";
 import { beginCanvasLabelScale, endCanvasLabelScale } from "../renderers/canvasLabelResolution";
 import { whenRasterFontsSettled } from "../renderers/rasterFont/rasterMsdf";
 import { reportProjectFontProblems } from "../labelFontSync";
@@ -107,7 +108,7 @@ export class PngExporter {
       }
 
       const canvas = this.app.renderer.extract.canvas(renderTexture);
-      return await canvasToBlob(canvas);
+      return await canvasToBlob(isPrintMirrorOn(settings) ? mirrorCanvasHorizontally(canvas) : canvas);
     } finally {
       endCanvasLabelScale();
       renderTexture?.destroy(true);

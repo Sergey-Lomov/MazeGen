@@ -24,6 +24,7 @@ const baseSettings: PrintExportSettings = {
   anchor: "center",
   offsetXMm: 0,
   offsetYMm: 0,
+  mirror: false,
 };
 
 describe("mmToPx", () => {

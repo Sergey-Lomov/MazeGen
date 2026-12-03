@@ -2480,6 +2480,7 @@
   "image_export.format.png.print.anchor_bottom_center": "Bottom center",
   "image_export.format.png.print.anchor_bottom_right": "Bottom right",
   "image_export.format.png.print.anchor_custom": "Custom",
+  "image_export.format.png.print.mirror": "Mirror for double-sided printing",
   "image_export.format.png.print.screen_calibration": "Screen calibration",
   "image_export.format.png.print.screen_calibration_uncalibrated": "not calibrated",
   "image_export.format.png.print.screen_calibration_value": "{ppi} CSS PPI",

@@ -22,6 +22,8 @@ interface SceneInteractionDeps {
   onHoverChanged: (info: HoverInfo | null) => void;
   onViewportChanged: (canvasOnly: boolean) => void;
   onResetZoom: () => void;
+  /** Maps a `clientX` onto the unmirrored scene while the canvas is shown mirrored (GitHub issue #1112). */
+  mirrorClientX?: (clientX: number) => number;
 }
 
 /** Hold-to-preview key of the teleport connector editor. */
@@ -307,7 +309,7 @@ export class SceneInteraction {
       e.preventDefault();
       const factor = e.deltaY < 0 ? 1.1 : 0.9;
       const rect = app.canvas.getBoundingClientRect();
-      const mouseX = e.clientX - rect.left;
+      const mouseX = (this.deps.mirrorClientX?.(e.clientX) ?? e.clientX) - rect.left;
       const mouseY = e.clientY - rect.top;
 
       viewport.x = mouseX + (viewport.x - mouseX) * factor;

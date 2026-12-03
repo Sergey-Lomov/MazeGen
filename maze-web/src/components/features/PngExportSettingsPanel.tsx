@@ -3,6 +3,7 @@ import { Maximize2, Ruler } from "lucide-react";
 import { useMazeStore } from "../../store/mazeStore";
 import { SelectRow } from "../SelectRow";
 import { SliderRow } from "../SliderRow";
+import { ToggleRow } from "../ToggleRow";
 import { Stack, Inline } from "../Layout";
 import { FlatIconButton } from "../FlatIconButton";
 import { sharedStyles } from "../../styles/shared";
@@ -96,6 +97,7 @@ export function PngExportSettingsPanel() {
   const setPrintScale = useMazeStore((s) => s.setPrintScale);
   const setPrintScaleAutoFit = useMazeStore((s) => s.setPrintScaleAutoFit);
   const setPrintAnchor = useMazeStore((s) => s.setPrintAnchor);
+  const setPrintMirror = useMazeStore((s) => s.setPrintMirror);
 
   const calibratedCssPpi = useCalibratedCssPpi();
   const [calibrationOpen, setCalibrationOpen] = useState(false);
@@ -378,6 +380,12 @@ export function PngExportSettingsPanel() {
               value={print.anchor}
               options={ANCHOR_OPTIONS}
               onChange={setPrintAnchor}
+            />
+
+            <ToggleRow
+              label={m["image_export.format.png.print.mirror"]()}
+              checked={print.mirror}
+              onChange={setPrintMirror}
             />
 
             {scaleRow}
