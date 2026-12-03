@@ -1,5 +1,7 @@
-import { useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import { Button } from "../Button";
+import { hasOpenModal } from "../Modal";
+import { isTypingTarget } from "../../pixi/domUtils";
 import { ConfirmModal } from "../ConfirmModal";
 import { useMazeStore } from "../../store/mazeStore";
 import { SidePanel } from "../SidePanel";
@@ -62,6 +64,26 @@ export function CompositionElementEditPanel({ elementId, onClose }: { elementId:
     if (!editable) onClose();
   }, [editable, onClose]);
   const [askDiscard, setAskDiscard] = useState(false);
+  const [askRemove, setAskRemove] = useState(false);
+  const remove = useMazeStore((s) => s.removeCompositionElement);
+  const confirm = useCallback(() => {
+    confirmed.current = true;
+    onClose();
+  }, [onClose]);
+  // Delete asks to remove the element, like in the list; Enter confirms the edits. Neither works while another panel is on top
+  // of this one, while typing in a field, on a focused button or select (Enter already acts there), or while a dialog is open.
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if ((e.code !== "Delete" && e.code !== "Enter" && e.code !== "NumpadEnter") || e.ctrlKey || e.metaKey || e.altKey || e.shiftKey || isTypingTarget(e.target) || hasOpenModal()) return;
+      if (e.target instanceof HTMLElement && (e.target.tagName === "BUTTON" || e.target.tagName === "SELECT")) return;
+      if (!useMazeStore.getState().compositionEditOnTop) return;
+      e.preventDefault();
+      if (e.code === "Delete") setAskRemove(true);
+      else confirm();
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [confirm]);
   if (!element || !editable) return null;
   // Closing any way but "Confirm" drops the edits, so with edits made it asks first.
   const dirty = !!original.current && (element.name !== original.current.name || element.data !== original.current.data);
@@ -70,6 +92,16 @@ export function CompositionElementEditPanel({ elementId, onClose }: { elementId:
   return (
     <SidePanel title={m["composition.edit_title"]()} stackKey="composition-element" onClose={requestClose} onTopChange={(isTop) => setOnTop("edit", isTop)}>
       {askDiscard && <ConfirmModal message={m["composition.edit.discard_confirm"]()} onConfirm={onClose} onCancel={() => setAskDiscard(false)} />}
+      {askRemove && (
+        <ConfirmModal
+          message={m["composition.confirm_remove"]({ name: element.name })}
+          onConfirm={() => {
+            setAskRemove(false);
+            remove(element.id);
+          }}
+          onCancel={() => setAskRemove(false)}
+        />
+      )}
       <Stack gap="itemGap" style={styles.body}>
         <TextFieldRow
           label={m["composition.edit.name"]()}
@@ -94,12 +126,12 @@ export function CompositionElementEditPanel({ elementId, onClose }: { elementId:
           variant="primary"
           // Right under the image buttons it keeps their spacing; after the fields it stands apart.
           layoutStyle={element.type === IMAGE_TYPE_ID ? styles.confirmInStack : styles.confirm}
-          onClick={() => {
-            confirmed.current = true;
-            onClose();
-          }}
+          onClick={confirm}
         >
           {m["composition.edit.confirm"]()}
+        </Button>
+        <Button variant="destructive" layoutStyle={styles.confirmInStack} onClick={() => setAskRemove(true)}>
+          {m["composition.remove"]()}
         </Button>
         {element.type === IMAGE_TYPE_ID && <ImageWarning url={(element.data as ImageData).url} />}
         {([...SHAPE_TYPE_IDS, IMAGE_TYPE_ID] as readonly string[]).includes(element.type) && <ShapeHints typeId={element.type} />}

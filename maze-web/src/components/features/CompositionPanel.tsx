@@ -52,7 +52,9 @@ export function CompositionPanel() {
 
   // Escape first drops the selection (and with it the frame on the canvas); only the next one reaches the side panels and
   // closes them. The claim outranks the panels' own (`escapePriority.panel`) and exists only while something is selected.
-  const hasSelection = selectedId !== null;
+  // While an element is being edited the selection is locked, so there is nothing to drop and Escape belongs to the edit panel.
+  const isEditing = useMazeStore((s) => s.editingCompositionElementId !== null);
+  const hasSelection = selectedId !== null && !isEditing;
   useEffect(() => {
     if (!hasSelection) return;
     return claimEscape(() => {
