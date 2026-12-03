@@ -318,9 +318,9 @@ export class VectorByCorridorsRenderer implements ModeRenderer {
    *  `VectorByWallsRenderer.getRequiredExportMargin`'s own doc comment for why: that gate is a perf
    *  optimization for the on-screen instance only, and a caller reading this margin (a throwaway
    *  measurement-only instance, or any instance queried before its card was ever opened) needs
-   *  correct bounds regardless. `backgroundGrid`/`warningHighlightContainer` are deliberately
-   *  excluded — a background fill or warning highlight is not maze content whose export margin
-   *  should ever grow to fit it. */
+   *  correct bounds regardless.
+   *  The background fill/grid and warning highlight are excluded; glue tabs are included because
+   *  they are exported artwork that can extend beyond the cells. */
   getRequiredExportMargin(): ExportMargin {
     const state = this.source();
     if (state.nodes.length === 0) return { left: 0, right: 0, top: 0, bottom: 0 };
@@ -337,7 +337,7 @@ export class VectorByCorridorsRenderer implements ModeRenderer {
     const floorNodes = selectFloorScopedMaze(state.nodes, state.edges, state.floors, state.activeFloorId).nodes;
     const cellBounds = cellCenterBounds(floorNodes, state.activeFieldConfig);
     return measureContentMargin(
-      [this.corridorsContainer, this.splitLines, this.splitShapesLayer, this.markerWidenContainer, this.teleportContainer, this.markersContainer, this.verticalContainer, this.markerIndexGapContainer, this.markerIndexBodyContainer, this.floorLabelContainer],
+      [this.backgroundGrid.glueTabs, this.corridorsContainer, this.splitLines, this.splitShapesLayer, this.markerWidenContainer, this.teleportContainer, this.markersContainer, this.verticalContainer, this.markerIndexGapContainer, this.markerIndexBodyContainer, this.floorLabelContainer],
       cellBounds,
     );
   }

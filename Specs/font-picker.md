@@ -360,8 +360,9 @@ source `fonts`) and, for the permission, a dialog.
 - **Failures.** A failed conversion (unreadable or unusable file, generator error) or a failed atlas extension raises
   an `error` toast (`fonts.conversion_failed`, the reason in its details); the labels keep canvas text. A failed face
   is not rebuilt until a source changes (`failedSources`).
-- **Glyphs.** A character of a label that the font lacks raises a `warning` (`fonts.glyphs_missing`, once per
-  character and atlas, raised outside the render that measured the text), and Roboto draws it. An atlas that reaches its page limit raises a `warning`
+- **Glyphs.** A character of a label that the font lacks raises a `warning` (`fonts.glyphs_missing`, one toast per
+  font that lists the lacking characters reported so far (at most 20, then `…`) and is updated, not repeated, as more are met; raised
+  outside the render that measured the text), and Roboto draws it. An atlas that reaches its page limit raises a `warning`
   (`fonts.atlas_full`, once per atlas).
 - **Export.** `PngExporter` calls `reportProjectFontProblems` after the conversions settle: a font still unavailable
   raises the same error again, without opening the dialog. Export itself is not blocked.

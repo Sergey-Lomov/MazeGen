@@ -1,5 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import { render, screen, fireEvent, waitFor } from "@testing-library/react";
+import { render, screen, fireEvent, waitFor, act } from "@testing-library/react";
+import { openAsChild } from "../components/sidePanelStack";
 import { ImageExportFeature } from "../components/features/ImageExportFeature";
 import { SidePanel } from "../components/SidePanel";
 import { useMazeStore } from "../store/mazeStore";
@@ -71,7 +72,7 @@ describe("ImageExportFeature", () => {
     expect(useMazeStore.getState().activeRenderMode).toBe("vector_by_walls");
   });
 
-  it("brings an already-open render-mode panel to the front", () => {
+  it("a render-mode button replaces an open format settings panel (GitHub issue #1111)", () => {
     useMazeStore.setState({ activeRenderMode: "vector_by_walls", openRenderModeSettings: "vector_by_walls", openExportFormatSettings: "png" });
     render(<ImageExportFeature onExportPng={() => Promise.resolve(null)} />);
     const wallsBackground = screen.getByText(m["image_export.vector_by_walls.section_background"]());
@@ -80,7 +81,8 @@ describe("ImageExportFeature", () => {
     fireEvent.click(screen.getByRole("button", { name: m["image_export.mode.vector_by_walls.label"]() }));
 
     expect(wallsBackground).toBeVisible();
-    expect(screen.getByText(m["image_export.format.png.digital.scale"]())).not.toBeVisible();
+    expect(screen.queryByText(m["image_export.format.png.digital.scale"]())).not.toBeInTheDocument();
+    expect(useMazeStore.getState().openExportFormatSettings).toBeNull();
   });
 
   it("clicking the active mode's switcher item again reopens its settings panel", () => {
@@ -135,31 +137,31 @@ describe("ImageExportFeature", () => {
   // GitHub issue #629: opening one settings panel no longer clears the other — both may stay open
   // at once, and `SidePanel`'s own mount-order stack decides which is shown. Closing the top one
   // (PNG format settings here) must reveal the render-mode panel underneath, not leave it cleared.
-  it("clicking PNG export settings opens its panel without clearing the render-mode one", () => {
+  it("clicking PNG export settings replaces the render-mode panel (GitHub issue #1111)", () => {
     useMazeStore.setState({ activeRenderMode: "vector_by_walls", openRenderModeSettings: "vector_by_walls" });
     render(<ImageExportFeature onExportPng={() => Promise.resolve(null)} />);
     fireEvent.click(screen.getByRole("button", { name: m["image_export.format.settings"]() }));
     expect(useMazeStore.getState().openExportFormatSettings).toBe("png");
-    expect(useMazeStore.getState().openRenderModeSettings).toBe("vector_by_walls");
+    expect(useMazeStore.getState().openRenderModeSettings).toBeNull();
     expect(screen.getByText(m["image_export.format.png.digital.scale"]())).toBeInTheDocument();
   });
 
-  it("clicking a render mode's switcher item does not clear an open format settings panel", () => {
+  it("clicking a render mode's switcher item closes an open format settings panel (GitHub issue #1111)", () => {
     useMazeStore.setState({ activeRenderMode: "vector_by_walls", openExportFormatSettings: "png" });
     render(<ImageExportFeature onExportPng={() => Promise.resolve(null)} />);
     fireEvent.click(screen.getByRole("button", { name: m["image_export.mode.vector_by_walls.label"]() }));
-    expect(useMazeStore.getState().openExportFormatSettings).toBe("png");
+    expect(useMazeStore.getState().openExportFormatSettings).toBeNull();
   });
 
   // GitHub issue #629 end-to-end: with both panels mounted, the PNG format settings panel (opened
   // later) sits on top; closing it via its own header ✕ must reveal the render-mode panel
   // underneath again, not leave the slot empty. Exercises `SidePanel`'s mount-order stack through
   // a real DOM close-button click, not just store-state assertions.
-  it("closing the PNG format panel reveals the render-mode panel underneath", () => {
+  it("closing a child format panel reveals the render-mode panel underneath", () => {
     useMazeStore.setState({ activeRenderMode: "vector_by_walls", openRenderModeSettings: "vector_by_walls" });
     render(<ImageExportFeature onExportPng={() => Promise.resolve(null)} />);
 
-    fireEvent.click(screen.getByRole("button", { name: m["image_export.format.settings"]() }));
+    act(() => openAsChild(() => useMazeStore.getState().setOpenExportFormatSettings("png")));
     const wallsBackground = screen.getByText(m["image_export.vector_by_walls.section_background"]());
     expect(screen.getByText(m["image_export.format.png.digital.scale"]())).toBeVisible();
     expect(wallsBackground).not.toBeVisible();

@@ -29,6 +29,7 @@ import { SettingsListCellAction } from "../SettingsListCellAction";
 import { ToolGlyph } from "./ToolGlyph";
 import type { ToolGlyphKey } from "./toolGlyphs";
 import * as m from "~/paraglide/messages";
+import { openAsChild } from "../sidePanelStack";
 
 export const PRESET_LIST_TYPES = [
   "wall", "passage", "undefined", "one_way", "start", "finish", "gen_source",
@@ -540,7 +541,8 @@ export function PresetList({ onClose }: { onClose: () => void }) {
               onEditSplit={() => {
                 if (cell.control?.kind !== "split") return;
                 navigateToFloor(cell.control.endpoint.level ?? 0);
-                setPresetFocusedPoint(cell.control.endpoint.point);
+                const { point } = cell.control.endpoint;
+                openAsChild(() => setPresetFocusedPoint(point));
               }}
               onDelete={() => removePresetPointEntity(cell.descriptor)}
               onHoverCell={() => {

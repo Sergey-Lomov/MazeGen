@@ -71,6 +71,9 @@ export interface PrintExportSettings {
    * fixed anchor positions. Ignored by `computePrintExportFit` for every other anchor value. */
   offsetXMm: number;
   offsetYMm: number;
+  /** Flips the finished sheet horizontally, for the back side of a double-sided print (GitHub issue #1112).
+   * Applied to the whole raster, so everything on it (text, glue tabs, cut-transfer copies) is mirrored together. */
+  mirror: boolean;
 }
 
 /** Physical field-sizing inputs shared by Field Setup's print calculator and the PNG Print
@@ -1137,6 +1140,7 @@ export interface ImageExportActions {
   setPrintScale: (scale: number) => void;
   setPrintScaleAutoFit: (autoFit: boolean) => void;
   setPrintAnchor: (anchor: PrintAnchor) => void;
+  setPrintMirror: (mirror: boolean) => void;
   /** Sets or (with `null` / mode `none`) removes a glue's cut line. */
   setCutLine: (floorId: string, group: number, setting: CutLineSetting | null) => void;
   /** Sets scale + offset together and switches `anchor` to `"custom"` in one update — used when

@@ -24,7 +24,7 @@ import * as m from "~/paraglide/messages";
 
 /** Zone editing side panel (GitHub issue #1031): the shape tools of the field editor, acting on the
  *  cells of one manual zone on the active floor. Changes go into a draft, not the zones list, and the
- *  tools can only reach cells that are part of the field. The close cross discards the draft; "Done" commits it. Sections: Properties (name, colour), Editing (modes,
+ *  tools can only reach cells that are part of the field. The close cross asks to confirm and then discards the draft (a `replace` discards it silently); "Done" commits it. Sections: Properties (name, colour), Editing (modes,
  *  tools, smoothing, other zones) and Intersections (the zones overlapping it; automatic ones behind a switch). */
 export function ZoneEditPanel({ onDone, onCancel }: { onDone: () => void; onCancel: () => void }) {
   const zone = useMazeStore((s) => editedZoneOf(s));
@@ -49,6 +49,7 @@ export function ZoneEditPanel({ onDone, onCancel }: { onDone: () => void; onCanc
   const clearCells = useMazeStore((s) => s.clearZoneCells);
   const [dialog, setDialog] = useState<"pick" | "name" | null>(null);
   const [confirmingClear, setConfirmingClear] = useState(false);
+  const [confirmingCancel, setConfirmingCancel] = useState(false);
   const [showAutoCrossing, setShowAutoCrossing] = useState(false);
 
   // The hover belongs to the panel: it must not outlive it.
@@ -69,7 +70,7 @@ export function ZoneEditPanel({ onDone, onCancel }: { onDone: () => void; onCanc
   const automaticColor = !(zone.id in overrides);
 
   return (
-    <SidePanel title={m["zones.edit"]()} stackKey="zone-edit" onClose={onCancel}>
+    <SidePanel title={m["zones.edit"]()} stackKey="zone-edit" onClose={() => setConfirmingCancel(true)} onReplace={onCancel}>
       <Stack gap="groupGap" style={styles.body}>
         <Stack gap="itemGap">
         <div style={styles.sectionHeader}>{m["zones.properties"]()}</div>
@@ -164,6 +165,13 @@ export function ZoneEditPanel({ onDone, onCancel }: { onDone: () => void; onCanc
           message={m["zones.clear_confirm"]({ name: zoneDisplayName(zone, floors) })}
           onConfirm={() => { setConfirmingClear(false); clearCells(); }}
           onCancel={() => setConfirmingClear(false)}
+        />
+      )}
+      {confirmingCancel && (
+        <ConfirmModal
+          message={m["zones.cancel_confirm"]()}
+          onConfirm={() => { setConfirmingCancel(false); onCancel(); }}
+          onCancel={() => setConfirmingCancel(false)}
         />
       )}
       {dialog === "pick" && <ZoneGroupPickerDialog excludeIds={draftGroupIds} onPick={addToGroup} onClose={() => setDialog(null)} onNew={() => setDialog("name")} />}

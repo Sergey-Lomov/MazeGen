@@ -81,6 +81,25 @@ describe("ZoneEditPanel", () => {
     expect(useMazeStore.getState().zoneEditDraftColor).toBeNull();
   });
 
+  it("the close cross asks before discarding the draft", () => {
+    const done = setup(1);
+    fireEvent.click(screen.getByRole("button", { name: "Close" }));
+    expect(screen.getByText(m["zones.cancel_confirm"]())).toBeInTheDocument();
+    expect(done).toEqual([]);
+    fireEvent.click(screen.getByText(m["common.cancel"]()));
+    expect(done).toEqual([]);
+    fireEvent.click(screen.getByRole("button", { name: "Close" }));
+    fireEvent.click(screen.getByText(m["common.ok"]()));
+    expect(done).toEqual(["cancel"]);
+  });
+
+  it("a root panel opened elsewhere discards the draft without asking (GitHub issue #1111)", () => {
+    const done = setup(1);
+    act(() => useMazeStore.getState().setCompositionPanelOpen(true));
+    expect(done).toEqual(["cancel"]);
+    expect(screen.queryByText(m["zones.cancel_confirm"]())).toBeNull();
+  });
+
   it("Done calls onDone, not onCancel", () => {
     const done = setup(1);
     fireEvent.click(screen.getByText(m["zones.edit_done"]()));

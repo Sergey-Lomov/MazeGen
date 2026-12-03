@@ -27,6 +27,7 @@ import { compositionBounds } from "./imageExport/compositionBounds";
 import { backgroundImageEditMode, isFloorLabelDragActive, isTeleportConnectorEditActive } from "./sceneTypes";
 import type { ViewportListener, PointerHandler } from "./sceneTypes";
 import { SceneInteraction } from "./SceneInteraction";
+import { CanvasMirror, mirrorRegionColumns } from "./imageExport/CanvasMirror";
 import { BackgroundImageController } from "./BackgroundImageController";
 import { FloorLabelDragController } from "./imageExport/FloorLabelDragController";
 import { CompositionShapeController, selectedEditableShape } from "./imageExport/CompositionShapeController";
@@ -142,6 +143,7 @@ export class MazeScene {
   private unwatchDevicePixelRatio: (() => void) | null = null;
   private unsubscribeEditField: (() => void) | null = null;
   private unsubscribePreview: (() => void) | null = null;
+  private canvasMirror!: CanvasMirror;
   private unsubscribeQualityOpen: (() => void) | null = null;
   private unsubscribeQualityRules: (() => void) | null = null;
   private qualityRulesConfirmTimer: ReturnType<typeof setTimeout> | null = null;
@@ -281,8 +283,10 @@ export class MazeScene {
       () => this.getProjectionFor(this.getActiveFieldConfig(useMazeStore.getState())),
     );
 
+    this.canvasMirror = new CanvasMirror(this.app);
     this.interaction = new SceneInteraction({
       app: this.app,
+      mirrorClientX: (x) => this.canvasMirror.mirrorClientX(x),
       viewport: this.viewport,
       getFieldEditController: () => this.fieldEditController,
       fieldEditorOverlay: this.fieldEditorOverlay,
@@ -624,7 +628,7 @@ export class MazeScene {
     const rect = this.app.canvas.getBoundingClientRect();
     if (clientX < rect.left || clientX >= rect.right || clientY < rect.top || clientY >= rect.bottom) return null;
     return {
-      px: Math.floor((clientX - rect.left) * (this.app.canvas.width / rect.width)),
+      px: Math.floor((this.canvasMirror.mirrorClientX(clientX) - rect.left) * (this.app.canvas.width / rect.width)),
       py: Math.floor((clientY - rect.top) * (this.app.canvas.height / rect.height)),
     };
   }
@@ -672,7 +676,8 @@ export class MazeScene {
       frame: new Rectangle(left / resolution, top / resolution, w / resolution, h / resolution),
     });
     if (width === 0 || height === 0) return null;
-    return { pixels, width, height, centerX: canvasPx.px - left, centerY: canvasPx.py - top };
+    const region = { pixels, width, height, centerX: canvasPx.px - left, centerY: canvasPx.py - top };
+    return this.canvasMirror.isMirrored() ? mirrorRegionColumns(region) : region;
   }
 
   /** Physical 1:1 request from the print settings panel (GitHub issue #476) — a pure viewport
@@ -805,6 +810,7 @@ export class MazeScene {
     this.postEditController.destroy();
     this.fieldEditController.destroy();
     this.interaction.destroy();
+    this.canvasMirror.destroy();
     this.renderScheduler.destroy();
     this.app.destroy();
   }

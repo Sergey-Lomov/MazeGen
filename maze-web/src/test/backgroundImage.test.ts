@@ -261,6 +261,7 @@ describe("underlay layout", () => {
         anchor: "center",
         offsetXMm: 0,
         offsetYMm: 0,
+        mirror: false,
       },
     );
 
@@ -288,6 +289,7 @@ describe("underlay layout", () => {
         anchor: "center",
         offsetXMm: 0,
         offsetYMm: 0,
+        mirror: false,
       },
     );
     expect(image.displayWidth).toBeLessThan(noMargins.displayWidth);
@@ -313,6 +315,7 @@ describe("underlay layout", () => {
         anchor: "center",
         offsetXMm: 0,
         offsetYMm: 0,
+        mirror: false,
       },
     )).toThrow("Paper layout has invalid dimensions");
   });

@@ -26,6 +26,8 @@ interface SceneInteractionDeps {
   /** A primary-button press on the canvas while the export composition is edited: decides what a click here would select, and
    *  returns that selection, applied when the press is released without a drag. Called before any controller sees the press. */
   prepareCompositionClick?: (canvasX: number, canvasY: number) => () => void;
+  /** Maps a `clientX` onto the unmirrored scene while the canvas is shown mirrored (GitHub issue #1112). */
+  mirrorClientX?: (clientX: number) => number;
 }
 
 /** A press released within this many screen pixels of where it began is a click, not a drag. */
@@ -326,7 +328,7 @@ export class SceneInteraction {
       e.preventDefault();
       const factor = e.deltaY < 0 ? 1.1 : 0.9;
       const rect = app.canvas.getBoundingClientRect();
-      const mouseX = e.clientX - rect.left;
+      const mouseX = (this.deps.mirrorClientX?.(e.clientX) ?? e.clientX) - rect.left;
       const mouseY = e.clientY - rect.top;
 
       viewport.x = mouseX + (viewport.x - mouseX) * factor;

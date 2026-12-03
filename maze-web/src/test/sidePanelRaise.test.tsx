@@ -1,7 +1,7 @@
 import { describe, it, expect, vi } from "vitest";
 import { act, fireEvent, render, screen } from "@testing-library/react";
 import { SidePanel } from "../components/SidePanel";
-import { useSidePanelOpen } from "../components/sidePanelStack";
+import { openAsChild, useSidePanelOpen } from "../components/sidePanelStack";
 import { useMazeStore } from "../store/mazeStore";
 import { PANEL_OPENING_ACTIONS } from "../store/sidePanelRaise";
 
@@ -31,6 +31,92 @@ describe("panel-opening store actions raise their panel (GitHub issue #1049)", (
     twoPanels();
     act(() => useMazeStore.getState().setZoneEditId(null));
     expect(screen.getByText("target content")).not.toBeVisible();
+  });
+});
+
+describe("replace mode closes every other panel (GitHub issue #1111)", () => {
+  it("opening a root panel closes the panels left in the stack, a child keeps them", () => {
+    const closeFormat = vi.fn();
+    render(
+      <>
+        <SidePanel title="Format" stackKey="image-export-format" onClose={closeFormat}>format content</SidePanel>
+        <SidePanel title="Edit" stackKey="zone-edit" onClose={vi.fn()}>edit content</SidePanel>
+      </>,
+    );
+    act(() => openAsChild(() => useMazeStore.getState().setZoneEditId(0)));
+    expect(closeFormat).not.toHaveBeenCalled();
+    act(() => useMazeStore.getState().setCompositionPanelOpen(true));
+    expect(closeFormat).toHaveBeenCalledTimes(1);
+  });
+
+  it("a call made through openAsChild by useSidePanelOpen keeps the other panels", () => {
+    const closeOther = vi.fn();
+    function Owner() {
+      const [, setOpen] = useSidePanelOpen("owned");
+      return <button onClick={() => openAsChild(() => setOpen(true))}>open</button>;
+    }
+    render(
+      <>
+        <Owner />
+        <SidePanel title="Other" stackKey="other" onClose={closeOther}>other content</SidePanel>
+      </>,
+    );
+    fireEvent.click(screen.getByText("open"));
+    expect(closeOther).not.toHaveBeenCalled();
+  });
+
+  it("a root open keeps the already mounted target and closes panels without a stack key", () => {
+    const closeTarget = vi.fn();
+    const closeOverlay = vi.fn();
+    render(
+      <>
+        <SidePanel title="Target" stackKey="composition" onClose={closeTarget}>target content</SidePanel>
+        <SidePanel title="Picker" overlay onClose={closeOverlay}>picker content</SidePanel>
+      </>,
+    );
+    act(() => useMazeStore.getState().setCompositionPanelOpen(true));
+    expect(closeTarget).not.toHaveBeenCalled();
+    expect(closeOverlay).toHaveBeenCalledTimes(1);
+  });
+
+  it("a replace closes a panel through its onReplace instead of its onClose", () => {
+    const onClose = vi.fn();
+    const onReplace = vi.fn();
+    render(<SidePanel title="Draft" stackKey="topology-glue" onClose={onClose} onReplace={onReplace}>draft content</SidePanel>);
+    act(() => useMazeStore.getState().setCompositionPanelOpen(true));
+    expect(onReplace).toHaveBeenCalledTimes(1);
+    expect(onClose).not.toHaveBeenCalled();
+  });
+
+  it("a panel that starts open closes the others once on mount", () => {
+    const closeOther = vi.fn();
+    function Owner() {
+      useSidePanelOpen("owned", true);
+      return null;
+    }
+    render(
+      <>
+        <SidePanel title="Other" stackKey="other" onClose={closeOther}>other content</SidePanel>
+        <Owner />
+      </>,
+    );
+    expect(closeOther).toHaveBeenCalledTimes(1);
+  });
+
+  it("useSidePanelOpen closes other panels on open", () => {
+    const closeOther = vi.fn();
+    function Owner() {
+      const [, setOpen] = useSidePanelOpen("owned");
+      return <button onClick={() => setOpen(true)}>open</button>;
+    }
+    render(
+      <>
+        <Owner />
+        <SidePanel title="Other" stackKey="other" onClose={closeOther}>other content</SidePanel>
+      </>,
+    );
+    fireEvent.click(screen.getByText("open"));
+    expect(closeOther).toHaveBeenCalledTimes(1);
   });
 });
 
