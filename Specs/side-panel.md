@@ -102,7 +102,8 @@ and accessible name name the current language (`language.tooltip`); the button s
 while the menu is open. A click opens a `role="menu"` popup above the button listing every locale by its
 native name (`NATIVE_NAMES`, `Record<Locale, string>`: never translated, so a new locale does not compile
 until named) as `role="menuitemradio"` buttons; the current one carries `aria-checked` and a check mark.
-Picking a language applies it and closes the menu.
+Picking a language applies it and closes the menu. If the selector tooltip was visible, changing the
+locale dismisses it rather than leaving the newly translated hint on screen.
 
 Keyboard: opening focuses the current item; Up/Down move between items and wrap; closing (pick or Escape)
 returns focus to the button. Escape is claimed through `claimEscape` at `escapePriority.transient` while the
