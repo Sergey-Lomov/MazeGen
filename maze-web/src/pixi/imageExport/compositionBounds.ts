@@ -2,6 +2,8 @@ import type { MazeStore } from "../../store/storeTypes";
 import type { CompositionElement } from "../../composition/compositionModel";
 import { TEXT_TYPE_ID, textFrameCorners, type TextData } from "../../composition/textData";
 import type { MazeAreaData } from "../../composition/mazeAreaData";
+import { SHAPE_TYPE_IDS, shapeBox, type ShapeData } from "../../composition/shapeData";
+import { pointInPolygon, shapeHit } from "../../composition/shapeEdit";
 import { compositionShowsMaze } from "../../composition/elementTypes";
 import { resolveMazeArea } from "../../composition/mazeArea";
 import { cellBounds } from "../../domain/tessellationGeometry";
@@ -66,16 +68,39 @@ function mazeAreaBounds(raw: unknown, state: BoundsState, margin: () => ExportMa
 
 const ELEMENT_BOUNDS: Record<string, ElementBounds> = {
   [TEXT_TYPE_ID]: textBounds,
+  ...Object.fromEntries(SHAPE_TYPE_IDS.map((id): [string, ElementBounds] => [id, (data) => shapeBox(id, data)])),
   maze_area: mazeAreaBounds,
 };
 
 /** The outline of the element's own frame, as a closed polygon in world units: a text's turned frame, the box of any other
- *  element. `null` when the element draws nothing. It is what the canvas marks around the element selected in the list. */
+ *  element except a shape, which has no frame. `null` when the element draws nothing. It is what the canvas marks around the element selected in the list. */
 export function elementFrame(element: CompositionElement, state: BoundsState, margin: () => ExportMargin): { x: number; y: number }[] | null {
   if (element.type === TEXT_TYPE_ID) return textFrameCorners(element.data as TextData);
+  // A shape is outlined by its own line instead (`CompositionLayer`), not by a frame.
+  if ((SHAPE_TYPE_IDS as readonly string[]).includes(element.type)) return null;
   const box = ELEMENT_BOUNDS[element.type]?.(element.data, state, margin);
   if (!box) return null;
   return [{ x: box.minX, y: box.minY }, { x: box.maxX, y: box.minY }, { x: box.maxX, y: box.maxY }, { x: box.minX, y: box.maxY }];
+}
+
+/** Whether a world point (with a grab tolerance in world units) lies on the element's picture: on a shape's line or inside a
+ *  closed one, inside a text's turned frame, inside any other element's box. */
+function elementHit(element: CompositionElement, state: BoundsState, margin: () => ExportMargin, p: { x: number; y: number }, tolerance: number): boolean {
+  if ((SHAPE_TYPE_IDS as readonly string[]).includes(element.type)) return shapeHit(element.type, element.data as ShapeData, p, tolerance);
+  if (element.type === TEXT_TYPE_ID) return pointInPolygon(p, textFrameCorners(element.data as TextData));
+  const box = ELEMENT_BOUNDS[element.type]?.(element.data, state, margin);
+  return !!box && p.x >= box.minX && p.x <= box.maxX && p.y >= box.minY && p.y <= box.maxY;
+}
+
+/** The top-most visible element of the active composition under a world point, or `null` when the point misses them all. Later
+ *  elements draw above earlier ones, so the search runs from the end. A locked element can still be picked. */
+export function pickCompositionElement(state: BoundsState, margin: () => ExportMargin, p: { x: number; y: number }, tolerance: number): string | null {
+  const elements = state.compositions.find((c) => c.id === state.activeCompositionId)?.elements ?? [];
+  for (let i = elements.length - 1; i >= 0; i--) {
+    const element = elements[i];
+    if (element.visible && elementHit(element, state, margin, p, tolerance)) return element.id;
+  }
+  return null;
 }
 
 /** The box the whole active composition occupies on the main canvas: the union of its visible elements' pictures. `null`

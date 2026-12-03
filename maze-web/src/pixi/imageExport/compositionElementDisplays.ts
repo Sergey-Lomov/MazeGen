@@ -9,6 +9,11 @@ import { drawTextPlate, insetTextPlate, textPlateArea } from "../renderers/textP
 import { useMazeStore } from "../../store/mazeStore";
 import { resolveBackgroundColor } from "../../domain/imageExport/exportMargins";
 import { MazeAreaDisplay } from "./MazeAreaDisplay";
+import {
+  CIRCLE_TYPE_ID, CURVE_TYPE_ID, LINE_TYPE_ID, POLYGON_TYPE_ID, RECTANGLE_TYPE_ID, REGULAR_POLYGON_TYPE_ID,
+  type LineData, type ShapeStyle,
+} from "../../composition/shapeData";
+import { closedShapeDisplay, lineDisplay } from "./shapeDisplays";
 
 /** The glyph whose ink centre stands for the middle of a line of text. */
 const REFERENCE_GLYPH = "H";
@@ -61,5 +66,11 @@ function textDisplay(raw: unknown): Container {
 /** One display factory per registered element type id (`ELEMENT_TYPES`); a test fails when a type has none. */
 export const COMPOSITION_ELEMENT_DISPLAYS: Record<string, CompositionElementDisplay> = {
   [TEXT_TYPE_ID]: textDisplay,
+  [LINE_TYPE_ID]: (data) => lineDisplay(data as LineData),
+  [CURVE_TYPE_ID]: (data) => lineDisplay(data as LineData),
+  [CIRCLE_TYPE_ID]: (data) => closedShapeDisplay(CIRCLE_TYPE_ID, data as ShapeStyle),
+  [RECTANGLE_TYPE_ID]: (data) => closedShapeDisplay(RECTANGLE_TYPE_ID, data as ShapeStyle),
+  [REGULAR_POLYGON_TYPE_ID]: (data) => closedShapeDisplay(REGULAR_POLYGON_TYPE_ID, data as ShapeStyle),
+  [POLYGON_TYPE_ID]: (data) => closedShapeDisplay(POLYGON_TYPE_ID, data as ShapeStyle),
   maze_area: (data) => new MazeAreaDisplay(data as MazeAreaData),
 };

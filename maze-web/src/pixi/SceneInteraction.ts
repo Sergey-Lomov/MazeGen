@@ -4,11 +4,12 @@ import { useMazeStore } from "../store/mazeStore";
 import { editFieldOf, fieldToolsActive, zoneEditActive } from "../store/fieldEditTarget";
 import type { FieldEditController } from "./FieldEditController";
 import type { FieldEditorOverlay } from "./FieldEditorOverlay";
-import { backgroundImageEditMode, isFloorLabelDragActive, isTeleportConnectorEditActive, PanState } from "./sceneTypes";
+import { backgroundImageEditMode, isCompositionPickActive, isFloorLabelDragActive, isTeleportConnectorEditActive, PanState } from "./sceneTypes";
 import type { PointerHandler } from "./sceneTypes";
 import type { HoverInfo, HoverProvider } from "./hoverTypes";
 import { canvas } from "../domain/colorTokens";
 import { isTypingTarget } from "./domUtils";
+import { selectedEditableShape } from "./imageExport/CompositionShapeController";
 import { claimEscape, escapePriority } from "../keyboard/escapeResponder";
 
 interface SceneInteractionDeps {
@@ -22,9 +23,15 @@ interface SceneInteractionDeps {
   onHoverChanged: (info: HoverInfo | null) => void;
   onViewportChanged: (canvasOnly: boolean) => void;
   onResetZoom: () => void;
+  /** A primary-button press on the canvas while the export composition is edited: decides what a click here would select, and
+   *  returns that selection, applied when the press is released without a drag. Called before any controller sees the press. */
+  prepareCompositionClick?: (canvasX: number, canvasY: number) => () => void;
 }
 
-/** Hold-to-preview key of the teleport connector editor. */
+/** A press released within this many screen pixels of where it began is a click, not a drag. */
+const CLICK_SLOP_PX = 4;
+
+/** Hold-to-preview key of the teleport connector editor and of the composition shape edit. */
 const CONNECTOR_PREVIEW_CODE = "KeyP";
 
 function setCanvasCursor(canvas: HTMLCanvasElement, cursor: string): void {
@@ -37,6 +44,7 @@ export class SceneInteraction {
   defaultPan: PanState;
   private onWheel: (e: WheelEvent) => void = () => {};
   private canvasOnlyNavigation = false;
+  private pendingClick: { x: number; y: number; apply: () => void } | null = null;
   private releaseEscape: () => void = () => {};
   private onKeyDown = (e: KeyboardEvent) => {
     if (isTypingTarget(e.target)) return;
@@ -44,6 +52,11 @@ export class SceneInteraction {
     if (isTeleportConnectorEditActive(state) && e.code === CONNECTOR_PREVIEW_CODE && !e.ctrlKey && !e.metaKey && !e.altKey && !e.shiftKey) {
       e.preventDefault();
       this.setConnectorPreview(true);
+      return;
+    }
+    if (e.code === CONNECTOR_PREVIEW_CODE && !e.ctrlKey && !e.metaKey && !e.altKey && !e.shiftKey && selectedEditableShape(state)) {
+      e.preventDefault();
+      state.setCompositionEditPreview(true);
       return;
     }
     if (isTeleportConnectorEditActive(state) && e.code === "Delete") {
@@ -92,7 +105,10 @@ export class SceneInteraction {
   };
 
   private onKeyUp = (e: KeyboardEvent) => {
-    if (e.code === CONNECTOR_PREVIEW_CODE) this.setConnectorPreview(false);
+    if (e.code === CONNECTOR_PREVIEW_CODE) {
+      this.setConnectorPreview(false);
+      useMazeStore.getState().setCompositionEditPreview(false);
+    }
   };
 
   private setConnectorPreview(on: boolean): void {
@@ -103,6 +119,7 @@ export class SceneInteraction {
 
   private onBlur = () => {
     this.setConnectorPreview(false);
+    useMazeStore.getState().setCompositionEditPreview(false);
     const st = useMazeStore.getState();
     const controller = this.deps.getController(st);
     this.defaultPan.end();
@@ -172,6 +189,8 @@ export class SceneInteraction {
       const st = useMazeStore.getState();
       const controller = getController(st);
       const backgroundEditActive = backgroundImageEditMode(st) !== null;
+      const prepare = this.deps.prepareCompositionClick;
+      this.pendingClick = e.button === 0 && prepare && isCompositionPickActive(st) ? { x: e.globalX, y: e.globalY, apply: prepare(e.globalX, e.globalY) } : null;
       if (backgroundEditActive && e.button === 1) {
         this.defaultPan.begin(e.globalX, e.globalY);
         return;
@@ -242,7 +261,7 @@ export class SceneInteraction {
         return;
       }
       if (controller) {
-        controller.onPointerMove(e.globalX, e.globalY, e.buttons, e.shiftKey, e.ctrlKey, e.metaKey);
+        controller.onPointerMove(e.globalX, e.globalY, e.buttons, e.shiftKey, e.ctrlKey, e.metaKey, e.altKey);
         return;
       }
       this.defaultPan.move(e.globalX, e.globalY);
@@ -266,11 +285,11 @@ export class SceneInteraction {
         return;
       }
       const controller = getController(st);
-      if (controller) {
-        controller.onPointerUp(e.button);
-        return;
-      }
-      this.defaultPan.end();
+      const press = this.pendingClick;
+      this.pendingClick = null;
+      if (controller) controller.onPointerUp(e.button);
+      else this.defaultPan.end();
+      if (press && e.button === 0 && Math.hypot(e.globalX - press.x, e.globalY - press.y) <= CLICK_SLOP_PX) press.apply();
     });
     stage.on("pointerupoutside", (e?: { nativeEvent?: { target?: EventTarget | null } }) => {
       const st = useMazeStore.getState();

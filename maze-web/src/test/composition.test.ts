@@ -131,7 +131,7 @@ describe("composition layer on the main canvas", () => {
   });
 
   it("outlines the frame of the selected element in the focus blue, and nothing for a hidden or no selection", () => {
-    useMazeStore.setState({ ...defaultCompositionState(), ...compositionTransientUi, openCard: "image_export" });
+    useMazeStore.setState({ ...defaultCompositionState(), ...compositionTransientUi, openCard: "image_export", compositionListOnTop: true });
     const parent = new Container();
     const layer = new CompositionLayer(parent, noMargin);
     const selection = () => parent.children.find((c) => c instanceof Graphics) as Graphics;
@@ -148,6 +148,16 @@ describe("composition layer on the main canvas", () => {
     expect(outlined()).toBe(true);
     store().setCompositionElementVisible("element_1", false);
     expect(outlined()).toBe(false);
+    store().selectCompositionElement("element_1");
+    store().setCompositionElementVisible("element_1", true);
+    expect(outlined()).toBe(true);
+    // Another panel on top: the selection is kept but its outline goes; it comes back with the composition panel.
+    store().setCompositionPanelOnTop("list", false);
+    expect(outlined()).toBe(false);
+    expect(store().selectedCompositionElementId).toBe("element_1");
+    store().setCompositionPanelOnTop("list", true);
+    expect(outlined()).toBe(true);
+    store().setCompositionPanelOnTop("list", false);
     layer.destroy();
   });
 

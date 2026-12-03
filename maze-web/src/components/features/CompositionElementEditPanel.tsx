@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import { Button } from "../Button";
+import { ConfirmModal } from "../ConfirmModal";
 import { useMazeStore } from "../../store/mazeStore";
 import { SidePanel } from "../SidePanel";
 import { Stack } from "../Layout";
@@ -9,6 +10,8 @@ import { TextFieldRow } from "../TextFieldRow";
 import { FontRow } from "../FontRow";
 import { weightsOf } from "../FontPickerPanel";
 import { TEXT_ALIGNMENTS, TEXT_FONT_SIZE_RANGE, TEXT_TYPE_ID, type TextData } from "../../composition/textData";
+import { SHAPE_TYPE_IDS, type ShapeData } from "../../composition/shapeData";
+import { ShapeFields, ShapeHints } from "./ShapeFields";
 import { PLAIN_ROWS, TextPlateRows, TextStyleRows } from "./TextSettingsRows";
 import { AutoFitIcon } from "./TextFitContext";
 import { insetTextPlate, textPlateArea } from "../../pixi/renderers/textPlate";
@@ -22,7 +25,7 @@ import { ui, typography, radius, spacing, indent } from "../../styles/theme";
 import { sharedStyles } from "../../styles/shared";
 import * as m from "~/paraglide/messages";
 
-/** Side panel that edits one composition element (GitHub issue #1101): its name and, by type, the fields of its data. The text
+/** Side panel that edits one composition element (GitHub issue #1101): its name and, by type, the fields of its data. Shapes (#1102) have a geometry and a style section (`ShapeFields`). The text
  *  element has its text and alignment, a collapsible "Font" section (font, weight when the font offers more than one, size with auto-fit, padding, color) and the backplate rows shared with the floor label (`TextSettingsRows`). Every edit goes to the store at
  *  once, and the "Confirm" button keeps them; any other way of closing restores the element as it was. A locked or removed element closes the panel. */
 export function CompositionElementEditPanel({ elementId, onClose }: { elementId: string; onClose: () => void }) {
@@ -43,13 +46,28 @@ export function CompositionElementEditPanel({ elementId, onClose }: { elementId:
     if (current.data !== saved.data) state.updateCompositionElementData(elementId, saved.data);
     if (current.name !== saved.name) state.renameCompositionElement(elementId, saved.name);
   }, [elementId]);
+  const startEdit = useMazeStore((s) => s.startCompositionElementEdit);
+  const endEdit = useMazeStore((s) => s.endCompositionElementEdit);
+  const setOnTop = useMazeStore((s) => s.setCompositionPanelOnTop);
+  useEffect(() => () => setOnTop("edit", false), [setOnTop]);
+  // The element being edited is the selected one, so the canvas shows its outline and handles from the start; the store keeps it
+  // selected (a click on the canvas cannot move the selection away) until the panel closes.
+  useEffect(() => {
+    startEdit(elementId);
+    return endEdit;
+  }, [elementId, startEdit, endEdit]);
   useEffect(() => {
     if (!editable) onClose();
   }, [editable, onClose]);
+  const [askDiscard, setAskDiscard] = useState(false);
   if (!element || !editable) return null;
+  // Closing any way but "Confirm" drops the edits, so with edits made it asks first.
+  const dirty = !!original.current && (element.name !== original.current.name || element.data !== original.current.data);
+  const requestClose = () => (dirty ? setAskDiscard(true) : onClose());
 
   return (
-    <SidePanel title={m["composition.edit_title"]()} stackKey="composition-element" onClose={onClose}>
+    <SidePanel title={m["composition.edit_title"]()} stackKey="composition-element" onClose={requestClose} onTopChange={(isTop) => setOnTop("edit", isTop)}>
+      {askDiscard && <ConfirmModal message={m["composition.edit.discard_confirm"]()} onConfirm={onClose} onCancel={() => setAskDiscard(false)} />}
       <Stack gap="itemGap" style={styles.body}>
         <TextFieldRow
           label={m["composition.edit.name"]()}
@@ -61,6 +79,10 @@ export function CompositionElementEditPanel({ elementId, onClose }: { elementId:
         {element.type === TEXT_TYPE_ID && (
           <TextFields data={element.data as TextData} onChange={(data) => update(element.id, data)} />
         )}
+        {(SHAPE_TYPE_IDS as readonly string[]).includes(element.type) && (
+          <ShapeFields typeId={element.type} data={element.data as ShapeData} onChange={(data) => update(element.id, data)} />
+        )}
+        {(SHAPE_TYPE_IDS as readonly string[]).includes(element.type) && <ShapeHints typeId={element.type} />}
         <Button
           variant="primary"
           layoutStyle={styles.confirm}

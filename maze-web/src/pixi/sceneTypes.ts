@@ -1,4 +1,5 @@
 import type { MazeState } from "../store/storeTypes";
+import { compositionActive } from "../composition/elementTypes";
 
 export interface ViewportListener {
   onViewportChanged(x: number, y: number, w: number, h: number, scale: number, navigation?: "layout" | "canvas"): void;
@@ -32,9 +33,15 @@ export function isFloorLabelDragActive(state: Pick<MazeState, "floorLabelDrag" |
   return !!drag && state.openCard === "image_export" && state.activeRenderMode === drag.renderMode && state.activeFloorId === drag.floorId;
 }
 
+/** Whether a click on the canvas selects a composition element: on the export card, outside the editors that own the pointer
+ *  (the teleport connector editor, the floor label drag, a background image edit). */
+export function isCompositionPickActive(state: MazeState): boolean {
+  return compositionActive(state) && !isTeleportConnectorEditActive(state) && !isFloorLabelDragActive(state) && backgroundImageEditMode(state) === null;
+}
+
 export interface PointerHandler {
   onPointerDown(canvasX: number, canvasY: number, button: number, shiftKey?: boolean, clickCount?: number): void;
-  onPointerMove(canvasX: number, canvasY: number, buttons?: number, shiftKey?: boolean, ctrlKey?: boolean, metaKey?: boolean): void;
+  onPointerMove(canvasX: number, canvasY: number, buttons?: number, shiftKey?: boolean, ctrlKey?: boolean, metaKey?: boolean, altKey?: boolean): void;
   onPointerUp(button?: number): void;
   cancelPointerGesture(): void;
   clearHover?(): void;

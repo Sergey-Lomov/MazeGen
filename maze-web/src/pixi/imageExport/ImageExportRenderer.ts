@@ -57,7 +57,7 @@ export class ImageExportRenderer implements ViewportListener {
   private unsubscribe: (() => void) | null = null;
   private lastViewport = { x: 0, y: 0, w: 0, h: 0, scale: 1 };
 
-  constructor(container: Container) {
+  constructor(container: Container, selectionParent?: Container) {
     this.container = container;
     this.container.addChild(this.sheet);
     for (const layer of COPY_LAYERS) this.sheet.addChild(this.layers[layer]);
@@ -65,7 +65,7 @@ export class ImageExportRenderer implements ViewportListener {
     this.compositionLayer = new CompositionLayer(this.container, () => {
       const mode = useMazeStore.getState().activeRenderMode;
       return (mode ? this.getModeRenderer(mode)?.getRequiredExportMargin() : undefined) ?? NO_MARGIN;
-    });
+    }, selectionParent);
     this.container.addChild(this.seamArrowContainer);
     this.seamLayer = new SeamArrowLayer(this.seamArrowContainer);
     this.seamArrowContainer.visible = exportSeamLayerShown(useMazeStore.getState());

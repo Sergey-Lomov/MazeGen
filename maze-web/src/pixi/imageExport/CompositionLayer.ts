@@ -1,11 +1,15 @@
 import { Container, Graphics } from "pixi.js";
 import { useMazeStore } from "../../store/mazeStore";
-import type { Composition } from "../../composition/compositionModel";
+import type { Composition, CompositionElement } from "../../composition/compositionModel";
+import { SHAPE_TYPE_IDS, type ShapeData } from "../../composition/shapeData";
+import { shapeGuide, shapeHandleGuides, shapeHandles } from "../../composition/shapeEdit";
 import { compositionActive } from "../../composition/elementTypes";
+import { activeSelectedElementId } from "../../composition/compositionSelection";
 import { LABEL_FONT_LOADED_EVENT } from "../../domain/renderers/fontChoice";
 import type { ExportMargin } from "../../domain/imageExport/exportMargins";
 import { elementFrame } from "./compositionBounds";
 import { COMPOSITION_ELEMENT_DISPLAYS, type CompositionDisplay } from "./compositionElementDisplays";
+import { traceDashedPath } from "./dashedPath";
 
 /** The Pixi object built for one element, kept while its `type` and `data` stay the same. */
 interface BuiltDisplay {
@@ -20,6 +24,11 @@ const SELECTION_COLOR = 0x4a9eff;
 const SELECTION_WIDTH_PX = 2;
 const SELECTION_DASH_PX = 8;
 const SELECTION_GAP_PX = 5;
+const SHAPE_GUIDE_WIDTH_PX = 1.5;
+const SHAPE_HANDLE_PX = 9;
+const CONTROL_COLOR = 0x8a8a8a;
+const CONTROL_RADIUS_PX = 4;
+const CONTROL_DOT_PX = 2;
 
 /** Draws the active composition's visible elements on the main canvas, bottom of the z-order first (GitHub issue #1099).
  *  Owned by `ImageExportRenderer`. It knows only the common element shell: each element's Pixi object comes from
@@ -36,28 +45,37 @@ export class CompositionLayer {
   private viewport: [number, number, number, number, number] | null = null;
 
   private selectedId: string | null = null;
+  /** The preview key is held: no outline or handles, so the shape shows as it will look. */
+  private previewing = false;
 
   /** `margin` is the active render mode's export margin, which a maze area's frame includes. */
-  constructor(parent: Container, private readonly margin: () => ExportMargin) {
+  constructor(parent: Container, private readonly margin: () => ExportMargin, selectionParent: Container = parent) {
     this.root = new Container();
     parent.addChild(this.root);
     // Beside the displays, not among them: the selection frame is drawn over all of them and is not an element.
-    parent.addChild(this.selection);
-    this.selectedId = useMazeStore.getState().selectedCompositionElementId;
+    selectionParent.addChild(this.selection);
+    this.selectedId = activeSelectedElementId(useMazeStore.getState());
+    this.previewing = useMazeStore.getState().compositionEditPreview;
     this.rebuild(activeComposition(useMazeStore.getState()));
     window.addEventListener(LABEL_FONT_LOADED_EVENT, this.onFontLoaded);
-    this.unsubscribe = useMazeStore.subscribe((state) => {
-      const active = activeComposition(state);
-      const selected = state.selectedCompositionElementId;
-      if (active !== this.shown) {
-        this.selectedId = selected;
-        this.rebuild(active);
-      } else if (selected !== this.selectedId) {
-        this.selectedId = selected;
-        this.drawSelection();
-      }
-    });
+    this.unsubscribe = useMazeStore.subscribe(this.sync);
   }
+
+  /** Brings the drawn composition and its selection outline up to date with the store and the panel on top. */
+  private readonly sync = (state: ReturnType<typeof useMazeStore.getState>): void => {
+    const active = activeComposition(state);
+    const selected = activeSelectedElementId(state);
+    const preview = state.compositionEditPreview;
+    if (active !== this.shown) {
+      this.selectedId = selected;
+      this.previewing = preview;
+      this.rebuild(active);
+    } else if (selected !== this.selectedId || preview !== this.previewing) {
+      this.selectedId = selected;
+      this.previewing = preview;
+      this.drawSelection();
+    }
+  };
 
   /** A font finished loading: the labels already drawn used the fallback font, so every display is built again. */
   private readonly onFontLoaded = () => {
@@ -100,11 +118,16 @@ export class CompositionLayer {
    *  selection, a hidden element or one that draws nothing. */
   private drawSelection(): void {
     this.selection.clear();
+    if (this.previewing) return;
     const element = this.selectedId === null ? undefined : this.shown?.elements.find((e) => e.id === this.selectedId);
     if (!element?.visible) return;
+    const scale = this.viewport?.[4] || 1;
+    if ((SHAPE_TYPE_IDS as readonly string[]).includes(element.type)) {
+      this.drawShapeSelection(element, scale);
+      return;
+    }
     const frame = elementFrame(element, useMazeStore.getState(), this.margin);
     if (!frame || frame.length < 2) return;
-    const scale = this.viewport?.[4] || 1;
     const width = SELECTION_WIDTH_PX / scale;
     const dash = SELECTION_DASH_PX / scale;
     const gap = SELECTION_GAP_PX / scale;
@@ -123,28 +146,42 @@ export class CompositionLayer {
       const k = width / 2 / Math.max(1 + n1.x * n2.x + n1.y * n2.y, 0.2);
       return { x: p.x + (n1.x + n2.x) * k, y: p.y + (n1.y + n2.y) * k };
     });
-    // One continuous contour: the dash pattern runs on around the corners without restarting, so a dash may bend at a corner.
-    let drawing = true;
-    let left = dash;
-    this.selection.moveTo(path[0].x, path[0].y);
-    path.forEach((p, i) => {
-      const q = path[(i + 1) % n];
-      const length = Math.hypot(q.x - p.x, q.y - p.y);
-      for (let at = 0; at < length;) {
-        const step = Math.min(left, length - at);
-        at += step;
-        left -= step;
-        const x = p.x + ((q.x - p.x) * at) / length;
-        const y = p.y + ((q.y - p.y) * at) / length;
-        if (drawing) this.selection.lineTo(x, y);
-        else this.selection.moveTo(x, y);
-        if (left <= 1e-9) {
-          drawing = !drawing;
-          left = drawing ? dash : gap;
-        }
-      }
-    });
+    traceDashedPath(this.selection, path, true, dash, gap);
     this.selection.stroke({ width, color: SELECTION_COLOR, join: "miter" });
+  }
+
+  /** A selected shape has no frame: its own line is traced in the selection blue, thin, through the middle of its stroke, and
+   *  its key points (the ones the canvas lets the user drag, `CompositionShapeController`) are marked with small squares. A locked
+   *  shape shows the line only. */
+  private drawShapeSelection(element: CompositionElement, scale: number): void {
+    const guide = shapeGuide(element.type, element.data as ShapeData);
+    if (!guide || guide.path.length < 2) return;
+    const g = this.selection;
+    g.moveTo(guide.path[0].x, guide.path[0].y);
+    for (let i = 1; i < guide.path.length; i++) g.lineTo(guide.path[i].x, guide.path[i].y);
+    if (guide.closed) g.closePath();
+    g.stroke({ width: SHAPE_GUIDE_WIDTH_PX / scale, color: SELECTION_COLOR, join: "miter" });
+    if (element.locked) return;
+    const data = element.data as ShapeData;
+    const handles = shapeHandles(element.type, data);
+    // A curve's controls hang off their anchors on dotted guides, and are small grey circles.
+    const guides = shapeHandleGuides(element.type, data);
+    if (guides.length > 0) {
+      for (const [a, b] of guides) traceDashedPath(g, [a, b], false, CONTROL_DOT_PX / scale, CONTROL_DOT_PX / scale);
+      g.stroke({ width: 1 / scale, color: CONTROL_COLOR });
+    }
+    const controls = handles.filter((h) => h.control);
+    if (controls.length > 0) {
+      for (const h of controls) g.circle(h.x, h.y, CONTROL_RADIUS_PX / scale);
+      g.fill({ color: CONTROL_COLOR });
+    }
+    const half = SHAPE_HANDLE_PX / 2 / scale;
+    const points = handles.filter((h) => !h.control);
+    if (points.length > 0) {
+      for (const h of points) g.rect(h.x - half, h.y - half, half * 2, half * 2);
+      g.fill({ color: 0xffffff });
+      g.stroke({ width: SELECTION_WIDTH_PX / 2 / scale, color: SELECTION_COLOR });
+    }
   }
 
   /** The canvas viewport (the same call the maze renderers get), passed on to the displays that draw the maze. */

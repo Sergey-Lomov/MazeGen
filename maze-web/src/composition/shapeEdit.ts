@@ -1,0 +1,283 @@
+import { CUBIC_SAMPLE_STEPS, editableCurvePoints, type ManualTeleportConnectorPath } from "../domain/renderers/teleportConnectorManual";
+import { isCurvePairAligned, moveCurvePoint, pairsOf, pathFromPoints, pathWithoutNode, splitCurveSegment } from "../domain/renderers/connectorPathEdit";
+import {
+  CIRCLE_TYPE_ID,
+  CURVE_TYPE_ID,
+  LINE_TYPE_ID,
+  MIN_POLYGON_POINTS,
+  POLYGON_TYPE_ID,
+  RECTANGLE_TYPE_ID,
+  REGULAR_POLYGON_TYPE_ID,
+  circlePoints,
+  isPathType,
+  closedOutline,
+  linePolyline,
+  regularPolygonPoints,
+  type CircleData,
+  type LineData,
+  type Point,
+  type PolygonData,
+  type RectangleData,
+  type RegularPolygonData,
+  type ShapeData,
+} from "./shapeData";
+
+/** A key point of a shape that the canvas lets the user drag (GitHub issue #1102). `id` names it within its shape. */
+export interface ShapeHandle extends Point {
+  id: string;
+  /** A Bezier control of a curved line: drawn small and joined to its anchor, not a point on the shape itself. */
+  control?: boolean;
+}
+
+/** Held keys that change how a dragged handle moves a curve, as in the teleport connector editor: `symmetric` (shift) mirrors a
+ *  control across its anchor, `breakAlignment` (alt) moves it alone, `alignmentLocked` keeps a pair that was aligned when the
+ *  drag began aligned. */
+export interface DragModifiers {
+  symmetric?: boolean;
+  breakAlignment?: boolean;
+  alignmentLocked?: boolean;
+}
+
+/** Smallest radius or side the canvas editing leaves a shape with. */
+export const MIN_SHAPE_SIZE = 1;
+
+/** A line's flat coordinates as they are edited: its nodes, or in curve mode the anchors with their controls. */
+function lineEditablePoints(d: LineData): number[] {
+  return d.mode === "curve" ? editableCurvePoints(d) : d.nodes.flat();
+}
+
+/** The line with its path replaced (a polyline has no controls). */
+function withPath(d: LineData, path: ManualTeleportConnectorPath): LineData {
+  const { controls: _controls, ...rest } = d;
+  return { ...rest, mode: path.mode ?? "polyline", nodes: path.nodes, ...(path.controls && { controls: path.controls }) };
+}
+
+/** The key points of a shape: the nodes of a line (a curve's controls too), the centre and a rim point of a circle, the corners
+ *  of a rectangle, the centre and first vertex of a regular polygon (which sets its radius and turn), the vertices of a polygon. */
+export function shapeHandles(typeId: string, data: ShapeData): ShapeHandle[] {
+  switch (typeId) {
+    case LINE_TYPE_ID:
+    case CURVE_TYPE_ID: {
+      const d = data as LineData;
+      return pairsOf(lineEditablePoints(d)).map(([x, y], i) => ({ id: `p${i}`, x, y, ...(d.mode === "curve" && i % 3 !== 0 && { control: true }) }));
+    }
+    case CIRCLE_TYPE_ID: {
+      const d = data as CircleData;
+      return [{ id: "center", x: d.cx, y: d.cy }, { id: "rim", x: d.cx + d.radius, y: d.cy }];
+    }
+    case RECTANGLE_TYPE_ID:
+      return (closedOutline(typeId, data) ?? []).map((p, i) => ({ id: `corner${i}`, ...p }));
+    case REGULAR_POLYGON_TYPE_ID: {
+      const d = data as RegularPolygonData;
+      return [{ id: "center", x: d.cx, y: d.cy }, { id: "vertex", ...regularPolygonPoints(d)[0] }];
+    }
+    case POLYGON_TYPE_ID:
+      return (data as PolygonData).points.map((p, i) => ({ id: `vertex${i}`, ...p }));
+    default:
+      return [];
+  }
+}
+
+/** The dotted guides a curved line shows from each anchor to its controls. */
+export function shapeHandleGuides(typeId: string, data: ShapeData): [Point, Point][] {
+  if (!isPathType(typeId) || (data as LineData).mode !== "curve") return [];
+  const handles = shapeHandles(typeId, data);
+  return handles.flatMap((h, i): [Point, Point][] => (h.control ? [[handles[i % 3 === 1 ? i - 1 : i + 1], h]] : []));
+}
+
+/** The line a selected shape is highlighted with: its geometry through the middle of the stroke. */
+export function shapeGuide(typeId: string, data: ShapeData): { path: Point[]; closed: boolean } | null {
+  if (isPathType(typeId)) return { path: linePolyline(data as LineData), closed: false };
+  const path = typeId === CIRCLE_TYPE_ID ? circlePoints(data as CircleData) : closedOutline(typeId, data);
+  return path ? { path, closed: true } : null;
+}
+
+/** Whether dragging the handle would keep a smooth pair aligned: true for a curve's control whose pair across the anchor lies
+ *  on one line with it. Taken when the drag begins. */
+export function handleAligned(typeId: string, data: ShapeData, handleId: string): boolean {
+  if (!isPathType(typeId) || (data as LineData).mode !== "curve") return false;
+  return isCurvePairAligned(lineEditablePoints(data as LineData), Number(handleId.slice(1)));
+}
+
+/** The shape with one key point moved to `to`. A rectangle's opposite corner stays where it is; a circle's rim point sets the
+ *  radius; a regular polygon's vertex sets both radius and turn; the centres move their whole shape; a curve's anchor takes its
+ *  controls along and a control follows the rules of `DragModifiers`. */
+export function moveShapeHandle(typeId: string, data: ShapeData, handleId: string, to: Point, modifiers: DragModifiers = {}): ShapeData {
+  switch (typeId) {
+    case LINE_TYPE_ID:
+    case CURVE_TYPE_ID: {
+      const d = data as LineData;
+      const points = lineEditablePoints(d);
+      const index = Number(handleId.slice(1));
+      if (d.mode === "curve") moveCurvePoint(points, index, [to.x, to.y], !!modifiers.symmetric, !!modifiers.breakAlignment, !!modifiers.alignmentLocked);
+      else {
+        points[index * 2] = to.x;
+        points[index * 2 + 1] = to.y;
+      }
+      return withPath(d, pathFromPoints(d.mode, points));
+    }
+    case CIRCLE_TYPE_ID: {
+      const d = data as CircleData;
+      if (handleId === "center") return { ...d, cx: to.x, cy: to.y };
+      return { ...d, radius: Math.max(MIN_SHAPE_SIZE, Math.hypot(to.x - d.cx, to.y - d.cy)) };
+    }
+    case RECTANGLE_TYPE_ID: {
+      const d = data as RectangleData;
+      const index = Number(handleId.slice("corner".length));
+      const corners = closedOutline(typeId, d)!;
+      const fixed = corners[(index + 2) % 4];
+      return {
+        ...d,
+        x: Math.min(fixed.x, to.x),
+        y: Math.min(fixed.y, to.y),
+        width: Math.max(MIN_SHAPE_SIZE, Math.abs(to.x - fixed.x)),
+        height: Math.max(MIN_SHAPE_SIZE, Math.abs(to.y - fixed.y)),
+      };
+    }
+    case REGULAR_POLYGON_TYPE_ID: {
+      const d = data as RegularPolygonData;
+      if (handleId === "center") return { ...d, cx: to.x, cy: to.y };
+      const dx = to.x - d.cx;
+      const dy = to.y - d.cy;
+      if (Math.hypot(dx, dy) < 1e-9) return d;
+      // The first vertex is straight up at rotation 0.
+      const rotation = ((((Math.atan2(dy, dx) * 180) / Math.PI + 90) % 360) + 360) % 360;
+      return { ...d, radius: Math.max(MIN_SHAPE_SIZE, Math.hypot(dx, dy)), rotation };
+    }
+    case POLYGON_TYPE_ID: {
+      const d = data as PolygonData;
+      const index = Number(handleId.slice("vertex".length));
+      return { ...d, points: d.points.map((p, i) => (i === index ? { x: to.x, y: to.y } : p)) };
+    }
+    default:
+      return data;
+  }
+}
+
+/** The handle a drag holds after the pointer moved to `to`, given the shape before the move. A rectangle's dragged corner swaps with
+ *  its neighbours when the pointer crosses the fixed corner's row or column, so the rectangle grows the other way instead of
+ *  collapsing; every other handle keeps its id. */
+export function draggedHandleId(typeId: string, data: ShapeData, handleId: string, to: Point): string {
+  if (typeId !== RECTANGLE_TYPE_ID) return handleId;
+  const corners = closedOutline(typeId, data)!;
+  const fixed = corners[(Number(handleId.slice("corner".length)) + 2) % 4];
+  const right = to.x >= fixed.x;
+  const below = to.y >= fixed.y;
+  return `corner${below ? (right ? 2 : 3) : right ? 1 : 0}`;
+}
+
+/** The shape moved as a whole by (dx, dy). */
+export function translateShape(typeId: string, data: ShapeData, dx: number, dy: number): ShapeData {
+  switch (typeId) {
+    case LINE_TYPE_ID:
+    case CURVE_TYPE_ID: {
+      const d = data as LineData;
+      const shift = (p: [number, number]): [number, number] => [p[0] + dx, p[1] + dy];
+      return { ...d, nodes: d.nodes.map(shift), ...(d.controls && { controls: d.controls.map(shift) }) };
+    }
+    case CIRCLE_TYPE_ID:
+    case REGULAR_POLYGON_TYPE_ID: {
+      const d = data as CircleData;
+      return { ...d, cx: d.cx + dx, cy: d.cy + dy };
+    }
+    case RECTANGLE_TYPE_ID: {
+      const d = data as RectangleData;
+      return { ...d, x: d.x + dx, y: d.y + dy };
+    }
+    case POLYGON_TYPE_ID: {
+      const d = data as PolygonData;
+      return { ...d, points: d.points.map((p) => ({ x: p.x + dx, y: p.y + dy })) };
+    }
+    default:
+      return data;
+  }
+}
+
+/** The distance from `p` to the segment `a`-`b`, the nearest point on it and its parameter along it. */
+export function nearestOnSegment(p: Point, a: Point, b: Point): { distance: number; point: Point; t: number } {
+  const dx = b.x - a.x;
+  const dy = b.y - a.y;
+  const length2 = dx * dx + dy * dy;
+  const t = length2 === 0 ? 0 : Math.min(1, Math.max(0, ((p.x - a.x) * dx + (p.y - a.y) * dy) / length2));
+  const point = { x: a.x + dx * t, y: a.y + dy * t };
+  return { distance: Math.hypot(p.x - point.x, p.y - point.y), point, t };
+}
+
+/** Whether `p` lies inside the closed polygon (even-odd rule). */
+export function pointInPolygon(p: Point, polygon: readonly Point[]): boolean {
+  let inside = false;
+  for (let i = 0, j = polygon.length - 1; i < polygon.length; j = i++) {
+    const a = polygon[i];
+    const b = polygon[j];
+    if (a.y > p.y !== b.y > p.y && p.x < ((b.x - a.x) * (p.y - a.y)) / (b.y - a.y) + a.x) inside = !inside;
+  }
+  return inside;
+}
+
+/** Whether the shape's own geometry is under `p` within `tolerance`: on its line or outline, or inside a closed shape. This is
+ *  where a press moves the whole shape. */
+export function shapeHit(typeId: string, data: ShapeData, p: Point, tolerance: number): boolean {
+  const guide = shapeGuide(typeId, data);
+  if (!guide) return false;
+  const { path, closed } = guide;
+  for (let i = 0; i < (closed ? path.length : path.length - 1); i++) {
+    if (nearestOnSegment(p, path[i], path[(i + 1) % path.length]).distance <= tolerance) return true;
+  }
+  return closed && pointInPolygon(p, path);
+}
+
+/** Adds a point to a line or a polygon where `p` is within `tolerance` of its edge: the new handle's id and the shape. A polygon
+ *  gets a vertex at the nearest point of the nearest edge; a polyline a node there; a curve is split there, keeping its shape.
+ *  `null` for any other shape or when no edge is that close. */
+export function insertShapePoint(typeId: string, data: ShapeData, p: Point, tolerance: number): { data: ShapeData; handleId: string } | null {
+  if (typeId === POLYGON_TYPE_ID) {
+    const d = data as PolygonData;
+    const near = nearestEdge(d.points, true, p, tolerance);
+    if (!near) return null;
+    const index = near.edge + 1;
+    return { data: { ...d, points: [...d.points.slice(0, index), near.point, ...d.points.slice(index)] }, handleId: `vertex${index}` };
+  }
+  if (!isPathType(typeId)) return null;
+  const d = data as LineData;
+  if (d.mode === "curve") {
+    // The sampled path has `CUBIC_SAMPLE_STEPS` pieces per cubic segment.
+    const near = nearestEdge(linePolyline(d), false, p, tolerance);
+    if (!near) return null;
+    const segment = Math.min(d.nodes.length - 2, Math.floor(near.edge / CUBIC_SAMPLE_STEPS));
+    const t = ((near.edge - segment * CUBIC_SAMPLE_STEPS) + near.t) / CUBIC_SAMPLE_STEPS;
+    return { data: withPath(d, { mode: "curve", ...splitCurveSegment(d, segment, t) }), handleId: `p${(segment + 1) * 3}` };
+  }
+  const nodes = d.nodes.map(([x, y]) => ({ x, y }));
+  const near = nearestEdge(nodes, false, p, tolerance);
+  if (!near) return null;
+  const index = near.edge + 1;
+  const next: [number, number][] = [...d.nodes.slice(0, index), [near.point.x, near.point.y], ...d.nodes.slice(index)];
+  return { data: withPath(d, { mode: "polyline", nodes: next }), handleId: `p${index}` };
+}
+
+function nearestEdge(path: readonly Point[], closed: boolean, p: Point, tolerance: number): { edge: number; point: Point; t: number } | null {
+  let best: { edge: number; point: Point; t: number; distance: number } | null = null;
+  for (let i = 0; i < (closed ? path.length : path.length - 1); i++) {
+    const near = nearestOnSegment(p, path[i], path[(i + 1) % path.length]);
+    if (near.distance <= tolerance && (!best || near.distance < best.distance)) best = { edge: i, point: near.point, t: near.t, distance: near.distance };
+  }
+  return best;
+}
+
+/** The shape without the point behind a handle: a polygon vertex (never below `MIN_POLYGON_POINTS`), a line's node (a curve's
+ *  anchor, with smooth controls made again; the two end nodes stay). `null` when it cannot be removed. */
+export function removeShapePoint(typeId: string, data: ShapeData, handleId: string): ShapeData | null {
+  if (typeId === POLYGON_TYPE_ID) {
+    const d = data as PolygonData;
+    const index = Number(handleId.slice("vertex".length));
+    if (d.points.length <= MIN_POLYGON_POINTS || index < 0 || index >= d.points.length) return null;
+    return { ...d, points: d.points.filter((_, i) => i !== index) };
+  }
+  if (!isPathType(typeId)) return null;
+  const d = data as LineData;
+  const index = Number(handleId.slice(1));
+  // A curve's controls are never removed alone.
+  if (d.mode === "curve" && index % 3 !== 0) return null;
+  const path = pathWithoutNode(d, d.mode === "curve" ? index / 3 : index);
+  return path ? withPath(d, path) : null;
+}

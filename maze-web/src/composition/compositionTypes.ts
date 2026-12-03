@@ -15,6 +15,14 @@ export interface CompositionState {
   /** Selected element of the active composition; `null` while none is. */
   selectedCompositionElementId: string | null;
   compositionPanelOpen: boolean;
+  /** Whether the element list panel / the element edit panel is the topmost side panel (`SidePanel.onTopChange`). The element
+   *  selection acts on the canvas only while either is. */
+  compositionListOnTop: boolean;
+  compositionEditOnTop: boolean;
+  /** The element whose edit panel is open; the selection stays on it meanwhile. */
+  editingCompositionElementId: string | null;
+  /** True while the preview key is held in a shape edit: the canvas hides the shape's outline and handles. */
+  compositionEditPreview: boolean;
 }
 
 export interface CompositionActions {
@@ -30,6 +38,12 @@ export interface CompositionActions {
   updateCompositionElementData: (elementId: string, data: unknown) => void;
   setCompositionElementVisible: (elementId: string, visible: boolean) => void;
   setCompositionElementLocked: (elementId: string, locked: boolean) => void;
+  /** Selects an element, or clears the selection with `null`. Ignored while an element is being edited. */
   selectCompositionElement: (elementId: string | null) => void;
+  /** Opens the editing of an element: it becomes the selected one and stays so until `endCompositionElementEdit`. */
+  startCompositionElementEdit: (elementId: string) => void;
+  endCompositionElementEdit: () => void;
+  setCompositionPanelOnTop: (panel: "list" | "edit", onTop: boolean) => void;
   setCompositionPanelOpen: (open: boolean) => void;
+  setCompositionEditPreview: (on: boolean) => void;
 }

@@ -5,7 +5,8 @@ import { toViewportCoordinates } from "../../domain/pointerInteraction";
 import { getCellCenter, getCellVertices } from "../../domain/tessellationGeometry";
 import { selectFloorScopedMaze } from "../../domain/selectors/mazeSelectors";
 import { distanceToSegment } from "./cutLines";
-import { CUBIC_SAMPLE_STEPS, curveControls, editableCurvePoints, manualPathMode, straightCubicControls, teleportConnectorKey } from "../../domain/renderers/teleportConnectorManual";
+import { CUBIC_SAMPLE_STEPS, editableCurvePoints, manualPathMode, straightCubicControls, teleportConnectorKey } from "../../domain/renderers/teleportConnectorManual";
+import { isCurvePairAligned, moveCurvePoint, pathFromPoints, splitCurveSegment } from "../../domain/renderers/connectorPathEdit";
 import type { ConnectorEditPath, UnfoldedPath } from "../renderers/teleportConnectorRouting";
 import { isFarPoint, placedPoints, segmentPieces, toEditFrame } from "./connectorSeamFrame";
 import { notifyTeleportConnectorEndpointCannotBeRemoved } from "../../notifications/teleportConnectorEditNotifications";
@@ -115,7 +116,7 @@ export class TeleportConnectorEditController implements PointerHandler, Viewport
     if (existing && manualPathMode(existing) === "curve") {
       const nodeIndex = Math.min(existing.nodes.length - 2, Math.floor(segment.index / CUBIC_SAMPLE_STEPS));
       const originalPath = this.path(segment.key) ?? [];
-      const { nodes, controls } = this.splitCurveSegment(existing, nodeIndex, (segment.index % CUBIC_SAMPLE_STEPS + .5) / CUBIC_SAMPLE_STEPS);
+      const { nodes, controls } = splitCurveSegment(existing, nodeIndex, (segment.index % CUBIC_SAMPLE_STEPS + .5) / CUBIC_SAMPLE_STEPS);
       this.write(segment.key, editableCurvePoints({ mode: "curve", nodes, controls }));
       const index = (nodeIndex + 1) * 3;
       st.setTeleportConnectorEditSelection({ key: segment.key, index });
@@ -152,7 +153,7 @@ export class TeleportConnectorEditController implements PointerHandler, Viewport
     const current = this.path(this.dragging.key);
     if (!current) return;
     const authored = useMazeStore.getState().vectorByWallsSettings.manualTeleportConnectorPaths?.[this.dragging.key];
-    if (authored && manualPathMode(authored) === "curve") this.moveCurvePoint(current, this.dragging.index, point, !!shiftKey, !!altKey, this.dragging.alignmentLocked);
+    if (authored && manualPathMode(authored) === "curve") moveCurvePoint(current, this.dragging.index, point, !!shiftKey, !!altKey, this.dragging.alignmentLocked);
     else { current[this.dragging.index * 2] = point[0]; current[this.dragging.index * 2 + 1] = point[1]; }
     this.write(this.dragging.key, current);
   }
@@ -254,56 +255,9 @@ export class TeleportConnectorEditController implements PointerHandler, Viewport
       this.view.moveTo(x1 + dx * offset / length, y1 + dy * offset / length).lineTo(x1 + dx * end / length, y1 + dy * end / length).stroke({ width: r * .28, color: 0x95a5a6, alpha: .8, cap: "butt" });
     }
   }
-  private splitCurveSegment(path: { nodes: [number, number][]; controls?: [number, number][] }, segment: number, t: number): { nodes: [number, number][]; controls: [number, number][] } {
-    const nodes = [...path.nodes], controls = [...curveControls(path)];
-    const a = nodes[segment], c1 = controls[segment * 2], c2 = controls[segment * 2 + 1], b = nodes[segment + 1];
-    const mix = (from: [number, number], to: [number, number]): [number, number] => [from[0] + (to[0] - from[0]) * t, from[1] + (to[1] - from[1]) * t];
-    const ac1 = mix(a, c1), c1c2 = mix(c1, c2), c2b = mix(c2, b);
-    const leftControl2 = mix(ac1, c1c2), rightControl1 = mix(c1c2, c2b), node = mix(leftControl2, rightControl1);
-    nodes.splice(segment + 1, 0, node);
-    controls.splice(segment * 2, 2, ac1, leftControl2, rightControl1, c2b);
-    return { nodes, controls };
-  }
   private isCurvePairAligned(key: string, index: number, points: readonly number[]): boolean {
     const authored = useMazeStore.getState().vectorByWallsSettings.manualTeleportConnectorPaths?.[key];
-    if (!authored || manualPathMode(authored) !== "curve" || index % 3 === 0) return false;
-    const anchor = index % 3 === 1 ? index - 1 : index + 1;
-    const paired = index % 3 === 1 ? index - 2 : index + 2;
-    if (paired < 0 || paired >= points.length / 2) return false;
-    const ax = points[anchor * 2], ay = points[anchor * 2 + 1];
-    const dx = points[index * 2] - ax, dy = points[index * 2 + 1] - ay;
-    const pdx = points[paired * 2] - ax, pdy = points[paired * 2 + 1] - ay;
-    const lengths = Math.hypot(dx, dy) * Math.hypot(pdx, pdy);
-    return lengths > 0 && dx * pdx + dy * pdy < 0 && Math.abs(dx * pdy - dy * pdx) / lengths < .02;
-  }
-  private moveCurvePoint(points: number[], index: number, point: readonly [number, number], symmetric: boolean, breakAlignment: boolean, alignmentLocked: boolean): void {
-    const offset = index * 2, before: [number, number] = [points[offset], points[offset + 1]];
-    points[offset] = point[0]; points[offset + 1] = point[1];
-    if (index % 3 === 0) {
-      const dx = point[0] - before[0], dy = point[1] - before[1];
-      for (const control of [index - 1, index + 1]) if (control >= 0 && control < points.length / 2 && control % 3 !== 0) {
-        points[control * 2] += dx; points[control * 2 + 1] += dy;
-      }
-      return;
-    }
-    const anchor = index % 3 === 1 ? index - 1 : index + 1;
-    const paired = index % 3 === 1 ? index - 2 : index + 2;
-    if (breakAlignment || paired < 0 || paired >= points.length / 2) return;
-    const ax = points[anchor * 2], ay = points[anchor * 2 + 1];
-    const dx = point[0] - ax, dy = point[1] - ay, length = Math.hypot(dx, dy);
-    const pairedLength = Math.hypot(points[paired * 2] - ax, points[paired * 2 + 1] - ay);
-    if (length === 0 || pairedLength === 0) return;
-    const pdx = points[paired * 2] - ax, pdy = points[paired * 2 + 1] - ay;
-    const snap = (dx * pdx + dy * pdy) < 0 && Math.abs(dx * pdy - dy * pdx) / (length * pairedLength) < .14;
-    if (alignmentLocked || symmetric) {
-      const otherLength = symmetric ? length : pairedLength;
-      points[paired * 2] = ax - dx / length * otherLength;
-      points[paired * 2 + 1] = ay - dy / length * otherLength;
-    } else if (snap) {
-      // A free (already broken) pair only snaps the dragged point for this pointer position.
-      points[offset] = ax - pdx / pairedLength * length;
-      points[offset + 1] = ay - pdy / pairedLength * length;
-    }
+    return !!authored && manualPathMode(authored) === "curve" && isCurvePairAligned(points, index);
   }
   private path(key: string): number[] | null {
     const authored = useMazeStore.getState().vectorByWallsSettings.manualTeleportConnectorPaths?.[key];
@@ -318,11 +272,7 @@ export class TeleportConnectorEditController implements PointerHandler, Viewport
   }
   private write(key: string, points: number[]): void {
     const st = useMazeStore.getState(), paths = { ...(st.vectorByWallsSettings.manualTeleportConnectorPaths ?? {}) };
-    const mode = paths[key]?.mode ?? "polyline";
-    if (mode === "curve") {
-      const sequence = points.reduce<[number, number][]>((out, _v, i) => { if ((i & 1) === 0) out.push([points[i], points[i + 1]]); return out; }, []);
-      paths[key] = { mode, nodes: sequence.filter((_, i) => i % 3 === 0), controls: sequence.filter((_, i) => i % 3 !== 0) };
-    } else paths[key] = { mode, nodes: points.reduce<[number, number][]>((out, _v, i) => { if ((i & 1) === 0) out.push([points[i], points[i + 1]]); return out; }, []) };
+    paths[key] = pathFromPoints(paths[key]?.mode ?? "polyline", points);
     st.setManualTeleportConnectorPaths(paths); this.render();
   }
   private remove(key: string, index: number): void {

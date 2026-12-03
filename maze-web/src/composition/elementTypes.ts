@@ -3,6 +3,11 @@ import type { CompositionState } from "./compositionTypes";
 import type { MazeStore } from "../store/storeTypes";
 import { MAZE_AREA_TYPE_ID, validateMazeAreaData } from "./mazeAreaData";
 import { TEXT_TYPE_ID, defaultTextData, validateTextData } from "./textData";
+import {
+  CIRCLE_TYPE_ID, CURVE_TYPE_ID, LINE_TYPE_ID, POLYGON_TYPE_ID, RECTANGLE_TYPE_ID, REGULAR_POLYGON_TYPE_ID,
+  defaultCircleData, defaultCurveData, defaultLineData, defaultPolygonData, defaultRectangleData, defaultRegularPolygonData,
+  validateCircleData, validateCurveData, validateLineData, validatePolygonData, validateRectangleData, validateRegularPolygonData,
+} from "./shapeData";
 
 /** A kind of composition element. Adding a type means adding one entry to `ELEMENT_TYPES` and its display factory to
  *  `COMPOSITION_ELEMENT_DISPLAYS` (`pixi/imageExport/compositionElementDisplays.ts`): the list panel, the composition
@@ -46,7 +51,58 @@ export const MAZE_AREA_TYPE: CompositionElementType = {
   needsInit: true,
 };
 
-export const ELEMENT_TYPES: readonly CompositionElementType[] = [TEXT_TYPE, MAZE_AREA_TYPE];
+/** Geometric shapes in absolute world coordinates (GitHub issue #1102). */
+export const LINE_TYPE: CompositionElementType = {
+  id: LINE_TYPE_ID,
+  label: () => m["composition.type.line"](),
+  defaultName: (ordinal) => m["composition.element.default_name.line"]({ number: ordinal }),
+  createData: defaultLineData,
+  validateData: validateLineData,
+};
+
+export const CURVE_TYPE: CompositionElementType = {
+  id: CURVE_TYPE_ID,
+  label: () => m["composition.type.curve"](),
+  defaultName: (ordinal) => m["composition.element.default_name.curve"]({ number: ordinal }),
+  createData: defaultCurveData,
+  validateData: validateCurveData,
+};
+
+export const CIRCLE_TYPE: CompositionElementType = {
+  id: CIRCLE_TYPE_ID,
+  label: () => m["composition.type.circle"](),
+  defaultName: (ordinal) => m["composition.element.default_name.circle"]({ number: ordinal }),
+  createData: defaultCircleData,
+  validateData: validateCircleData,
+};
+
+export const RECTANGLE_TYPE: CompositionElementType = {
+  id: RECTANGLE_TYPE_ID,
+  label: () => m["composition.type.rectangle"](),
+  defaultName: (ordinal) => m["composition.element.default_name.rectangle"]({ number: ordinal }),
+  createData: defaultRectangleData,
+  validateData: validateRectangleData,
+};
+
+export const REGULAR_POLYGON_TYPE: CompositionElementType = {
+  id: REGULAR_POLYGON_TYPE_ID,
+  label: () => m["composition.type.regular_polygon"](),
+  defaultName: (ordinal) => m["composition.element.default_name.regular_polygon"]({ number: ordinal }),
+  createData: defaultRegularPolygonData,
+  validateData: validateRegularPolygonData,
+};
+
+export const POLYGON_TYPE: CompositionElementType = {
+  id: POLYGON_TYPE_ID,
+  label: () => m["composition.type.polygon"](),
+  defaultName: (ordinal) => m["composition.element.default_name.polygon"]({ number: ordinal }),
+  createData: defaultPolygonData,
+  validateData: validatePolygonData,
+};
+
+export const ELEMENT_TYPES: readonly CompositionElementType[] = [
+  TEXT_TYPE, LINE_TYPE, CURVE_TYPE, CIRCLE_TYPE, RECTANGLE_TYPE, REGULAR_POLYGON_TYPE, POLYGON_TYPE, MAZE_AREA_TYPE,
+];
 
 export function resolveElementType(id: string): CompositionElementType | null {
   return ELEMENT_TYPES.find((t) => t.id === id) ?? null;

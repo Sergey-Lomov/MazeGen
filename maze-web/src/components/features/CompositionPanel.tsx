@@ -24,6 +24,9 @@ export function CompositionPanel() {
   const composition = useMazeStore((s) => s.compositions.find((c) => c.id === s.activeCompositionId));
   const selectedId = useMazeStore((s) => s.selectedCompositionElementId);
   const setOpen = useMazeStore((s) => s.setCompositionPanelOpen);
+  const setOnTop = useMazeStore((s) => s.setCompositionPanelOnTop);
+  // An unmounted panel is not on top; `SidePanel.onTopChange` reports no such change itself.
+  useEffect(() => () => setOnTop("list", false), [setOnTop]);
   const addElement = useMazeStore((s) => s.addCompositionElement);
   const removeElement = useMazeStore((s) => s.removeCompositionElement);
   const moveElement = useMazeStore((s) => s.moveCompositionElement);
@@ -57,7 +60,7 @@ export function CompositionPanel() {
 
   return (
     <>
-    <SidePanel title={m["composition.title"]()} stackKey="composition" onClose={() => setOpen(false)}>
+    <SidePanel title={m["composition.title"]()} stackKey="composition" onClose={() => setOpen(false)} onTopChange={(isTop) => setOnTop("list", isTop)}>
       <div role="list" aria-label={m["composition.list_label"]()} style={styles.list}>
         {rows.map(({ element, index }) => (
           <ListCell
@@ -76,16 +79,22 @@ export function CompositionPanel() {
                 {problems[index] && <WarningIcon messages={[problems[index]!]} />}
               </>
             )}
-            details={<span style={styles.summary} title={summaries[index]}>{summaries[index]}</span>}
+            details={(
+              <>
+                <span style={styles.summary} title={summaries[index]}>{summaries[index]}</span>
+                <div style={styles.secondRowActions}>
+                  <ListCellAction action="move-up" title={m["composition.move_up"]()} disabled={element.locked || index === composition.elements.length - 1} onAction={() => moveElement(element.id, index + 1)} />
+                  <ListCellAction action="move-down" title={m["composition.move_down"]()} disabled={element.locked || index === 0} onAction={() => moveElement(element.id, index - 1)} />
+                  <ListCellAction title={element.locked ? m["composition.unlock"]() : m["composition.lock"]()} selected={element.locked} onAction={() => setLocked(element.id, !element.locked)}>
+                    {element.locked ? <Lock size={16} /> : <LockOpen size={16} />}
+                  </ListCellAction>
+                </div>
+              </>
+            )}
             actions={(
               <>
-                <ListCellAction action="move-up" title={m["composition.move_up"]()} disabled={element.locked || index === composition.elements.length - 1} onAction={() => moveElement(element.id, index + 1)} />
-                <ListCellAction action="move-down" title={m["composition.move_down"]()} disabled={element.locked || index === 0} onAction={() => moveElement(element.id, index - 1)} />
                 <ListCellAction title={element.visible ? m["composition.hide"]() : m["composition.show"]()} onAction={() => setVisible(element.id, !element.visible)}>
                   {element.visible ? <Eye size={16} /> : <EyeOff size={16} />}
-                </ListCellAction>
-                <ListCellAction title={element.locked ? m["composition.unlock"]() : m["composition.lock"]()} selected={element.locked} onAction={() => setLocked(element.id, !element.locked)}>
-                  {element.locked ? <Lock size={16} /> : <LockOpen size={16} />}
                 </ListCellAction>
                 <EditIconButton
                   title={m["composition.edit"]()}
@@ -135,5 +144,6 @@ const styles: Record<string, CSSProperties> = {
   panelBody: { padding: spacing.groupGap },
   empty: { ...typography.body, color: ui.text.secondary },
   summary: { ...typography.body, color: ui.text.disabled, flex: 1, minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" },
+  secondRowActions: { display: "flex", alignItems: "center", gap: spacing.itemGap, flexShrink: 0 },
   fullWidth: { width: "100%" },
 };
