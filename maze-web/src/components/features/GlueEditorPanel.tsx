@@ -24,7 +24,7 @@ import * as m from "~/paraglide/messages";
  * editing), the twist is chosen, and the confirm button is enabled once both runs are set and
  * nothing blocks the glue. Editing loads the runs of the glue and the confirm button replaces that
  * glue instead of adding a new one. Below the button a bubble gives the next instruction, or the
- * problem that blocks the glue. Closing the panel asks to confirm discarding the changes. */
+ * problem that blocks the glue. Closing the panel asks to confirm discarding the changes; a `replace` drops them silently. */
 export function GlueEditorPanel() {
   const result = useMazeStore((s) => floorTopologyInfo(s, s.activeFloorId));
   const topology = useMazeStore((s) => s.floorTopology[s.activeFloorId]);
@@ -99,7 +99,7 @@ export function GlueEditorPanel() {
 
   return (
     <>
-      <SidePanel title={editedId === null ? m["topology.add_title"]() : m["topology.edit_title"]({ id: String(editedId + 1) })} stackKey="topology-glue" onClose={() => setConfirmingCancel(true)}>
+      <SidePanel title={editedId === null ? m["topology.add_title"]() : m["topology.edit_title"]({ id: String(editedId + 1) })} stackKey="topology-glue" onClose={() => setConfirmingCancel(true)} onReplace={close}>
         <Stack gap="groupGap" style={styles.body}>
           {runBlock("a", m["topology.run_a_title"]({ count: facesA?.length ?? 0 }), facesA)}
           {runBlock("b", m["topology.run_b_title"]({ count: facesB?.length ?? 0 }), facesB)}

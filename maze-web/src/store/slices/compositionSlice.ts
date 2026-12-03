@@ -9,6 +9,10 @@ import { MAZE_AREA_TYPE_ID, type MazeAreaData } from "../../composition/mazeArea
 export const compositionTransientUi = {
   selectedCompositionElementId: null,
   compositionPanelOpen: false,
+  compositionListOnTop: false,
+  compositionEditOnTop: false,
+  editingCompositionElementId: null,
+  compositionEditPreview: false,
 } satisfies Partial<CompositionState>;
 
 export const DEFAULT_COMPOSITION_ID = "composition_1";
@@ -92,6 +96,11 @@ export const createCompositionSlice: StateCreator<MazeStore, [], [], Composition
   }),
   setCompositionElementVisible: (elementId, visible) => set((s) => editActive(s, (c) => withElementPatched(c, elementId, { visible }))),
   setCompositionElementLocked: (elementId, locked) => set((s) => editActive(s, (c) => withElementPatched(c, elementId, { locked }))),
-  selectCompositionElement: (elementId) => set({ selectedCompositionElementId: elementId }),
-  setCompositionPanelOpen: (open) => set({ compositionPanelOpen: open }),
+  selectCompositionElement: (elementId) => set((s) => (s.editingCompositionElementId === null ? { selectedCompositionElementId: elementId } : {})),
+  startCompositionElementEdit: (elementId) => set({ editingCompositionElementId: elementId, selectedCompositionElementId: elementId }),
+  endCompositionElementEdit: () => set({ editingCompositionElementId: null }),
+  setCompositionPanelOnTop: (panel, onTop) => set(panel === "list" ? { compositionListOnTop: onTop } : { compositionEditOnTop: onTop }),
+  // Closing the panel ends the editing it started: nothing stays selected (and so outlined on the canvas).
+  setCompositionPanelOpen: (open) => set(open ? { compositionPanelOpen: true } : { compositionPanelOpen: false, editingCompositionElementId: null, selectedCompositionElementId: null, compositionEditPreview: false }),
+  setCompositionEditPreview: (on) => set({ compositionEditPreview: on }),
 });

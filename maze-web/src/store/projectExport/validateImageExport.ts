@@ -871,6 +871,7 @@ export function validatePrintExportSettings(v: unknown, path: string): PrintExpo
     anchor: optEnum(obj, "anchor", KNOWN_ANCHORS, d.anchor),
     offsetXMm: optNumber(obj, "offsetXMm", d.offsetXMm),
     offsetYMm: optNumber(obj, "offsetYMm", d.offsetYMm),
+    mirror: optBool(obj, "mirror", d.mirror),
   };
 }
 

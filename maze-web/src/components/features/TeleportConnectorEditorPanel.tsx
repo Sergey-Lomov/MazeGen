@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Link2, Spline, Waypoints } from "lucide-react";
-import { manualPathMode, parseTeleportConnectorKey, straightCubicControls, type ManualTeleportConnectorMode } from "../../domain/renderers/teleportConnectorManual";
+import { pathInMode } from "../../domain/renderers/connectorPathEdit";
+import { manualPathMode, parseTeleportConnectorKey, type ManualTeleportConnectorMode } from "../../domain/renderers/teleportConnectorManual";
 import { useMazeStore } from "../../store/mazeStore";
 import { SidePanel } from "../SidePanel";
 import { ConfirmModal } from "../ConfirmModal";
@@ -90,14 +91,7 @@ export function TeleportConnectorEditorPanel({ onClose, onFocusPath }: { onClose
   const setMode = (key: string, mode: ManualTeleportConnectorMode) => {
     const current = paths[key];
     if (!current || manualPathMode(current) === mode) return;
-    setPaths({
-      ...paths,
-      [key]: {
-        mode,
-        nodes: current.nodes,
-        controls: mode === "curve" ? current.controls ?? straightCubicControls(current.nodes) : current.controls,
-      },
-    });
+    setPaths({ ...paths, [key]: pathInMode(current, mode) });
   };
   return (
     <SidePanel title={m["image_export.teleport_connector_editor.title"]()} stackKey="image-export-teleport-connectors" onClose={() => { hover([]); onClose(); }}>

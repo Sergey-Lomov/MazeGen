@@ -80,6 +80,10 @@ interface Props {
   stackKey?: string;
   subtitle?: string;
   onClose: () => void;
+  /** Closes the panel when another panel is opened as a root (`replace`, GitHub issue #1111) —
+   *  silently, so a draft is dropped without asking. Defaults to `onClose`; a panel whose `onClose`
+   *  asks for confirmation passes the plain discard here. */
+  onReplace?: () => void;
   /** Diagnostic hints/warnings for the panel's current content — shown in a dismissible strip
    *  under the header, auto-reopened whenever the message set changes (GitHub issue #237). Purely
    *  informational, never blocks any action. */
@@ -117,7 +121,7 @@ interface Props {
  *  mounted one is actually shown. Closing it unmounts that instance and pops it off the stack, so
  *  the next one down becomes visible again — restoring what was underneath rather than clearing
  *  the whole slot. */
-export function SidePanel({ title, headerActions, stackKey, subtitle, onClose, warnings, overlay, onTopChange, children }: Props) {
+export function SidePanel({ title, headerActions, stackKey, subtitle, onClose, onReplace, warnings, overlay, onTopChange, children }: Props) {
   const [width, setWidth] = useState(MIN_PANEL_WIDTH);
   const resizing = useRef(false);
   const [warningsDismissed, setWarningsDismissed] = useState(false);
@@ -149,8 +153,12 @@ export function SidePanel({ title, headerActions, stackKey, subtitle, onClose, w
     panelIdRef.current = Symbol("side-panel");
   }
   const panelId = panelIdRef.current;
+  const onCloseRef = useRef(onClose);
+  onCloseRef.current = onClose;
+  const onReplaceRef = useRef(onReplace);
+  onReplaceRef.current = onReplace;
   useLayoutEffect(() => {
-    pushPanel(panelId, !!overlay, stackKey);
+    pushPanel(panelId, !!overlay, () => (onReplaceRef.current ?? onCloseRef.current)(), stackKey);
     return () => popPanel(panelId);
   }, [panelId, overlay, stackKey]);
   const isTop = useIsTopPanel(panelId);
@@ -167,8 +175,6 @@ export function SidePanel({ title, headerActions, stackKey, subtitle, onClose, w
 
   // The topmost panel is the fallback responder. Modals and active transient canvas work have
   // higher priority, and a nested SidePanel alone is topmost among panels.
-  const onCloseRef = useRef(onClose);
-  onCloseRef.current = onClose;
   useEffect(() => {
     if (!isTop) return;
     return claimEscape(() => {

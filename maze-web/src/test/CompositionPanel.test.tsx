@@ -10,6 +10,13 @@ describe("CompositionPanel (GitHub issue #1099)", () => {
     useMazeStore.setState({ ...defaultCompositionState(), ...compositionTransientUi });
   });
 
+  it("reports being the topmost panel while mounted, and not after unmounting", () => {
+    const { unmount } = render(<CompositionPanel />);
+    expect(useMazeStore.getState().compositionListOnTop).toBe(true);
+    unmount();
+    expect(useMazeStore.getState().compositionListOnTop).toBe(false);
+  });
+
   it("lists elements top-most first as list cells and marks only the selected one as current", () => {
     for (let i = 0; i < 2; i++) useMazeStore.getState().addCompositionElement("text");
     render(<CompositionPanel />);
@@ -96,6 +103,14 @@ describe("CompositionPanel (GitHub issue #1099)", () => {
     expect(element().name).toBe("Caption");
     const editPanel = document.querySelector(`[data-side-panel-title="${m["composition.edit_title"]()}"]`)!;
     fireEvent.click(within(editPanel as HTMLElement).getByRole("button", { name: "Close" }));
+    // With edits made, closing asks first; cancelling keeps the panel and the edits.
+    expect(screen.getByText(m["composition.edit.discard_confirm"]())).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: m["common.cancel"]() }));
+    expect(screen.queryByText(m["composition.edit.discard_confirm"]())).toBeNull();
+    expect(screen.queryByText(m["composition.edit_title"]())).not.toBeNull();
+    expect(element().name).toBe("Caption");
+    fireEvent.click(within(editPanel as HTMLElement).getByRole("button", { name: "Close" }));
+    fireEvent.click(screen.getByRole("button", { name: m["common.ok"]() }));
     expect(screen.queryByText(m["composition.edit_title"]())).toBeNull();
     expect(element().name).toBe(before.name);
     expect(element().data).toEqual(before.data);
@@ -105,6 +120,63 @@ describe("CompositionPanel (GitHub issue #1099)", () => {
     expect(screen.queryByText(m["composition.edit_title"]())).toBeNull();
     expect(element().name).toBe("Caption");
     expect((element().data as { text: string }).text).toBe("Changed");
+  });
+
+  it("deletes from the edit panel through the button and the Delete hotkey, after a confirmation", () => {
+    useMazeStore.getState().addCompositionElement("text");
+    useMazeStore.getState().addCompositionElement("text");
+    const count = () => useMazeStore.getState().compositions[0].elements.length;
+    render(<CompositionPanel />);
+    const open = () => fireEvent.click(within(screen.getAllByTestId("composition-row")[0]).getByRole("button", { name: m["composition.edit"]() }));
+
+    open();
+    fireEvent.click(screen.getByRole("button", { name: m["composition.remove"]() }));
+    expect(count()).toBe(2);
+    fireEvent.click(screen.getByRole("button", { name: m["common.cancel"]() }));
+    expect(count()).toBe(2);
+    expect(screen.queryByText(m["composition.edit_title"]())).not.toBeNull();
+
+    fireEvent.keyDown(window, { code: "Delete" });
+    expect(count()).toBe(2);
+    fireEvent.click(screen.getByRole("button", { name: m["common.ok"]() }));
+    expect(count()).toBe(1);
+    expect(screen.queryByText(m["composition.edit_title"]())).toBeNull();
+  });
+
+  it("confirms the edits on Enter, but not while a field has focus", () => {
+    useMazeStore.getState().addCompositionElement("text");
+    render(<CompositionPanel />);
+    fireEvent.click(screen.getByRole("button", { name: m["composition.edit"]() }));
+    fireEvent.keyDown(document.querySelector("textarea[name=composition-element-text]")!, { code: "Enter" });
+    expect(screen.queryByText(m["composition.edit_title"]())).not.toBeNull();
+    fireEvent.keyDown(window, { code: "Enter" });
+    expect(screen.queryByText(m["composition.edit_title"]())).toBeNull();
+  });
+
+  it("ignores the edit hotkeys while another panel is on top of the edit panel or a button has focus", () => {
+    useMazeStore.getState().addCompositionElement("text");
+    render(<CompositionPanel />);
+    fireEvent.click(screen.getByRole("button", { name: m["composition.edit"]() }));
+    const open = () => screen.queryByText(m["composition.edit_title"]()) !== null;
+
+    useMazeStore.setState({ compositionEditOnTop: false });
+    fireEvent.keyDown(window, { code: "Enter" });
+    fireEvent.keyDown(window, { code: "Delete" });
+    expect(screen.queryByText(m["composition.confirm_remove"]({ name: useMazeStore.getState().compositions[0].elements[0].name }))).toBeNull();
+    expect(open()).toBe(true);
+
+    useMazeStore.setState({ compositionEditOnTop: true });
+    fireEvent.keyDown(screen.getByRole("button", { name: m["composition.edit.confirm"]() }), { code: "Enter" });
+    expect(open()).toBe(true);
+  });
+
+  it("closes the edit panel on Escape without dropping the selection", () => {
+    useMazeStore.getState().addCompositionElement("text");
+    render(<CompositionPanel />);
+    fireEvent.click(screen.getByRole("button", { name: m["composition.edit"]() }));
+    fireEvent.keyDown(window, { key: "Escape" });
+    expect(screen.queryByText(m["composition.edit_title"]())).toBeNull();
+    expect(useMazeStore.getState().selectedCompositionElementId).toBe("element_1");
   });
 
   it("drops the selection on the first Escape and closes the panel only on the next one", () => {
@@ -161,5 +233,17 @@ describe("CompositionPanel (GitHub issue #1099)", () => {
     fireEvent.click(screen.getByRole("button", { name: m["composition.remove"]() }));
     fireEvent.click(screen.getByRole("button", { name: m["common.ok"]() }));
     expect(elements()).toHaveLength(0);
+  });
+});
+
+describe("closing the composition panel", () => {
+  it("drops the selection", () => {
+    useMazeStore.setState({ ...defaultCompositionState(), ...compositionTransientUi });
+    useMazeStore.getState().addCompositionElement("text");
+    useMazeStore.setState({ compositionPanelOpen: true });
+    expect(useMazeStore.getState().selectedCompositionElementId).not.toBeNull();
+    useMazeStore.getState().setCompositionPanelOpen(false);
+    expect(useMazeStore.getState().selectedCompositionElementId).toBeNull();
+    expect(useMazeStore.getState().compositionPanelOpen).toBe(false);
   });
 });

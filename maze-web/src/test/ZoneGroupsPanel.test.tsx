@@ -227,6 +227,22 @@ describe("ZoneGroupEditPanel", () => {
     expect(screen.queryByText("Beta")).toBeNull();
   });
 
+  it("the close cross asks before discarding; a root panel opened elsewhere discards silently (GitHub issue #1111)", () => {
+    const cancels: string[] = [];
+    useMazeStore.setState({
+      ...zonesInitialState, zoneGroupsListMode: "manual", zones, nextZoneId: 4, zoneGroups: [{ id: 1, name: "Pair", zoneIds: [1] }], nextZoneGroupId: 2,
+      zoneGroupEditId: 1, zoneGroupEditIsNew: false, zoneGroupEditDraft: { id: 1, name: "Pair", zoneIds: [1] },
+    });
+    render(<ZoneGroupEditPanel groupId={1} onDone={noop} onCancel={() => cancels.push("cancel")} />);
+    fireEvent.click(screen.getByRole("button", { name: "Close" }));
+    expect(screen.getByText(m["zone_groups.cancel_confirm"]())).toBeInTheDocument();
+    expect(cancels).toEqual([]);
+    fireEvent.click(screen.getByText(m["common.ok"]()));
+    expect(cancels).toEqual(["cancel"]);
+    act(() => useMazeStore.getState().setCompositionPanelOpen(true));
+    expect(cancels).toEqual(["cancel", "cancel"]);
+  });
+
   it("a new group opens with Candidates expanded and Zones collapsed", () => {
     open({ id: 1, name: "", zoneIds: [] }, true);
     expect(screen.getByText("Beta")).toBeInTheDocument();

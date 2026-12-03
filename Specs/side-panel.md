@@ -11,7 +11,7 @@ every panel docks next to the canvas regardless of where in the component tree i
 (issue #237).
 
 Props: `title`, `stackKey?`, `subtitle?`, `onClose`, `warnings?` (dismissible strip, re-opens
-whenever the message set changes), `overlay?`, `onTopChange?`, `children`.
+whenever the message set changes), `overlay?`, `onTopChange?`, `onReplace?`, `children`.
 
 ### Mount-order stack (issue #629)
 
@@ -24,6 +24,32 @@ the rest stay mounted (internal state like scroll position or drafts survives) b
 Closing the top one unmounts it and pops it off the stack, revealing the next one down. A panel
 with a `stackKey` can also be moved to the top in place by its control; this preserves its local
 state and means repeatedly pressing a panel control never closes that panel.
+
+### Opening modes (issue #1111)
+
+Opening a panel is either `push` or `replace` (`SidePanelOpenMode`, `sidePanelStack.ts`). `push` opens
+a child of the current panel: everything beneath stays mounted and returns when the child closes.
+`replace` closes every other live panel through its own `onClose` (`replaceSidePanels`), so no stale
+panel is revealed later and no canvas overlay of a left-behind panel (cut lines, seams, frames) keeps
+showing.
+
+The mode follows where the open comes from, not which panel opens, so one panel can open either way:
+- from outside any panel (a feature card button, a mount-time auto-open, `DebugPanel` switched on from
+  the generation card, `preset-list` starting open) it is `replace` — the default;
+- from a panel's content, or from a canvas interaction that belongs to a panel (a click on a point
+  opening the split-nodes panel over the changes or preset list), it is `push`. The caller states it
+  with `openAsChild(() => open())`; panels opened by the same action in a row (`startNewZone`: the
+  list follows the caller, the editor is always a child) apply it per call.
+
+`store/sidePanelRaise.ts` and `useSidePanelOpen` read the mode through `openSidePanel(stackKey)`
+(`withSidePanelMode` in `store/sidePanelMode.ts` sets it for the duration of a synchronous call and restores
+it afterwards, also when the call throws; the module lives in `store/` so canvas controllers can use it).
+A panel closes for a `replace` through its `onReplace` prop, which defaults to `onClose`: the editors with a
+draft (zone, zone group, glue) pass the plain discard there, so a `replace` drops the draft silently while their
+own close cross asks for confirmation. The target panel itself is never closed by its own `replace`; panels without a `stackKey` (color and font
+pickers) are closed like any other. Panels that mount from panel content without
+an opening action (glue editor, composition element editor, zone combine, zone override target,
+teleport connector editor, `MirrorPanel`) are children by mount order and need nothing.
 
 Push/pop happen in `useLayoutEffect` (not split across render + cleanup) so the stack stays
 balanced under `StrictMode`'s mount-cleanup-mount effect cycle, and so two panels mounted in the

@@ -23,6 +23,7 @@ import { CardDetails, ZoneCell } from "./ZonesPanel";
 import { startNewGroup } from "./zoneEditorActions";
 import { ZoneGroupProblemIcon } from "./ZoneProblemIcon";
 import * as m from "~/paraglide/messages";
+import { openAsChild } from "../sidePanelStack";
 
 /** Zone groups list side panel (GitHub issue #1035): one cell per group with its name and zone count,
  *  a pencil that opens the group's zones (`ZoneGroupEditPanel`) and a trash that deletes the group. */
@@ -102,7 +103,7 @@ export function GroupCell({ group, onPick }: { group: ZoneGroup; onPick?: () => 
         actionsPlacement="title"
         actions={onPick || isAutoGroupId(group.id) ? undefined : (
           <>
-            <EditIconButton title={m["zone_groups.edit"]()} onClick={() => setEditing(group.id)} />
+            <EditIconButton title={m["zone_groups.edit"]()} onClick={() => openAsChild(() => setEditing(group.id))} />
             <ListCellAction action="delete" title={m["zone_groups.delete"]()} danger onAction={() => setConfirmingRemove(true)} />
           </>
         )}
@@ -162,6 +163,7 @@ export function ZoneGroupEditPanel({ groupId, onDone, onCancel }: { groupId: num
   const floorList = useMazeStore((s) => s.floors);
   const [query, setQuery] = useState("");
   const [showAuto, setShowAuto] = useState(false);
+  const [confirmingCancel, setConfirmingCancel] = useState(false);
 
   // The hover belongs to the panel: it must not outlive it.
   useEffect(() => () => setHover(null), [setHover]);
@@ -178,7 +180,7 @@ export function ZoneGroupEditPanel({ groupId, onDone, onCancel }: { groupId: num
   const empty = members.length === 0;
 
   return (
-    <SidePanel title={m["zone_groups.edit"]()} stackKey="zone-group-edit" onClose={onCancel}>
+    <SidePanel title={m["zone_groups.edit"]()} stackKey="zone-group-edit" onClose={() => setConfirmingCancel(true)} onReplace={onCancel}>
       <Stack gap="groupGap" style={styles.body}>
         <TextFieldRow label={m["zones.name"]()} value={zoneGroupDisplayName(group)} onChange={(name) => setName(group.id, name)} inputWidth={160} />
         <Stack gap="itemGap">
@@ -215,6 +217,13 @@ export function ZoneGroupEditPanel({ groupId, onDone, onCancel }: { groupId: num
           <Button variant="primary" layoutStyle={{ width: "100%" }} disabled={empty} onClick={onDone}>{m["zones.edit_done"]()}</Button>
         </Tooltip>
       </Stack>
+      {confirmingCancel && (
+        <ConfirmModal
+          message={m["zone_groups.cancel_confirm"]()}
+          onConfirm={() => { setConfirmingCancel(false); onCancel(); }}
+          onCancel={() => setConfirmingCancel(false)}
+        />
+      )}
     </SidePanel>
   );
 }

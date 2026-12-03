@@ -27,8 +27,11 @@ import { compositionBounds } from "./imageExport/compositionBounds";
 import { backgroundImageEditMode, isFloorLabelDragActive, isTeleportConnectorEditActive } from "./sceneTypes";
 import type { ViewportListener, PointerHandler } from "./sceneTypes";
 import { SceneInteraction } from "./SceneInteraction";
+import { CanvasMirror, mirrorRegionColumns } from "./imageExport/CanvasMirror";
 import { BackgroundImageController } from "./BackgroundImageController";
 import { FloorLabelDragController } from "./imageExport/FloorLabelDragController";
+import { CompositionShapeController, selectedEditableShape } from "./imageExport/CompositionShapeController";
+import { prepareCompositionClick } from "./imageExport/compositionClick";
 import { CutLineDragController, hasManualCutLine } from "./imageExport/CutLineDragController";
 import { TeleportConnectorEditController } from "./imageExport/TeleportConnectorEditController";
 import { CutLinesOverlay } from "./imageExport/CutLinesOverlay";
@@ -107,12 +110,15 @@ export class MazeScene {
   private analyticsContainer: Container;
   private imageExportRenderer: ImageExportRenderer;
   private imageExportContainer: Container;
+  /** The selected composition shape's outline and handles: above every other layer of the canvas. */
+  private compositionSelectionContainer: Container;
   private imageExportFrameContainer: Container;
   private exportFrameOverlay: ExportFrameOverlay;
   private pngExporter: PngExporter;
   private interaction: SceneInteraction;
   private backgroundImageController: BackgroundImageController;
   private floorLabelDragController: FloorLabelDragController;
+  private compositionShapeController: CompositionShapeController;
   private cutLineDragController: CutLineDragController;
   private teleportConnectorEditController: TeleportConnectorEditController;
   private cutLinesOverlay: CutLinesOverlay;
@@ -137,6 +143,7 @@ export class MazeScene {
   private unwatchDevicePixelRatio: (() => void) | null = null;
   private unsubscribeEditField: (() => void) | null = null;
   private unsubscribePreview: (() => void) | null = null;
+  private canvasMirror!: CanvasMirror;
   private unsubscribeQualityOpen: (() => void) | null = null;
   private unsubscribeQualityRules: (() => void) | null = null;
   private qualityRulesConfirmTimer: ReturnType<typeof setTimeout> | null = null;
@@ -156,6 +163,7 @@ export class MazeScene {
     this.tessellationContainer = new Container();
     this.analyticsContainer = new Container();
     this.imageExportContainer = new Container();
+    this.compositionSelectionContainer = new Container();
     this.cutLinesContainer = new Container();
     // The print frame is a normal viewport layer. Ctrl-navigation is the sole exception: it leaves
     // this layer fixed while moving the canvas inside it (see syncLayersToViewport).
@@ -176,11 +184,14 @@ export class MazeScene {
       this.zoneHoverContainer,
       this.cutLinesContainer,
       this.imageExportFrameContainer,
+      this.compositionSelectionContainer,
     ];
 
     this.app.stage.addChild(this.viewport);
     for (const layer of this.syncedLayers) this.app.stage.addChild(layer);
     this.app.stage.addChild(this.imageExportFrameContainer);
+    // Last, so the selected shape's outline and handles read over the export frame as well.
+    this.app.stage.addChild(this.compositionSelectionContainer);
 
     const cx = app.screen.width / 2;
     const cy = app.screen.height / 2;
@@ -191,7 +202,7 @@ export class MazeScene {
     this.generationRenderer = new GenerationRenderer(this.viewport);
     this.tessellationRenderer = new TessellationRenderer(this.tessellationContainer);
     this.analyticsRenderer = new AnalyticsRenderer(this.analyticsContainer);
-    this.imageExportRenderer = new ImageExportRenderer(this.imageExportContainer);
+    this.imageExportRenderer = new ImageExportRenderer(this.imageExportContainer, this.compositionSelectionContainer);
     this.exportFrameOverlay = new ExportFrameOverlay(
       this.imageExportFrameContainer,
       (x, y, scale, navigation) => this.setViewportTransform(x, y, scale, navigation),
@@ -209,6 +220,11 @@ export class MazeScene {
     this.postEditRenderer = new PostEditRenderer(this.postEditContainer);
     this.backgroundImageController = new BackgroundImageController(() => this.viewport);
     this.floorLabelDragController = new FloorLabelDragController(() => this.viewport);
+    this.compositionShapeController = new CompositionShapeController(() => this.viewport, {
+      start: (x, y) => this.interaction.defaultPan.begin(x, y),
+      move: (x, y) => this.interaction.defaultPan.move(x, y),
+      end: () => this.interaction.defaultPan.end(),
+    });
     this.cutLineDragController = new CutLineDragController(() => this.viewport, {
       start: (x, y) => this.interaction.defaultPan.begin(x, y),
       move: (x, y) => this.interaction.defaultPan.move(x, y),
@@ -267,8 +283,10 @@ export class MazeScene {
       () => this.getProjectionFor(this.getActiveFieldConfig(useMazeStore.getState())),
     );
 
+    this.canvasMirror = new CanvasMirror(this.app);
     this.interaction = new SceneInteraction({
       app: this.app,
+      mirrorClientX: (x) => this.canvasMirror.mirrorClientX(x),
       viewport: this.viewport,
       getFieldEditController: () => this.fieldEditController,
       fieldEditorOverlay: this.fieldEditorOverlay,
@@ -278,6 +296,7 @@ export class MazeScene {
       onHoverChanged: (info) => this.hoverCallback?.(info),
       onViewportChanged: (canvasOnly) => this.syncLayersToViewport(canvasOnly ? "canvas" : "layout"),
       onResetZoom: () => this.resetZoomToOne(),
+      prepareCompositionClick: (x, y) => prepareCompositionClick(this.viewport, activeModeMargin, x, y),
     });
 
     this.fieldEditController = new FieldEditController(
@@ -353,6 +372,7 @@ export class MazeScene {
   private getController(st: ReturnType<typeof useMazeStore.getState>): PointerHandler | null {
     if (isTeleportConnectorEditActive(st)) return this.teleportConnectorEditController;
     if (isFloorLabelDragActive(st)) return this.floorLabelDragController;
+    if (selectedEditableShape(st)) return this.compositionShapeController;
     if (hasManualCutLine(st)) return this.cutLineDragController;
     if (backgroundImageEditMode(st) !== null) {
       return this.backgroundImageController;
@@ -608,7 +628,7 @@ export class MazeScene {
     const rect = this.app.canvas.getBoundingClientRect();
     if (clientX < rect.left || clientX >= rect.right || clientY < rect.top || clientY >= rect.bottom) return null;
     return {
-      px: Math.floor((clientX - rect.left) * (this.app.canvas.width / rect.width)),
+      px: Math.floor((this.canvasMirror.mirrorClientX(clientX) - rect.left) * (this.app.canvas.width / rect.width)),
       py: Math.floor((clientY - rect.top) * (this.app.canvas.height / rect.height)),
     };
   }
@@ -656,7 +676,8 @@ export class MazeScene {
       frame: new Rectangle(left / resolution, top / resolution, w / resolution, h / resolution),
     });
     if (width === 0 || height === 0) return null;
-    return { pixels, width, height, centerX: canvasPx.px - left, centerY: canvasPx.py - top };
+    const region = { pixels, width, height, centerX: canvasPx.px - left, centerY: canvasPx.py - top };
+    return this.canvasMirror.isMirrored() ? mirrorRegionColumns(region) : region;
   }
 
   /** Physical 1:1 request from the print settings panel (GitHub issue #476) — a pure viewport
@@ -789,6 +810,7 @@ export class MazeScene {
     this.postEditController.destroy();
     this.fieldEditController.destroy();
     this.interaction.destroy();
+    this.canvasMirror.destroy();
     this.renderScheduler.destroy();
     this.app.destroy();
   }

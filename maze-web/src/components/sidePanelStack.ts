@@ -1,4 +1,7 @@
-import { useCallback, useState, useSyncExternalStore } from "react";
+import { useCallback, useEffect, useState, useSyncExternalStore } from "react";
+import { currentSidePanelOpenMode } from "../store/sidePanelMode";
+
+export { openAsChild } from "../store/sidePanelMode";
 
 /** Module-level mount-order stack (GitHub issue #629) — every live `SidePanel` instance (in either
  *  mode) pushes its own id here on mount and pops it on unmount, regardless of which feature owns
@@ -25,6 +28,8 @@ export interface PanelStackEntry {
    *  occluded (an in-flow entry stacked on top of it) or merely visually covered (an absolutely
    *  positioned overlay on top of it, which takes no width of its own). */
   overlay: boolean;
+  /** Closes this panel through its owner for a `replace`: the panel's `onReplace`, else its `onClose`. */
+  close: () => void;
 }
 
 let panelStack: PanelStackEntry[] = [];
@@ -34,8 +39,8 @@ function notifyPanelStackChange() {
   for (const listener of panelStackListeners) listener();
 }
 
-export function pushPanel(id: symbol, overlay: boolean, stackKey?: string) {
-  panelStack = [...panelStack, { id, overlay, stackKey }];
+export function pushPanel(id: symbol, overlay: boolean, close: () => void, stackKey?: string) {
+  panelStack = [...panelStack, { id, overlay, stackKey, close }];
   notifyPanelStackChange();
 }
 
@@ -58,6 +63,20 @@ export function raiseSidePanel(stackKey: string) {
   const entry = panelStack[index];
   panelStack = [...panelStack.slice(0, index), ...panelStack.slice(index + 1), entry];
   notifyPanelStackChange();
+}
+
+/** Closes every live panel except the one named `keepKey` (when it is mounted). Panels close
+ *  through their owners, so each owner's own state ends up closed, not just hidden. */
+function replaceSidePanels(keepKey: string) {
+  const others = panelStack.filter((p) => p.stackKey !== keepKey);
+  for (const entry of others) entry.close();
+}
+
+/** Applies the current opening mode for the panel `stackKey`. Not meant to be called from feature
+ *  code except for a panel that is not opened through a store action or `useSidePanelOpen`. */
+export function openSidePanel(stackKey: string) {
+  if (currentSidePanelOpenMode() === "replace") replaceSidePanels(stackKey);
+  raiseSidePanel(stackKey);
 }
 
 function subscribePanelStack(listener: () => void) {
@@ -92,13 +111,18 @@ export function useKeepsFlowWidth(id: symbol): boolean {
 }
 
 /** Open flag of a panel whose state is local to its owning component. Opening it, also when it is
- *  already open beneath another panel, raises it — the store-backed panels get the same rule from
- *  `store/sidePanelRaise.ts`. */
+ *  already open beneath another panel, raises it (and, unless called through `openAsChild`, closes
+ *  every other panel first) — the store-backed panels get the same rule from
+ *  `store/sidePanelRaise.ts`. Starting open is a mount-time open from outside any panel: `replace`. */
 export function useSidePanelOpen(stackKey: string, initial = false): [boolean, (open: boolean) => void] {
   const [open, setOpen] = useState(initial);
   const setPanelOpen = useCallback((next: boolean) => {
-    if (next) raiseSidePanel(stackKey);
+    if (next) openSidePanel(stackKey);
     setOpen(next);
   }, [stackKey]);
+  useEffect(() => {
+    if (initial) openSidePanel(stackKey);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
   return [open, setPanelOpen];
 }

@@ -148,7 +148,7 @@ floor. Tool state (`fieldOperation`, `fieldPrimitive`) is the floor's, shared wi
   region colour made bright (`brightColor`: same hue, high lightness and chroma), so it stands out on a dark region.
 - An unnamed zone is called "Zone #id" everywhere (`zones.default_name`).
 - The zones layer sits below the field editor overlay and tool previews, so highlights and shapes draw over it.
-- The close cross cancels (`cancelZoneEdit`): the draft is dropped, so a new zone (`zoneEditIsNew`) never reaches the
+- The close cross (and Escape) asks "Discard the changes to the zone?" (`zones.cancel_confirm`); on confirm it cancels (`cancelZoneEdit`): the draft is dropped, so a new zone (`zoneEditIsNew`) never reaches the
   list and an existing one stays as it was. "Done" commits the draft. Any other way out discards it too: closing the
   list, or the edit button of another zone. The Groups section is part of the draft too (`zoneEditDraftGroupIds`, the
   ids of the existing groups holding the zone, and `zoneEditDraftNewGroups`, names of groups to create): `Done`
@@ -202,7 +202,7 @@ A group is a named set of zones (`ZoneGroup { id, name, zoneIds }`, `zonesTypes.
   (`zoneChipColors`: border and text the zone's region border colour, background its region fill over the floor),
   spaced by `spacing.elementsGap`. Clicking a bubble goes to the zone's first floor when it has no cell on the
   active one.
-  "Add group" at the bottom (`startNewGroup`, `zoneEditorActions.ts`) opens an empty group as a draft: it joins the list on "Done". While a new group is still being edited it adds nothing, but raises its editor over the list again.
+  "Add group" at the bottom (`startNewGroup`, `zoneEditorActions.ts`) opens an empty group as a draft: it joins the list on "Done". While a new group is still being edited it adds nothing, but raises its editor over the list again. The button is inside the list panel, so the editor opens as a child (`openAsChild`); opening the list from the zones card is a `replace` that closes an editor left over it (`Specs/side-panel.md`, "Opening modes").
 - Hover: a group card, and its zone bubbles, highlight nothing on the canvas (GitHub issue #1036).
 - The pencil opens `ZoneGroupEditPanel` over the list. Top: the name input. Then two collapsible sections with the
   count in brackets, built of `ZoneCell` (the zones list's cell, exported from `ZonesPanel`):
@@ -216,7 +216,7 @@ A group is a named set of zones (`ZoneGroup { id, name, zoneIds }`, `zonesTypes.
 - Below, a primary "Done" button, disabled with an explaining tooltip while the group has no zones. "Done"
   commits the draft (`commitZoneGroupEdit`). The name, the zones and the candidates act on a working copy
   (`zoneGroupEditDraft`) and `zoneGroups` takes it only then, so the list never shows a half-edited or unconfirmed
-  group. The close cross drops the draft (`cancelZoneGroupEdit`): a new group (`zoneGroupEditIsNew`) never reaches
+  group. The close cross (and Escape) asks "Discard the changes to the group?" (`zone_groups.cancel_confirm`) and, on confirm, drops the draft (`cancelZoneGroupEdit`): a new group (`zoneGroupEditIsNew`) never reaches
   the list. Closing the groups list, "Add group" again or the pencil of another group drop an unconfirmed draft too.
 - Under the panel header, a switch between the automatic and the manual groups (`zoneGroupsListMode`, transient, default auto, "Auto groups (n)" / "Manual groups (n)", as in the zones list), each with its own empty placeholder. "Add group" is shown in the manual section only.
 - Zone editor, section "Groups" above Intersections: every group the draft zone is in, plus the groups still to be created (name and a trash that

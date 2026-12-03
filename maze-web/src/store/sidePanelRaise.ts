@@ -1,5 +1,5 @@
 import type { MazeStore } from "./storeTypes";
-import { raiseSidePanel } from "../components/sidePanelStack";
+import { openSidePanel } from "../components/sidePanelStack";
 
 /** A store action that opens a side panel. `keys` names the panels to raise (in this order, so the
  *  last one ends on top) for a call with these arguments; an empty list means the call opens
@@ -18,7 +18,9 @@ const always = (...keys: string[]) => () => keys;
 /** Every store action that opens a panel (GitHub issue #1049). The panel stack orders panels by
  *  mount time, so a panel that is already mounted beneath another one is only seen again if it is
  *  raised. That rule is applied here, once, for every call of these actions — also for the ones
- *  that change nothing because the panel is already open. Callers never raise panels themselves. */
+ *  that change nothing because the panel is already open. Callers never raise panels themselves.
+ *  Whether a call replaces the other panels or pushes on top of them (GitHub issue #1111) is not
+ *  decided here: `openSidePanel` reads the mode the caller set (`openAsChild`, default `replace`). */
 export const PANEL_OPENING_ACTIONS: PanelOpeningAction[] = [
   { name: "setTopologyPanelOpen", keys: whenOpened("topology") },
   { name: "setVertexSettingsPanelOpen", keys: whenOpened("vertex-based-settings") },
@@ -44,7 +46,7 @@ export function raisePanelsOnOpen(store: MazeStore): MazeStore {
     const original = actions[name];
     actions[name] = (...args: unknown[]) => {
       const result = original(...args);
-      for (const key of keys(args)) raiseSidePanel(key);
+      for (const key of keys(args)) openSidePanel(key);
       return result;
     };
   }
