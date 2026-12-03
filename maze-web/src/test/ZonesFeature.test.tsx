@@ -2,6 +2,7 @@ import { describe, it, expect, beforeEach, afterEach } from "vitest";
 import { render, screen, fireEvent, act } from "@testing-library/react";
 import { ZonesFeature } from "../components/features/ZonesFeature";
 import { useMazeStore } from "../store/mazeStore";
+import { openAsChild } from "../components/sidePanelStack";
 import { zonesInitialState } from "../store/slices/zonesSlice";
 import * as m from "~/paraglide/messages";
 
@@ -27,10 +28,11 @@ describe("ZonesFeature", () => {
     render(<ZonesFeature />);
     fireEvent.click(screen.getAllByText(m["zones.add"]())[0]);
     fireEvent.click(screen.getByText(m["zones.open_list"]()));
-    expect(panel(m["zones.edit"]())).not.toBeVisible();
+    expect(panel(m["zones.edit"]())).toBeNull();
     fireEvent.click(screen.getAllByText(m["zones.add"]())[1]);
     expect(panel(m["zones.edit"]())).toBeVisible();
-    expect(useMazeStore.getState().zoneEditDraft?.id).toBe(1);
+    // The first draft was discarded when the list reopened as a root, so this is a new draft.
+    expect(useMazeStore.getState().zoneEditDraft?.id).toBe(2);
   });
 
   it("opening the zones list again, then pressing a zone's edit button, shows the editor over the list", () => {
@@ -38,8 +40,9 @@ describe("ZonesFeature", () => {
     render(<ZonesFeature />);
     fireEvent.click(screen.getAllByText(m["zones.add"]())[0]);
     fireEvent.click(screen.getByText(m["zones.open_list"]()));
-    expect(panel(m["zones.edit"]())).not.toBeVisible();
-    act(() => useMazeStore.getState().setZoneEditId(1));
+    // Opening the list from the card is a root open: it closes the editor left over it (GitHub issue #1111).
+    expect(panel(m["zones.edit"]())).toBeNull();
+    act(() => openAsChild(() => useMazeStore.getState().setZoneEditId(1)));
     expect(panel(m["zones.edit"]())).toBeVisible();
   });
 
@@ -49,8 +52,8 @@ describe("ZonesFeature", () => {
     fireEvent.click(screen.getByText(m["zone_groups.open_list"]()));
     fireEvent.click(screen.getByText(m["zone_groups.add"]()));
     fireEvent.click(screen.getByText(m["zone_groups.open_list"]()));
-    expect(panel(m["zone_groups.edit"]())).not.toBeVisible();
-    act(() => useMazeStore.getState().setZoneGroupEditId(1));
+    expect(panel(m["zone_groups.edit"]())).toBeNull();
+    act(() => openAsChild(() => useMazeStore.getState().setZoneGroupEditId(1)));
     expect(panel(m["zone_groups.edit"]())).toBeVisible();
   });
 
@@ -68,10 +71,11 @@ describe("ZonesFeature", () => {
     fireEvent.click(screen.getByText(m["zone_groups.open_list"]()));
     fireEvent.click(screen.getByText(m["zone_groups.add"]()));
     fireEvent.click(screen.getByText(m["zone_groups.open_list"]()));
-    expect(panel(m["zone_groups.edit"]())).not.toBeVisible();
+    expect(panel(m["zone_groups.edit"]())).toBeNull();
     fireEvent.click(screen.getByText(m["zone_groups.add"]()));
     expect(panel(m["zone_groups.edit"]())).toBeVisible();
-    expect(useMazeStore.getState().zoneGroupEditDraft?.id).toBe(1);
+    // The first draft was discarded when the list reopened as a root, so this is a new draft.
+    expect(useMazeStore.getState().zoneGroupEditDraft?.id).toBe(2);
   });
 });
 

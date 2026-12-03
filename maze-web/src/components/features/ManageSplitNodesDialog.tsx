@@ -21,6 +21,7 @@ import type { TileFace, TileFaceKind } from "../../domain/tileFace";
 import { splitNodeLabel } from "../../domain/splitNodeLabels";
 import { resolveActiveSplitEndpoint, splitPointKey, useSplitDialogFieldCells, useSplitNodesDialogOrchestration } from "./splitNodesOrchestration";
 import * as m from "~/paraglide/messages";
+import { openAsChild } from "../sidePanelStack";
 
 interface Props {
   point: [number, number];
@@ -352,7 +353,7 @@ export function ManageSplitNodesDialog({ point, onClose }: Props) {
       onEntityIdClick={(id) => {
         setPostEditHoveredEntity(null);
         setPostEditChangesEntityFilter(id);
-        setPostEditChangesOpen(true);
+        openAsChild(() => setPostEditChangesOpen(true));
       }}
       blueprints={blueprints}
       onApplyBlueprint={(blueprint) => applySplitBlueprint(point, blueprint)}

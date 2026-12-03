@@ -20,6 +20,7 @@ import { SelectRow } from "../SelectRow";
 import { Inline, Stack } from "../Layout";
 import { typography, disabled, indent, spacing, ui } from "../../styles/theme";
 import * as m from "~/paraglide/messages";
+import { openAsChild } from "../sidePanelStack";
 
 /** Zones list side panel of the zones card (GitHub issue #1030): a switch between the auto and the
  *  manual zones, and one card per zone of the section. Hovering a card highlights the zone on the
@@ -118,7 +119,7 @@ export function ZonesPanel({ onClose }: { onClose: () => void }) {
       </div>
       {mode === "manual" && (
         <Stack gap="groupGap" style={styles.body}>
-          <Button variant="primary" onClick={startNewZone}>{m["zones.add"]()}</Button>
+          <Button variant="primary" onClick={() => openAsChild(startNewZone)}>{m["zones.add"]()}</Button>
         </Stack>
       )}
     </SidePanel>
@@ -190,7 +191,7 @@ export function ZoneCell({ zone, color, onAdd, onRemove, onPick }: { zone: Zone;
               {hidden ? <EyeOff size={16} /> : <Eye size={16} />}
             </ListCellAction>
             {manual && (
-              <EditIconButton title={m["zones.edit"]()} onClick={() => setEditing(zone.id)} />
+              <EditIconButton title={m["zones.edit"]()} onClick={() => openAsChild(() => setEditing(zone.id))} />
             )}
             {manual && (
               <ListCellAction action="delete" title={m["zones.delete"]()} danger onAction={() => setConfirmingRemove(true)} />

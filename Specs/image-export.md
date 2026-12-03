@@ -25,10 +25,12 @@ Computed by `computeImageExportCard` (`FeaturesPanel.tsx`), covered by `features
 `activeRenderMode: RenderModeId | null` (`imageExportSlice.ts`) starts as `"vector_by_walls"` (the walls mode is selected by default; a new project and `reset()` both start there) and is `null` only for a project file that names an unknown mode (see `resolveRenderMode` below), where the switcher has no selection and the card shows the `warning` status above. While the Image Export card is open with no mode, the canvas draws nothing, so `NoExportRendererHint` (`components/NoExportRendererHint.tsx`, mounted in `App.tsx` over the canvas column, GitHub issue #882) shows a centered localized hint (`image_export.no_renderer_hint`); it ignores pointer events and disappears once a mode is selected.
 
 Clicking a switcher item (`ImageExportFeature.tsx`) makes it the active mode when needed and shows
-its settings `SidePanel` (`setOpenRenderModeSettings(mode)`). If that panel is already mounted
-under another panel, the click brings the existing instance to the front; it never closes it.
+its settings `SidePanel` (`setOpenRenderModeSettings(mode)`). The switcher lives in the feature card, outside
+any panel, so the open is a `replace` (`Specs/side-panel.md`, "Opening modes"): every other panel (the format
+settings, composition, export topology, ...) is closed. If the render-mode panel is already mounted under
+another panel, the click closes the others and keeps the existing instance.
 
-`openRenderModeSettings: RenderModeId | null` is independent of `openCard` — closing the whole Image Export card doesn't clear it, but the panel itself only renders while the card is open (rendered on the canvas's `SidePanel` slot, same interaction pattern as post-edit/preset split-node panels). It's also independent of `openExportFormatSettings` (below, GitHub issue #629) — opening one no longer clears the other; both may stay mounted at once, and `SidePanel`'s own mount-order stack (`maze-web/Specs/architecture.md`'s "Side panel stacking" section) decides which is actually shown, since both dock to the same slot.
+`openRenderModeSettings: RenderModeId | null` is independent of `openCard` — closing the whole Image Export card doesn't clear it, but the panel itself only renders while the card is open (rendered on the canvas's `SidePanel` slot, same interaction pattern as post-edit/preset split-node panels). It's also a separate field from `openExportFormatSettings` (below, GitHub issue #629). The two panels are opened from the card, so opening either one closes the other (GitHub issue #1111); both stay mounted together only when one is opened as a child of the other (`openAsChild`), and then `SidePanel`'s mount-order stack (`maze-web/Specs/architecture.md`'s "Side panel stacking" section) decides which is actually shown, since both dock to the same slot.
 
 ## Render mode registry
 
