@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from "react";
 import { createPortal } from "react-dom";
-import { Check, ChevronDown, ChevronRight, Copy, X } from "lucide-react";
+import { ChevronDown, ChevronRight, X } from "lucide-react";
 import { useLocale } from "../../i18n/useLocale";
 import { useMazeStore } from "../../store/mazeStore";
 import { getNotificationCode, notificationMessage } from "../../notifications/notificationRegistry";
@@ -19,6 +19,7 @@ import {
 import { embeddedNotificationStyle, notificationPalette, type NotificationSeverity } from "../EmbeddedNotification";
 import { overlay, radius, spacing, typography } from "../../styles/theme";
 import { FlatIconButton } from "../FlatIconButton";
+import { CopyButton } from "../CopyButton";
 import * as m from "~/paraglide/messages";
 
 export const NOTIFICATION_ZONE_OFFSET = 16;
@@ -208,28 +209,6 @@ function RegistryRetryButton({ cardKey }: { cardKey: string }) {
     <button type="button" className="hoverable" style={styles.retryButton} disabled={pending} onClick={retry}>
       {pending ? m["common.loading"]() : m["generation.retry_registry_load"]()}
     </button>
-  );
-}
-
-const COPY_CONFIRM_MS = 1500;
-
-/** Icon-only copy button; shows a check mark for a moment after a successful copy. */
-function CopyButton({ text }: { text: string }) {
-  const [copied, setCopied] = useState(false);
-  useEffect(() => {
-    if (!copied) return;
-    const timer = setTimeout(() => setCopied(false), COPY_CONFIRM_MS);
-    return () => clearTimeout(timer);
-  }, [copied]);
-  const label = m["notifications.copy"]();
-  return (
-    <FlatIconButton
-      title={label}
-      variant="contextual"
-      onClick={() => { void navigator.clipboard?.writeText(text).then(() => setCopied(true), () => {}); }}
-    >
-      {copied ? <Check size={14} aria-hidden="true" /> : <Copy size={14} aria-hidden="true" />}
-    </FlatIconButton>
   );
 }
 

@@ -1,8 +1,9 @@
 import type { MazeStore } from "../../store/storeTypes";
 import type { CompositionElement } from "../../composition/compositionModel";
+import { IMAGE_TYPE_ID } from "../../composition/imageData";
 import { TEXT_TYPE_ID, textFrameCorners, type TextData } from "../../composition/textData";
 import type { MazeAreaData } from "../../composition/mazeAreaData";
-import { SHAPE_TYPE_IDS, shapeBox, type ShapeData } from "../../composition/shapeData";
+import { CANVAS_EDITED_TYPE_IDS, SHAPE_TYPE_IDS, shapeBox, type CanvasEditedData } from "../../composition/shapeData";
 import { pointInPolygon, shapeHit } from "../../composition/shapeEdit";
 import { compositionShowsMaze } from "../../composition/elementTypes";
 import { resolveMazeArea } from "../../composition/mazeArea";
@@ -68,7 +69,7 @@ function mazeAreaBounds(raw: unknown, state: BoundsState, margin: () => ExportMa
 
 const ELEMENT_BOUNDS: Record<string, ElementBounds> = {
   [TEXT_TYPE_ID]: textBounds,
-  ...Object.fromEntries(SHAPE_TYPE_IDS.map((id): [string, ElementBounds] => [id, (data) => shapeBox(id, data)])),
+  ...Object.fromEntries([...SHAPE_TYPE_IDS, IMAGE_TYPE_ID].map((id): [string, ElementBounds] => [id, (data) => shapeBox(id, data)])),
   maze_area: mazeAreaBounds,
 };
 
@@ -77,7 +78,7 @@ const ELEMENT_BOUNDS: Record<string, ElementBounds> = {
 export function elementFrame(element: CompositionElement, state: BoundsState, margin: () => ExportMargin): { x: number; y: number }[] | null {
   if (element.type === TEXT_TYPE_ID) return textFrameCorners(element.data as TextData);
   // A shape is outlined by its own line instead (`CompositionLayer`), not by a frame.
-  if ((SHAPE_TYPE_IDS as readonly string[]).includes(element.type)) return null;
+  if (CANVAS_EDITED_TYPE_IDS.includes(element.type)) return null;
   const box = ELEMENT_BOUNDS[element.type]?.(element.data, state, margin);
   if (!box) return null;
   return [{ x: box.minX, y: box.minY }, { x: box.maxX, y: box.minY }, { x: box.maxX, y: box.maxY }, { x: box.minX, y: box.maxY }];
@@ -86,7 +87,7 @@ export function elementFrame(element: CompositionElement, state: BoundsState, ma
 /** Whether a world point (with a grab tolerance in world units) lies on the element's picture: on a shape's line or inside a
  *  closed one, inside a text's turned frame, inside any other element's box. */
 function elementHit(element: CompositionElement, state: BoundsState, margin: () => ExportMargin, p: { x: number; y: number }, tolerance: number): boolean {
-  if ((SHAPE_TYPE_IDS as readonly string[]).includes(element.type)) return shapeHit(element.type, element.data as ShapeData, p, tolerance);
+  if (CANVAS_EDITED_TYPE_IDS.includes(element.type)) return shapeHit(element.type, element.data as CanvasEditedData, p, tolerance);
   if (element.type === TEXT_TYPE_ID) return pointInPolygon(p, textFrameCorners(element.data as TextData));
   const box = ELEMENT_BOUNDS[element.type]?.(element.data, state, margin);
   return !!box && p.x >= box.minX && p.x <= box.maxX && p.y >= box.minY && p.y <= box.maxY;

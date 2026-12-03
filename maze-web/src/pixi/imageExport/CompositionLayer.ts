@@ -1,10 +1,12 @@
 import { Container, Graphics } from "pixi.js";
 import { useMazeStore } from "../../store/mazeStore";
 import type { Composition, CompositionElement } from "../../composition/compositionModel";
-import { SHAPE_TYPE_IDS, type ShapeData } from "../../composition/shapeData";
+import { CANVAS_EDITED_TYPE_IDS, type CanvasEditedData } from "../../composition/shapeData";
 import { shapeGuide, shapeHandleGuides, shapeHandles } from "../../composition/shapeEdit";
 import { compositionActive } from "../../composition/elementTypes";
 import { activeSelectedElementId } from "../../composition/compositionSelection";
+import { IMAGE_TYPE_ID } from "../../composition/imageData";
+import { IMAGE_LOADED_EVENT } from "../../composition/imageSource";
 import { LABEL_FONT_LOADED_EVENT } from "../../domain/renderers/fontChoice";
 import type { ExportMargin } from "../../domain/imageExport/exportMargins";
 import { elementFrame } from "./compositionBounds";
@@ -58,6 +60,7 @@ export class CompositionLayer {
     this.previewing = useMazeStore.getState().compositionEditPreview;
     this.rebuild(activeComposition(useMazeStore.getState()));
     window.addEventListener(LABEL_FONT_LOADED_EVENT, this.onFontLoaded);
+    window.addEventListener(IMAGE_LOADED_EVENT, this.onImageLoaded);
     this.unsubscribe = useMazeStore.subscribe(this.sync);
   }
 
@@ -81,6 +84,16 @@ export class CompositionLayer {
   private readonly onFontLoaded = () => {
     for (const entry of this.built.values()) entry.display.destroy({ children: true });
     this.built.clear();
+    this.rebuild(this.shown);
+  };
+
+  /** An image finished loading (or failed): only the image displays, which drew nothing before, are built again. */
+  private readonly onImageLoaded = () => {
+    for (const [id, entry] of this.built) {
+      if (entry.type !== IMAGE_TYPE_ID) continue;
+      entry.display.destroy({ children: true });
+      this.built.delete(id);
+    }
     this.rebuild(this.shown);
   };
 
@@ -122,7 +135,7 @@ export class CompositionLayer {
     const element = this.selectedId === null ? undefined : this.shown?.elements.find((e) => e.id === this.selectedId);
     if (!element?.visible) return;
     const scale = this.viewport?.[4] || 1;
-    if ((SHAPE_TYPE_IDS as readonly string[]).includes(element.type)) {
+    if (CANVAS_EDITED_TYPE_IDS.includes(element.type)) {
       this.drawShapeSelection(element, scale);
       return;
     }
@@ -154,7 +167,7 @@ export class CompositionLayer {
    *  its key points (the ones the canvas lets the user drag, `CompositionShapeController`) are marked with small squares. A locked
    *  shape shows the line only. */
   private drawShapeSelection(element: CompositionElement, scale: number): void {
-    const guide = shapeGuide(element.type, element.data as ShapeData);
+    const guide = shapeGuide(element.type, element.data as CanvasEditedData);
     if (!guide || guide.path.length < 2) return;
     const g = this.selection;
     g.moveTo(guide.path[0].x, guide.path[0].y);
@@ -162,7 +175,7 @@ export class CompositionLayer {
     if (guide.closed) g.closePath();
     g.stroke({ width: SHAPE_GUIDE_WIDTH_PX / scale, color: SELECTION_COLOR, join: "miter" });
     if (element.locked) return;
-    const data = element.data as ShapeData;
+    const data = element.data as CanvasEditedData;
     const handles = shapeHandles(element.type, data);
     // A curve's controls hang off their anchors on dotted guides, and are small grey circles.
     const guides = shapeHandleGuides(element.type, data);
@@ -193,6 +206,7 @@ export class CompositionLayer {
 
   destroy(): void {
     window.removeEventListener(LABEL_FONT_LOADED_EVENT, this.onFontLoaded);
+    window.removeEventListener(IMAGE_LOADED_EVENT, this.onImageLoaded);
     this.unsubscribe?.();
     this.built.clear();
     this.root.destroy({ children: true });

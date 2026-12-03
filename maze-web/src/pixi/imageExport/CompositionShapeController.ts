@@ -3,7 +3,7 @@ import { useMazeStore } from "../../store/mazeStore";
 import type { PointerHandler } from "../sceneTypes";
 import { toViewportCoordinates } from "../../domain/pointerInteraction";
 import { activeSelectedElementId } from "../../composition/compositionSelection";
-import { SHAPE_TYPE_IDS, type Point, type ShapeData } from "../../composition/shapeData";
+import { CANVAS_EDITED_TYPE_IDS, type CanvasEditedData, type Point } from "../../composition/shapeData";
 import {
   draggedHandleId,
   handleAligned,
@@ -27,12 +27,12 @@ const DOUBLE_CLICK_PX = 6;
 
 /** The shape the canvas edits: the element selected in the list, when it is a visible, unlocked shape of the open export
  *  composition and a composition panel is the one shown. Every other element, or none, leaves the canvas to its default pan. */
-export function selectedEditableShape(st: MazeState): { id: string; type: string; data: ShapeData } | null {
+export function selectedEditableShape(st: MazeState): { id: string; type: string; data: CanvasEditedData } | null {
   const selectedId = activeSelectedElementId(st);
   if (selectedId === null) return null;
   const element = st.compositions.find((c) => c.id === st.activeCompositionId)?.elements.find((e) => e.id === selectedId);
-  if (!element || !element.visible || element.locked || !(SHAPE_TYPE_IDS as readonly string[]).includes(element.type)) return null;
-  return { id: element.id, type: element.type, data: element.data as ShapeData };
+  if (!element || !element.visible || element.locked || !CANVAS_EDITED_TYPE_IDS.includes(element.type)) return null;
+  return { id: element.id, type: element.type, data: element.data as CanvasEditedData };
 }
 
 type Drag = { kind: "handle"; id: string; aligned: boolean } | { kind: "body"; last: Point };

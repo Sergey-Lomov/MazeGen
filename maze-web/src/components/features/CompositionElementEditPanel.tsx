@@ -11,6 +11,8 @@ import { FontRow } from "../FontRow";
 import { weightsOf } from "../FontPickerPanel";
 import { TEXT_ALIGNMENTS, TEXT_FONT_SIZE_RANGE, TEXT_TYPE_ID, type TextData } from "../../composition/textData";
 import { SHAPE_TYPE_IDS, type ShapeData } from "../../composition/shapeData";
+import { IMAGE_TYPE_ID, type ImageData } from "../../composition/imageData";
+import { ImageActions, ImageFields, ImageWarning } from "./ImageFields";
 import { ShapeFields, ShapeHints } from "./ShapeFields";
 import { PLAIN_ROWS, TextPlateRows, TextStyleRows } from "./TextSettingsRows";
 import { AutoFitIcon } from "./TextFitContext";
@@ -82,10 +84,16 @@ export function CompositionElementEditPanel({ elementId, onClose }: { elementId:
         {(SHAPE_TYPE_IDS as readonly string[]).includes(element.type) && (
           <ShapeFields typeId={element.type} data={element.data as ShapeData} onChange={(data) => update(element.id, data)} />
         )}
-        {(SHAPE_TYPE_IDS as readonly string[]).includes(element.type) && <ShapeHints typeId={element.type} />}
+        {element.type === IMAGE_TYPE_ID && (
+          <ImageFields data={element.data as ImageData} onChange={(data) => update(element.id, data)} />
+        )}
+        {element.type === IMAGE_TYPE_ID && (
+          <ImageActions data={element.data as ImageData} onChange={(data) => update(element.id, data)} />
+        )}
         <Button
           variant="primary"
-          layoutStyle={styles.confirm}
+          // Right under the image buttons it keeps their spacing; after the fields it stands apart.
+          layoutStyle={element.type === IMAGE_TYPE_ID ? styles.confirmInStack : styles.confirm}
           onClick={() => {
             confirmed.current = true;
             onClose();
@@ -93,6 +101,8 @@ export function CompositionElementEditPanel({ elementId, onClose }: { elementId:
         >
           {m["composition.edit.confirm"]()}
         </Button>
+        {element.type === IMAGE_TYPE_ID && <ImageWarning url={(element.data as ImageData).url} />}
+        {([...SHAPE_TYPE_IDS, IMAGE_TYPE_ID] as readonly string[]).includes(element.type) && <ShapeHints typeId={element.type} />}
       </Stack>
     </SidePanel>
   );
@@ -196,6 +206,7 @@ function TextFields({ data, onChange }: { data: TextData; onChange: (data: TextD
 const styles: Record<string, CSSProperties> = {
   body: { padding: spacing.groupGap },
   confirm: { width: "100%", marginTop: spacing.groupGap },
+  confirmInStack: { width: "100%" },
   section: { paddingLeft: indent.tree },
   textBlock: { display: "flex", flexDirection: "column", gap: 4 },
   label: { ...typography.body },

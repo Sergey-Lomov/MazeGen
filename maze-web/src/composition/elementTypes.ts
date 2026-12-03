@@ -2,6 +2,7 @@ import * as m from "~/paraglide/messages";
 import type { CompositionState } from "./compositionTypes";
 import type { MazeStore } from "../store/storeTypes";
 import { MAZE_AREA_TYPE_ID, validateMazeAreaData } from "./mazeAreaData";
+import { IMAGE_TYPE_ID, validateImageData } from "./imageData";
 import { TEXT_TYPE_ID, defaultTextData, validateTextData } from "./textData";
 import {
   CIRCLE_TYPE_ID, CURVE_TYPE_ID, LINE_TYPE_ID, POLYGON_TYPE_ID, RECTANGLE_TYPE_ID, REGULAR_POLYGON_TYPE_ID,
@@ -100,8 +101,20 @@ export const POLYGON_TYPE: CompositionElementType = {
   validateData: validatePolygonData,
 };
 
+/** A picture by URL (GitHub issue #1113). Added from the image dialog, which fixes the URL and the first frame. */
+export const IMAGE_TYPE: CompositionElementType = {
+  id: IMAGE_TYPE_ID,
+  label: () => m["composition.type.image"](),
+  defaultName: (ordinal) => m["composition.element.default_name.image"]({ number: ordinal }),
+  createData: () => {
+    throw new Error("An image is created from its URL");
+  },
+  validateData: validateImageData,
+  needsInit: true,
+};
+
 export const ELEMENT_TYPES: readonly CompositionElementType[] = [
-  TEXT_TYPE, LINE_TYPE, CURVE_TYPE, CIRCLE_TYPE, RECTANGLE_TYPE, REGULAR_POLYGON_TYPE, POLYGON_TYPE, MAZE_AREA_TYPE,
+  TEXT_TYPE, LINE_TYPE, CURVE_TYPE, CIRCLE_TYPE, RECTANGLE_TYPE, REGULAR_POLYGON_TYPE, POLYGON_TYPE, IMAGE_TYPE, MAZE_AREA_TYPE,
 ];
 
 export function resolveElementType(id: string): CompositionElementType | null {
