@@ -34,7 +34,7 @@ const getSuppressed = () => tooltipsSuppressed;
  *  Meant for disabled controls and other non-focusable content (epic #766 rule 3). With empty
  *  `content` the wrapper stays in place (so toggling a control's `disabled` never remounts it) but is
  *  inert: no tab stop, no description, no bubble. */
-export function Tooltip({ content, children, placement = "bottom", block = false, stretch = false, focusable = true, bubbleStyle, layoutStyle }: {
+export function Tooltip({ content, children, placement = "bottom", block = false, stretch = false, focusable = true, dismissOnContentChange = false, bubbleStyle, layoutStyle }: {
   content: React.ReactNode;
   children: React.ReactNode;
   placement?: Placement;
@@ -47,6 +47,9 @@ export function Tooltip({ content, children, placement = "bottom", block = false
    *  is focusable already (focus still shows the bubble, it bubbles up from the child) or that sits in a list
    *  which must keep keyboard focus. */
   focusable?: boolean;
+  /** Dismiss an open bubble when its content changes rather than leaving a newly translated or updated hint
+   *  under a control the user has just used. */
+  dismissOnContentChange?: boolean;
   /** Optional presentation override for one tooltip bubble. Most callers use the shared style. */
   bubbleStyle?: React.CSSProperties;
   /** Layout-only override for the tooltip anchor. */
@@ -60,6 +63,7 @@ export function Tooltip({ content, children, placement = "bottom", block = false
   const hoverTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const pressDismissed = useRef(false);
   const windowBlurred = useRef(false);
+  const previousContent = useRef(content);
   const { refs, floatingStyles } = useFeedbackFloating(placement);
 
   const clearHoverTimer = () => {
@@ -73,6 +77,14 @@ export function Tooltip({ content, children, placement = "bottom", block = false
       setOpen(false);
     }
   }, [active]);
+
+  useEffect(() => {
+    if (dismissOnContentChange && previousContent.current !== content) {
+      clearHoverTimer();
+      setOpen(false);
+    }
+    previousContent.current = content;
+  }, [content, dismissOnContentChange]);
 
   useEffect(() => {
     if (!suppressed) return;

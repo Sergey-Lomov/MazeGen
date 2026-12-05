@@ -18,6 +18,8 @@ type Props = Omit<React.ButtonHTMLAttributes<HTMLButtonElement>, "children" | "c
   size?: "default" | "compact";
   /** Allows a surrounding component to own the tooltip while retaining the shared surface. */
   withTooltip?: boolean;
+  /** Dismiss the visible tooltip when its title changes (for example, after selecting a locale). */
+  dismissTooltipOnTitleChange?: boolean;
   /** Makes the tooltip anchor fill its parent cross-axis. */
   tooltipStretch?: boolean;
   /** Layout-only override for the tooltip anchor. */
@@ -25,11 +27,11 @@ type Props = Omit<React.ButtonHTMLAttributes<HTMLButtonElement>, "children" | "c
 };
 
 /** Shared square surface for compact icon-only actions. */
-export function FlatIconButton({ title, children, layoutStyle, type = "button", ariaLabel, variant = "default", active = false, suppressHover = false, size = "default", withTooltip = true, tooltipStretch = false, tooltipLayoutStyle, ...props }: Props) {
+export function FlatIconButton({ title, children, layoutStyle, type = "button", ariaLabel, variant = "default", active = false, suppressHover = false, size = "default", withTooltip = true, dismissTooltipOnTitleChange = false, tooltipStretch = false, tooltipLayoutStyle, ...props }: Props) {
   const button = (
     <button {...props} type={type} className={`btn-flat-icon${size === "compact" ? " btn-flat-icon-compact" : ""}${variant === "danger" ? " btn-flat-icon-danger" : ""}${variant === "contextual" ? " btn-flat-icon-contextual" : ""}${active ? " btn-flat-icon-active" : ""}${suppressHover ? " btn-flat-icon-no-hover" : ""}`} style={layoutStyle} aria-label={ariaLabel ?? title}>
       {children}
     </button>
   );
-  return withTooltip ? <Tooltip content={title} stretch={tooltipStretch} layoutStyle={tooltipLayoutStyle}>{button}</Tooltip> : button;
+  return withTooltip ? <Tooltip content={title} dismissOnContentChange={dismissTooltipOnTitleChange} stretch={tooltipStretch} layoutStyle={tooltipLayoutStyle}>{button}</Tooltip> : button;
 }

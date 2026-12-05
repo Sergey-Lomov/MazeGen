@@ -56,6 +56,7 @@ export function LanguageSwitcher() {
     <div ref={rootRef} style={styles.root}>
       <FlatIconButton
         title={m["language.tooltip"]({ language: NATIVE_NAMES[locale] })}
+        dismissTooltipOnTitleChange
         active={open}
         aria-haspopup="menu"
         aria-expanded={open}

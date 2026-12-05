@@ -3,6 +3,8 @@ import { claimEscape, escapePriority } from "../keyboard/escapeResponder";
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { LanguageSwitcher } from "../components/LanguageSwitcher";
 import { setLocale } from "../i18n/localeStore";
+import { TOOLTIP_HOVER_DELAY_MS } from "../components/Tooltip";
+import { getTooltipAnchor } from "./tooltipTestUtils";
 
 describe("LanguageSwitcher", () => {
   beforeEach(() => act(() => setLocale("en")));
@@ -25,6 +27,20 @@ describe("LanguageSwitcher", () => {
     fireEvent.click(screen.getByRole("menuitemradio", { name: "Русский" }));
     expect(screen.queryByRole("menu")).toBeNull();
     expect(screen.getByRole("button", { name: "Язык: Русский" })).toBeTruthy();
+  });
+
+  it("dismisses its visible tooltip after changing locale", () => {
+    vi.useFakeTimers();
+    render(<LanguageSwitcher />);
+    const anchor = getTooltipAnchor("Language: English");
+    fireEvent.pointerEnter(anchor, { pointerType: "mouse" });
+    act(() => vi.advanceTimersByTime(TOOLTIP_HOVER_DELAY_MS));
+    expect(screen.getByTestId("tooltip")).toBeTruthy();
+
+    fireEvent.click(screen.getByRole("button", { name: "Language: English" }));
+    fireEvent.click(screen.getAllByRole("menuitemradio")[1]);
+
+    expect(screen.queryByTestId("tooltip")).toBeNull();
   });
 
   it("closes on Escape without reaching a lower-priority responder, and returns focus", () => {
