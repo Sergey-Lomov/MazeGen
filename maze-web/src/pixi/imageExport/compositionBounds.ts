@@ -1,6 +1,7 @@
 import type { MazeStore } from "../../store/storeTypes";
 import type { CompositionElement } from "../../composition/compositionModel";
 import { IMAGE_TYPE_ID } from "../../composition/imageData";
+import { WALKTHROUGH_TYPE_ID } from "../../composition/walkthroughData";
 import { TEXT_TYPE_ID, textFrameCorners, type TextData } from "../../composition/textData";
 import type { MazeAreaData } from "../../composition/mazeAreaData";
 import { CANVAS_EDITED_TYPE_IDS, SHAPE_TYPE_IDS, shapeBox, type CanvasEditedData } from "../../composition/shapeData";
@@ -69,7 +70,7 @@ function mazeAreaBounds(raw: unknown, state: BoundsState, margin: () => ExportMa
 
 const ELEMENT_BOUNDS: Record<string, ElementBounds> = {
   [TEXT_TYPE_ID]: textBounds,
-  ...Object.fromEntries([...SHAPE_TYPE_IDS, IMAGE_TYPE_ID].map((id): [string, ElementBounds] => [id, (data) => shapeBox(id, data)])),
+  ...Object.fromEntries([...SHAPE_TYPE_IDS, IMAGE_TYPE_ID, WALKTHROUGH_TYPE_ID].map((id): [string, ElementBounds] => [id, (data) => shapeBox(id, data)])),
   maze_area: mazeAreaBounds,
 };
 

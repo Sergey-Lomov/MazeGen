@@ -96,6 +96,9 @@ export interface TessellationUi {
   originCell: readonly [number, number];
   /// Edge hover/click hit distance, in pixels.
   edgeHitThreshold: number;
+  /// Whether every cell is a four-sided cell laid out along the screen axes, so a route reads as
+  /// up/right/down/left: the letters style of the solution walkthrough is offered only then.
+  axisCells?: true;
 }
 
 /// Whether `linear` leaves every direction unchanged.
@@ -188,6 +191,7 @@ export const TESSELLATION_UI: Record<TessellationKind, TessellationUi> = {
     cellMeasurePx: TILE_SIZE * Math.SQRT2,
     originCell: [0, 0],
     edgeHitThreshold: TILE_SIZE * 0.08,
+    axisCells: true,
   },
   hex: {
     orientationSlot: "hex",
@@ -360,6 +364,7 @@ export const TESSELLATION_UI: Record<TessellationKind, TessellationUi> = {
     cellMeasurePx: TILE_SIZE * 1.5 * Math.SQRT2,
     originCell: [0, 0],
     edgeHitThreshold: TILE_SIZE * 1.5 * 0.08,
+    axisCells: true,
   },
   radial: {
     orientationSlot: null,

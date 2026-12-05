@@ -22,6 +22,7 @@ import {
   type CanvasEditedData as ShapeData,
 } from "./shapeData";
 import { IMAGE_TYPE_ID } from "./imageData";
+import { WALKTHROUGH_TYPE_ID } from "./walkthroughData";
 
 /** A key point of a shape that the canvas lets the user drag (GitHub issue #1102). `id` names it within its shape. */
 export interface ShapeHandle extends Point {
@@ -68,6 +69,7 @@ export function shapeHandles(typeId: string, data: ShapeData): ShapeHandle[] {
     }
     case RECTANGLE_TYPE_ID:
     case IMAGE_TYPE_ID:
+    case WALKTHROUGH_TYPE_ID:
       return (closedOutline(typeId, data) ?? []).map((p, i) => ({ id: `corner${i}`, ...p }));
     case REGULAR_POLYGON_TYPE_ID: {
       const d = data as RegularPolygonData;
@@ -124,7 +126,8 @@ export function moveShapeHandle(typeId: string, data: ShapeData, handleId: strin
       return { ...d, radius: Math.max(MIN_SHAPE_SIZE, Math.hypot(to.x - d.cx, to.y - d.cy)) };
     }
     case RECTANGLE_TYPE_ID:
-    case IMAGE_TYPE_ID: {
+    case IMAGE_TYPE_ID:
+    case WALKTHROUGH_TYPE_ID: {
       const d = data as RectangleData;
       const index = Number(handleId.slice("corner".length));
       const corners = closedOutline(typeId, d)!;
@@ -161,7 +164,7 @@ export function moveShapeHandle(typeId: string, data: ShapeData, handleId: strin
  *  its neighbours when the pointer crosses the fixed corner's row or column, so the rectangle grows the other way instead of
  *  collapsing; every other handle keeps its id. */
 export function draggedHandleId(typeId: string, data: ShapeData, handleId: string, to: Point): string {
-  if (typeId !== RECTANGLE_TYPE_ID && typeId !== IMAGE_TYPE_ID) return handleId;
+  if (typeId !== RECTANGLE_TYPE_ID && typeId !== IMAGE_TYPE_ID && typeId !== WALKTHROUGH_TYPE_ID) return handleId;
   const corners = closedOutline(typeId, data)!;
   const fixed = corners[(Number(handleId.slice("corner".length)) + 2) % 4];
   const right = to.x >= fixed.x;
@@ -184,7 +187,8 @@ export function translateShape(typeId: string, data: ShapeData, dx: number, dy: 
       return { ...d, cx: d.cx + dx, cy: d.cy + dy };
     }
     case RECTANGLE_TYPE_ID:
-    case IMAGE_TYPE_ID: {
+    case IMAGE_TYPE_ID:
+    case WALKTHROUGH_TYPE_ID: {
       const d = data as RectangleData;
       return { ...d, x: d.x + dx, y: d.y + dy };
     }

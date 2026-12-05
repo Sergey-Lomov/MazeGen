@@ -6,6 +6,7 @@ import { shapeGuide, shapeHandleGuides, shapeHandles } from "../../composition/s
 import { compositionActive } from "../../composition/elementTypes";
 import { activeSelectedElementId } from "../../composition/compositionSelection";
 import { IMAGE_TYPE_ID } from "../../composition/imageData";
+import { WALKTHROUGH_TYPE_ID } from "../../composition/walkthroughData";
 import { IMAGE_LOADED_EVENT } from "../../composition/imageSource";
 import { LABEL_FONT_LOADED_EVENT } from "../../domain/renderers/fontChoice";
 import type { ExportMargin } from "../../domain/imageExport/exportMargins";
@@ -45,6 +46,7 @@ export class CompositionLayer {
   private shown: Composition | undefined;
   private readonly built = new Map<string, BuiltDisplay>();
   private viewport: [number, number, number, number, number] | null = null;
+  private route: unknown[] = [];
 
   private selectedId: string | null = null;
   /** The preview key is held: no outline or handles, so the shape shows as it will look. */
@@ -58,6 +60,7 @@ export class CompositionLayer {
     selectionParent.addChild(this.selection);
     this.selectedId = activeSelectedElementId(useMazeStore.getState());
     this.previewing = useMazeStore.getState().compositionEditPreview;
+    this.route = walkthroughSource(useMazeStore.getState());
     this.rebuild(activeComposition(useMazeStore.getState()));
     window.addEventListener(LABEL_FONT_LOADED_EVENT, this.onFontLoaded);
     window.addEventListener(IMAGE_LOADED_EVENT, this.onImageLoaded);
@@ -69,7 +72,15 @@ export class CompositionLayer {
     const active = activeComposition(state);
     const selected = activeSelectedElementId(state);
     const preview = state.compositionEditPreview;
-    if (active !== this.shown) {
+    // A walkthrough is the project's solution: it is drawn again when the route, the maze, a floor's field or the render settings change.
+    const route = walkthroughSource(state);
+    if (route.some((value, i) => value !== this.route[i])) {
+      this.route = route;
+      this.selectedId = selected;
+      this.previewing = preview;
+      this.dropDisplaysOf(WALKTHROUGH_TYPE_ID);
+      this.rebuild(active);
+    } else if (active !== this.shown) {
       this.selectedId = selected;
       this.previewing = preview;
       this.rebuild(active);
@@ -89,13 +100,18 @@ export class CompositionLayer {
 
   /** An image finished loading (or failed): only the image displays, which drew nothing before, are built again. */
   private readonly onImageLoaded = () => {
+    this.dropDisplaysOf(IMAGE_TYPE_ID);
+    this.rebuild(this.shown);
+  };
+
+  /** Destroys the displays of one element type, so the next rebuild draws them again. */
+  private dropDisplaysOf(type: string): void {
     for (const [id, entry] of this.built) {
-      if (entry.type !== IMAGE_TYPE_ID) continue;
+      if (entry.type !== type) continue;
       entry.display.destroy({ children: true });
       this.built.delete(id);
     }
-    this.rebuild(this.shown);
-  };
+  }
 
   private rebuild(composition: Composition | undefined): void {
     this.shown = composition;
@@ -218,4 +234,13 @@ export class CompositionLayer {
 function activeComposition(state: ReturnType<typeof useMazeStore.getState>): Composition | undefined {
   if (!compositionActive(state)) return undefined;
   return state.compositions.find((c) => c.id === state.activeCompositionId);
+}
+
+/** What a walkthrough display is built from, compared by reference: the route, the maze it runs through and the active render
+ *  mode's settings (its connection icons are drawn in that mode's marker style). */
+function walkthroughSource(state: ReturnType<typeof useMazeStore.getState>): unknown[] {
+  return [
+    state.routeInfo, state.postEditAnalytics, state.nodes, state.edges, state.floors, state.floorFields,
+    state.activeRenderMode, state.vectorByWallsSettings, state.vectorByCorridorsSettings,
+  ];
 }

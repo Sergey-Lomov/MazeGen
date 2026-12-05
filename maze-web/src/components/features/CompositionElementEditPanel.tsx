@@ -15,6 +15,9 @@ import { TEXT_ALIGNMENTS, TEXT_FONT_SIZE_RANGE, TEXT_TYPE_ID, type TextData } fr
 import { SHAPE_TYPE_IDS, type ShapeData } from "../../composition/shapeData";
 import { IMAGE_TYPE_ID, type ImageData } from "../../composition/imageData";
 import { ImageActions, ImageFields, ImageWarning } from "./ImageFields";
+import { WALKTHROUGH_TYPE_ID, type WalkthroughData } from "../../composition/walkthroughData";
+import { WalkthroughFields } from "./WalkthroughFields";
+import { WalkthroughWarning } from "./WalkthroughWarning";
 import { ShapeFields, ShapeHints } from "./ShapeFields";
 import { PLAIN_ROWS, TextPlateRows, TextStyleRows } from "./TextSettingsRows";
 import { AutoFitIcon } from "./TextFitContext";
@@ -119,6 +122,9 @@ export function CompositionElementEditPanel({ elementId, onClose }: { elementId:
         {element.type === IMAGE_TYPE_ID && (
           <ImageFields data={element.data as ImageData} onChange={(data) => update(element.id, data)} />
         )}
+        {element.type === WALKTHROUGH_TYPE_ID && (
+          <WalkthroughFields data={element.data as WalkthroughData} onChange={(data) => update(element.id, data)} />
+        )}
         {element.type === IMAGE_TYPE_ID && (
           <ImageActions data={element.data as ImageData} onChange={(data) => update(element.id, data)} />
         )}
@@ -134,7 +140,8 @@ export function CompositionElementEditPanel({ elementId, onClose }: { elementId:
           {m["composition.remove"]()}
         </Button>
         {element.type === IMAGE_TYPE_ID && <ImageWarning url={(element.data as ImageData).url} />}
-        {([...SHAPE_TYPE_IDS, IMAGE_TYPE_ID] as readonly string[]).includes(element.type) && <ShapeHints typeId={element.type} />}
+        {element.type === WALKTHROUGH_TYPE_ID && <WalkthroughWarning data={element.data as WalkthroughData} />}
+        {([...SHAPE_TYPE_IDS, IMAGE_TYPE_ID, WALKTHROUGH_TYPE_ID] as readonly string[]).includes(element.type) && <ShapeHints typeId={element.type} />}
       </Stack>
     </SidePanel>
   );

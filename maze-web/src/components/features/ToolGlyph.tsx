@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { TILE_SIZE } from "../../domain/constants";
-import { getToolGlyphs, TOOL_GLYPH_BOX, type ToolGlyphKey } from "./toolGlyphs";
+import { getToolGlyphs, TOOL_GLYPH_BOX, type ToolGlyphKey } from "../../pixi/renderers/toolGlyphs";
 
 /** Blits the offscreen-rendered pictogram for `tool` (see `toolGlyphs.ts`) into a square 2D
  *  canvas. The bitmap is Pixi-rendered once module-wide from the real render style, so this

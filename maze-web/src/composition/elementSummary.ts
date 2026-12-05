@@ -4,6 +4,7 @@ import type { CompositionElement } from "./compositionModel";
 import { mazeAreaCellCount } from "./mazeArea";
 import { MAZE_AREA_TYPE_ID, type MazeAreaData } from "./mazeAreaData";
 import { IMAGE_TYPE_ID } from "./imageData";
+import { WALKTHROUGH_TYPE_ID } from "./walkthroughData";
 import { TEXT_TYPE_ID, type TextData } from "./textData";
 import {
   CIRCLE_TYPE_ID, CURVE_TYPE_ID, LINE_TYPE_ID, POLYGON_TYPE_ID, RECTANGLE_TYPE_ID, REGULAR_POLYGON_TYPE_ID,
@@ -34,6 +35,8 @@ export function elementSummary(element: CompositionElement, state: MazeStore): s
       return m["composition.type.rectangle"]();
     case IMAGE_TYPE_ID:
       return m["composition.type.image"]();
+    case WALKTHROUGH_TYPE_ID:
+      return m["composition.type.walkthrough"]();
     default:
       return "";
   }
