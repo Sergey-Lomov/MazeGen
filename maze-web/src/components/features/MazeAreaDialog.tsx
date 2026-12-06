@@ -2,7 +2,8 @@ import { useMemo, useState, type CSSProperties } from "react";
 import { useMazeStore } from "../../store/mazeStore";
 import { ItemSelectDialog } from "../dialogs/ItemSelectDialog";
 import { Button } from "../Button";
-import { listFloorAreas, defaultAreaOffset } from "../../composition/mazeArea";
+import { defaultAreaOffset } from "../../composition/mazeArea";
+import { listAreaChoices } from "../../composition/areaChoices";
 import { MAZE_AREA_TYPE_ID, type MazeAreaData } from "../../composition/mazeAreaData";
 import { ui, typography, radius, inset } from "../../styles/theme";
 import * as m from "~/paraglide/messages";
@@ -26,21 +27,9 @@ export function MazeAreaDialog({ onClose }: Props) {
   const floorTopology = useMazeStore((s) => s.floorTopology);
   const addElement = useMazeStore((s) => s.addCompositionElement);
   // Reading the topology asks core once per floor change; the list does not change while the dialog is open.
-  const choices = useMemo(() => {
-    const state = useMazeStore.getState();
-    return listFloorAreas(state).flatMap((floor) => [
-      { key: keyOf(floor.floorId, null), floorId: floor.floorId, floorTitle: floor.title, index: null as number | null, part: 0, label: m["composition.area_dialog.whole_floor"]() },
-      ...floor.parts.map((part) => ({
-        key: keyOf(floor.floorId, part.index),
-        floorId: floor.floorId,
-        floorTitle: floor.title,
-        index: part.index as number | null,
-        part: part.part,
-        label: m["composition.area_dialog.part"]({ part: part.part, cells: part.cells }),
-      })),
-    ]);
+  const choices = useMemo(() => listAreaChoices(useMazeStore.getState()).map((c) => ({ ...c, key: keyOf(c.floorId, c.index) })),
     // eslint-disable-next-line react-hooks/exhaustive-deps -- the inputs of the topology reads, taken from the store above
-  }, [floors, floorFields, floorTopology]);
+    [floors, floorFields, floorTopology]);
   const [selectedKey, setSelectedKey] = useState(choices[0]?.key ?? "");
   const selected = choices.find((c) => c.key === selectedKey);
 

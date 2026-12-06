@@ -26,6 +26,18 @@ export interface CompositionState {
 }
 
 export interface CompositionActions {
+  /** Appends an empty composition and makes it active. */
+  addComposition: () => void;
+  /** Removes a composition; the last one cannot be removed. Removing the active one activates its neighbour. */
+  removeComposition: (compositionId: string) => void;
+  /** Trims the name; a blank one is ignored. */
+  renameComposition: (compositionId: string, name: string) => void;
+  /** Moves a composition to `toIndex` in the list (clamped). */
+  moveComposition: (compositionId: string, toIndex: number) => void;
+  /** Inserts a copy right after the original, with every element (new element ids), and makes it active. */
+  duplicateComposition: (compositionId: string) => void;
+  /** Makes a composition active, drops the element selection and, when it shows a floor, shows that floor too. */
+  setActiveComposition: (compositionId: string) => void;
   /** Appends a new element of registered type `typeId` on top of the active composition and selects it. A type that
    *  needs `init` (`needsInit`) is added only with it: its validated `data` and, optionally, its name. */
   addCompositionElement: (typeId: string, init?: CompositionElementInit) => void;

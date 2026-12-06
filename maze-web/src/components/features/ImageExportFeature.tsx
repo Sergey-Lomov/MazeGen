@@ -9,6 +9,7 @@ import { Stack } from "../Layout";
 import { SidePanel } from "../SidePanel";
 import { ExportTopologyPanel } from "./ExportTopologyPanel";
 import { CompositionPanel } from "./CompositionPanel";
+import { CompositionsPanel } from "./CompositionsPanel";
 import { TeleportConnectorEditorPanel } from "./TeleportConnectorEditorPanel";
 import { RENDER_MODES, resolveRenderMode } from "./imageExportRegistry";
 import { EXPORT_FORMATS, resolveExportFormat } from "./exportFormatRegistry";
@@ -44,6 +45,7 @@ export function ImageExportFeature({ onExportPng, onFocusTeleportConnector = () 
   const presetInputRef = useRef<HTMLInputElement>(null);
   const compositionPanelOpen = useMazeStore((s) => s.compositionPanelOpen);
   const setCompositionPanelOpen = useMazeStore((s) => s.setCompositionPanelOpen);
+  const [compositionsPanelOpen, setCompositionsPanelOpen] = useState(false);
   const exportTopologyOpen = useMazeStore((s) => s.exportTopologyOpen);
   const teleportConnectorEdit = useMazeStore((s) => s.teleportConnectorEdit);
   const finishTeleportConnectorEdit = useMazeStore((s) => s.finishTeleportConnectorEdit);
@@ -136,6 +138,13 @@ export function ImageExportFeature({ onExportPng, onFocusTeleportConnector = () 
       >
         {m["composition.title"]()}
       </Button>
+      <Button
+        variant="secondary"
+        layoutStyle={{ width: "100%" }}
+        onClick={() => setCompositionsPanelOpen(true)}
+      >
+        {m["composition.compositions_title"]()}
+      </Button>
 
       <div style={{ borderTop: `1px solid ${ui.border.default}` }} />
 
@@ -194,6 +203,7 @@ export function ImageExportFeature({ onExportPng, onFocusTeleportConnector = () 
       )}
 
       {compositionPanelOpen && <CompositionPanel />}
+      {compositionsPanelOpen && <CompositionsPanel onClose={() => setCompositionsPanelOpen(false)} />}
       {exportTopologyOpen && <ExportTopologyPanel />}
       {teleportConnectorEdit && <TeleportConnectorEditorPanel onClose={finishTeleportConnectorEdit} onFocusPath={onFocusTeleportConnector} />}
 

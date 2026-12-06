@@ -1,7 +1,7 @@
 import type { StateCreator } from "zustand";
 import type { MazeStore } from "../storeTypes";
 import type { CompositionState, CompositionActions } from "../../composition/compositionTypes";
-import { emptyComposition, withElementAdded, withElementMoved, withElementPatched, withElementRemoved, type Composition } from "../../composition/compositionModel";
+import { emptyComposition, movedInList, withElementAdded, withElementMoved, withElementPatched, withElementRemoved, type Composition } from "../../composition/compositionModel";
 import { resolveElementType } from "../../composition/elementTypes";
 import { MAZE_AREA_TYPE_ID, type MazeAreaData } from "../../composition/mazeAreaData";
 
@@ -17,20 +17,31 @@ export const compositionTransientUi = {
 
 export const DEFAULT_COMPOSITION_ID = "composition_1";
 
+type FloorRef = { id: string; title: string };
+
+/** A composition showing one floor whole: a single maze area named after the floor. */
+function floorComposition(compositionId: string, elementId: string, floor: FloorRef): Composition {
+  const data: MazeAreaData = { floorId: floor.id, area: null, offset: { x: 0, y: 0 } };
+  const composition = emptyComposition(compositionId, floor.title);
+  composition.elements.push({ id: elementId, type: MAZE_AREA_TYPE_ID, name: floor.title, visible: true, locked: false, data });
+  return composition;
+}
+
 /** The state of a new project. With `firstFloor` the composition starts with one element: the whole of that floor, named after it
  *  (a new project starts showing its maze); without it the composition is empty. */
-export function defaultCompositionState(firstFloor?: { id: string; title: string }): Pick<CompositionState, "compositions" | "activeCompositionId" | "nextCompositionNumber" | "nextElementNumber"> {
-  const composition = emptyComposition(DEFAULT_COMPOSITION_ID, "Composition 1");
-  if (firstFloor) {
-    const data: MazeAreaData = { floorId: firstFloor.id, area: null, offset: { x: 0, y: 0 } };
-    composition.elements.push({ id: "element_1", type: MAZE_AREA_TYPE_ID, name: firstFloor.title, visible: true, locked: false, data });
-  }
+export function defaultCompositionState(firstFloor?: FloorRef): Pick<CompositionState, "compositions" | "activeCompositionId" | "nextCompositionNumber" | "nextElementNumber"> {
   return {
-    compositions: [composition],
+    compositions: [firstFloor ? floorComposition(DEFAULT_COMPOSITION_ID, "element_1", firstFloor) : emptyComposition(DEFAULT_COMPOSITION_ID, "Composition 1")],
     activeCompositionId: DEFAULT_COMPOSITION_ID,
     nextCompositionNumber: 2,
     nextElementNumber: firstFloor ? 2 : 1,
   };
+}
+
+/** The floor a composition shows: that of its first maze area, `null` when it has none. */
+export function compositionFloorId(composition: Composition): string | null {
+  const area = composition.elements.find((e) => e.type === MAZE_AREA_TYPE_ID);
+  return area ? (area.data as MazeAreaData).floorId : null;
 }
 
 function activeOf(s: CompositionState): Composition | undefined {
@@ -46,9 +57,77 @@ function editActive(s: CompositionState, edit: (c: Composition) => Composition):
   return { compositions: s.compositions.map((c) => (c === current ? edited : c)) };
 }
 
-export const createCompositionSlice: StateCreator<MazeStore, [], [], CompositionState & CompositionActions> = (set) => ({
+/** Element editing is live and reverts when its panel closes any other way than "Confirm", which needs the element's composition
+ *  to stay active: while an element is being edited the active composition cannot change (as the selection cannot). */
+const compositionLocked = (s: CompositionState) => s.editingCompositionElementId !== null;
+
+/** Switching the composition drops what belonged to the old one: selection, element editing, the shape preview. */
+const compositionSwitchReset = {
+  selectedCompositionElementId: null,
+  editingCompositionElementId: null,
+  compositionEditPreview: false,
+} satisfies Partial<CompositionState>;
+
+export const createCompositionSlice: StateCreator<MazeStore, [], [], CompositionState & CompositionActions> = (set, get) => ({
   ...defaultCompositionState(),
   ...compositionTransientUi,
+
+  addComposition: () => set((s) => (compositionLocked(s) ? {} : {
+    compositions: [...s.compositions, emptyComposition(`composition_${s.nextCompositionNumber}`, `Composition ${s.nextCompositionNumber}`)],
+    activeCompositionId: `composition_${s.nextCompositionNumber}`,
+    nextCompositionNumber: s.nextCompositionNumber + 1,
+    ...compositionSwitchReset,
+  })),
+  removeComposition: (compositionId) => {
+    const s = get();
+    const index = s.compositions.findIndex((c) => c.id === compositionId);
+    if (index < 0 || s.compositions.length <= 1) return;
+    const compositions = s.compositions.filter((c) => c.id !== compositionId);
+    if (s.activeCompositionId !== compositionId) {
+      set({ compositions });
+      return;
+    }
+    if (compositionLocked(s)) return;
+    const next = compositions[Math.min(index, compositions.length - 1)];
+    set({ compositions, activeCompositionId: next.id, ...compositionSwitchReset });
+    const floorId = compositionFloorId(next);
+    if (floorId !== null) get().setActiveFloorId(floorId);
+  },
+  renameComposition: (compositionId, name) => set((s) => {
+    const trimmed = name.trim();
+    const target = s.compositions.find((c) => c.id === compositionId);
+    if (!target || trimmed === "" || trimmed === target.name) return {};
+    return { compositions: s.compositions.map((c) => (c === target ? { ...c, name: trimmed } : c)) };
+  }),
+  moveComposition: (compositionId, toIndex) => set((s) => {
+    const compositions = movedInList(s.compositions, s.compositions.findIndex((c) => c.id === compositionId), toIndex);
+    return compositions === s.compositions ? {} : { compositions };
+  }),
+  duplicateComposition: (compositionId) => {
+    const s = get();
+    const index = s.compositions.findIndex((c) => c.id === compositionId);
+    if (index < 0 || compositionLocked(s)) return;
+    const source = s.compositions[index];
+    let elementNumber = s.nextElementNumber;
+    const copy: Composition = {
+      id: `composition_${s.nextCompositionNumber}`,
+      name: `${source.name} (${s.nextCompositionNumber})`,
+      elements: source.elements.map((e) => ({ ...e, id: `element_${elementNumber++}` })),
+    };
+    const compositions = [...s.compositions];
+    compositions.splice(index + 1, 0, copy);
+    set({ compositions, activeCompositionId: copy.id, nextCompositionNumber: s.nextCompositionNumber + 1, nextElementNumber: elementNumber, ...compositionSwitchReset });
+    const floorId = compositionFloorId(copy);
+    if (floorId !== null) get().setActiveFloorId(floorId);
+  },
+  setActiveComposition: (compositionId) => {
+    const s = get();
+    const target = s.compositions.find((c) => c.id === compositionId);
+    if (!target || compositionId === s.activeCompositionId || compositionLocked(s)) return;
+    set({ activeCompositionId: compositionId, ...compositionSwitchReset });
+    const floorId = compositionFloorId(target);
+    if (floorId !== null) get().setActiveFloorId(floorId);
+  },
 
   addCompositionElement: (typeId, init) => set((s) => {
     const type = resolveElementType(typeId);

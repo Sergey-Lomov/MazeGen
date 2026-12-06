@@ -1,0 +1,64 @@
+import { beforeEach, describe, expect, it } from "vitest";
+import { act, fireEvent, render, screen, within } from "@testing-library/react";
+import { useMazeStore } from "../store/mazeStore";
+import { defaultCompositionState, compositionTransientUi } from "../store/slices/compositionSlice";
+import { CompositionsPanel } from "../components/features/CompositionsPanel";
+import { MAZE_AREA_TYPE_ID } from "../composition/mazeAreaData";
+import { TEXT_TYPE } from "../composition/elementTypes";
+import * as m from "~/paraglide/messages";
+
+describe("CompositionsPanel rows (GitHub issue #1105)", () => {
+  beforeEach(() => {
+    useMazeStore.setState({ ...defaultCompositionState(), ...compositionTransientUi });
+  });
+
+  it("shows the element count in the second line", () => {
+    useMazeStore.getState().addCompositionElement(TEXT_TYPE.id);
+    useMazeStore.getState().addCompositionElement(TEXT_TYPE.id);
+    render(<CompositionsPanel onClose={() => {}} />);
+    const row = screen.getByTestId("composition-item");
+    expect(within(row).getByText(m["composition.list_elements_count"]({ count: 2 }))).toBeTruthy();
+  });
+
+  it("marks a composition whose elements have warnings, with no icon otherwise", () => {
+    render(<CompositionsPanel onClose={() => {}} />);
+    expect(document.querySelector("svg.lucide-triangle-alert, svg.lucide-alert-triangle")).toBeNull();
+    act(() => useMazeStore.getState().addCompositionElement(MAZE_AREA_TYPE_ID, { data: { floorId: "missing", area: null, offset: { x: 0, y: 0 } } }));
+    expect(document.querySelector("svg.lucide-triangle-alert, svg.lucide-alert-triangle")).not.toBeNull();
+  });
+
+  it("activates a row on click, renames inline (Enter commits, Escape cancels) and duplicates", () => {
+    useMazeStore.getState().addComposition();
+    render(<CompositionsPanel onClose={() => {}} />);
+    const rows = () => screen.getAllByTestId("composition-item");
+    fireEvent.click(rows()[0]);
+    expect(useMazeStore.getState().activeCompositionId).toBe("composition_1");
+
+    fireEvent.click(within(rows()[0]).getByRole("button", { name: m["composition.rename_composition"]() }));
+    const input = screen.getByRole("textbox") as HTMLInputElement;
+    fireEvent.change(input, { target: { value: "Cover" } });
+    fireEvent.keyDown(input, { key: "Enter" });
+    expect(useMazeStore.getState().compositions[0].name).toBe("Cover");
+
+    fireEvent.click(within(rows()[0]).getByRole("button", { name: m["composition.rename_composition"]() }));
+    const second = screen.getByRole("textbox") as HTMLInputElement;
+    fireEvent.change(second, { target: { value: "Dropped" } });
+    fireEvent.keyDown(second, { key: "Escape" });
+    expect(useMazeStore.getState().compositions[0].name).toBe("Cover");
+
+    fireEvent.click(within(rows()[0]).getByRole("button", { name: m["composition.duplicate_composition"]() }));
+    expect(useMazeStore.getState().compositions).toHaveLength(3);
+  });
+
+  it("asks before removing, and cannot remove the last composition", () => {
+    useMazeStore.getState().addComposition();
+    render(<CompositionsPanel onClose={() => {}} />);
+    const remove = () => within(screen.getAllByTestId("composition-item")[1]).getByRole("button", { name: m["composition.remove_composition"]() });
+    fireEvent.click(remove());
+    expect(useMazeStore.getState().compositions).toHaveLength(2);
+    fireEvent.click(screen.getByRole("button", { name: m["common.ok"]() }));
+    expect(useMazeStore.getState().compositions).toHaveLength(1);
+    const last = within(screen.getByTestId("composition-item")).getByRole("button", { name: m["composition.remove_composition"]() }) as HTMLButtonElement;
+    expect(last.disabled).toBe(true);
+  });
+});

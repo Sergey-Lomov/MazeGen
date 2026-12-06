@@ -18,6 +18,8 @@ import { ImageActions, ImageFields, ImageWarning } from "./ImageFields";
 import { WALKTHROUGH_TYPE_ID, type WalkthroughData } from "../../composition/walkthroughData";
 import { WalkthroughFields } from "./WalkthroughFields";
 import { WalkthroughWarning } from "./WalkthroughWarning";
+import { MAZE_AREA_TYPE_ID, type MazeAreaData } from "../../composition/mazeAreaData";
+import { MazeAreaFields } from "./MazeAreaFields";
 import { ShapeFields, ShapeHints } from "./ShapeFields";
 import { PLAIN_ROWS, TextPlateRows, TextStyleRows } from "./TextSettingsRows";
 import { AutoFitIcon } from "./TextFitContext";
@@ -113,6 +115,9 @@ export function CompositionElementEditPanel({ elementId, onClose }: { elementId:
           isValid={(raw) => raw.trim() !== ""}
           inputWidth={200}
         />
+        {element.type === MAZE_AREA_TYPE_ID && (
+          <MazeAreaFields data={element.data as MazeAreaData} onChange={(data) => update(element.id, data)} />
+        )}
         {element.type === TEXT_TYPE_ID && (
           <TextFields data={element.data as TextData} onChange={(data) => update(element.id, data)} />
         )}

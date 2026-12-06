@@ -27,6 +27,16 @@ export function emptyComposition(id: string, name: string): Composition {
   return { id, name, elements: [] };
 }
 
+/** Moves an item of a list to `toIndex` (clamped); the same list comes back when nothing moves. */
+export function movedInList<T>(list: T[], from: number, toIndex: number): T[] {
+  const to = Math.max(0, Math.min(list.length - 1, toIndex));
+  if (from < 0 || to === from) return list;
+  const next = [...list];
+  const [moved] = next.splice(from, 1);
+  next.splice(to, 0, moved);
+  return next;
+}
+
 export function withElementAdded(composition: Composition, element: CompositionElement): Composition {
   return { ...composition, elements: [...composition.elements, element] };
 }
@@ -41,12 +51,8 @@ export function withElementRemoved(composition: Composition, elementId: string):
 export function withElementMoved(composition: Composition, elementId: string, toIndex: number): Composition {
   const from = composition.elements.findIndex((e) => e.id === elementId);
   if (from < 0 || composition.elements[from].locked) return composition;
-  const to = Math.max(0, Math.min(composition.elements.length - 1, toIndex));
-  if (to === from) return composition;
-  const elements = [...composition.elements];
-  const [moved] = elements.splice(from, 1);
-  elements.splice(to, 0, moved);
-  return { ...composition, elements };
+  const elements = movedInList(composition.elements, from, toIndex);
+  return elements === composition.elements ? composition : { ...composition, elements };
 }
 
 /** Patches one element; a patch that changes nothing returns the same composition, so subscribers (the canvas layer) do not rebuild. */
