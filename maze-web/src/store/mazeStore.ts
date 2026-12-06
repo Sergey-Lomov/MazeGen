@@ -18,8 +18,10 @@ import { createTopologySlice } from "./slices/topologySlice";
 import { createZonesSlice } from "./slices/zonesSlice";
 import { createCoordinateWarningSlice } from "./slices/coordinateWarningSlice";
 import { createCompositionSlice, defaultCompositionState } from "./slices/compositionSlice";
+import { matchesAutoCompositions } from "../composition/floorCompositions";
 import { TRANSIENT_UI_STATE } from "./transientUiState";
 import { installTopologySync } from "./topologySync";
+import { installAutoCompositionsSync } from "./autoCompositionsSync";
 import { installAutoZoneSync } from "./autoZoneSync";
 import { installFieldClipboardSync } from "./fieldClipboardSync";
 import { installTeleportConnectorPathSync, retainLiveTeleportConnectorPaths } from "./teleportConnectorPathSync";
@@ -66,7 +68,7 @@ export const useMazeStore = create<MazeStore>()((...a) => {
   ...createCoordinateWarningSlice(...a),
   ...createCompositionSlice(...a),
   // The first floor exists only now (its id is random), so the new project's composition is seeded here.
-  ...defaultCompositionState(floorsSlice.floors[0]),
+  ...defaultCompositionState(floorsSlice.floors),
 
   loadProject: async (file) => {
     const [set, get] = a;
@@ -302,6 +304,7 @@ export const useMazeStore = create<MazeStore>()((...a) => {
       activeCompositionId: file.compositions.activeCompositionId,
       nextCompositionNumber: file.compositions.nextCompositionNumber,
       nextElementNumber: file.compositions.nextElementNumber,
+      autoCompositions: file.compositions.autoCompositions ?? matchesAutoCompositions(file.compositions, file.floors.floors),
       // floors
       floors: file.floors.floors,
       nextFloorNumber: file.floors.nextFloorNumber,
@@ -437,3 +440,5 @@ installAutoZoneSync(useMazeStore);
 installFieldClipboardSync(useMazeStore);
 installExportEditStateSync(useMazeStore);
 installTeleportConnectorPathSync(useMazeStore);
+
+installAutoCompositionsSync(useMazeStore);

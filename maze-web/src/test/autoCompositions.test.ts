@@ -1,0 +1,73 @@
+import { beforeEach, describe, expect, it } from "vitest";
+import { useMazeStore } from "../store/mazeStore";
+import { defaultCompositionState, compositionTransientUi } from "../store/slices/compositionSlice";
+import { wholeFloorOf } from "../composition/floorCompositions";
+import { TEXT_TYPE } from "../composition/elementTypes";
+
+const store = () => useMazeStore.getState();
+
+describe("auto compositions (GitHub issue #1106)", () => {
+  beforeEach(() => {
+    const first = store().floors[0];
+    useMazeStore.setState({ ...defaultCompositionState([first]), ...compositionTransientUi });
+  });
+
+  it("is on for a new project with one composition per floor", () => {
+    expect(store().autoCompositions).toBe(true);
+    expect(store().compositions.map((c) => wholeFloorOf(c))).toEqual(store().floors.map((f) => f.id));
+  });
+
+  it("follows added, renamed and removed floors, keeping the ids of the compositions that stay", () => {
+    const keptId = store().compositions[0].id;
+    store().addFloor();
+    expect(store().compositions).toHaveLength(2);
+    expect(store().compositions.map((c) => wholeFloorOf(c))).toEqual(store().floors.map((f) => f.id));
+    const [first, second] = store().floors;
+    store().renameFloor(second.id, "Cellar");
+    expect(store().compositions[1].name).toBe("Cellar");
+    expect(store().compositions[1].elements[0].name).toBe("Cellar");
+    store().removeFloor(first.id);
+    expect(store().compositions).toHaveLength(1);
+    expect(store().compositions[0].id).not.toBe(keptId);
+    expect(store().activeCompositionId).toBe(store().compositions[0].id);
+  });
+
+  it("refuses every edit of compositions and elements while on", () => {
+    const before = store().compositions;
+    const id = before[0].elements[0].id;
+    store().addComposition();
+    store().addCompositionElement(TEXT_TYPE.id);
+    store().renameComposition(before[0].id, "X");
+    store().renameCompositionElement(id, "X");
+    store().setCompositionElementVisible(id, false);
+    store().setCompositionElementLocked(id, true);
+    store().removeCompositionElement(id);
+    store().duplicateComposition(before[0].id);
+    store().removeComposition(before[0].id);
+    store().startCompositionElementEdit(id);
+    expect(store().compositions).toBe(before);
+    expect(store().editingCompositionElementId).toBeNull();
+  });
+
+  it("allows edits once off, and turning on replaces the compositions with the floors' ones", () => {
+    store().setAutoCompositions(false);
+    store().addComposition();
+    store().addCompositionElement(TEXT_TYPE.id);
+    expect(store().compositions).toHaveLength(2);
+    store().setAutoCompositions(true);
+    expect(store().compositions).toHaveLength(store().floors.length);
+    expect(store().compositions.every((c) => wholeFloorOf(c) !== null)).toBe(true);
+    expect(store().selectedCompositionElementId).toBeNull();
+  });
+
+  it("resets to the default composition only while off", () => {
+    store().resetCompositions();
+    expect(store().autoCompositions).toBe(true);
+    store().setAutoCompositions(false);
+    store().addFloor();
+    store().addComposition();
+    store().resetCompositions();
+    expect(store().compositions.map((c) => wholeFloorOf(c))).toEqual(store().floors.map((f) => f.id));
+    expect(store().autoCompositions).toBe(false);
+  });
+});

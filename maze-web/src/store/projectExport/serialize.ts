@@ -152,6 +152,7 @@ export function serializeProject(state: MazeState): ProjectFile {
       activeCompositionId: state.activeCompositionId,
       nextCompositionNumber: state.nextCompositionNumber,
       nextElementNumber: state.nextElementNumber,
+      autoCompositions: state.autoCompositions,
     },
     floors: {
       floors: state.floors,

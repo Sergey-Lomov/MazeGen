@@ -12,6 +12,9 @@ export interface CompositionState {
   activeCompositionId: string;
   nextCompositionNumber: number;
   nextElementNumber: number;
+  /** Auto compositions: keeps the compositions matching the floors (GitHub issue #1106): each floor has one composition holding its whole
+   *  maze area, and neither the list nor the compositions can be edited. */
+  autoCompositions: boolean;
   /** Selected element of the active composition; `null` while none is. */
   selectedCompositionElementId: string | null;
   compositionPanelOpen: boolean;
@@ -26,6 +29,12 @@ export interface CompositionState {
 }
 
 export interface CompositionActions {
+  /** Turns auto compositions on or off. Turning it on replaces the compositions with the floors' ones. */
+  setAutoCompositions: (on: boolean) => void;
+  /** Brings the compositions up to date with the floors; does nothing while auto compositions are off. Run when the floors change. */
+  updateAutoCompositions: () => void;
+  /** Replaces all compositions with the default of a new project (one composition: the whole first floor). Needs auto compositions off. */
+  resetCompositions: () => void;
   /** Appends an empty composition and makes it active. */
   addComposition: () => void;
   /** Removes a composition; the last one cannot be removed. Removing the active one activates its neighbour. */

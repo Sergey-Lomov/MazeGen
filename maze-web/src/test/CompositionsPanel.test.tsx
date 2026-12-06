@@ -61,4 +61,17 @@ describe("CompositionsPanel rows (GitHub issue #1105)", () => {
     const last = within(screen.getByTestId("composition-item")).getByRole("button", { name: m["composition.remove_composition"]() }) as HTMLButtonElement;
     expect(last.disabled).toBe(true);
   });
+
+  it("resets to one composition per floor after confirmation, keeping auto compositions off", () => {
+    useMazeStore.getState().addFloor();
+    useMazeStore.getState().addComposition();
+    useMazeStore.getState().addCompositionElement(TEXT_TYPE.id);
+    render(<CompositionsPanel onClose={() => {}} />);
+    fireEvent.click(screen.getByRole("button", { name: m["composition.reset_compositions"]() }));
+    expect(useMazeStore.getState().compositions.some((c) => c.elements.some((e) => e.type === TEXT_TYPE.id))).toBe(true);
+    fireEvent.click(screen.getByRole("button", { name: m["common.ok"]() }));
+    const { compositions, floors, autoCompositions } = useMazeStore.getState();
+    expect(compositions.map((c) => c.elements.map((e) => e.type))).toEqual(floors.map(() => ["maze_area"]));
+    expect(autoCompositions).toBe(false);
+  });
 });

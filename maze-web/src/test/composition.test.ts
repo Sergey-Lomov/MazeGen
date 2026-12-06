@@ -261,10 +261,18 @@ describe("composition in the project file", () => {
     store().addCompositionElement(PLACEHOLDER);
     store().setCompositionElementVisible("element_1", false);
     store().moveCompositionElement("element_1", 1);
-    const { compositions, activeCompositionId, nextCompositionNumber, nextElementNumber } = store();
-    state = makeState({ compositions, activeCompositionId, nextCompositionNumber, nextElementNumber });
+    const { compositions, activeCompositionId, nextCompositionNumber, nextElementNumber, autoCompositions } = store();
+    state = makeState({ compositions, activeCompositionId, nextCompositionNumber, nextElementNumber, autoCompositions });
     const file = parseAndValidate(JSON.parse(JSON.stringify(serializeProject(state))));
-    expect(file.compositions).toEqual({ compositions, activeCompositionId, nextCompositionNumber, nextElementNumber });
+    expect(file.compositions).toEqual({ compositions, activeCompositionId, nextCompositionNumber, nextElementNumber, autoCompositions });
+  });
+
+  it("reads the optional auto compositions flag and refuses a non-boolean one", () => {
+    const json = savedSection();
+    delete json.compositions.autoCompositions;
+    expect(parseAndValidate(structuredClone(json)).compositions.autoCompositions).toBeUndefined();
+    json.compositions.autoCompositions = "yes";
+    expect(() => parseAndValidate(json)).toThrow(/autoCompositions/);
   });
 
   function savedSection() {

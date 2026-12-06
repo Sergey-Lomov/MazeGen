@@ -25,6 +25,7 @@ export function CompositionsPanel({ onClose }: { onClose: () => void }) {
   const rename = useMazeStore((s) => s.renameComposition);
   const move = useMazeStore((s) => s.moveComposition);
   const duplicate = useMazeStore((s) => s.duplicateComposition);
+  const resetCompositions = useMazeStore((s) => s.resetCompositions);
   // Per composition: how many elements have a problem. An image's problem appears or goes when its load finishes.
   const imageVersion = useSyncExternalStore(subscribeImageStatus, imageStatusVersion);
   const warningCounts = useMazeStore(useShallow((s) => s.compositions.map((c) => c.elements.filter((e) => elementProblem(e, s) !== null).length)));
@@ -32,6 +33,7 @@ export function CompositionsPanel({ onClose }: { onClose: () => void }) {
   const [renamingId, setRenamingId] = useState<string | null>(null);
   const [draft, setDraft] = useState("");
   const [pendingRemoveId, setPendingRemoveId] = useState<string | null>(null);
+  const [pendingReset, setPendingReset] = useState(false);
 
   const pendingRemove = compositions.find((c) => c.id === pendingRemoveId);
   const commitRename = () => {
@@ -88,6 +90,7 @@ export function CompositionsPanel({ onClose }: { onClose: () => void }) {
                 <EditIconButton
                   title={m["composition.rename_composition"]()}
                   fontSize={15}
+                 
                   onClick={(e) => {
                     e.stopPropagation();
                     setDraft(composition.name);
@@ -109,8 +112,19 @@ export function CompositionsPanel({ onClose }: { onClose: () => void }) {
       </div>
       <Stack gap="itemGap" style={styles.body}>
         <Button variant="primary" layoutStyle={styles.fullWidth} onClick={add}>{m["composition.add_composition"]()}</Button>
+        <Button variant="secondary" layoutStyle={styles.fullWidth} onClick={() => setPendingReset(true)}>{m["composition.reset_compositions"]()}</Button>
       </Stack>
     </SidePanel>
+      {pendingReset && (
+        <ConfirmModal
+          message={m["composition.confirm_reset"]()}
+          onConfirm={() => {
+            setPendingReset(false);
+            resetCompositions();
+          }}
+          onCancel={() => setPendingReset(false)}
+        />
+      )}
       {pendingRemove && (
         <ConfirmModal
           message={m["composition.confirm_remove_composition"]({ name: pendingRemove.name })}

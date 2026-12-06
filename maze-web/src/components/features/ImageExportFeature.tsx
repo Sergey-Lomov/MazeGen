@@ -2,6 +2,10 @@ import { useEffect, useRef, useState, type CSSProperties } from "react";
 import { useMazeStore } from "../../store/mazeStore";
 import type { RenderModeId, ExportFormatId, PngExportSettings } from "../../store/mazeStore";
 import { Button } from "../Button";
+import { ToggleRow } from "../ToggleRow";
+import { ConfirmModal } from "../ConfirmModal";
+import { AutoCompositionsInfoModal } from "./CompositionModals";
+import { matchesAutoCompositions } from "../../composition/floorCompositions";
 import { LoadIconButton } from "../LoadIconButton";
 import { SaveIconButton } from "../SaveIconButton";
 import { ui, inset, spacing } from "../../styles/theme";
@@ -46,10 +50,21 @@ export function ImageExportFeature({ onExportPng, onFocusTeleportConnector = () 
   const compositionPanelOpen = useMazeStore((s) => s.compositionPanelOpen);
   const setCompositionPanelOpen = useMazeStore((s) => s.setCompositionPanelOpen);
   const [compositionsPanelOpen, setCompositionsPanelOpen] = useState(false);
+  const autoCompositions = useMazeStore((s) => s.autoCompositions);
+  const setAutoCompositions = useMazeStore((s) => s.setAutoCompositions);
+  const [autoInfoOpen, setAutoInfoOpen] = useState(false);
+  const [autoConfirmOpen, setAutoConfirmOpen] = useState(false);
   const exportTopologyOpen = useMazeStore((s) => s.exportTopologyOpen);
   const teleportConnectorEdit = useMazeStore((s) => s.teleportConnectorEdit);
   const finishTeleportConnectorEdit = useMazeStore((s) => s.finishTeleportConnectorEdit);
   const [pendingDownload, setPendingDownload] = useState<{ kind: "png" | "style"; defaultBaseName: string; extension: string } | null>(null);
+
+  // Auto compositions cannot be edited: their panels close when it is turned on.
+  useEffect(() => {
+    if (!autoCompositions) return;
+    setCompositionPanelOpen(false);
+    setCompositionsPanelOpen(false);
+  }, [autoCompositions, setCompositionPanelOpen]);
 
   // Opening the feature shows the active renderer's settings panel at once, unless a panel is already open.
   useEffect(() => {
@@ -111,6 +126,13 @@ export function ImageExportFeature({ onExportPng, onFocusTeleportConnector = () 
     });
   }
 
+  // Turning auto compositions on replaces the compositions: the user is asked first unless they already are the floors' ones.
+  function requestAutoCompositions(on: boolean) {
+    const state = useMazeStore.getState();
+    if (on && !matchesAutoCompositions(state, state.floors)) setAutoConfirmOpen(true);
+    else setAutoCompositions(on);
+  }
+
   const openMode = openRenderModeSettings ? resolveRenderMode(openRenderModeSettings) : null;
   // A stale openRenderModeSettings (e.g. a removed/renamed mode from a loaded project) resolves
   // to null just like "nothing open" — the panel simply doesn't render for it.
@@ -134,6 +156,8 @@ export function ImageExportFeature({ onExportPng, onFocusTeleportConnector = () 
       <Button
         variant="secondary"
         layoutStyle={{ width: "100%" }}
+        disabled={autoCompositions}
+        title={autoCompositions ? m["composition.auto_locked_tip"]() : undefined}
         onClick={() => setCompositionPanelOpen(true)}
       >
         {m["composition.title"]()}
@@ -141,10 +165,18 @@ export function ImageExportFeature({ onExportPng, onFocusTeleportConnector = () 
       <Button
         variant="secondary"
         layoutStyle={{ width: "100%" }}
+        disabled={autoCompositions}
+        title={autoCompositions ? m["composition.auto_locked_tip"]() : undefined}
         onClick={() => setCompositionsPanelOpen(true)}
       >
         {m["composition.compositions_title"]()}
       </Button>
+      <ToggleRow
+        label={m["composition.auto_label"]()}
+        checked={autoCompositions}
+        onChange={requestAutoCompositions}
+        info={() => setAutoInfoOpen(true)}
+      />
 
       <div style={{ borderTop: `1px solid ${ui.border.default}` }} />
 
@@ -182,6 +214,18 @@ export function ImageExportFeature({ onExportPng, onFocusTeleportConnector = () 
         style={{ display: "none" }}
         onChange={handlePresetFileChange}
       />
+
+      {autoInfoOpen && <AutoCompositionsInfoModal onClose={() => setAutoInfoOpen(false)} />}
+      {autoConfirmOpen && (
+        <ConfirmModal
+          message={m["composition.confirm_auto_on"]()}
+          onConfirm={() => {
+            setAutoConfirmOpen(false);
+            setAutoCompositions(true);
+          }}
+          onCancel={() => setAutoConfirmOpen(false)}
+        />
+      )}
 
       {pendingDownload !== null && (
         <FileNameModal

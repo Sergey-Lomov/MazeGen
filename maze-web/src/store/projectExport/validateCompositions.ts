@@ -47,5 +47,6 @@ export function validateCompositions(raw: unknown, path: string): ProjectFileCom
     activeCompositionId,
     nextCompositionNumber: assertCounter(obj.nextCompositionNumber, `${path}.nextCompositionNumber`),
     nextElementNumber: assertCounter(obj.nextElementNumber, `${path}.nextElementNumber`),
+    ...(obj.autoCompositions === undefined ? {} : { autoCompositions: assertBoolean(obj.autoCompositions, `${path}.autoCompositions`) }),
   };
 }

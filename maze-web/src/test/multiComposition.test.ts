@@ -72,7 +72,7 @@ describe("multiple compositions (GitHub issue #1105)", () => {
   it("activating a composition shows the floor of its first maze area", () => {
     store().addFloor();
     const [first, second] = store().floors;
-    useMazeStore.setState({ ...defaultCompositionState(first), ...compositionTransientUi });
+    useMazeStore.setState({ ...defaultCompositionState([first]), autoCompositions: false, ...compositionTransientUi });
     store().addComposition();
     store().addCompositionElement(MAZE_AREA_TYPE_ID, { data: { floorId: second.id, area: null, offset: { x: 0, y: 0 } } });
     store().setActiveComposition("composition_1");

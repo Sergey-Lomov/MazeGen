@@ -210,6 +210,8 @@ export interface ProjectFileCompositions {
   activeCompositionId: string;
   nextCompositionNumber: number;
   nextElementNumber: number;
+  /** Auto compositions (GitHub issue #1106). Optional: a file without it is read as on when its compositions are already the floors' ones, else off. */
+  autoCompositions?: boolean;
 }
 
 /** Persisted zones state (`Specs/zones.md`). The counters keep ids of deleted zones and groups from being reused. */
