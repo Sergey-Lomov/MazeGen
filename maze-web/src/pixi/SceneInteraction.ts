@@ -10,6 +10,7 @@ import type { HoverInfo, HoverProvider } from "./hoverTypes";
 import { canvas } from "../domain/colorTokens";
 import { isTypingTarget } from "./domUtils";
 import { selectedEditableShape } from "./imageExport/CompositionShapeController";
+import { compositionPanelOnTop } from "../composition/compositionSelection";
 import { claimEscape, escapePriority } from "../keyboard/escapeResponder";
 
 interface SceneInteractionDeps {
@@ -56,7 +57,7 @@ export class SceneInteraction {
       this.setConnectorPreview(true);
       return;
     }
-    if (e.code === CONNECTOR_PREVIEW_CODE && !e.ctrlKey && !e.metaKey && !e.altKey && !e.shiftKey && selectedEditableShape(state)) {
+    if (e.code === CONNECTOR_PREVIEW_CODE && !e.ctrlKey && !e.metaKey && !e.altKey && !e.shiftKey && (selectedEditableShape(state) || (state.compositionControlGrid && compositionPanelOnTop(state)))) {
       e.preventDefault();
       state.setCompositionEditPreview(true);
       return;

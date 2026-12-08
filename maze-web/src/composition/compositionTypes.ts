@@ -1,4 +1,5 @@
 import type { Composition } from "./compositionModel";
+import type { CompositionGrid, SnapSettings } from "./compositionGrid";
 
 /** What an element is created from when its type cannot make it alone (a maze area needs its floor and part). */
 export interface CompositionElementInit {
@@ -26,6 +27,13 @@ export interface CompositionState {
   editingCompositionElementId: string | null;
   /** True while the preview key is held in a shape edit: the canvas hides the shape's outline and handles. */
   compositionEditPreview: boolean;
+  /** How dragging on the canvas snaps to the composition grid (GitHub issue #1104). */
+  compositionSnap: SnapSettings;
+  /** How the composition grid is shown on the canvas. It does not decide snapping. */
+  /** The control grid (blue hairlines over everything, an editing aid) is shown. Transient: not saved with the project. */
+  compositionControlGrid: boolean;
+  /** The control grid follows the composition's bottom-most grid element instead of the composition's own grid origin. */
+  compositionGridSync: boolean;
 }
 
 export interface CompositionActions {
@@ -67,4 +75,9 @@ export interface CompositionActions {
   setCompositionPanelOnTop: (panel: "list" | "edit", onTop: boolean) => void;
   setCompositionPanelOpen: (open: boolean) => void;
   setCompositionEditPreview: (on: boolean) => void;
+  /** Changes the active composition's grid; the origin binding and offset can be set apart. Ignored while auto compositions are on. */
+  setCompositionGrid: (patch: Partial<CompositionGrid>) => void;
+  setCompositionSnap: (patch: Partial<SnapSettings>) => void;
+  setCompositionControlGrid: (on: boolean) => void;
+  setCompositionGridSync: (on: boolean) => void;
 }

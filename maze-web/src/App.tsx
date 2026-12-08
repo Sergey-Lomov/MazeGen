@@ -23,7 +23,7 @@ import type { FeatureId } from "./store/mazeStore";
 import { ui } from "./styles/theme";
 import { canvas } from "./domain/colorTokens";
 import { useLocale } from "./i18n/useLocale";
-import { setViewportScaleGetter, setPhysicalZoomApplier, setCellFocusApplier } from "./pixi/viewportScaleBridge";
+import { setViewportScaleGetter, setPhysicalZoomApplier, setCellFocusApplier, setSheetBoxGetter } from "./pixi/viewportScaleBridge";
 import { setColorSampler } from "./pixi/colorSampleBridge";
 import * as m from "~/paraglide/messages";
 
@@ -114,6 +114,7 @@ export function App() {
         setViewportScaleGetter(() => sceneRef.current?.getViewportScale() ?? 1);
         setPhysicalZoomApplier((scale) => sceneRef.current?.applyPrintPhysicalZoom(scale));
         setCellFocusApplier((point) => sceneRef.current?.focusCell(point));
+        setSheetBoxGetter(() => sceneRef.current?.getSheetWorldBox() ?? null);
         setColorSampler({
           canvas: app.canvas,
           sampleAt: (clientX, clientY) => sceneRef.current?.sampleColorAt(clientX, clientY) ?? null,
@@ -133,6 +134,7 @@ export function App() {
       setViewportScaleGetter(null);
       setPhysicalZoomApplier(null);
       setCellFocusApplier(null);
+      setSheetBoxGetter(null);
       setColorSampler(null);
       sceneRef.current?.destroy();
       sceneRef.current = null;

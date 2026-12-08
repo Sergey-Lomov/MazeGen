@@ -25,7 +25,7 @@ describe("auto compositions (GitHub issue #1106)", () => {
     const [first, second] = store().floors;
     store().renameFloor(second.id, "Cellar");
     expect(store().compositions[1].name).toBe("Cellar");
-    expect(store().compositions[1].elements[0].name).toBe("Cellar");
+    expect(store().compositions[1].elements[1].name).toBe("Cellar");
     store().removeFloor(first.id);
     expect(store().compositions).toHaveLength(1);
     expect(store().compositions[0].id).not.toBe(keptId);
@@ -34,7 +34,7 @@ describe("auto compositions (GitHub issue #1106)", () => {
 
   it("refuses every edit of compositions and elements while on", () => {
     const before = store().compositions;
-    const id = before[0].elements[0].id;
+    const id = before[0].elements[1].id;
     store().addComposition();
     store().addCompositionElement(TEXT_TYPE.id);
     store().renameComposition(before[0].id, "X");
@@ -47,6 +47,24 @@ describe("auto compositions (GitHub issue #1106)", () => {
     store().startCompositionElementEdit(id);
     expect(store().compositions).toBe(before);
     expect(store().editingCompositionElementId).toBeNull();
+  });
+
+  it("keeps the grid element's data editable while on, and survives the sync", () => {
+    const grid = store().compositions[0].elements[0];
+    store().startCompositionElementEdit(grid.id);
+    expect(store().editingCompositionElementId).toBe(grid.id);
+    store().updateCompositionElementData(grid.id, { offset: { x: 6, y: 8 } });
+    expect(store().compositions[0].elements[0].data).toEqual({ offset: { x: 6, y: 8 } });
+    store().updateAutoCompositions();
+    expect(store().compositions[0].elements[0].data).toEqual({ offset: { x: 6, y: 8 } });
+    store().removeCompositionElement(grid.id);
+    expect(store().compositions[0].elements).toHaveLength(2);
+  });
+
+  it("gives a composition the user creates no grid element", () => {
+    store().setAutoCompositions(false);
+    store().addComposition();
+    expect(store().compositions.at(-1)!.elements).toEqual([]);
   });
 
   it("allows edits once off, and turning on replaces the compositions with the floors' ones", () => {

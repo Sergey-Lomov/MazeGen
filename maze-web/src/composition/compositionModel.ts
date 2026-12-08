@@ -4,6 +4,8 @@
  * and the project file only know the common `CompositionElement` shell; everything specific to an element
  * type lives in its opaque `data`, owned by that type's `CompositionElementType` (`elementTypes.ts`). */
 
+import type { CompositionGrid } from "./compositionGrid";
+
 /** One element of a composition. `data` is validated, created and drawn only by the element's type. */
 export interface CompositionElement {
   id: string;
@@ -21,6 +23,8 @@ export interface Composition {
   name: string;
   /** Z-order, bottom first: the last element is drawn on top. */
   elements: CompositionElement[];
+  /** The composition's own grid (GitHub issue #1104); absent means `DEFAULT_COMPOSITION_GRID`. */
+  grid?: CompositionGrid;
 }
 
 export function emptyComposition(id: string, name: string): Composition {

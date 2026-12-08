@@ -5,14 +5,24 @@ import { CANVAS_EDITED_TYPE_IDS, type CanvasEditedData } from "../../composition
 import { shapeGuide, shapeHandleGuides, shapeHandles } from "../../composition/shapeEdit";
 import { compositionActive } from "../../composition/elementTypes";
 import { activeSelectedElementId } from "../../composition/compositionSelection";
+import { MAZE_AREA_TYPE_ID } from "../../composition/mazeAreaData";
 import { IMAGE_TYPE_ID } from "../../composition/imageData";
 import { WALKTHROUGH_TYPE_ID } from "../../composition/walkthroughData";
 import { IMAGE_LOADED_EVENT } from "../../composition/imageSource";
 import { LABEL_FONT_LOADED_EVENT } from "../../domain/renderers/fontChoice";
 import type { ExportMargin } from "../../domain/imageExport/exportMargins";
-import { elementFrame } from "./compositionBounds";
+import { areaFrameCorners } from "../../composition/mazeAreaFrame";
+import { elementBox, elementFrame } from "./compositionBounds";
 import { COMPOSITION_ELEMENT_DISPLAYS, type CompositionDisplay } from "./compositionElementDisplays";
+import { CompositionGridLayer } from "./CompositionGridLayer";
 import { traceDashedPath } from "./dashedPath";
+import { controlGridOrigin, SnapTargetCache } from "../../composition/compositionGrid";
+import { GRID_TYPE_ID } from "../../composition/gridData";
+import { compositionPanelOnTop } from "../../composition/compositionSelection";
+import type { PathCommand } from "../../wasm/mazeService";
+import { gridEdgesNearDisplayRect } from "../../domain/tessellationGeometry";
+import { makeProjection } from "../../domain/tessellationProjection";
+import { shouldRenderViewportGrid, viewportGridMaxChordAngle } from "../renderers/GridRenderer";
 
 /** The Pixi object built for one element, kept while its `type` and `data` stay the same. */
 interface BuiltDisplay {
@@ -32,6 +42,7 @@ const SHAPE_HANDLE_PX = 9;
 const CONTROL_COLOR = 0x8a8a8a;
 const CONTROL_RADIUS_PX = 4;
 const CONTROL_DOT_PX = 2;
+const SNAP_DOT_PX = 2.5;
 
 /** Draws the active composition's visible elements on the main canvas, bottom of the z-order first (GitHub issue #1099).
  *  Owned by `ImageExportRenderer`. It knows only the common element shell: each element's Pixi object comes from
@@ -42,6 +53,12 @@ export class CompositionLayer {
   private readonly root: Container;
   /** The frame of the element selected in the list, above every display (a sibling of `root` in the parent). */
   private readonly selection = new Graphics();
+  /** The composition grid, under the selection: shown while it is switched on, the preview key is not held and a composition panel is on top (GitHub issue #1104). */
+  private readonly gridLines = new CompositionGridLayer(SELECTION_COLOR);
+  private gridSource: unknown[] = [];
+  private readonly snapTargets = new SnapTargetCache();
+  /** What the grid elements are drawn from (the render mode's grid color, the tessellation); they are drawn again when it changes. */
+  private gridElementSource: unknown[] = [];
   private unsubscribe: (() => void) | null = null;
   private shown: Composition | undefined;
   private readonly built = new Map<string, BuiltDisplay>();
@@ -57,11 +74,14 @@ export class CompositionLayer {
     this.root = new Container();
     parent.addChild(this.root);
     // Beside the displays, not among them: the selection frame is drawn over all of them and is not an element.
+    this.gridLines.addTo(selectionParent);
     selectionParent.addChild(this.selection);
     this.selectedId = activeSelectedElementId(useMazeStore.getState());
     this.previewing = useMazeStore.getState().compositionEditPreview;
     this.route = walkthroughSource(useMazeStore.getState());
+    this.gridElementSource = gridElementSource(useMazeStore.getState());
     this.rebuild(activeComposition(useMazeStore.getState()));
+    this.syncGrid(useMazeStore.getState());
     window.addEventListener(LABEL_FONT_LOADED_EVENT, this.onFontLoaded);
     window.addEventListener(IMAGE_LOADED_EVENT, this.onImageLoaded);
     this.unsubscribe = useMazeStore.subscribe(this.sync);
@@ -72,6 +92,14 @@ export class CompositionLayer {
     const active = activeComposition(state);
     const selected = activeSelectedElementId(state);
     const preview = state.compositionEditPreview;
+    this.syncGrid(state);
+    // A grid element takes its color and lattice from the render mode and the tessellation, which its data does not hold.
+    const gridElements = gridElementSource(state);
+    const gridChanged = gridElements.some((value, i) => value !== this.gridElementSource[i]);
+    if (gridChanged) {
+      this.gridElementSource = gridElements;
+      this.dropDisplaysOf(GRID_TYPE_ID);
+    }
     // A walkthrough is the project's solution: it is drawn again when the route, the maze, a floor's field or the render settings change.
     const route = walkthroughSource(state);
     if (route.some((value, i) => value !== this.route[i])) {
@@ -80,7 +108,7 @@ export class CompositionLayer {
       this.previewing = preview;
       this.dropDisplaysOf(WALKTHROUGH_TYPE_ID);
       this.rebuild(active);
-    } else if (active !== this.shown) {
+    } else if (active !== this.shown || gridChanged) {
       this.selectedId = selected;
       this.previewing = preview;
       this.rebuild(active);
@@ -90,6 +118,38 @@ export class CompositionLayer {
       this.drawSelection();
     }
   };
+
+  /** Draws the grid again when what it depends on changed: whether it is shown and the preview key is held, the selected tessellation, the composition's grid
+   *  and maze areas, and whether a composition panel is on top. */
+  private syncGrid(state: ReturnType<typeof useMazeStore.getState>): void {
+    const active = activeComposition(state);
+    const source = [state.compositionControlGrid, state.compositionGridSync, state.compositionSnap, state.compositionEditPreview, state.activeFieldConfig, active?.grid, active?.elements, compositionPanelOnTop(state)];
+    if (source.every((value, i) => value === this.gridSource[i])) return;
+    this.gridSource = source;
+    this.drawGrid();
+  }
+
+  /** The tessellation's lattice at the composition's origin, over the visible part of the canvas. */
+  private drawGrid(): void {
+    const grid = this.gridLines;
+    grid.clear();
+    const state = useMazeStore.getState();
+    const active = activeComposition(state);
+    if (!active || !this.viewport || !state.compositionControlGrid || state.compositionEditPreview || !compositionPanelOnTop(state)) return;
+    const [x, y, w, h, scale] = this.viewport;
+    const cfg = state.activeFieldConfig;
+    if (!shouldRenderViewportGrid(makeProjection(cfg).gridBounds(x, y, w, h, scale))) return;
+    const origin = grid.place(controlGridOrigin(active, state.compositionGridSync), { x, y, scale });
+    const pad = 0.2;
+    const rect = {
+      minX: -x / scale - origin.x - pad * (w / scale), maxX: (-x + w) / scale - origin.x + pad * (w / scale),
+      minY: -y / scale - origin.y - pad * (h / scale), maxY: (-y + h) / scale - origin.y + pad * (h / scale),
+    };
+    // An edge on a chunk border comes from both chunks; drawn twice it would be brighter than the rest of the translucent grid.
+    grid.stroke(distinctEdges(gridEdgesNearDisplayRect(rect, cfg)), viewportGridMaxChordAngle(scale));
+    // Only the targets snapping is set to use get a dot.
+    grid.dots(this.snapTargets.get(rect, cfg, state.compositionSnap.kinds), SNAP_DOT_PX);
+  }
 
   /** A font finished loading: the labels already drawn used the fallback font, so every display is built again. */
   private readonly onFontLoaded = () => {
@@ -155,6 +215,15 @@ export class CompositionLayer {
       this.drawShapeSelection(element, scale);
       return;
     }
+    // A maze area's frame looks like the frame of an image or a text: a thin line with a square on each corner.
+    if (element.type === MAZE_AREA_TYPE_ID) {
+      const box = elementBox(element.type, element.data, useMazeStore.getState(), this.margin);
+      if (box) {
+        const corners = areaFrameCorners(box);
+        this.drawGuideAndHandles({ path: corners, closed: true }, corners.map((c) => ({ ...c, control: false })), [], element.locked, scale);
+      }
+      return;
+    }
     const frame = elementFrame(element, useMazeStore.getState(), this.margin);
     if (!frame || frame.length < 2) return;
     const width = SELECTION_WIDTH_PX / scale;
@@ -183,20 +252,31 @@ export class CompositionLayer {
    *  its key points (the ones the canvas lets the user drag, `CompositionShapeController`) are marked with small squares. A locked
    *  shape shows the line only. */
   private drawShapeSelection(element: CompositionElement, scale: number): void {
-    const guide = shapeGuide(element.type, element.data as CanvasEditedData);
-    if (!guide || guide.path.length < 2) return;
+    const data = element.data as CanvasEditedData;
+    const guide = shapeGuide(element.type, data);
+    if (!guide) return;
+    this.drawGuideAndHandles(guide, shapeHandles(element.type, data), shapeHandleGuides(element.type, data), element.locked, scale);
+  }
+
+  /** The look every edited element shares: its guide line in the selection blue, thin, and its key points as small squares (a
+   *  curve's controls as grey circles on dotted guides). A locked element shows the line only. */
+  private drawGuideAndHandles(
+    guide: { path: { x: number; y: number }[]; closed: boolean },
+    handles: { x: number; y: number; control?: boolean }[],
+    handleGuides: [{ x: number; y: number }, { x: number; y: number }][],
+    locked: boolean,
+    scale: number,
+  ): void {
+    if (guide.path.length < 2) return;
     const g = this.selection;
     g.moveTo(guide.path[0].x, guide.path[0].y);
     for (let i = 1; i < guide.path.length; i++) g.lineTo(guide.path[i].x, guide.path[i].y);
     if (guide.closed) g.closePath();
     g.stroke({ width: SHAPE_GUIDE_WIDTH_PX / scale, color: SELECTION_COLOR, join: "miter" });
-    if (element.locked) return;
-    const data = element.data as CanvasEditedData;
-    const handles = shapeHandles(element.type, data);
+    if (locked) return;
     // A curve's controls hang off their anchors on dotted guides, and are small grey circles.
-    const guides = shapeHandleGuides(element.type, data);
-    if (guides.length > 0) {
-      for (const [a, b] of guides) traceDashedPath(g, [a, b], false, CONTROL_DOT_PX / scale, CONTROL_DOT_PX / scale);
+    if (handleGuides.length > 0) {
+      for (const [a, b] of handleGuides) traceDashedPath(g, [a, b], false, CONTROL_DOT_PX / scale, CONTROL_DOT_PX / scale);
       g.stroke({ width: 1 / scale, color: CONTROL_COLOR });
     }
     const controls = handles.filter((h) => h.control);
@@ -216,6 +296,7 @@ export class CompositionLayer {
   /** The canvas viewport (the same call the maze renderers get), passed on to the displays that draw the maze. */
   onViewportChanged(x: number, y: number, w: number, h: number, scale: number): void {
     this.viewport = [x, y, w, h, scale];
+    this.drawGrid();
     for (const entry of this.built.values()) entry.display.onViewportChanged?.(x, y, w, h, scale);
     this.drawSelection();
   }
@@ -227,13 +308,47 @@ export class CompositionLayer {
     this.built.clear();
     this.root.destroy({ children: true });
     this.selection.destroy();
+    this.gridLines.destroy();
   }
+}
+
+/** The edges of the chunks, each drawn edge once: an edge starts at a `move_to`, and two edges with the same end points (in either
+ *  direction) are one. */
+export function distinctEdges(chunks: readonly (readonly PathCommand[])[]): PathCommand[][] {
+  const seen = new Set<string>();
+  const edges: PathCommand[][] = [];
+  const round = (n: number) => Math.round(n * 1000);
+  for (const chunk of chunks) {
+    let current: PathCommand[] | null = null;
+    const flush = () => {
+      if (!current) return;
+      const points = current.map((c) => (c.op === "arc_to" ? `${round(c.center[0])},${round(c.center[1])},${round(c.radius)}` : `${round(c.to[0])},${round(c.to[1])}`));
+      const key = [points.join(";"), [...points].reverse().join(";")].sort()[0];
+      if (!seen.has(key)) {
+        seen.add(key);
+        edges.push(current);
+      }
+    };
+    for (const command of chunk) {
+      if (command.op === "move_to") {
+        flush();
+        current = [command];
+      } else current?.push(command);
+    }
+    flush();
+  }
+  return edges;
 }
 
 /** The composition belongs to the Image Export feature: with any other card open nothing of it is built or drawn. */
 function activeComposition(state: ReturnType<typeof useMazeStore.getState>): Composition | undefined {
   if (!compositionActive(state)) return undefined;
   return state.compositions.find((c) => c.id === state.activeCompositionId);
+}
+
+/** What a grid element display is drawn from, compared by reference. */
+function gridElementSource(state: ReturnType<typeof useMazeStore.getState>): unknown[] {
+  return [state.activeRenderMode, state.vectorByWallsSettings.gridColor, state.vectorByCorridorsSettings.gridColor, state.activeFieldConfig];
 }
 
 /** What a walkthrough display is built from, compared by reference: the route, the maze it runs through and the active render

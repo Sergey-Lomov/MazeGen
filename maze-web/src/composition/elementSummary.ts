@@ -4,6 +4,7 @@ import type { CompositionElement } from "./compositionModel";
 import { mazeAreaCellCount } from "./mazeArea";
 import { MAZE_AREA_TYPE_ID, type MazeAreaData } from "./mazeAreaData";
 import { IMAGE_TYPE_ID } from "./imageData";
+import { GRID_TYPE_ID, type GridData } from "./gridData";
 import { WALKTHROUGH_TYPE_ID } from "./walkthroughData";
 import { TEXT_TYPE_ID, type TextData } from "./textData";
 import {
@@ -37,7 +38,15 @@ export function elementSummary(element: CompositionElement, state: MazeStore): s
       return m["composition.type.image"]();
     case WALKTHROUGH_TYPE_ID:
       return m["composition.type.walkthrough"]();
+    case GRID_TYPE_ID:
+      return gridSummary(element.data as GridData);
     default:
       return "";
   }
+}
+
+/** A grid's offset, or that it has none. */
+function gridSummary(data: GridData): string {
+  const { x, y } = data.offset;
+  return x === 0 && y === 0 ? m["composition.summary.grid_no_offset"]() : m["composition.summary.grid_offset"]({ x, y });
 }

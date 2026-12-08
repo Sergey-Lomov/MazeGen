@@ -41,9 +41,9 @@ describe("canvas click selection (GitHub issue #1102)", () => {
     expect(selected()).toBe("rect");
   });
 
-  it("prefers the top-most element, locked or not", () => {
+  it("skips a locked element, so the one under it is picked", () => {
     selectCompositionElementAt(viewport, margin, 50, 50);
-    expect(selected()).toBe("circle");
+    expect(selected()).toBe("rect");
   });
 
   it("skips hidden elements", () => {

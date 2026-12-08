@@ -71,7 +71,7 @@ describe("CompositionsPanel rows (GitHub issue #1105)", () => {
     expect(useMazeStore.getState().compositions.some((c) => c.elements.some((e) => e.type === TEXT_TYPE.id))).toBe(true);
     fireEvent.click(screen.getByRole("button", { name: m["common.ok"]() }));
     const { compositions, floors, autoCompositions } = useMazeStore.getState();
-    expect(compositions.map((c) => c.elements.map((e) => e.type))).toEqual(floors.map(() => ["maze_area"]));
+    expect(compositions.map((c) => c.elements.map((e) => e.type))).toEqual(floors.map(() => ["grid", "maze_area"]));
     expect(autoCompositions).toBe(false);
   });
 });

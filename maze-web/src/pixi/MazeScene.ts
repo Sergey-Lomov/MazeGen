@@ -220,11 +220,15 @@ export class MazeScene {
     this.postEditRenderer = new PostEditRenderer(this.postEditContainer);
     this.backgroundImageController = new BackgroundImageController(() => this.viewport);
     this.floorLabelDragController = new FloorLabelDragController(() => this.viewport);
+    const activeModeMargin = () => {
+      const mode = useMazeStore.getState().activeRenderMode;
+      return (mode ? this.imageExportRenderer.getModeRenderer(mode)?.getRequiredExportMargin() : undefined) ?? NO_MARGIN;
+    };
     this.compositionShapeController = new CompositionShapeController(() => this.viewport, {
       start: (x, y) => this.interaction.defaultPan.begin(x, y),
       move: (x, y) => this.interaction.defaultPan.move(x, y),
       end: () => this.interaction.defaultPan.end(),
-    });
+    }, activeModeMargin);
     this.cutLineDragController = new CutLineDragController(() => this.viewport, {
       start: (x, y) => this.interaction.defaultPan.begin(x, y),
       move: (x, y) => this.interaction.defaultPan.move(x, y),
@@ -241,10 +245,6 @@ export class MazeScene {
       this.cutLinesContainer,
     );
     this.cutLinesOverlay = new CutLinesOverlay(this.cutLinesContainer);
-    const activeModeMargin = () => {
-      const mode = useMazeStore.getState().activeRenderMode;
-      return (mode ? this.imageExportRenderer.getModeRenderer(mode)?.getRequiredExportMargin() : undefined) ?? NO_MARGIN;
-    };
     this.creaseExportOverlay = new CreaseExportOverlay(this.cutLinesContainer, activeModeMargin);
 
     // After the crease overlay, which draws the marks the highlight frames: above them, and unclipped by the cut region.
@@ -607,6 +607,11 @@ export class MazeScene {
 
   exportPng(settings: PngExportSettings): Promise<Blob | null> {
     return this.pngExporter.export(settings);
+  }
+
+  /** The export sheet's box in world units (`ExportFrameOverlay.getSheetWorldBox`), for the composition grid. */
+  getSheetWorldBox(): { minX: number; minY: number; maxX: number; maxY: number } | null {
+    return this.exportFrameOverlay.getSheetWorldBox();
   }
 
   getViewportScale(): number {

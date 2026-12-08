@@ -134,7 +134,8 @@ describe("composition layer on the main canvas", () => {
     useMazeStore.setState({ ...defaultCompositionState(), ...compositionTransientUi, openCard: "image_export", compositionListOnTop: true });
     const parent = new Container();
     const layer = new CompositionLayer(parent, noMargin);
-    const selection = () => parent.children.find((c) => c instanceof Graphics) as Graphics;
+    // The grid lines are a Graphics too, under the selection: the selection is the last one.
+    const selection = () => parent.children.filter((c) => c instanceof Graphics).at(-1) as Graphics;
     const outlined = () => selection().context.instructions.length > 0;
     expect(outlined()).toBe(false);
     store().addCompositionElement(TEXT_TYPE.id);

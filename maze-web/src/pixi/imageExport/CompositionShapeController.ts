@@ -4,12 +4,19 @@ import type { PointerHandler } from "../sceneTypes";
 import { toViewportCoordinates } from "../../domain/pointerInteraction";
 import { activeSelectedElementId } from "../../composition/compositionSelection";
 import { CANVAS_EDITED_TYPE_IDS, type CanvasEditedData, type Point } from "../../composition/shapeData";
+import { MAZE_AREA_TYPE_ID, type MazeAreaData } from "../../composition/mazeAreaData";
+import type { ExportMargin } from "../../domain/imageExport/exportMargins";
+import { elementBox, type WorldBox } from "./compositionBounds";
+import type { FieldConfig } from "../../fieldConfig";
+import { areaFrameCorners, oppositeAreaCorner, resizedAreaFrame } from "../../composition/mazeAreaFrame";
+import { controlGridOrigin, snapFrameShift, snapPoint, type FrameAnchor, type SnapKind } from "../../composition/compositionGrid";
 import {
   draggedHandleId,
   handleAligned,
   insertShapePoint,
   moveShapeHandle,
   removeShapePoint,
+  shapeFrameBox,
   shapeHandles,
   shapeHit,
   translateShape,
@@ -27,15 +34,37 @@ const DOUBLE_CLICK_PX = 6;
 
 /** The shape the canvas edits: the element selected in the list, when it is a visible, unlocked shape of the open export
  *  composition and a composition panel is the one shown. Every other element, or none, leaves the canvas to its default pan. */
-export function selectedEditableShape(st: MazeState): { id: string; type: string; data: CanvasEditedData } | null {
+export function selectedEditableShape(st: MazeState): { id: string; type: string; data: CanvasEditedData | MazeAreaData } | null {
   const selectedId = activeSelectedElementId(st);
   if (selectedId === null) return null;
   const element = st.compositions.find((c) => c.id === st.activeCompositionId)?.elements.find((e) => e.id === selectedId);
-  if (!element || !element.visible || element.locked || !CANVAS_EDITED_TYPE_IDS.includes(element.type)) return null;
-  return { id: element.id, type: element.type, data: element.data as CanvasEditedData };
+  if (!element || !element.visible || element.locked) return null;
+  // A maze area is moved by a press inside its box and resized by the corners of its frame.
+  if (!CANVAS_EDITED_TYPE_IDS.includes(element.type) && element.type !== MAZE_AREA_TYPE_ID) return null;
+  return { id: element.id, type: element.type, data: element.data as CanvasEditedData | MazeAreaData };
 }
 
-type Drag = { kind: "handle"; id: string; aligned: boolean } | { kind: "body"; last: Point };
+const NO_MARGIN = (): ExportMargin => ({ left: 0, top: 0, right: 0, bottom: 0 });
+
+function insideBox(box: WorldBox | null, p: Point): boolean {
+  return !!box && p.x >= box.minX && p.x <= box.maxX && p.y >= box.minY && p.y <= box.maxY;
+}
+
+/** Screen-pixel distance within which a dragged point or frame anchor snaps to the composition grid. */
+export const SNAP_GRAB_PX = 10;
+
+/** The grid a drag snaps to: the selected tessellation's lattice at the composition's origin, and the snap settings. `null` while
+ *  no target kind is on. */
+function snapContext(st: MazeState): { cfg: FieldConfig; origin: Point; kinds: SnapKind[]; anchor: FrameAnchor } | null {
+  const { kinds, anchor } = st.compositionSnap;
+  if (kinds.length === 0) return null;
+  const composition = st.compositions.find((c) => c.id === st.activeCompositionId);
+  // The sheet's box is not exposed to the canvas yet: a sheet-corner binding rests on the grid's own offset.
+  const origin = controlGridOrigin(composition, st.compositionGridSync);
+  return { cfg: st.activeFieldConfig, origin, kinds, anchor };
+}
+
+type Drag = { kind: "handle"; id: string; aligned: boolean } | { kind: "area_corner"; fixed: Point; frame: WorldBox; base: MazeAreaData } | { kind: "body"; start: Point; base: CanvasEditedData | MazeAreaData };
 
 /** Edits the selected shape on the main canvas by dragging (GitHub issue #1102): its key points move, a press on the line or
  *  inside a closed shape moves it whole. On a polygon and a line a double click on an edge adds a point (which then follows the
@@ -50,6 +79,8 @@ export class CompositionShapeController implements PointerHandler {
   constructor(
     private readonly getViewport: () => Container,
     private readonly pan: { start(x: number, y: number): void; move(x: number, y: number): void; end(): void },
+    /** The active render mode's export margin, part of a maze area's box. */
+    private readonly margin: () => ExportMargin = NO_MARGIN,
   ) {}
 
   /** 2 for a press that follows the previous one closely, else 1; a pointer event's own count wins when it reports one. */
@@ -75,6 +106,16 @@ export class CompositionShapeController implements PointerHandler {
     const viewport = this.getViewport();
     const p = toViewportCoordinates(canvasX, canvasY, viewport);
     const tolerance = SHAPE_GRAB_PX / Math.max(viewport.scale.x, 1e-9);
+    // A maze area's frame is resized by its corners: the opposite one stays, the area stays in the middle.
+    if (shape.type === MAZE_AREA_TYPE_ID) {
+      const frame = elementBox(shape.type, shape.data, st, this.margin);
+      const corner = frame && areaFrameCorners(frame).find((c) => Math.hypot(c.x - p.x, c.y - p.y) <= tolerance);
+      const fixed = frame && corner ? oppositeAreaCorner(frame, corner.id) : null;
+      if (frame && fixed) {
+        this.drag = { kind: "area_corner", fixed, frame, base: shape.data as MazeAreaData, elementId: shape.id };
+        return true;
+      }
+    }
     let handle: { id: string; distance: number } | null = null;
     for (const h of shapeHandles(shape.type, shape.data)) {
       const distance = Math.hypot(h.x - p.x, h.y - p.y);
@@ -99,8 +140,11 @@ export class CompositionShapeController implements PointerHandler {
         return true;
       }
     }
-    if (shapeHit(shape.type, shape.data, p, tolerance)) {
-      this.drag = { kind: "body", last: p, elementId: shape.id };
+    const hit = shape.type === MAZE_AREA_TYPE_ID
+      ? insideBox(elementBox(shape.type, shape.data, st, this.margin), p)
+      : shapeHit(shape.type, shape.data, p, tolerance);
+    if (hit) {
+      this.drag = { kind: "body", start: p, base: shape.data, elementId: shape.id };
       return true;
     }
     return false;
@@ -118,15 +162,34 @@ export class CompositionShapeController implements PointerHandler {
       this.drag = null;
       return;
     }
-    const p = toViewportCoordinates(canvasX, canvasY, this.getViewport());
-    if (this.drag.kind === "handle") {
+    const viewport = this.getViewport();
+    const raw = toViewportCoordinates(canvasX, canvasY, viewport);
+    const snap = snapContext(st);
+    const radius = SNAP_GRAB_PX / Math.max(viewport.scale.x, 1e-9);
+    if (this.drag.kind === "area_corner") {
+      const p = (snap && snapPoint(raw, snap.cfg, snap.origin, snap.kinds, radius)) || raw;
+      const { fixed, frame, base } = this.drag;
+      st.updateCompositionElementData(shape.id, resizedAreaFrame(base, frame, fixed, p));
+    } else if (this.drag.kind === "handle") {
+      const p = (snap && snapPoint(raw, snap.cfg, snap.origin, snap.kinds, radius)) || raw;
       const modifiers = { symmetric: !!shiftKey, breakAlignment: !!altKey, alignmentLocked: this.drag.aligned };
       st.updateCompositionElementData(shape.id, moveShapeHandle(shape.type, shape.data, this.drag.id, p, modifiers));
       this.drag = { ...this.drag, id: draggedHandleId(shape.type, shape.data, this.drag.id, p) };
     } else {
-      const { last } = this.drag;
-      this.drag = { ...this.drag, last: p };
-      st.updateCompositionElementData(shape.id, translateShape(shape.type, shape.data, p.x - last.x, p.y - last.y));
+      // The move is measured from the press, so the frame's anchor can snap and then leave the grid again.
+      const { start, base } = this.drag;
+      let dx = raw.x - start.x;
+      let dy = raw.y - start.y;
+      if (snap) {
+        const moved = translateShape(shape.type, base, dx, dy);
+        const box = shape.type === MAZE_AREA_TYPE_ID ? elementBox(shape.type, moved, st, this.margin) : shapeFrameBox(shape.type, moved);
+        const shift = box && snapFrameShift(box, snap.anchor, snap.cfg, snap.origin, snap.kinds, radius);
+        if (shift) {
+          dx += shift.x;
+          dy += shift.y;
+        }
+      }
+      st.updateCompositionElementData(shape.id, translateShape(shape.type, base, dx, dy));
     }
   }
 

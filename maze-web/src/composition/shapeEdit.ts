@@ -19,10 +19,21 @@ import {
   type PolygonData,
   type RectangleData,
   type RegularPolygonData,
-  type CanvasEditedData as ShapeData,
+  type CanvasEditedData,
 } from "./shapeData";
 import { IMAGE_TYPE_ID } from "./imageData";
 import { WALKTHROUGH_TYPE_ID } from "./walkthroughData";
+import { TEXT_TYPE_ID, textFrameCorners, type TextData } from "./textData";
+import { MAZE_AREA_TYPE_ID, type MazeAreaData } from "./mazeAreaData";
+
+/** What the canvas edits: the shapes, images, walkthroughs and texts (key points and body), and a maze area (body only). */
+type ShapeData = CanvasEditedData | MazeAreaData;
+
+/** The unit vectors of a text frame's own axes on the canvas (its width runs along `u`, its height along `v`). */
+function textAxes(d: Pick<TextData, "rotation">): { u: Point; v: Point } {
+  const rad = (d.rotation * Math.PI) / 180;
+  return { u: { x: Math.cos(rad), y: Math.sin(rad) }, v: { x: -Math.sin(rad), y: Math.cos(rad) } };
+}
 
 /** A key point of a shape that the canvas lets the user drag (GitHub issue #1102). `id` names it within its shape. */
 export interface ShapeHandle extends Point {
@@ -70,7 +81,8 @@ export function shapeHandles(typeId: string, data: ShapeData): ShapeHandle[] {
     case RECTANGLE_TYPE_ID:
     case IMAGE_TYPE_ID:
     case WALKTHROUGH_TYPE_ID:
-      return (closedOutline(typeId, data) ?? []).map((p, i) => ({ id: `corner${i}`, ...p }));
+    case TEXT_TYPE_ID:
+      return (closedOutline(typeId, data as CanvasEditedData) ?? []).map((p, i) => ({ id: `corner${i}`, ...p }));
     case REGULAR_POLYGON_TYPE_ID: {
       const d = data as RegularPolygonData;
       return [{ id: "center", x: d.cx, y: d.cy }, { id: "vertex", ...regularPolygonPoints(d)[0] }];
@@ -125,6 +137,21 @@ export function moveShapeHandle(typeId: string, data: ShapeData, handleId: strin
       if (handleId === "center") return { ...d, cx: to.x, cy: to.y };
       return { ...d, radius: Math.max(MIN_SHAPE_SIZE, Math.hypot(to.x - d.cx, to.y - d.cy)) };
     }
+    case TEXT_TYPE_ID: {
+      // The frame is turned: the opposite corner stays, width and height are measured along the frame's own axes.
+      const d = data as TextData;
+      const fixed = textFrameCorners(d)[(Number(handleId.slice("corner".length)) + 2) % 4];
+      const { u, v } = textAxes(d);
+      const along = (to.x - fixed.x) * u.x + (to.y - fixed.y) * u.y;
+      const across = (to.x - fixed.x) * v.x + (to.y - fixed.y) * v.y;
+      const width = Math.max(MIN_SHAPE_SIZE, Math.abs(along));
+      const height = Math.max(MIN_SHAPE_SIZE, Math.abs(across));
+      const sw = along >= 0 ? 1 : -1;
+      const sh = across >= 0 ? 1 : -1;
+      const cx = fixed.x + (u.x * sw * width + v.x * sh * height) / 2;
+      const cy = fixed.y + (u.y * sw * width + v.y * sh * height) / 2;
+      return { ...d, x: cx - width / 2, y: cy - height / 2, width, height };
+    }
     case RECTANGLE_TYPE_ID:
     case IMAGE_TYPE_ID:
     case WALKTHROUGH_TYPE_ID: {
@@ -164,11 +191,16 @@ export function moveShapeHandle(typeId: string, data: ShapeData, handleId: strin
  *  its neighbours when the pointer crosses the fixed corner's row or column, so the rectangle grows the other way instead of
  *  collapsing; every other handle keeps its id. */
 export function draggedHandleId(typeId: string, data: ShapeData, handleId: string, to: Point): string {
-  if (typeId !== RECTANGLE_TYPE_ID && typeId !== IMAGE_TYPE_ID && typeId !== WALKTHROUGH_TYPE_ID) return handleId;
-  const corners = closedOutline(typeId, data)!;
+  if (typeId !== RECTANGLE_TYPE_ID && typeId !== IMAGE_TYPE_ID && typeId !== WALKTHROUGH_TYPE_ID && typeId !== TEXT_TYPE_ID) return handleId;
+  const corners = closedOutline(typeId, data as CanvasEditedData)!;
   const fixed = corners[(Number(handleId.slice("corner".length)) + 2) % 4];
-  const right = to.x >= fixed.x;
-  const below = to.y >= fixed.y;
+  let right = to.x >= fixed.x;
+  let below = to.y >= fixed.y;
+  if (typeId === TEXT_TYPE_ID) {
+    const { u, v } = textAxes(data as TextData);
+    right = (to.x - fixed.x) * u.x + (to.y - fixed.y) * u.y >= 0;
+    below = (to.x - fixed.x) * v.x + (to.y - fixed.y) * v.y >= 0;
+  }
   return `corner${below ? (right ? 2 : 3) : right ? 1 : 0}`;
 }
 
@@ -188,9 +220,14 @@ export function translateShape(typeId: string, data: ShapeData, dx: number, dy: 
     }
     case RECTANGLE_TYPE_ID:
     case IMAGE_TYPE_ID:
-    case WALKTHROUGH_TYPE_ID: {
+    case WALKTHROUGH_TYPE_ID:
+    case TEXT_TYPE_ID: {
       const d = data as RectangleData;
       return { ...d, x: d.x + dx, y: d.y + dy };
+    }
+    case MAZE_AREA_TYPE_ID: {
+      const d = data as MazeAreaData;
+      return { ...d, offset: { x: d.offset.x + dx, y: d.offset.y + dy } };
     }
     case POLYGON_TYPE_ID: {
       const d = data as PolygonData;
@@ -199,6 +236,15 @@ export function translateShape(typeId: string, data: ShapeData, dx: number, dy: 
     default:
       return data;
   }
+}
+
+/** The box of a shape's own frame: its guide line's box (no stroke), a turned text's frame as its corners' box. `null` for a type with no guide. */
+export function shapeFrameBox(typeId: string, data: ShapeData): { minX: number; minY: number; maxX: number; maxY: number } | null {
+  const path = shapeGuide(typeId, data)?.path;
+  if (!path || path.length === 0) return null;
+  const xs = path.map((p) => p.x);
+  const ys = path.map((p) => p.y);
+  return { minX: Math.min(...xs), minY: Math.min(...ys), maxX: Math.max(...xs), maxY: Math.max(...ys) };
 }
 
 /** The distance from `p` to the segment `a`-`b`, the nearest point on it and its parameter along it. */
