@@ -18,6 +18,7 @@ import { MazeAreaDialog } from "./MazeAreaDialog";
 import { ImageSourceDialog } from "./ImageSourceDialog";
 import { IMAGE_TYPE_ID, defaultImageData } from "../../composition/imageData";
 import { imageStatusVersion, subscribeImageStatus } from "../../composition/imageSource";
+import { CompositionGridSection } from "./CompositionGridSection";
 import { CompositionElementEditPanel } from "./CompositionElementEditPanel";
 import { useShallow } from "zustand/react/shallow";
 import { claimEscape, escapePriority } from "../../keyboard/escapeResponder";
@@ -150,6 +151,7 @@ export function CompositionPanel() {
         <Button variant="primary" layoutStyle={styles.fullWidth} onClick={() => setAreaDialogOpen(true)}>
           {m["composition.add_area"]()}
         </Button>
+        <CompositionGridSection />
       </Stack>
     </SidePanel>
     {editingId !== null && <CompositionElementEditPanel key={editingId} elementId={editingId} onClose={closeEdit} />}

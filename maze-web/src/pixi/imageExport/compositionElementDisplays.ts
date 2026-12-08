@@ -16,6 +16,10 @@ import {
 import { closedShapeDisplay, lineDisplay } from "./shapeDisplays";
 import { IMAGE_TYPE_ID, type ImageData } from "../../composition/imageData";
 import { imageDisplay } from "./imageDisplay";
+import { WALKTHROUGH_TYPE_ID, type WalkthroughData } from "../../composition/walkthroughData";
+import { walkthroughDisplay } from "./walkthroughDisplay";
+import { GRID_TYPE_ID, type GridData } from "../../composition/gridData";
+import { gridDisplay } from "./gridDisplay";
 
 /** The glyph whose ink centre stands for the middle of a line of text. */
 const REFERENCE_GLYPH = "H";
@@ -75,5 +79,7 @@ export const COMPOSITION_ELEMENT_DISPLAYS: Record<string, CompositionElementDisp
   [REGULAR_POLYGON_TYPE_ID]: (data) => closedShapeDisplay(REGULAR_POLYGON_TYPE_ID, data as ShapeStyle),
   [POLYGON_TYPE_ID]: (data) => closedShapeDisplay(POLYGON_TYPE_ID, data as ShapeStyle),
   [IMAGE_TYPE_ID]: (data) => imageDisplay(data as ImageData),
+  [WALKTHROUGH_TYPE_ID]: (data) => walkthroughDisplay(data as WalkthroughData),
+  [GRID_TYPE_ID]: (data) => gridDisplay(data as GridData),
   maze_area: (data) => new MazeAreaDisplay(data as MazeAreaData),
 };

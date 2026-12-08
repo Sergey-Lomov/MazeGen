@@ -1,0 +1,179 @@
+import { Container, Graphics } from "pixi.js";
+import * as m from "~/paraglide/messages";
+import { useMazeStore } from "../../store/mazeStore";
+import type { MazeStore } from "../../store/storeTypes";
+import { floorView } from "../floorView";
+import { getTileDiagram } from "../../domain/tessellationGeometry";
+import type { WalkthroughData } from "../../composition/walkthroughData";
+import { walkthroughLayout } from "../../composition/walkthroughData";
+import { lettersSupported, projectWalkthroughSteps } from "../../composition/walkthroughRoute";
+import type { WalkthroughDirection, WalkthroughStep } from "../../composition/walkthroughSteps";
+import { createLinkIconBuilder } from "./walkthroughLinkIcon";
+import { makeCenteredLabel } from "../renderers/msdfFont";
+
+/** The arrow's stroke width as a share of the symbol's side. */
+const ARROW_WIDTH_RATIO = 0.1;
+/** Half the length of an arrow and its head, as shares of the symbol's side: the arrow spans the whole symbol. */
+const ARROW_HALF = 0.5;
+const ARROW_HEAD = 0.3;
+const JUMP_RADIUS = 0.18;
+/** The ellipsis dots' radius and spacing as shares of the symbol's side. */
+const ELLIPSIS_RADIUS = 0.07;
+const ELLIPSIS_STEP = 0.25;
+
+const LETTER_KEYS: Record<WalkthroughDirection, () => string> = {
+  up: () => m["composition.walkthrough.letter.up"](),
+  right: () => m["composition.walkthrough.letter.right"](),
+  down: () => m["composition.walkthrough.letter.down"](),
+  left: () => m["composition.walkthrough.letter.left"](),
+};
+
+/** Builds the icon of a jump's connection, or `null` when it has none to draw. */
+type LinkIcons = (step: WalkthroughStep) => Container | null;
+
+/** The connection's entry icon, drawn by the maze's own renderers in the look of the active render mode (`createLinkIconBuilder`),
+ *  scaled to fit the symbol and centred on it. A jump of unknown kind, or one with no marker to show, gets a ring. */
+function linkSymbol(step: WalkthroughStep, size: number, color: number, icons: LinkIcons): Container {
+  const icon = icons(step);
+  if (!icon) {
+    const ring = new Graphics();
+    ring.circle(0, 0, size * JUMP_RADIUS).stroke({ width: size * ARROW_WIDTH_RATIO, color });
+    return ring;
+  }
+  const b = icon.getLocalBounds();
+  const extent = Math.max(b.width, b.height);
+  icon.position.set(-(b.x + b.width / 2), -(b.y + b.height / 2));
+  const holder = new Container();
+  holder.addChild(icon);
+  if (extent > 0) holder.scale.set(size / extent);
+  return holder;
+}
+
+function arrowSymbol(step: WalkthroughStep, size: number, color: number, icons: LinkIcons): Container {
+  const { angle } = step;
+  if (angle === null) return linkSymbol(step, size, color, icons);
+  const g = new Graphics();
+  const half = size * ARROW_HALF;
+  const head = size * ARROW_HEAD;
+  g.moveTo(-half, 0).lineTo(half - head * 0.6, 0).stroke({ width: size * ARROW_WIDTH_RATIO, color });
+  g.poly([half, 0, half - head, -head * 0.6, half - head, head * 0.6]).fill(color);
+  g.rotation = angle;
+  return g;
+}
+
+/** A cell's tile in the symbol's frame: its vertices and sides around the middle of its bounding box, the bounding box's longer
+ *  side, and a key that tells the shape apart from the others whatever its turn. */
+export interface TileView {
+  diagram: NonNullable<ReturnType<typeof getTileDiagram>>;
+  cx: number;
+  cy: number;
+  extent: number;
+  shape: string;
+}
+
+function tileView(step: WalkthroughStep, state: MazeStore): TileView | null {
+  const floor = state.floors[step.cell.level];
+  const cfg = floor ? floorView(state, floor.id)?.activeFieldConfig : undefined;
+  const diagram = cfg ? getTileDiagram(step.cell.x, step.cell.y, cfg) : null;
+  if (!diagram || diagram.vertices.length === 0) return null;
+  const xs = diagram.vertices.map((v) => v.x);
+  const ys = diagram.vertices.map((v) => v.y);
+  const sides = diagram.vertices.map((v, i) => {
+    const w = diagram.vertices[(i + 1) % diagram.vertices.length];
+    return Math.hypot(w.x - v.x, w.y - v.y).toFixed(2);
+  }).sort();
+  return {
+    diagram,
+    // Centred on the tile's bounding box, not its centroid: a triangle's centroid sits off the middle of its box, so it would look
+    // shifted up or down in a row.
+    cx: (Math.min(...xs) + Math.max(...xs)) / 2,
+    cy: (Math.min(...ys) + Math.max(...ys)) / 2,
+    extent: Math.max(Math.max(...xs) - Math.min(...xs), Math.max(...ys) - Math.min(...ys), 1e-6),
+    shape: `${diagram.vertices.length}:${sides.join(",")}`,
+  };
+}
+
+/** The scale of each shape among the walkthrough's tiles: the smallest that fits one of its turns into the symbol, so cells of one
+ *  shape are one size in every rotation (a triangle up or down, the squares of 3.4.6.4) and none outgrows the symbol. */
+export function shapeScales(tiles: readonly (TileView | null)[], size: number): Map<string, number> {
+  const scales = new Map<string, number>();
+  for (const t of tiles) if (t) scales.set(t.shape, Math.min(scales.get(t.shape) ?? Infinity, size / t.extent));
+  return scales;
+}
+
+/** The step's cell drawn as its tile, side by side: the side the route leaves through in the target colour, the others in the
+ *  non-target colour, all at `lineWidth`. A jump has no tile: it is the connection's icon alone, with no cell frame (a ring when its
+ *  kind is unknown). */
+function iconSymbol(
+  step: WalkthroughStep, size: number, color: number, otherColor: number, lineWidth: number, tile: TileView | null, scales: Map<string, number>, icons: LinkIcons,
+): Container {
+  if (step.face === null) return linkSymbol(step, size, color, icons);
+  const root = new Container();
+  const g = new Graphics();
+  root.addChild(g);
+  if (!tile) return root;
+  const { diagram, cx, cy } = tile;
+  const k = scales.get(tile.shape) ?? size / tile.extent;
+  const drawSide = (index: number, sideColor: number): void => {
+    const polyline = diagram.sides[index]?.polyline;
+    if (!polyline || polyline.length === 0) return;
+    g.moveTo((polyline[0].x - cx) * k, (polyline[0].y - cy) * k);
+    for (const p of polyline.slice(1)) g.lineTo((p.x - cx) * k, (p.y - cy) * k);
+    g.stroke({ width: lineWidth, color: sideColor, cap: "round", join: "round" });
+  };
+  // The target side goes last, over the corners it shares with its neighbours.
+  diagram.sides.forEach((_, i) => { if (i !== step.face) drawSide(i, otherColor); });
+  drawSide(step.face, color);
+  return root;
+}
+
+/** Three dots in a row, the mark of a walkthrough that did not fit: it stands in the last cell of the table. */
+function ellipsisSymbol(size: number, color: number): Graphics {
+  const g = new Graphics();
+  const step = size * ELLIPSIS_STEP;
+  for (const dx of [-step, 0, step]) g.circle(dx, 0, size * ELLIPSIS_RADIUS).fill(color);
+  return g;
+}
+
+/** The solution walkthrough as a table of symbols, one per step, filling the frame left to right and top to bottom (GitHub issue
+ *  #1103). Symbols that do not fit are not drawn and the last cell holds an ellipsis instead of its step, so it is clear that
+ *  not everything fits; the layer also reports that as a warning (`walkthroughProblem`). A letters walkthrough
+ *  on a field that is not square, or a project without a route, draws nothing. The steps are the project's: the display is built
+ *  again when the route or the maze changes (`CompositionLayer`). */
+export function walkthroughDisplay(d: WalkthroughData): Container {
+  const root = new Container();
+  const state = useMazeStore.getState();
+  const icons = createLinkIconBuilder(state);
+  const steps = projectWalkthroughSteps(state, d.mode);
+  if (steps.length === 0 || (d.style === "letters" && !lettersSupported(steps))) return root;
+  root.position.set(d.x, d.y);
+  const color = Number.parseInt(d.color.slice(1), 16);
+  const otherColor = Number.parseInt(d.otherColor.slice(1), 16);
+  const layout = walkthroughLayout(d, steps.length);
+  const half = d.cellSize / 2;
+  const overflow = !layout.fits;
+  const shown = steps.slice(0, layout.capacity);
+  const tiles = d.style === "icons" ? shown.map((step, i) => (step.face === null || (overflow && i === layout.capacity - 1) ? null : tileView(step, state))) : [];
+  const scales = shapeScales(tiles, d.symbolSize);
+  shown.forEach((step, i) => {
+    const { x, y } = layout.position(i);
+    let symbol: Container;
+    if (overflow && i === layout.capacity - 1) {
+      symbol = ellipsisSymbol(d.symbolSize, color);
+    } else if (d.style === "letters" && step.angle === null) {
+      symbol = linkSymbol(step, d.symbolSize, color, icons);
+    } else if (d.style === "letters") {
+      const letter = step.direction ? LETTER_KEYS[step.direction]() : m["composition.walkthrough.letter.jump"]();
+      const label = makeCenteredLabel(letter, d.font, d.symbolSize, color);
+      label.anchor.set(0.5, 0.5);
+      symbol = label;
+    } else if (d.style === "arrows") {
+      symbol = arrowSymbol(step, d.symbolSize, color, icons);
+    } else {
+      symbol = iconSymbol(step, d.symbolSize, color, otherColor, d.lineWidth, tiles[i], scales, icons);
+    }
+    symbol.position.set(x + half, y + half);
+    root.addChild(symbol);
+  });
+  return root;
+}

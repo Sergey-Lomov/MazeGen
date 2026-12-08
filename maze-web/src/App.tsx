@@ -10,6 +10,7 @@ import { DebugPanel } from "./components/DebugPanel";
 import { HoverInfoPanel } from "./components/HoverInfoPanel";
 import { NoExportRendererHint } from "./components/NoExportRendererHint";
 import { FloorSwitcher } from "./components/FloorSwitcher";
+import { CompositionSwitcher } from "./components/CompositionSwitcher";
 import { SIDE_PANEL_SLOT_ID } from "./components/SidePanel";
 import { NotificationHost } from "./components/notifications/NotificationHost";
 import { Announcer } from "./components/Announcer";
@@ -22,7 +23,7 @@ import type { FeatureId } from "./store/mazeStore";
 import { ui } from "./styles/theme";
 import { canvas } from "./domain/colorTokens";
 import { useLocale } from "./i18n/useLocale";
-import { setViewportScaleGetter, setPhysicalZoomApplier, setCellFocusApplier } from "./pixi/viewportScaleBridge";
+import { setViewportScaleGetter, setPhysicalZoomApplier, setCellFocusApplier, setSheetBoxGetter } from "./pixi/viewportScaleBridge";
 import { setColorSampler } from "./pixi/colorSampleBridge";
 import * as m from "~/paraglide/messages";
 
@@ -47,7 +48,11 @@ export function App() {
   const generationOpen = openCard === "generation";
   const qualityOpen = openCard === "quality";
   const floorCount = useMazeStore((s) => s.floors.length);
-  const showFloorSwitcher = floorCount > 1 && !FLOOR_SWITCHER_HIDDEN_CARDS.has(openCard);
+  const compositionCount = useMazeStore((s) => s.compositions.length);
+  // The Image Export card scopes the canvas by composition (GitHub issue #1105), so the floor switcher gives way to the composition one.
+  const exportOpen = openCard === "image_export";
+  const showFloorSwitcher = floorCount > 1 && !exportOpen && !FLOOR_SWITCHER_HIDDEN_CARDS.has(openCard);
+  const showCompositionSwitcher = exportOpen && compositionCount > 1;
   // Select only the two flags: the whole floor field object changes on every cell edit and would re-render the app.
   const fieldEditMode = useMazeStore((s) => s.floorFields[s.activeFloorId].fieldEditMode);
   const fieldPrimitive = useMazeStore((s) => s.floorFields[s.activeFloorId].fieldPrimitive);
@@ -109,6 +114,7 @@ export function App() {
         setViewportScaleGetter(() => sceneRef.current?.getViewportScale() ?? 1);
         setPhysicalZoomApplier((scale) => sceneRef.current?.applyPrintPhysicalZoom(scale));
         setCellFocusApplier((point) => sceneRef.current?.focusCell(point));
+        setSheetBoxGetter(() => sceneRef.current?.getSheetWorldBox() ?? null);
         setColorSampler({
           canvas: app.canvas,
           sampleAt: (clientX, clientY) => sceneRef.current?.sampleColorAt(clientX, clientY) ?? null,
@@ -128,6 +134,7 @@ export function App() {
       setViewportScaleGetter(null);
       setPhysicalZoomApplier(null);
       setCellFocusApplier(null);
+      setSheetBoxGetter(null);
       setColorSampler(null);
       sceneRef.current?.destroy();
       sceneRef.current = null;
@@ -155,6 +162,7 @@ export function App() {
         {!qualityOpen && <HoverInfoPanel scene={ready ? sceneRef.current : null} />}
         {!qualityOpen && <NoExportRendererHint />}
         {showFloorSwitcher && <FloorSwitcher />}
+        {showCompositionSwitcher && <CompositionSwitcher />}
         <BackgroundActivityStack />
       </div>
       {generationOpen && debugMode && debugArena && <DebugPanel />}

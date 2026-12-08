@@ -208,7 +208,8 @@ export function ExportZoneContextBar({ mode }: { mode: ExportOverrideMode }) {
 const styles: Record<string, React.CSSProperties> = {
   // Pinned above the scrolling settings, so the context being edited is always in view. It spans the panel's full width and
   // carries the panel's own inset as padding (pulled back by the margin), so it looks the same pinned as at the top.
-  bar: { position: "sticky", top: 0, zIndex: 5, background: ui.bg.panel, display: "flex", alignItems: "center", gap: spacing.itemGap, flexWrap: "wrap", margin: `${-inset.panelInsetY}px ${-inset.panelInsetX}px 0`, padding: `${inset.panelInsetY}px ${inset.panelInsetX}px ${spacing.itemGap}px`, borderBottom: `1px solid ${ui.border.default}` },
+  // The bottom margin keeps a collapsed section header's hover box (it reaches `itemGap` above the row) off the bar's border, as it is off the divider below.
+  bar: { position: "sticky", top: 0, zIndex: 5, background: ui.bg.panel, display: "flex", alignItems: "center", gap: spacing.itemGap, flexWrap: "wrap", margin: `${-inset.panelInsetY}px ${-inset.panelInsetX}px ${spacing.itemGap}px`, padding: `${inset.panelInsetY}px ${inset.panelInsetX}px ${spacing.itemGap}px`, borderBottom: `1px solid ${ui.border.default}` },
   // A line as tall as a bubble (14px text plus its border), so the label and the bubbles centre on one line.
   label: { ...muted(typography.body), lineHeight: "16px" },
   infoText: { ...typography.body, marginBottom: spacing.itemGap },

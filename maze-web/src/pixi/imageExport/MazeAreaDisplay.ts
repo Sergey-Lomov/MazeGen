@@ -2,11 +2,14 @@ import { Container, Graphics } from "pixi.js";
 import type { MazeStore } from "../../store/storeTypes";
 import type { MazeAreaData } from "../../composition/mazeAreaData";
 import { resolveMazeArea } from "../../composition/mazeArea";
+import { areaFrameBox } from "../../composition/mazeAreaFrame";
+import { createModeRenderer, type ModeRenderer } from "./modeRendererFactory";
 import { getCellVertices } from "../../domain/tessellationGeometry";
 import type { ExportMargin } from "../../domain/imageExport/exportMargins";
 import { floorStateSource, floorViewOf, type StateSource, type StateView } from "../floorView";
 import { watchStoreInputs } from "../storeWatch";
 import { NO_MARGIN, activeFloorNodes, resolveCutPlan } from "./exportContent";
+import { mazeAreaPictureBox } from "./compositionBounds";
 import { GlueTabRenderer } from "../renderers/GlueTabRenderer";
 import { selectExportGlueTabs, tabsOfCells } from "./glueTabExport";
 import { COPY_LAYERS, createSheetCopy, destroySheetCopy, type CopyLayer, type SheetCopy } from "./sheetCopies";
@@ -35,12 +38,23 @@ const MASK_FILL = 0xffffff;
  *  clipped to the plan's region, with the crease lines and the cut lines over it (both from the same overlays the active
  *  floor uses). Everything is then clipped to the area's cells, grown by the mode's margin so walls and markers on the
  *  border are not cut in half. A whole floor has no such clip. An area that cannot be resolved (the floor or the part is
- *  gone) draws nothing. */
+ *  gone) draws nothing.
+ *
+ *  The area sits in the middle of its frame (`MazeAreaData.frame`, the picture's own box when absent): the mode's backdrop,
+ *  its background and grid, fills the frame behind the picture, and the picture is clipped to the frame. The glue tabs lie
+ *  outside the cells and are not clipped by it. */
 export class MazeAreaDisplay extends Container implements CompositionDisplay {
   private readonly floorOf: StateView;
   private readonly source: StateSource;
   /** Clips everything the area draws to its cells. */
   private readonly areaMask = new Graphics();
+  /** The mode's background and grid behind the picture, clipped to the frame. */
+  private readonly backdrop = new Container();
+  private readonly backdropMask = new Graphics();
+  private backdropRenderer: ModeRenderer | null = null;
+  /** Holds the picture, clipped to the frame. */
+  private readonly frameClip = new Container();
+  private readonly frameClipMask = new Graphics();
   /** The glue tabs: drawn once, under the picture, and not clipped by the cut region nor the area (they lie outside its cells). */
   private readonly tabs = new Container();
   private readonly glueTabRenderer = new GlueTabRenderer(this.tabs);
@@ -54,6 +68,7 @@ export class MazeAreaDisplay extends Container implements CompositionDisplay {
   private readonly creases: CreaseExportOverlay;
   private copies: SheetCopy[] = [];
   private copiesMode: RenderModeId | null = null;
+  private backdropMode: RenderModeId | null = null;
   private viewport = { x: 0, y: 0, w: 0, h: 0, scale: 1 };
   private readonly unsubscribe: () => void;
 
@@ -63,8 +78,14 @@ export class MazeAreaDisplay extends Container implements CompositionDisplay {
     this.source = floorStateSource(data.floorId);
     this.position.set(data.offset.x, data.offset.y);
     this.addChild(this.areaMask);
+    this.addChild(this.backdropMask);
+    this.addChild(this.frameClipMask);
+    this.backdrop.mask = this.backdropMask;
+    this.frameClip.mask = this.frameClipMask;
+    this.addChild(this.backdrop);
     this.addChild(this.tabs);
-    this.addChild(this.content);
+    this.addChild(this.frameClip);
+    this.frameClip.addChild(this.content);
     this.content.addChild(this.sheet);
     for (const layer of COPY_LAYERS) this.sheet.addChild(this.layers[layer]);
     this.content.addChild(this.regionMask);
@@ -89,6 +110,7 @@ export class MazeAreaDisplay extends Container implements CompositionDisplay {
     const local = this.localViewport();
     for (const copy of this.copies) copy.renderer.onViewportChanged(local.x, local.y, local.w, local.h, local.scale);
     this.cutLines.onViewportChanged(local.x, local.y, local.w, local.h, local.scale);
+    this.backdropRenderer?.onViewportChanged(local.x, local.y, local.w, local.h, local.scale);
   }
 
   private clear(): void {
@@ -97,7 +119,15 @@ export class MazeAreaDisplay extends Container implements CompositionDisplay {
     this.content.mask = null;
     this.regionMask.clear();
     this.areaMask.clear();
+    this.backdropMask.clear();
+    this.frameClipMask.clear();
+    this.destroyBackdrop();
     this.visible = false;
+  }
+
+  private destroyBackdrop(): void {
+    this.backdropRenderer?.destroy();
+    this.backdropRenderer = null;
   }
 
   private destroyCopies(): void {
@@ -121,6 +151,13 @@ export class MazeAreaDisplay extends Container implements CompositionDisplay {
       this.destroyCopies();
       this.copies.push(createSheetCopy(mode, this.layers, local, this.source));
       this.copiesMode = mode;
+    }
+    if (!this.backdropRenderer || this.backdropMode !== mode) {
+      this.destroyBackdrop();
+      this.backdropRenderer = createModeRenderer(mode, this.backdrop, this.source);
+      this.backdropRenderer.setRenderPass("backdrop");
+      this.backdropMode = mode;
+      this.backdropRenderer.onViewportChanged(local.x, local.y, local.w, local.h, local.scale);
     }
     const plan = resolveCutPlan({
       cfg: st.activeFieldConfig,
@@ -150,6 +187,14 @@ export class MazeAreaDisplay extends Container implements CompositionDisplay {
       tabStyle,
     );
 
+    const picture = mazeAreaPictureBox(this.data, st, () => this.margin());
+    for (const mask of [this.backdropMask, this.frameClipMask]) {
+      mask.clear();
+      if (!picture) continue;
+      const frame = areaFrameBox(picture, this.data.frame);
+      mask.rect(frame.minX, frame.minY, frame.maxX - frame.minX, frame.maxY - frame.minY).fill(MASK_FILL);
+    }
+
     this.areaMask.clear();
     if (area.whole) {
       this.content.mask = null;
@@ -171,6 +216,7 @@ export class MazeAreaDisplay extends Container implements CompositionDisplay {
     this.creases.destroy();
     this.glueTabRenderer.destroy();
     this.destroyCopies();
+    this.destroyBackdrop();
     this.sheet.mask = null;
     this.content.mask = null;
     super.destroy(options ?? { children: true });

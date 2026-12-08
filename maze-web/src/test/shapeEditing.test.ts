@@ -5,8 +5,10 @@ import {
   defaultLineData, shapeBox, validatePolygonData, validateRectangleData, validateRegularPolygonData,
   type LineData, type PolygonData, type RectangleData, type ShapeData,
 } from "../composition/shapeData";
+import { TEXT_TYPE_ID, defaultTextData, textFrameCorners, type TextData } from "../composition/textData";
+import { MAZE_AREA_TYPE_ID, type MazeAreaData } from "../composition/mazeAreaData";
 import {
-  handleAligned, insertShapePoint, moveShapeHandle, removeShapePoint, shapeGuide, shapeHandleGuides, shapeHandles, shapeHit, translateShape,
+  draggedHandleId, handleAligned, insertShapePoint, moveShapeHandle, removeShapePoint, shapeGuide, shapeHandleGuides, shapeHandles, shapeHit, translateShape,
 } from "../composition/shapeEdit";
 import { pathInMode } from "../domain/renderers/connectorPathEdit";
 import { useMazeStore } from "../store/mazeStore";
@@ -206,6 +208,32 @@ describe("CompositionShapeController", () => {
     controller.onPointerMove(85, 45);
     controller.onPointerUp();
     expect([dataOf().x, dataOf().y]).toEqual([10, 0]);
+  });
+
+  it("resizes a turned text by its corners along its own axes and moves it by its body (GitHub issue #1104)", () => {
+    const text = { ...defaultTextData(1, "T"), x: 0, y: 0, width: 100, height: 40, rotation: 90 };
+    // Turned 90 degrees clockwise about (50, 20): corner0 (top-left) lies at (70, -30), corner2 at (30, 70).
+    expect(shapeHandles(TEXT_TYPE_ID, text).map((h) => [h.x, h.y])).toEqual([[70, -30], [70, 70], [30, 70], [30, -30]]);
+    const resized = moveShapeHandle(TEXT_TYPE_ID, text, "corner0", { x: 70, y: -80 }) as TextData;
+    expect(resized.width).toBeCloseTo(150);
+    expect(resized.height).toBeCloseTo(40);
+    expect(resized.rotation).toBe(90);
+    // The opposite corner stays where it was.
+    expect(textFrameCorners(resized)[2].x).toBeCloseTo(30);
+    expect(textFrameCorners(resized)[2].y).toBeCloseTo(70);
+    // Dragging through the opposite side grows the frame the other way and swaps the held corner.
+    expect(draggedHandleId(TEXT_TYPE_ID, text, "corner0", { x: -10, y: 120 })).toBe("corner2");
+    expect(shapeHit(TEXT_TYPE_ID, text, { x: 50, y: 20 }, 1)).toBe(true);
+    expect(shapeHit(TEXT_TYPE_ID, text, { x: 95, y: 20 }, 1)).toBe(false);
+    expect((translateShape(TEXT_TYPE_ID, text, 5, 7) as TextData).x).toBe(5);
+  });
+
+  it("moves a maze area by its offset with a press inside its box and has no key points", () => {
+    const data = { floorId: "f", area: null, offset: { x: 0, y: 0 } };
+    expect(shapeHandles(MAZE_AREA_TYPE_ID, data)).toEqual([]);
+    expect((translateShape(MAZE_AREA_TYPE_ID, data, 3, 4) as MazeAreaData).offset).toEqual({ x: 3, y: 4 });
+    setup(MAZE_AREA_TYPE_ID, data);
+    expect(selectedEditableShape(useMazeStore.getState())).not.toBeNull();
   });
 
   it("pans on a press that misses the shape; a locked or unselected shape is not edited", () => {

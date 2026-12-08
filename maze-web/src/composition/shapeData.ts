@@ -3,6 +3,8 @@ import { assertArray, assertObject, optEnum, optNumber } from "../validation/val
 import { curveControls, sampleCubicPath, type ManualTeleportConnectorMode } from "../domain/renderers/teleportConnectorManual";
 import { pairsOf } from "../domain/renderers/connectorPathEdit";
 import { IMAGE_TYPE_ID, type ImageData } from "./imageData";
+import { WALKTHROUGH_TYPE_ID, type WalkthroughData } from "./walkthroughData";
+import { TEXT_TYPE_ID, textFrameCorners, type TextData } from "./textData";
 
 export const LINE_TYPE_ID = "line";
 export const CURVE_TYPE_ID = "curve";
@@ -21,10 +23,10 @@ export function isPathType(typeId: string): boolean {
 
 export type ShapeTypeId = (typeof SHAPE_TYPE_IDS)[number];
 
-/** Every element type the canvas edits by dragging (`CompositionShapeController`): the shapes, and the image (#1113), which has the
+/** Every element type the canvas edits by dragging (`CompositionShapeController`): the shapes, the walkthrough (#1103), and the image (#1113), which has the
  *  rectangle's frame and handles but no stroke or fill. */
-export const CANVAS_EDITED_TYPE_IDS: readonly string[] = [...SHAPE_TYPE_IDS, IMAGE_TYPE_ID];
-export type CanvasEditedData = ShapeData | ImageData;
+export const CANVAS_EDITED_TYPE_IDS: readonly string[] = [...SHAPE_TYPE_IDS, IMAGE_TYPE_ID, WALKTHROUGH_TYPE_ID, TEXT_TYPE_ID];
+export type CanvasEditedData = ShapeData | ImageData | WalkthroughData | TextData;
 
 export const LINE_STYLES = ["solid", "dashed"] as const;
 export type LineStyle = (typeof LINE_STYLES)[number];
@@ -394,12 +396,14 @@ export function closedOutline(typeId: string, data: unknown): Point[] | null {
   switch (typeId) {
     case CIRCLE_TYPE_ID: return circlePoints(data as CircleData);
     case RECTANGLE_TYPE_ID:
-    case IMAGE_TYPE_ID: {
+    case IMAGE_TYPE_ID:
+    case WALKTHROUGH_TYPE_ID: {
       const d = data as RectangleData;
       return [{ x: d.x, y: d.y }, { x: d.x + d.width, y: d.y }, { x: d.x + d.width, y: d.y + d.height }, { x: d.x, y: d.y + d.height }];
     }
     case REGULAR_POLYGON_TYPE_ID: return regularPolygonPoints(data as RegularPolygonData);
     case POLYGON_TYPE_ID: return (data as PolygonData).points;
+    case TEXT_TYPE_ID: return textFrameCorners(data as TextData);
     default: return null;
   }
 }
@@ -408,9 +412,15 @@ export function closedOutline(typeId: string, data: unknown): Point[] | null {
  *  further; the box is for fitting the canvas, not for clipping). */
 export function shapeBox(typeId: string, data: unknown): { minX: number; minY: number; maxX: number; maxY: number } | null {
   let points: Point[] | null;
-  if (typeId === IMAGE_TYPE_ID) {
+  if (typeId === IMAGE_TYPE_ID || typeId === WALKTHROUGH_TYPE_ID) {
     const d = data as ImageData;
     return { minX: d.x, minY: d.y, maxX: d.x + d.width, maxY: d.y + d.height };
+  }
+  if (typeId === TEXT_TYPE_ID) {
+    const corners = textFrameCorners(data as TextData);
+    const xs = corners.map((p) => p.x);
+    const ys = corners.map((p) => p.y);
+    return { minX: Math.min(...xs), minY: Math.min(...ys), maxX: Math.max(...xs), maxY: Math.max(...ys) };
   }
   if (isPathType(typeId)) {
     const line = data as LineData;

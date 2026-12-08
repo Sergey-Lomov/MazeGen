@@ -27,7 +27,7 @@ import { Button } from "../Button";
 import { ListCell, ListCellAction } from "../ListCell";
 import { SettingsListCellAction } from "../SettingsListCellAction";
 import { ToolGlyph } from "./ToolGlyph";
-import type { ToolGlyphKey } from "./toolGlyphs";
+import type { ToolGlyphKey } from "../../pixi/renderers/toolGlyphs";
 import * as m from "~/paraglide/messages";
 import { openAsChild } from "../sidePanelStack";
 

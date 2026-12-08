@@ -528,6 +528,27 @@ function drawElevatorBadges(
   }
 }
 
+/** A corner badge's radius and its centre's offset from the marker's centre (both along each axis), as shares of the marker radius. */
+const CORNER_BADGE_RADIUS = 0.8;
+const CORNER_BADGE_OFFSET = 0.85;
+
+/** One floor badge standing at the bottom right corner of an elevator marker, sized to the marker (`markerRadius`) instead of the
+ *  configured badge size, in the look of `settings` (shape, colors, text, backing aside). For a place where the ring of badges
+ *  has no room, such as a symbol of the solution walkthrough (GitHub issue #1103). Draws nothing while the badges are off. */
+export function drawElevatorCornerBadge(
+  container: Container, cx: number, cy: number, markerRadius: number, floorIndex: number, settings: ElevatorBadgeSettings, gapColor: number,
+): void {
+  if (!settings.enabled) return;
+  const scaled = scaleElevatorBadges(settings, (markerRadius * CORNER_BADGE_RADIUS) / (settings.size / 2));
+  const pos = { x: cx + markerRadius * CORNER_BADGE_OFFSET, y: cy + markerRadius * CORNER_BADGE_OFFSET };
+  const rounded = scaled.cornerStyle === "round";
+  drawElevatorBadgeGap(container, pos, scaled.size / 2, scaled.shape, rounded, scaled.borderWidth, scaled.gapWidth, gapColor);
+  drawElevatorBadgeBody(
+    container, pos, scaled.size / 2, scaled.shape, rounded, formatElevatorBadgeLabel(floorIndex, scaled.labelType),
+    scaled.fillColor, scaled.borderColor, scaled.borderWidth, scaled.textColor, scaled.textSize, scaled.textFont,
+  );
+}
+
 /** `settings` with every pixel dimension multiplied by `factor` — elevator badges follow the size
  *  adaptation of the elevator marker they belong to (GitHub issue #819). */
 function scaleElevatorBadges(settings: ElevatorBadgeSettings, factor: number): ElevatorBadgeSettings {

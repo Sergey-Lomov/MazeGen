@@ -1,12 +1,14 @@
 import type { MazeStore } from "../../store/storeTypes";
 import type { CompositionElement } from "../../composition/compositionModel";
 import { IMAGE_TYPE_ID } from "../../composition/imageData";
+import { WALKTHROUGH_TYPE_ID } from "../../composition/walkthroughData";
 import { TEXT_TYPE_ID, textFrameCorners, type TextData } from "../../composition/textData";
 import type { MazeAreaData } from "../../composition/mazeAreaData";
 import { CANVAS_EDITED_TYPE_IDS, SHAPE_TYPE_IDS, shapeBox, type CanvasEditedData } from "../../composition/shapeData";
 import { pointInPolygon, shapeHit } from "../../composition/shapeEdit";
 import { compositionShowsMaze } from "../../composition/elementTypes";
 import { resolveMazeArea } from "../../composition/mazeArea";
+import { areaFrameBox } from "../../composition/mazeAreaFrame";
 import { cellBounds } from "../../domain/tessellationGeometry";
 import { floorView } from "../floorView";
 import type { ExportMargin } from "../../domain/imageExport/exportMargins";
@@ -35,10 +37,9 @@ function textBounds(raw: unknown): WorldBox {
   return { minX: Math.min(...xs), minY: Math.min(...ys), maxX: Math.max(...xs), maxY: Math.max(...ys) };
 }
 
-/** The cells of the area (the cut sheet's region for a whole floor with cut lines), grown by the mode's margin and moved
- *  by the element's offset. An unresolved area draws nothing. */
-function mazeAreaBounds(raw: unknown, state: BoundsState, margin: () => ExportMargin): WorldBox | null {
-  const data = raw as MazeAreaData;
+/** The box of the area's picture in the floor's own coordinates, the offset not applied: the cells of the area (the cut sheet's
+ *  region for a whole floor with cut lines), grown by the mode's margin. An unresolved area has none. */
+export function mazeAreaPictureBox(data: MazeAreaData, state: BoundsState, margin: () => ExportMargin): WorldBox | null {
   const area = resolveMazeArea(state, data);
   if (!area.ok || area.cells.length === 0) return null;
   const floor = floorView(state, data.floorId);
@@ -52,26 +53,40 @@ function mazeAreaBounds(raw: unknown, state: BoundsState, margin: () => ExportMa
       margin,
     })
     : null;
-  const { offset } = data;
   if (plan) {
     const b = plan.bounds;
-    return { minX: b.minX + offset.x, minY: b.minY + offset.y, maxX: b.maxX + offset.x, maxY: b.maxY + offset.y };
+    return { minX: b.minX, minY: b.minY, maxX: b.maxX, maxY: b.maxY };
   }
   const box = cellBounds(area.cells, area.cfg);
   const m = margin();
-  return {
-    minX: box.minX - m.left + offset.x,
-    minY: box.minY - m.top + offset.y,
-    maxX: box.maxX + m.right + offset.x,
-    maxY: box.maxY + m.bottom + offset.y,
-  };
+  return { minX: box.minX - m.left, minY: box.minY - m.top, maxX: box.maxX + m.right, maxY: box.maxY + m.bottom };
+}
+
+/** The area's frame in the floor's own coordinates: its picture box, or the frame's size around that box's centre. */
+export function mazeAreaFrameBox(data: MazeAreaData, picture: WorldBox): WorldBox {
+  return areaFrameBox(picture, data.frame);
+}
+
+/** The area's box on the canvas: its frame moved by the element's offset. An unresolved area draws nothing. */
+function mazeAreaBounds(raw: unknown, state: BoundsState, margin: () => ExportMargin): WorldBox | null {
+  const data = raw as MazeAreaData;
+  const picture = mazeAreaPictureBox(data, state, margin);
+  if (!picture) return null;
+  const f = mazeAreaFrameBox(data, picture);
+  const { offset } = data;
+  return { minX: f.minX + offset.x, minY: f.minY + offset.y, maxX: f.maxX + offset.x, maxY: f.maxY + offset.y };
 }
 
 const ELEMENT_BOUNDS: Record<string, ElementBounds> = {
   [TEXT_TYPE_ID]: textBounds,
-  ...Object.fromEntries([...SHAPE_TYPE_IDS, IMAGE_TYPE_ID].map((id): [string, ElementBounds] => [id, (data) => shapeBox(id, data)])),
+  ...Object.fromEntries([...SHAPE_TYPE_IDS, IMAGE_TYPE_ID, WALKTHROUGH_TYPE_ID].map((id): [string, ElementBounds] => [id, (data) => shapeBox(id, data)])),
   maze_area: mazeAreaBounds,
 };
+
+/** The box of one element's picture, `null` when it draws nothing or its type has no bounds. */
+export function elementBox(type: string, data: unknown, state: BoundsState, margin: () => ExportMargin): WorldBox | null {
+  return ELEMENT_BOUNDS[type]?.(data, state, margin) ?? null;
+}
 
 /** The outline of the element's own frame, as a closed polygon in world units: a text's turned frame, the box of any other
  *  element except a shape, which has no frame. `null` when the element draws nothing. It is what the canvas marks around the element selected in the list. */
@@ -94,12 +109,12 @@ function elementHit(element: CompositionElement, state: BoundsState, margin: () 
 }
 
 /** The top-most visible element of the active composition under a world point, or `null` when the point misses them all. Later
- *  elements draw above earlier ones, so the search runs from the end. A locked element can still be picked. */
+ *  elements draw above earlier ones, so the search runs from the end. A locked element is skipped, so what lies under it can be picked. */
 export function pickCompositionElement(state: BoundsState, margin: () => ExportMargin, p: { x: number; y: number }, tolerance: number): string | null {
   const elements = state.compositions.find((c) => c.id === state.activeCompositionId)?.elements ?? [];
   for (let i = elements.length - 1; i >= 0; i--) {
     const element = elements[i];
-    if (element.visible && elementHit(element, state, margin, p, tolerance)) return element.id;
+    if (element.visible && !element.locked && elementHit(element, state, margin, p, tolerance)) return element.id;
   }
   return null;
 }

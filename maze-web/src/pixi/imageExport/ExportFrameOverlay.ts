@@ -236,6 +236,26 @@ export class ExportFrameOverlay implements ViewportListener {
   }
 
 
+  /** The export sheet's box in world units for the active mode and output mode, whether or not its frame is shown; `null` with no
+   *  active mode or nothing to export. Digital: the canvas rect of `computeDigitalExportFit`; print: the sheet whose pixels map to
+   *  the world by `px = world * fit.scale + fit.x` (the same mapping `computeViewportFromPrintPlacement` inverts). */
+  getSheetWorldBox(): { minX: number; minY: number; maxX: number; maxY: number } | null {
+    const state = useMazeStore.getState();
+    if (state.activeRenderMode === null || state.nodes.length === 0) return null;
+    const { margin, basis } = this.resolveContent(state);
+    const settings = state.pngExportSettings;
+    if (settings.outputMode === "digital") {
+      const fit = computeDigitalExportFit(state.activeFieldConfig, activeFloorNodes(state), margin, settings.digital, basis);
+      if (fit.width <= 0 || fit.height <= 0) return null;
+      return { minX: fit.worldX, minY: fit.worldY, maxX: fit.worldX + fit.width / fit.scale, maxY: fit.worldY + fit.height / fit.scale };
+    }
+    const fit = computePrintExportFit(state.activeFieldConfig, activeFloorNodes(state), margin, settings.print, basis);
+    if (fit.sheetWidthPx <= 0 || fit.sheetHeightPx <= 0 || fit.scale <= 0) return null;
+    const minX = -fit.x / fit.scale;
+    const minY = -fit.y / fit.scale;
+    return { minX, minY, maxX: minX + fit.sheetWidthPx / fit.scale, maxY: minY + fit.sheetHeightPx / fit.scale };
+  }
+
   /** Digital canvas's world-space rect (`computeDigitalExportFit`'s `worldX`/`worldY` + size)
    * converted to screen space through the live viewport transform — recomputed fresh every call,
    * no cached/synced state (unlike the print frame, digital's canvas position is always exactly

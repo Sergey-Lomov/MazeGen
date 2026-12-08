@@ -4,6 +4,10 @@ import type { RenderModeId, ExportFormatId, PngExportSettings } from "../../stor
 import { Settings } from "lucide-react";
 import { Button } from "../Button";
 import { FlatIconButton } from "../FlatIconButton";
+import { ToggleRow } from "../ToggleRow";
+import { ConfirmModal } from "../ConfirmModal";
+import { AutoCompositionsInfoModal } from "./CompositionModals";
+import { matchesAutoCompositions } from "../../composition/floorCompositions";
 import { LoadIconButton } from "../LoadIconButton";
 import { SaveIconButton } from "../SaveIconButton";
 import { ui, inset, spacing } from "../../styles/theme";
@@ -11,6 +15,7 @@ import { Stack } from "../Layout";
 import { SidePanel } from "../SidePanel";
 import { ExportTopologyPanel } from "./ExportTopologyPanel";
 import { CompositionPanel } from "./CompositionPanel";
+import { CompositionsPanel } from "./CompositionsPanel";
 import { TeleportConnectorEditorPanel } from "./TeleportConnectorEditorPanel";
 import { RENDER_MODES, resolveRenderMode } from "./imageExportRegistry";
 import { EXPORT_FORMATS, resolveExportFormat } from "./exportFormatRegistry";
@@ -46,6 +51,11 @@ export function ImageExportFeature({ onExportPng, onFocusTeleportConnector = () 
   const presetInputRef = useRef<HTMLInputElement>(null);
   const compositionPanelOpen = useMazeStore((s) => s.compositionPanelOpen);
   const setCompositionPanelOpen = useMazeStore((s) => s.setCompositionPanelOpen);
+  const [compositionsPanelOpen, setCompositionsPanelOpen] = useState(false);
+  const autoCompositions = useMazeStore((s) => s.autoCompositions);
+  const setAutoCompositions = useMazeStore((s) => s.setAutoCompositions);
+  const [autoInfoOpen, setAutoInfoOpen] = useState(false);
+  const [autoConfirmOpen, setAutoConfirmOpen] = useState(false);
   const exportTopologyOpen = useMazeStore((s) => s.exportTopologyOpen);
   const teleportConnectorEdit = useMazeStore((s) => s.teleportConnectorEdit);
   const finishTeleportConnectorEdit = useMazeStore((s) => s.finishTeleportConnectorEdit);
@@ -54,6 +64,12 @@ export function ImageExportFeature({ onExportPng, onFocusTeleportConnector = () 
 
   // The Settings dialog belongs to one open panel: another panel, or none, starts with it closed.
   useEffect(() => { setRendererSettingsOpen(false); }, [openRenderModeSettings]);
+  // Auto compositions cannot be edited: their panels close when it is turned on.
+  useEffect(() => {
+    if (!autoCompositions) return;
+    setCompositionPanelOpen(false);
+    setCompositionsPanelOpen(false);
+  }, [autoCompositions, setCompositionPanelOpen]);
 
   // Opening the feature shows the active renderer's settings panel at once, unless a panel is already open.
   useEffect(() => {
@@ -115,6 +131,13 @@ export function ImageExportFeature({ onExportPng, onFocusTeleportConnector = () 
     });
   }
 
+  // Turning auto compositions on replaces the compositions: the user is asked first unless they already are the floors' ones.
+  function requestAutoCompositions(on: boolean) {
+    const state = useMazeStore.getState();
+    if (on && !matchesAutoCompositions(state, state.floors)) setAutoConfirmOpen(true);
+    else setAutoCompositions(on);
+  }
+
   const openMode = openRenderModeSettings ? resolveRenderMode(openRenderModeSettings) : null;
   // A stale openRenderModeSettings (e.g. a removed/renamed mode from a loaded project) resolves
   // to null just like "nothing open" — the panel simply doesn't render for it.
@@ -138,10 +161,27 @@ export function ImageExportFeature({ onExportPng, onFocusTeleportConnector = () 
       <Button
         variant="secondary"
         layoutStyle={{ width: "100%" }}
+        disabled={autoCompositions}
+        title={autoCompositions ? m["composition.auto_locked_tip"]() : undefined}
         onClick={() => setCompositionPanelOpen(true)}
       >
         {m["composition.title"]()}
       </Button>
+      <Button
+        variant="secondary"
+        layoutStyle={{ width: "100%" }}
+        disabled={autoCompositions}
+        title={autoCompositions ? m["composition.auto_locked_tip"]() : undefined}
+        onClick={() => setCompositionsPanelOpen(true)}
+      >
+        {m["composition.compositions_title"]()}
+      </Button>
+      <ToggleRow
+        label={m["composition.auto_label"]()}
+        checked={autoCompositions}
+        onChange={requestAutoCompositions}
+        info={() => setAutoInfoOpen(true)}
+      />
 
       <div style={{ borderTop: `1px solid ${ui.border.default}` }} />
 
@@ -180,6 +220,18 @@ export function ImageExportFeature({ onExportPng, onFocusTeleportConnector = () 
         onChange={handlePresetFileChange}
       />
 
+      {autoInfoOpen && <AutoCompositionsInfoModal onClose={() => setAutoInfoOpen(false)} />}
+      {autoConfirmOpen && (
+        <ConfirmModal
+          message={m["composition.confirm_auto_on"]()}
+          onConfirm={() => {
+            setAutoConfirmOpen(false);
+            setAutoCompositions(true);
+          }}
+          onCancel={() => setAutoConfirmOpen(false)}
+        />
+      )}
+
       {pendingDownload !== null && (
         <FileNameModal
           defaultBaseName={pendingDownload.defaultBaseName}
@@ -209,6 +261,7 @@ export function ImageExportFeature({ onExportPng, onFocusTeleportConnector = () 
       )}
 
       {compositionPanelOpen && <CompositionPanel />}
+      {compositionsPanelOpen && <CompositionsPanel onClose={() => setCompositionsPanelOpen(false)} />}
       {exportTopologyOpen && <ExportTopologyPanel />}
       {teleportConnectorEdit && <TeleportConnectorEditorPanel onClose={finishTeleportConnectorEdit} onFocusPath={onFocusTeleportConnector} />}
 

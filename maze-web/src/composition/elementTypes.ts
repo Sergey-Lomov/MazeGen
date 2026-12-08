@@ -3,6 +3,8 @@ import type { CompositionState } from "./compositionTypes";
 import type { MazeStore } from "../store/storeTypes";
 import { MAZE_AREA_TYPE_ID, validateMazeAreaData } from "./mazeAreaData";
 import { IMAGE_TYPE_ID, validateImageData } from "./imageData";
+import { WALKTHROUGH_TYPE_ID, defaultWalkthroughData, validateWalkthroughData } from "./walkthroughData";
+import { GRID_TYPE_ID, defaultGridData, gridElementName, validateGridData } from "./gridData";
 import { TEXT_TYPE_ID, defaultTextData, validateTextData } from "./textData";
 import {
   CIRCLE_TYPE_ID, CURVE_TYPE_ID, LINE_TYPE_ID, POLYGON_TYPE_ID, RECTANGLE_TYPE_ID, REGULAR_POLYGON_TYPE_ID,
@@ -113,8 +115,26 @@ export const IMAGE_TYPE: CompositionElementType = {
   needsInit: true,
 };
 
+/** The written solution of the maze as a table of symbols (GitHub issue #1103). */
+export const WALKTHROUGH_TYPE: CompositionElementType = {
+  id: WALKTHROUGH_TYPE_ID,
+  label: () => m["composition.type.walkthrough"](),
+  defaultName: (ordinal) => m["composition.element.default_name.walkthrough"]({ number: ordinal }),
+  createData: defaultWalkthroughData,
+  validateData: validateWalkthroughData,
+};
+
+/** The tessellation's grid as a background element (GitHub issue #1104). */
+export const GRID_TYPE: CompositionElementType = {
+  id: GRID_TYPE_ID,
+  label: () => m["composition.type.grid"](),
+  defaultName: gridElementName,
+  createData: defaultGridData,
+  validateData: validateGridData,
+};
+
 export const ELEMENT_TYPES: readonly CompositionElementType[] = [
-  TEXT_TYPE, LINE_TYPE, CURVE_TYPE, CIRCLE_TYPE, RECTANGLE_TYPE, REGULAR_POLYGON_TYPE, POLYGON_TYPE, IMAGE_TYPE, MAZE_AREA_TYPE,
+  TEXT_TYPE, LINE_TYPE, CURVE_TYPE, CIRCLE_TYPE, RECTANGLE_TYPE, REGULAR_POLYGON_TYPE, POLYGON_TYPE, IMAGE_TYPE, WALKTHROUGH_TYPE, GRID_TYPE, MAZE_AREA_TYPE,
 ];
 
 export function resolveElementType(id: string): CompositionElementType | null {

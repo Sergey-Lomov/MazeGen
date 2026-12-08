@@ -1,6 +1,7 @@
 import type { ProjectFileCompositions } from "./types";
 import type { Composition, CompositionElement } from "../../composition/compositionModel";
 import { resolveElementType } from "../../composition/elementTypes";
+import { readCompositionGrid } from "../../composition/compositionGrid";
 import { assertArray, assertBoolean, assertNumber, assertObject, assertString, assertUniqueIds } from "../../validation/validatePrimitives";
 
 function assertCounter(v: unknown, path: string): number {
@@ -28,7 +29,7 @@ function validateComposition(raw: unknown, path: string): Composition {
   const obj = assertObject(raw, path);
   const elements = assertArray(obj.elements, `${path}.elements`).map((e, i) => validateElement(e, `${path}.elements[${i}]`));
   assertUniqueIds(elements, (e) => e.id, "composition element id", `${path}.elements`);
-  return { id: assertString(obj.id, `${path}.id`), name: assertString(obj.name, `${path}.name`), elements };
+  return { id: assertString(obj.id, `${path}.id`), name: assertString(obj.name, `${path}.name`), elements, ...(obj.grid === undefined ? {} : { grid: readCompositionGrid(obj.grid) }) };
 }
 
 /** The project file's required `compositions` section (GitHub issue #1099): at least one composition, and an
@@ -47,5 +48,6 @@ export function validateCompositions(raw: unknown, path: string): ProjectFileCom
     activeCompositionId,
     nextCompositionNumber: assertCounter(obj.nextCompositionNumber, `${path}.nextCompositionNumber`),
     nextElementNumber: assertCounter(obj.nextElementNumber, `${path}.nextElementNumber`),
+    ...(obj.autoCompositions === undefined ? {} : { autoCompositions: assertBoolean(obj.autoCompositions, `${path}.autoCompositions`) }),
   };
 }

@@ -10,6 +10,9 @@ export interface MazeAreaData {
   area: number | null;
   /** Translation of the area's picture from where its cells lie on the floor, in the canvas's world units. */
   offset: { x: number; y: number };
+  /** The size of the area's frame, in world units; absent is the area's own box. The frame sits on the middle of the picture's box: the
+   *  area is drawn in its centre and the mode's background and grid fill the rest of the frame (GitHub issue #1104). */
+  frame?: { width: number; height: number };
 }
 
 export function validateMazeAreaData(raw: unknown, path: string): MazeAreaData {
@@ -21,5 +24,13 @@ export function validateMazeAreaData(raw: unknown, path: string): MazeAreaData {
     if (!Number.isInteger(area) || area < 0) throw new Error(`Expected ${path}.area to be null or a non-negative integer`);
   }
   const offset = assertObject(obj.offset, `${path}.offset`);
-  return { floorId, area, offset: { x: assertNumber(offset.x, `${path}.offset.x`), y: assertNumber(offset.y, `${path}.offset.y`) } };
+  const result: MazeAreaData = { floorId, area, offset: { x: assertNumber(offset.x, `${path}.offset.x`), y: assertNumber(offset.y, `${path}.offset.y`) } };
+  if (obj.frame !== undefined) {
+    const frame = assertObject(obj.frame, `${path}.frame`);
+    const width = assertNumber(frame.width, `${path}.frame.width`);
+    const height = assertNumber(frame.height, `${path}.frame.height`);
+    if (!(width > 0) || !(height > 0)) throw new Error(`Expected ${path}.frame to have a positive width and height`);
+    result.frame = { width, height };
+  }
+  return result;
 }

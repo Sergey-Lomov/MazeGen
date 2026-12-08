@@ -19,7 +19,7 @@ import { PostEditEntityDeleteDialog } from "../dialogs/PostEditEntityDeleteDialo
 import { PostEditEntityPickDialog } from "../dialogs/PostEditEntityPickDialog";
 import { PostEditConnectionSettingsDialog } from "../dialogs/PostEditConnectionSettingsDialog";
 import { PostEditResetDialog } from "../dialogs/PostEditResetDialog";
-import type { ToolGlyphKey } from "./toolGlyphs";
+import type { ToolGlyphKey } from "../../pixi/renderers/toolGlyphs";
 import * as m from "~/paraglide/messages";
 import type React from "react";
 import { postEditToolShortcut } from "../../pixi/toolShortcuts";

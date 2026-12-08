@@ -169,14 +169,15 @@ describe("text element (GitHub issue #1101)", () => {
 });
 
 describe("default composition", () => {
-  it("a new project holds one element: the whole first floor, named after it", async () => {
+  it("a new project holds a grid element and the whole first floor, named after it", async () => {
     const { useMazeStore } = await import("../store/mazeStore");
     const initial = useMazeStore.getInitialState();
     const floor = initial.floors[0];
     const elements = initial.compositions[0].elements;
-    expect(elements).toHaveLength(1);
-    expect(elements[0]).toMatchObject({ type: "maze_area", name: floor.title, visible: true, locked: false, data: { floorId: floor.id, area: null, offset: { x: 0, y: 0 } } });
-    expect(initial.nextElementNumber).toBe(2);
+    expect(elements).toHaveLength(2);
+    expect(elements[0]).toMatchObject({ type: "grid", visible: true, locked: false, data: { offset: { x: 0, y: 0 } } });
+    expect(elements[1]).toMatchObject({ type: "maze_area", name: floor.title, visible: true, locked: false, data: { floorId: floor.id, area: null, offset: { x: 0, y: 0 } } });
+    expect(initial.nextElementNumber).toBe(3);
   });
 });
 

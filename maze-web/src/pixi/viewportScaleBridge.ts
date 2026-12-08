@@ -42,3 +42,22 @@ export function setCellFocusApplier(fn: ((point: readonly [number, number]) => v
 export function focusCell(point: readonly [number, number]): void {
   cellFocusApplier?.(point);
 }
+
+/** The export sheet's box in world units, for the composition grid's "align to sheet" action. Same imperative bridge pattern: the
+ * grid section is far from `App`'s `MazeScene` and reads it only at the moment the button is pressed. */
+export interface SheetBox {
+  minX: number;
+  minY: number;
+  maxX: number;
+  maxY: number;
+}
+
+let sheetBoxGetter: (() => SheetBox | null) | null = null;
+
+export function setSheetBoxGetter(fn: (() => SheetBox | null) | null): void {
+  sheetBoxGetter = fn;
+}
+
+export function getSheetBox(): SheetBox | null {
+  return sheetBoxGetter ? sheetBoxGetter() : null;
+}
