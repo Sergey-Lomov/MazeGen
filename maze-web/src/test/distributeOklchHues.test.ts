@@ -12,11 +12,11 @@ describe("distributeOklchHues", () => {
     expect(distributeOklchHues(base, 4)[0]).toBe(base);
   });
 
-  it("spreads hue evenly and keeps lightness/chroma", () => {
+  it("spreads hue evenly, interleaved, and keeps lightness/chroma", () => {
     const baseH = colorToOklch(base).h;
     const out = distributeOklchHues(base, 4).map(colorToOklch);
     out.forEach((o, i) => {
-      const expected = (baseH + 90 * i) % 360;
+      const expected = (baseH + 90 * [0, 2, 1, 3][i]) % 360;
       const diff = Math.abs(((o.h - expected + 540) % 360) - 180);
       expect(diff).toBeLessThan(3);
       expect(Math.abs(o.l - 70)).toBeLessThan(1.5);
@@ -29,7 +29,7 @@ describe("distributeOklchHues", () => {
     const baseOklch = colorToOklch(vivid);
     const out = distributeOklchHues(vivid, 6).map(colorToOklch);
     out.forEach((o, i) => {
-      const expected = (baseOklch.h + 60 * i) % 360;
+      const expected = (baseOklch.h + 60 * [0, 2, 4, 1, 3, 5][i]) % 360;
       const diff = Math.abs(((o.h - expected + 540) % 360) - 180);
       expect(diff).toBeLessThan(3);
       expect(Math.abs(o.l - baseOklch.l)).toBeLessThan(1.5);
