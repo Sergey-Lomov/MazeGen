@@ -152,7 +152,7 @@ describe("grid layer pixel snapping", () => {
 
 describe("background grid pixel edge", () => {
   it("moves a stroke one world unit wide so its left edge is a whole pixel", async () => {
-    const { snapStrokeToPixelEdge } = await import("../pixi/imageExport/CompositionBackgroundGrid");
+    const { snapStrokeToPixelEdge } = await import("../pixi/renderers/GridRenderer");
     for (const [world, offset, scale] of [[20, 0.3, 1], [20, 7.77, 2.5], [-13.2, 100.4, 0.5]]) {
       const w = snapStrokeToPixelEdge(world, offset, scale);
       const left = w * scale + offset - scale / 2;
