@@ -52,7 +52,7 @@ Feature card `zones` (`FeatureId`), placed after Field and before Presets.
   over them each zone passing the toggles as a region (`RegionHighlightRenderer`). Zones are first
   cut to the field (`filterZonesToField`), so no cell outside it is drawn. A zone's colour comes from
   its position in the full zone list (`zoneColors`), so toggling never recolours. The scheme is the
-  glues' one (`distributeHueGroups`) but starts from its own base colour, `ZONE_HUE_BASE_COLOR` (`#2b965b`, green).
+  glues' one (`distributeHueGroups`, hues interleaved: wheel slots 1, 3, 5, 7, 2, 4, 6, 8) but starts from its own base colour, `ZONE_HUE_BASE_COLOR` (`#2b965b`, green).
 - Hover: the cell inspector text (`resolveCellInspection`) lists every zone holding the cell, in zone
   order, regardless of the toggles (`x:1, y:2 | Zone A, Zone B`; an unnamed zone shows as `#id`). A
   cell outside the field shows bare coordinates.
@@ -298,7 +298,8 @@ Web (`store/autoZones.ts`, `store/autoZoneSync.ts`):
   recolours manual ones. The auto zones are all known at once, so their palette is fitted to their number
   (`autoColorAmong`): up to three rounds of eight it is the plain glue palette; beyond that the rounds' lightness step
   shrinks (the farthest round stays within 30 lightness points of the base, so no zone turns white or black) and their
-  hue shift shrinks (no two rounds share hues). Manual zones keep the plain palette.
+  hue shift shrinks (no two rounds share hues). Within a round the hues are handed out interleaved (wheel slots
+  1, 3, 5, 7, 2, 4, 6, 8), so the first zones are not neighbours on the wheel. Manual zones keep the plain palette.
 - The list's grouping is kept per section (`zonesGrouping: { auto, manual }`), so the two sections group independently.
   Auto zones offer none / by floors / by types, manual zones none / by floors; both start at none.
 - Performance: the cells cross the wasm boundary as flat `Int32Array`s (marshalling small arrays cost more than the
