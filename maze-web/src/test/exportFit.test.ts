@@ -59,12 +59,6 @@ describe("computeDigitalExportFit — edge_to_edge", () => {
     expect(fit.overflow).toBe(false);
   });
 
-  it("contentWidth/contentHeight equal the canvas width/height (no fixed canvas to differ from)", () => {
-    const fit = computeDigitalExportFit(cfg, [{ id: 0, x: 0, y: 0 }], uniformMargin(TILE_SIZE / 2), edgeToEdgeSettings(1));
-    expect(fit.contentWidth).toBeCloseTo(fit.width);
-    expect(fit.contentHeight).toBeCloseTo(fit.height);
-  });
-
   it("a smaller margin produces a smaller canvas than a larger one for the same content", () => {
     const smallMargin = uniformMargin(1);
     const bigMargin = uniformMargin(TILE_SIZE);
@@ -130,7 +124,6 @@ describe("computeDigitalExportFit — fixed_size", () => {
     const settings: DigitalExportSettings = { scale: 100, canvasMode: "fixed_size", marginValue: 0, fixedWidth: 10, fixedHeight: 10 };
     const fit = computeDigitalExportFit(cfg, [{ id: 0, x: 0, y: 0 }], uniformMargin(TILE_SIZE / 2), settings);
     expect(fit.overflow).toBe(true);
-    expect(fit.contentWidth).toBeGreaterThan(fit.width);
   });
 
   it("does not flag overflow when content fits", () => {

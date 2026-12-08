@@ -280,11 +280,11 @@ describe("misc UI state setters", () => {
     const st = actions();
     st.setActiveRenderMode("vector_by_walls");
     st.setOpenRenderModeSettings("vector_by_walls");
-    st.setOpenExportFormatSettings("png");
-    st.setExportFormatSettingsCovered(true);
-    expect(useMazeStore.getState().exportFormatSettingsCovered).toBe(true);
-    st.setOpenExportFormatSettings(null);
-    expect(useMazeStore.getState().exportFormatSettingsCovered).toBe(false);
+    st.setOpenExportModeSettings("print");
+    st.setExportModeSettingsCovered(true);
+    expect(useMazeStore.getState().exportModeSettingsCovered).toBe(true);
+    st.setOpenExportModeSettings(null);
+    expect(useMazeStore.getState().exportModeSettingsCovered).toBe(false);
     st.setVectorByWallsSectionExpanded("a", true);
     st.setVectorByCorridorsSectionExpanded("b", true);
     st.setLinkIconVisibility("all");

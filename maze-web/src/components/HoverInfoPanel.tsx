@@ -22,9 +22,8 @@ export function HoverInfoPanel({ scene }: HoverInfoPanelProps) {
   // while the sheet layout is on screen.
   const isPrintSheetShown = useMazeStore((s) =>
     s.openCard === "image_export"
-    && s.openExportFormatSettings === "png"
-    && !s.exportFormatSettingsCovered
-    && s.pngExportSettings.outputMode === "print");
+    && s.openExportModeSettings === "print"
+    && !s.exportModeSettingsCovered);
 
   useEffect(() => {
     if (!scene) { setHover(null); return; }

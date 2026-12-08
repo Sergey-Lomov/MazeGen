@@ -8,6 +8,8 @@ import type {
   VerticalSettingsFields,
   VerticalDecorativeFields,
   PngExportSettings,
+  PngExportOutputMode,
+  PrintExportSettings,
   MarkerSettings,
   WaypointOpeningSettings,
   DirectionIndicatorGeometry,
@@ -458,3 +460,14 @@ export const DEFAULT_PNG_EXPORT_SETTINGS: PngExportSettings = {
   print: { density: "print_300", paperSize: "a4", customWidthMm: 210, customHeightMm: 297, orientation: "landscape", marginHMm: 5, marginVMm: 5, sizeMode: "min_side", scale: 1, scaleAutoFit: false, anchor: "center", offsetXMm: 0, offsetYMm: 0, mirror: false },
   cuts: { lines: {} },
 };
+
+/** The output mode the Export card opens with: print once the user has set up print (the print settings differ from the
+ *  defaults, e.g. the field was fitted to a sheet, or the sheet layout is shown on the field), otherwise the saved mode. */
+export function resolveInitialExportMode(
+  settings: Pick<PngExportSettings, "outputMode" | "print">,
+  showPaperLayout: boolean,
+): PngExportOutputMode {
+  const defaults = DEFAULT_PNG_EXPORT_SETTINGS.print;
+  const printTuned = showPaperLayout || (Object.keys(defaults) as (keyof PrintExportSettings)[]).some((key) => settings.print[key] !== defaults[key]);
+  return printTuned ? "print" : settings.outputMode;
+}

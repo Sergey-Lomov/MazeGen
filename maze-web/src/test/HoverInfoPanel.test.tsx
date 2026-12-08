@@ -19,8 +19,8 @@ afterEach(() => {
   cleanup();
   act(() => useMazeStore.setState({
     openCard: "basic_config",
-    openExportFormatSettings: initial.openExportFormatSettings,
-    exportFormatSettingsCovered: initial.exportFormatSettingsCovered,
+    openExportModeSettings: initial.openExportModeSettings,
+    exportModeSettingsCovered: initial.exportModeSettingsCovered,
     pngExportSettings: initial.pngExportSettings,
   }));
 });
@@ -28,8 +28,8 @@ afterEach(() => {
 function setExport(outputMode: "print" | "digital", over: Record<string, unknown> = {}) {
   act(() => useMazeStore.setState({
     openCard: "image_export",
-    openExportFormatSettings: "png",
-    exportFormatSettingsCovered: false,
+    openExportModeSettings: outputMode,
+    exportModeSettingsCovered: false,
     pngExportSettings: { ...initial.pngExportSettings, outputMode },
     ...over,
   }));
@@ -49,14 +49,14 @@ describe("HoverInfoPanel", () => {
     expect(screen.getByLabelText("Reset zoom to 100%")).toHaveTextContent("150%");
   });
 
-  it("shows the indicator in print mode when the format list is shown", () => {
-    setExport("print", { openExportFormatSettings: null });
+  it("shows the indicator in print mode when no settings panel is open", () => {
+    setExport("print", { openExportModeSettings: null });
     render(<HoverInfoPanel scene={scene()} />);
     expect(screen.getByLabelText("Reset zoom to 100%")).toHaveTextContent("150%");
   });
 
   it("shows the indicator in print mode when the settings panel is covered", () => {
-    setExport("print", { exportFormatSettingsCovered: true });
+    setExport("print", { exportModeSettingsCovered: true });
     render(<HoverInfoPanel scene={scene()} />);
     expect(screen.getByLabelText("Reset zoom to 100%")).toHaveTextContent("150%");
   });

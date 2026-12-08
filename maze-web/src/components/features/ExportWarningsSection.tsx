@@ -16,6 +16,32 @@ import { overrideProblem, emptyParamTargets } from "../../domain/zoneOverrides";
 import { ZoneIdChips } from "./ZoneProblemChips";
 import * as m from "~/paraglide/messages";
 
+/** What the warnings section lists and counts: the mode's warnings (colour ones optionally hidden), the zone overrides' own
+ *  problems, and the override problems (missing zones, empty parameters, conflicts). Shared with the card status. */
+export function useExportWarningsModel(
+  warnings: ExportWarning[],
+  zoneWarnings: { override: ExportZoneOverride; warnings: ExportWarning[] }[] | undefined,
+  showColorWarnings: boolean,
+) {
+  const visibleWarnings = showColorWarnings ? warnings : warnings.filter((warning) => !warning.id.includes("low_contrast"));
+  const showZoneProblems = useMazeStore((s) => s.showZoneProblems);
+  // A zone's own problem is one the list above does not already show: what the zone shares with the global settings is not its.
+  const shown = new Set(warnings.map((warning) => warning.id));
+  const zoneProblems = (zoneWarnings ?? []).flatMap(({ override, warnings: list }) => list
+    .filter((warning) => !shown.has(warning.id) && (showColorWarnings || !warning.id.includes("low_contrast")))
+    .map((warning) => ({ override, warning })));
+  // Zone overrides of the export parameters (GitHub issue #1040): one without zones, and values set differently on shared cells.
+  const overrides = useMazeStore((s) => s.exportZoneOverrides);
+  const zones = useMazeStore((s) => s.zones);
+  const groups = useMazeStore((s) => s.zoneGroups);
+  // The "show zone problems" switch hides every zone warning: the override ones (missing, empty, overlapping) as well.
+  const missingZones = showZoneProblems && overrides.some((o) => overrideProblem(o, zones, groups) === "missing");
+  const emptyParams = showZoneProblems ? emptyParamTargets(overrides, zones, groups, (o, path) => `${o.mode}:${path}`) : [];
+  const conflicts = showZoneProblems ? exportParamConflicts(overrides, zones, groups) : [];
+  const warningCount = visibleWarnings.length + zoneProblems.length + (missingZones ? 1 : 0) + emptyParams.length + conflicts.length;
+  return { visibleWarnings, zoneProblems, missingZones, emptyParams, conflicts, warningCount };
+}
+
 /** The bottom "Warnings" section both `VectorByWallsSettingsPanel` and
  *  `VectorByCorridorsSettingsPanel` render identically (GitHub issue #313 follow-up factoring out
  *  the exact copy-pasted divider+header+bubble-list block) — hidden entirely when `warnings` is
@@ -39,25 +65,11 @@ export function ExportWarningsSection({
   showColorWarnings: boolean;
   onShowColorWarningsChange: (show: boolean) => void;
 }) {
-  const visibleWarnings = showColorWarnings ? warnings : warnings.filter((warning) => !warning.id.includes("low_contrast"));
   const showZoneProblems = useMazeStore((s) => s.showZoneProblems);
   const setShowZoneProblems = useMazeStore((s) => s.setShowZoneProblems);
-  // A zone's own problem is one the list above does not already show: what the zone shares with the global settings is not its.
-  const shown = new Set(warnings.map((warning) => warning.id));
-  const zoneProblems = (zoneWarnings ?? []).flatMap(({ override, warnings: list }) => list
-    .filter((warning) => !shown.has(warning.id) && (showColorWarnings || !warning.id.includes("low_contrast")))
-    .map((warning) => ({ override, warning })));
-  // Zone overrides of the export parameters (GitHub issue #1040): one without zones, and values set differently on shared cells.
-  const overrides = useMazeStore((s) => s.exportZoneOverrides);
-  const zones = useMazeStore((s) => s.zones);
-  const groups = useMazeStore((s) => s.zoneGroups);
   const [conflictInfoOpen, setConflictInfoOpen] = useState(false);
-  // The "show zone problems" switch hides every zone warning: the override ones (missing, empty, overlapping) as well.
-  const missingZones = showZoneProblems && overrides.some((o) => overrideProblem(o, zones, groups) === "missing");
-  const emptyParams = showZoneProblems ? emptyParamTargets(overrides, zones, groups, (o, path) => `${o.mode}:${path}`) : [];
-  const conflicts = showZoneProblems ? exportParamConflicts(overrides, zones, groups) : [];
+  const { visibleWarnings, zoneProblems, missingZones, emptyParams, conflicts, warningCount } = useExportWarningsModel(warnings, zoneWarnings, showColorWarnings);
   const conflicting = conflicts.length;
-  const warningCount = visibleWarnings.length + zoneProblems.length + (missingZones ? 1 : 0) + emptyParams.length + conflicting;
   return (
     <>
       <SectionHeader

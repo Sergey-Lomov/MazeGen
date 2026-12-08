@@ -1,6 +1,5 @@
 ﻿import { TESSELLATION_UI } from "../domain/geometry/tessellationUi";
 import { zoneOverrideWarningCount } from "../domain/zoneOverrides";
-import { exportOverrideWarningCount } from "../store/exportZoneOverrides";
 import React, { useRef, useState } from "react";
 import { walkthroughWarnings } from "../composition/elementProblems";
 import { useShallow } from "zustand/react/shallow";
@@ -20,6 +19,9 @@ import { QualityFeature } from "./features/QualityFeature";
 import { GenerationFeature } from "./features/GenerationFeature";
 import { PostEditFeature } from "./features/PostEditFeature";
 import { AnalyticsFeature } from "./features/AnalyticsFeature";
+import { RenderingFeature } from "./features/RenderingFeature";
+import { useRenderingWarningCount } from "./features/RenderingWarningsSection";
+import { useExportCardWarningCount } from "./features/ExportWarningsCardSection";
 import { ImageExportFeature } from "./features/ImageExportFeature";
 import { resolveRenderMode } from "./features/imageExportRegistry";
 import { resolveIssue, isIssueEntirelyHidden } from "./issueRegistry";
@@ -175,17 +177,29 @@ export interface ImageExportCardData {
   comment: string;
 }
 
+export interface RenderingCardData {
+  status: FeatureStatus;
+  comment: string;
+}
+
 /// A stale/unknown activeRenderMode (e.g. a project file naming a since-removed mode — see
 /// `imageExportRegistry.ts`'s `resolveRenderMode`) falls back to the same "not selected" reading
 /// as `null` — never crashes, never silently pretends a mode is active.
-export function computeImageExportCard(hasNodes: boolean, resolvedRenderMode: { label: () => string } | null, zoneOverrideWarnings = 0, walkthroughWarningCount = 0): ImageExportCardData {
+/// The warning count is the one of the card's Warnings section (renderer parameters and export zone overrides, GitHub issue #1040).
+export function computeRenderingCard(hasNodes: boolean, resolvedRenderMode: { label: () => string } | null, warningCount = 0): RenderingCardData {
   if (!hasNodes) return { status: "unavailable", comment: m["status.post_edit_unavailable"]() };
   if (resolvedRenderMode === null) return { status: "warning", comment: m["status.render_mode_not_selected"]() };
-  // Export zone overrides (GitHub issue #1040): one with no zones left, or one setting a parameter differently on a shared cell.
-  // Solution walkthroughs that are not fully drawn (GitHub issue #1103).
-  const warnings = zoneOverrideWarnings + walkthroughWarningCount;
-  if (warnings > 0) return { status: "warning", comment: m["status.warnings_count"]({ count: warnings }) };
-  return { status: "set", comment: m["status.render_mode_active"]({ mode: resolvedRenderMode.label() }) };
+  if (warningCount > 0) return { status: "warning", comment: m["status.warnings_count"]({ count: warningCount }) };
+  return { status: "set", comment: m["status.renderer"]({ mode: resolvedRenderMode.label() }) };
+}
+
+/// The export needs a render mode as the rendering does. The warning count is the card's Warnings section plus the solution
+/// walkthroughs that are not fully drawn (GitHub issue #1103).
+export function computeImageExportCard(hasNodes: boolean, resolvedRenderMode: { label: () => string } | null, walkthroughWarningCount = 0): ImageExportCardData {
+  if (!hasNodes) return { status: "unavailable", comment: m["status.post_edit_unavailable"]() };
+  if (resolvedRenderMode === null) return { status: "warning", comment: m["status.render_mode_not_selected"]() };
+  if (walkthroughWarningCount > 0) return { status: "warning", comment: m["status.warnings_count"]({ count: walkthroughWarningCount }) };
+  return { status: "set", comment: m["status.renderer"]({ mode: resolvedRenderMode.label() }) };
 }
 
 /** Field-derived card state, selected as primitives: a cell edit replaces `floorFields`, and the panel
@@ -241,8 +255,6 @@ export function FeaturesPanel({ onRefit, onExportPng, onFocusTeleportConnector }
   const zones = useMazeStore((s) => s.zones);
   const zoneGroups = useMazeStore((s) => s.zoneGroups);
   const zoneOverrides = useMazeStore((s) => s.zoneOverrides);
-  const exportZoneOverrides = useMazeStore((s) => s.exportZoneOverrides);
-  const showZoneProblems = useMazeStore((s) => s.showZoneProblems);
   const zoneProblems = useMazeStore(selectZoneProblems);
   const presetConnections = useMazeStore((s) => s.presetConnections);
   const presetStart = useMazeStore((s) => s.presetStart);
@@ -264,6 +276,8 @@ export function FeaturesPanel({ onRefit, onExportPng, onFocusTeleportConnector }
   const activeRenderMode = useMazeStore((s) => s.activeRenderMode);
   const analyticsIssues = useMazeStore(useShallow(selectAnalyticsIssues));
   const walkthroughWarningTotal = useMazeStore((s) => walkthroughWarnings(s).length);
+  const renderingWarningTotal = useRenderingWarningCount();
+  const exportCardWarningTotal = useExportCardWarningCount();
   const showFullyPresetLockedIssues = useMazeStore((s) => s.showFullyPresetLockedIssues);
   const loadProject = useMazeStore((s) => s.loadProject);
 
@@ -371,7 +385,8 @@ export function FeaturesPanel({ onRefit, onExportPng, onFocusTeleportConnector }
   );
 
   const resolvedRenderMode = activeRenderMode !== null ? resolveRenderMode(activeRenderMode) : null;
-  const imageExportCard = computeImageExportCard(nodes.length > 0, resolvedRenderMode, showZoneProblems ? exportOverrideWarningCount(exportZoneOverrides, zones, zoneGroups) : 0, walkthroughWarningTotal);
+  const renderingCard = computeRenderingCard(nodes.length > 0, resolvedRenderMode, renderingWarningTotal);
+  const imageExportCard = computeImageExportCard(nodes.length > 0, resolvedRenderMode, exportCardWarningTotal + walkthroughWarningTotal);
 
   // No checks beats an unbounded repair loop — both are "warning", but having nothing to check
   // at all is the more fundamental gap, so its message takes priority when both are true.
@@ -472,6 +487,15 @@ export function FeaturesPanel({ onRefit, onExportPng, onFocusTeleportConnector }
         onOpen={() => handleToggle("analytics")}
       >
         <AnalyticsFeature />
+      </FeatureCard>
+      <FeatureCard
+        title={m["rendering.title"]()}
+        status={renderingCard.status}
+        comment={renderingCard.comment}
+        expanded={openCard === "rendering"}
+        onOpen={() => handleToggle("rendering")}
+      >
+        <RenderingFeature />
       </FeatureCard>
       <FeatureCard
         title={m["image_export.title"]()}

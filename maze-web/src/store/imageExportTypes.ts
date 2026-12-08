@@ -1085,18 +1085,18 @@ export interface ImageExportState {
    *  edges/nodes directly, since the highlighted geometry is recomputed from
    *  `computeVectorByWallsWarnings`'s own result rather than duplicated into the store. */
   hoveredExportWarningKey: string | null;
-  /** Which export format's settings panel is open as a `SidePanel`, or `null` if none — mirrors
-   * `openRenderModeSettings`'s role for the render-mode switcher, but for the format list below
-   * it. Independent state: opening one closes the other, since both share the same `SidePanel`
-   * portal slot (`ImageExportFeature.tsx`). */
-  openExportFormatSettings: ExportFormatId | null;
-  /** True while `openExportFormatSettings`'s `SidePanel` is covered by another `SidePanel` stacked
-   * on top of it (GitHub issue #629 follow-up) — the format settings panel is still logically open
-   * (`openExportFormatSettings` unchanged), just not the visible panel. Driven by
-   * `ImageExportFeature`'s `SidePanel.onTopChange`. `ExportFrameOverlay`'s on-canvas print-frame
-   * overlay reads this alongside `openExportFormatSettings === "png"` — it would otherwise keep
+  /** Which export mode's settings panel is open as a `SidePanel`, or `null` if none — mirrors
+   * `openRenderModeSettings`'s role for the render-mode switcher, but for the output modes of the Export card
+   * (`ImageExportFeature.tsx`). Independent state: opening one closes the other, since both share the same
+   * `SidePanel` portal slot. */
+  openExportModeSettings: PngExportOutputMode | null;
+  /** True while `openExportModeSettings`'s `SidePanel` is covered by another `SidePanel` stacked
+   * on top of it (GitHub issue #629 follow-up) — the mode settings panel is still logically open
+   * (`openExportModeSettings` unchanged), just not the visible panel. Driven by
+   * `ImageExportFeature`'s `SidePanel.onTopChange`. `ExportFrameOverlay`'s on-canvas frame
+   * overlay reads this alongside `openExportModeSettings` — it would otherwise keep
    * drawing the frame/dimming for a panel the user can no longer see or act on. */
-  exportFormatSettingsCovered: boolean;
+  exportModeSettingsCovered: boolean;
   /** The export topology panel (GitHub issue #859) is open: the canvas shows the active floor's glues
    * and cut lines and lets the manual cut lines be dragged. */
   exportTopologyOpen: boolean;
@@ -1123,8 +1123,8 @@ export interface ImageExportActions {
   /** Writes the renderer-independent paths to both display modes in one transaction. */
   setManualTeleportConnectorPaths: (paths: Record<string, import("../domain/renderers/teleportConnectorManual").ManualTeleportConnectorPath>) => void;
   setOpenRenderModeSettings: (mode: RenderModeId | null) => void;
-  setOpenExportFormatSettings: (format: ExportFormatId | null) => void;
-  setExportFormatSettingsCovered: (covered: boolean) => void;
+  setOpenExportModeSettings: (mode: PngExportOutputMode | null) => void;
+  setExportModeSettingsCovered: (covered: boolean) => void;
   setExportTopologyOpen: (open: boolean) => void;
   setPngOutputMode: (mode: PngExportOutputMode) => void;
   setDigitalScale: (scale: number) => void;

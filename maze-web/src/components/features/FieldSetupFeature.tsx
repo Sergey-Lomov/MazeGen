@@ -211,14 +211,6 @@ export function FieldSetupFeature() {
           {renderShapeSelect()}
           {renderParams()}
           <SmoothingToggleRow customEditor={isCustom} />
-          <Button
-            variant="secondary"
-            disabled={fieldEditLocked}
-            layoutStyle={{ width: "100%", marginTop: spacing.itemGap }}
-            onClick={() => setPrintSizingDialogOpen(true)}
-          >
-            {m["field.print_sizing.open"]()}
-          </Button>
         </>
       )}
       {isCustom && (
@@ -246,47 +238,64 @@ export function FieldSetupFeature() {
             <span style={styles.originLabel}>{m["field.show_origin"]()}</span>
             <Switch checked={showFieldOrigin} onChange={setShowFieldOrigin} />
           </div>
+        </>
+      )}
+      {/* The full-width buttons sit tight together, as on the Zones card. */}
+      <Stack gap="itemGap">
+        {!isCustom && (
           <Button
             variant="secondary"
             disabled={fieldEditLocked}
-            layoutStyle={{ width: "100%", marginTop: spacing.itemGap }}
-            onClick={() => {
-              setTopologyPanelOpen(true);
-            }}
+            layoutStyle={{ width: "100%" }}
+            onClick={() => setPrintSizingDialogOpen(true)}
           >
-            {m["topology.open"]()}
+            {m["field.print_sizing.open"]()}
           </Button>
-          <Button
-            variant="secondary"
-            disabled={fieldEditLocked || !hasFieldPoints || !translateAvailable}
-            layoutStyle={{ width: "100%", marginTop: spacing.itemGap }}
-            onClick={centerFieldPoints}
-          >
-            {m["field.center"]()}
-          </Button>
-        </>
-      )}
-      {isCustom && topologyPanelOpen && <TopologyPanel onClose={() => setTopologyPanelOpen(false)} />}
-      <Button
-        variant="secondary"
-        layoutStyle={{ width: "100%", marginTop: spacing.itemGap }}
-        onClick={() => {
-          setFloorsPanelOpen(true);
-        }}
-      >
-        {m["floors.title"]()}
-      </Button>
-      {floorsPanelOpen && <FloorsPanel onClose={() => setFloorsPanelOpen(false)} />}
-      {isCustom && (
+        )}
+        {isCustom && (
+          <>
+            <Button
+              variant="secondary"
+              disabled={fieldEditLocked}
+              layoutStyle={{ width: "100%" }}
+              onClick={() => {
+                setTopologyPanelOpen(true);
+              }}
+            >
+              {m["topology.open"]()}
+            </Button>
+            <Button
+              variant="secondary"
+              disabled={fieldEditLocked || !hasFieldPoints || !translateAvailable}
+              layoutStyle={{ width: "100%" }}
+              onClick={centerFieldPoints}
+            >
+              {m["field.center"]()}
+            </Button>
+          </>
+        )}
         <Button
-          variant="destructive"
-          disabled={fieldEditLocked}
-          layoutStyle={{ width: "100%", marginTop: spacing.itemGap }}
-          onClick={handleClearField}
+          variant="secondary"
+          layoutStyle={{ width: "100%" }}
+          onClick={() => {
+            setFloorsPanelOpen(true);
+          }}
         >
-          {m["field.clear"]()}
+          {m["floors.title"]()}
         </Button>
-      )}
+        {isCustom && (
+          <Button
+            variant="destructive"
+            disabled={fieldEditLocked}
+            layoutStyle={{ width: "100%" }}
+            onClick={handleClearField}
+          >
+            {m["field.clear"]()}
+          </Button>
+        )}
+      </Stack>
+      {isCustom && topologyPanelOpen && <TopologyPanel onClose={() => setTopologyPanelOpen(false)} />}
+      {floorsPanelOpen && <FloorsPanel onClose={() => setFloorsPanelOpen(false)} />}
       {confirmPending !== null && (
         <ConfirmModal
           message={confirmMessages[confirmPending]}

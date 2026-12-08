@@ -3,6 +3,7 @@ import { Container, Graphics } from "pixi.js";
 import { floorIdsWithCut } from "./exportContent";
 import { useMazeStore } from "../../store/mazeStore";
 import { liveState, type StateSource } from "../floorView";
+import type { ModeRendererCard } from "./modeRendererCard";
 import { LABEL_FONT_LOADED_EVENT } from "../../domain/renderers/fontChoice";
 import { CellFillRenderer } from "../renderers/CellFillRenderer";
 import { WallRenderer } from "../renderers/WallRenderer";
@@ -369,7 +370,7 @@ export class VectorByWallsRenderer {
   private unsubscribe: (() => void) | null = null;
   private readonly rerenderLoadedFont = () => {
     const state = this.source();
-    if (state.openCard === "image_export") this.renderAll(state);
+    if (state.openCard === this.card) this.renderAll(state);
   };
 
   private geometryCache: {
@@ -395,7 +396,7 @@ export class VectorByWallsRenderer {
     verticalConnectionMarkers: VerticalConnectionMarker[];
   } | null = null;
 
-  constructor(root: Container, private readonly source: StateSource = liveState) {
+  constructor(root: Container, private readonly source: StateSource = liveState, private readonly card: ModeRendererCard = "image_export") {
     window.addEventListener(LABEL_FONT_LOADED_EVENT, this.rerenderLoadedFont);
     this.backgroundGrid = new BackgroundGridLayer(root);
     const container = this.backgroundGrid.content;
@@ -449,7 +450,7 @@ export class VectorByWallsRenderer {
     // Inside the warning highlight container (shown with the renderer): above the boundary highlight, below the connector shapes.
     const coordinateWarningContainer = new Container();
     this.warningHighlightContainer.addChildAt(coordinateWarningContainer, 1);
-    this.coordinateWarning = new CoordinateWarningHighlight(coordinateWarningContainer, (state) => state.openCard === "image_export");
+    this.coordinateWarning = new CoordinateWarningHighlight(coordinateWarningContainer, (state) => state.openCard === this.card);
 
     this.syncVisibility(this.source());
     this.subscribe();
@@ -479,9 +480,9 @@ export class VectorByWallsRenderer {
         state.zoneGroups !== prev.zoneGroups;
 
       const settingsChanged = state.vectorByWallsSettings !== prev.vectorByWallsSettings;
-      if ((dataChanged || settingsChanged) && state.openCard === "image_export") {
+      if ((dataChanged || settingsChanged) && state.openCard === this.card) {
         this.renderAll(state);
-      } else if ((state.hoveredExportWarningKey !== prev.hoveredExportWarningKey || state.hoveredTeleportNodeIds !== prev.hoveredTeleportNodeIds || state.hoveredTeleportCells !== prev.hoveredTeleportCells) && state.openCard === "image_export") {
+      } else if ((state.hoveredExportWarningKey !== prev.hoveredExportWarningKey || state.hoveredTeleportNodeIds !== prev.hoveredTeleportNodeIds || state.hoveredTeleportCells !== prev.hoveredTeleportCells) && state.openCard === this.card) {
         this.renderWarningHighlight(state);
       }
 
@@ -490,7 +491,7 @@ export class VectorByWallsRenderer {
   }
 
   private syncVisibility(state: ReturnType<typeof useMazeStore.getState>): void {
-    const visible = state.openCard === "image_export";
+    const visible = state.openCard === this.card;
     this.backgroundGrid.setVisible(visible);
     this.floorContainer.visible = visible;
     this.closedCellsContainer.visible = visible;
@@ -513,7 +514,7 @@ export class VectorByWallsRenderer {
     this.viewport = { x, y, w, h, scale };
     this.backgroundGrid.onViewportChanged(this.viewport);
     const state = this.source();
-    if (state.openCard === "image_export") {
+    if (state.openCard === this.card) {
       this.backgroundGrid.render(state.vectorByWallsSettings, state.activeFieldConfig);
       this.innerGridContainer.visible = state.vectorByWallsSettings.showInnerGrid;
       // Hidden content (the backdrop pass of a cut sheet) needs no grid of its own.
@@ -529,7 +530,7 @@ export class VectorByWallsRenderer {
    *  first (not gated on `openCard === "image_export"` the way the store-subscription path is) —
    *  that gate exists purely as a perf optimization for the *on-screen* instance (skip re-rendering
    *  geometry nobody can see while its own card is closed), but a caller reading this margin needs
-   *  correct bounds regardless of whether the card happens to be open: `PngExportSettingsPanel`'s
+   *  correct bounds regardless of whether the card happens to be open: the export settings panels'
    *  own throwaway measurement-only instance, or any renderer queried before its card was ever
    *  opened, would otherwise measure stale/empty containers and silently return a garbage margin.
    *  Cheap to always do — pure geometry recording, no GPU/canvas work happens until an actual

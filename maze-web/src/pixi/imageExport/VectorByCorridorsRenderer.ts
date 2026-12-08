@@ -3,6 +3,7 @@ import { Container, Graphics, type GraphicsContext } from "pixi.js";
 import { floorIdsWithCut } from "./exportContent";
 import { useMazeStore } from "../../store/mazeStore";
 import { liveState, type StateSource } from "../floorView";
+import type { ModeRendererCard } from "./modeRendererCard";
 import { buildCorridorSegments, shortestCorridorFaceAcrossFloors, buildMazeMarkers, buildTeleportEdges, buildTeleportFloorInputs, buildSplitPassages, maxSplitNodeCount, selectFloorScopedMaze, selectNodeLevelResolver, selectVerticalPassagePairSet, buildVerticalConnectionMarkers, buildMarkerIndexLabels, markerIndexPlateFootprint, buildTeleportAvoidanceWaypoints, type CorridorSegment } from "../../domain/selectors/mazeSelectors";
 import { LABEL_FONT_LOADED_EVENT } from "../../domain/renderers/fontChoice";
 import type { ElevatorBadgeObstacle } from "../renderers/elevatorBadgeLayout";
@@ -142,7 +143,7 @@ export class VectorByCorridorsRenderer implements ModeRenderer {
   private unsubscribe: (() => void) | null = null;
   private readonly rerenderLoadedFont = () => {
     const state = this.source();
-    if (state.openCard === "image_export") this.renderAll(state);
+    if (state.openCard === this.card) this.renderAll(state);
   };
 
   private geometryCache: {
@@ -184,7 +185,7 @@ export class VectorByCorridorsRenderer implements ModeRenderer {
   /** Contour tile shapes by key, kept across rebuilds so an edit only builds shapes it hasn't seen. */
   private readonly contourShapeCache: CorridorShapeCache = new Map();
 
-  constructor(root: Container, private readonly source: StateSource = liveState) {
+  constructor(root: Container, private readonly source: StateSource = liveState, private readonly card: ModeRendererCard = "image_export") {
     window.addEventListener(LABEL_FONT_LOADED_EVENT, this.rerenderLoadedFont);
     this.backgroundGrid = new BackgroundGridLayer(root);
     this.glueTabRenderer = new GlueTabRenderer(this.backgroundGrid.glueTabs);
@@ -244,7 +245,7 @@ export class VectorByCorridorsRenderer implements ModeRenderer {
     // Inside the warning highlight container (shown with the renderer): above the boundary highlight, below the connector shapes.
     const coordinateWarningContainer = new Container();
     this.warningHighlightContainer.addChildAt(coordinateWarningContainer, 1);
-    this.coordinateWarning = new CoordinateWarningHighlight(coordinateWarningContainer, (state) => state.openCard === "image_export");
+    this.coordinateWarning = new CoordinateWarningHighlight(coordinateWarningContainer, (state) => state.openCard === this.card);
 
     this.syncVisibility(this.source());
     this.subscribe();
@@ -274,9 +275,9 @@ export class VectorByCorridorsRenderer implements ModeRenderer {
         state.exportZoneOverrides !== prev.exportZoneOverrides ||
         state.zones !== prev.zones ||
         state.zoneGroups !== prev.zoneGroups;
-      if ((dataChanged || settingsChanged) && state.openCard === "image_export") {
+      if ((dataChanged || settingsChanged) && state.openCard === this.card) {
         this.renderAll(state);
-      } else if ((state.hoveredExportWarningKey !== prev.hoveredExportWarningKey || state.hoveredTeleportNodeIds !== prev.hoveredTeleportNodeIds || state.hoveredTeleportCells !== prev.hoveredTeleportCells) && state.openCard === "image_export") {
+      } else if ((state.hoveredExportWarningKey !== prev.hoveredExportWarningKey || state.hoveredTeleportNodeIds !== prev.hoveredTeleportNodeIds || state.hoveredTeleportCells !== prev.hoveredTeleportCells) && state.openCard === this.card) {
         this.renderWarningHighlight(state);
       }
 
@@ -285,7 +286,7 @@ export class VectorByCorridorsRenderer implements ModeRenderer {
   }
 
   private syncVisibility(state: ReturnType<typeof useMazeStore.getState>): void {
-    const visible = state.openCard === "image_export";
+    const visible = state.openCard === this.card;
     this.backgroundGrid.setVisible(visible);
     this.corridorsContainer.visible = visible;
     this.splitLines.visible = visible;
@@ -306,7 +307,7 @@ export class VectorByCorridorsRenderer implements ModeRenderer {
     this.viewport = { x, y, w, h, scale };
     this.backgroundGrid.onViewportChanged(this.viewport);
     const state = this.source();
-    if (state.openCard === "image_export") {
+    if (state.openCard === this.card) {
       this.backgroundGrid.render(state.vectorByCorridorsSettings, state.activeFieldConfig);
     }
   }

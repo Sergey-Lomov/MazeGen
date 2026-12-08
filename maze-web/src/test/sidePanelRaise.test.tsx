@@ -39,7 +39,7 @@ describe("replace mode closes every other panel (GitHub issue #1111)", () => {
     const closeFormat = vi.fn();
     render(
       <>
-        <SidePanel title="Format" stackKey="image-export-format" onClose={closeFormat}>format content</SidePanel>
+        <SidePanel title="Format" stackKey="image-export-mode" onClose={closeFormat}>format content</SidePanel>
         <SidePanel title="Edit" stackKey="zone-edit" onClose={vi.fn()}>edit content</SidePanel>
       </>,
     );

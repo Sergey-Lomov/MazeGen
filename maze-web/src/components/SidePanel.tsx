@@ -100,7 +100,7 @@ interface Props {
    *  mount" branch. Lets a panel react to being covered by another `SidePanel` (or uncovered again)
    *  without that other panel knowing anything about it: e.g. `ManageSplitNodesDialog` clears its
    *  on-canvas cell outline while covered (the outline would otherwise keep showing for whatever
-   *  covered it), `PngExportSettingsPanel` hides its print-frame canvas overlay the same way. Called
+   *  covered it), the Export card hides its on-canvas frame overlay the same way. Called
    *  from a `useEffect` (after paint), not the `useLayoutEffect` the stack itself updates on — a
    *  caller's reaction here (e.g. a store write) is ordinary app state, not layout. */
   onTopChange?: (isTop: boolean) => void;

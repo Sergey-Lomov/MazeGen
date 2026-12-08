@@ -225,25 +225,21 @@ export function resolveExportWarningDescription(
 }
 
 /** PNG canvas-fit warnings — resolved separately, by the specific `png_*` id, for
- *  `PngOverflowWarningBubble`/`PngFitWarningBubble` (`PngExportSettingsPanel.tsx`), which build
+ *  `PngOverflowWarningBubble`/`PngFitWarningBubble` (`DigitalExportSettingsPanel`/`PrintExportSettingsPanel` results, shown by `ExportWarningsCardSection`), which build
  *  their `ExportWarning` on the fly rather than going through `computeVectorByWallsWarnings`.
- *  `png_content_overflows_canvas` (digital mode) carries a fill-percentage parameter; the print
- *  mode ids (`png_content_clips_sheet`/`png_content_in_margin_zone`) are plain yes/no facts about
- *  the current placement and carry no parameter. */
+ *  All of them are plain yes/no facts about the current placement and carry no parameter. */
 export type PngOverflowWarningId = "png_content_overflows_canvas";
 export type PngFitWarningId = "png_content_clips_sheet" | "png_content_in_margin_zone";
 
-export function resolvePngExportWarningMessage(id: PngOverflowWarningId, percent: number): string {
-  const p = { percent: String(Math.round(percent)) };
+export function resolvePngExportWarningMessage(id: PngOverflowWarningId): string {
   switch (id) {
-    case "png_content_overflows_canvas": return m["image_export.format.png.warning_overflows_canvas"](p);
+    case "png_content_overflows_canvas": return m["image_export.format.png.warning_overflows_canvas"]();
   }
 }
 
-export function resolvePngExportWarningDescription(id: PngOverflowWarningId, percent: number): string {
-  const p = { percent: String(Math.round(percent)) };
+export function resolvePngExportWarningDescription(id: PngOverflowWarningId): string {
   switch (id) {
-    case "png_content_overflows_canvas": return m["image_export.format.png.warning_overflows_canvas_description"](p);
+    case "png_content_overflows_canvas": return m["image_export.format.png.warning_overflows_canvas_description"]();
   }
 }
 

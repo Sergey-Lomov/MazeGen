@@ -26,7 +26,7 @@ export const PANEL_OPENING_ACTIONS: PanelOpeningAction[] = [
   { name: "setVertexSettingsPanelOpen", keys: whenOpened("vertex-based-settings") },
   { name: "setExportTopologyOpen", keys: whenOpened("image-export-topology") },
   { name: "setOpenRenderModeSettings", keys: whenNotNull("image-export-render-mode") },
-  { name: "setOpenExportFormatSettings", keys: whenNotNull("image-export-format") },
+  { name: "setOpenExportModeSettings", keys: whenNotNull("image-export-mode") },
   { name: "setCompositionPanelOpen", keys: whenOpened("composition") },
   { name: "setPostEditChangesOpen", keys: whenOpened("post-edit-changes") },
   { name: "setPostEditFocusedPoint", keys: whenNotNull("post-edit-split-nodes") },

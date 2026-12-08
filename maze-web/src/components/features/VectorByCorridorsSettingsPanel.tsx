@@ -16,14 +16,13 @@ import { CollapsibleSubGroup } from "./CollapsibleSubGroup";
 import { MarkerIndexSection } from "./MarkerIndexSection";
 import { FloorLabelSection } from "./FloorLabelSection";
 import { TeleportSettingsSection } from "./TeleportSettingsSection";
-import { useExportPanelModel, useZoneCorridorsWarnings } from "./useExportPanelModel";
+import { useExportPanelModel } from "./useExportPanelModel";
 import { SharedStyleSection, RendererSettingsDialog } from "./SharedStyleSection";
 import type { RenderModeSettingsPanelProps } from "./imageExportRegistry";
 import { TopologySettingsSection } from "./TopologySettingsSection";
 import { DEFAULT_VECTOR_BY_CORRIDORS_SETTINGS as D } from "../../store/slices/imageExportDefaults";
 import { VECTOR_BY_CORRIDORS_PARAM_REGISTRY } from "../../store/parameterLinksRegistry";
 import { computeVectorByCorridorsWarningsAcrossFloors } from "../../pixi/selectors/exportWarnings";
-import { ExportWarningsSection } from "./ExportWarningsSection";
 import { splitSlotColor } from "../../domain/colorUtils";
 import { canvas } from "../../domain/colorTokens";
 import { TILE_SIZE } from "../../domain/constants";
@@ -62,9 +61,6 @@ export function VectorByCorridorsSettingsPanel({ settingsOpen = false, onSetting
   const globalSettings = useMazeStore((s) => s.vectorByCorridorsSettings);
   const zone = useZoneRowContext("corridors", settings.links);
   const otherOverrides = useOtherContextOverrides("corridors");
-  const zoneWarnings = useZoneCorridorsWarnings();
-  const showColorWarnings = useMazeStore((s) => s.showColorWarnings);
-  const setShowColorWarnings = useMazeStore((s) => s.setShowColorWarnings);
   const setBackground = useMazeStore((s) => s.setVectorByCorridorsBackground);
   const setShowGrid = useMazeStore((s) => s.setVectorByCorridorsShowGrid);
   const setGridColor = useMazeStore((s) => s.setVectorByCorridorsGridColor);
@@ -160,7 +156,7 @@ export function VectorByCorridorsSettingsPanel({ settingsOpen = false, onSetting
   const badgeTextPriority = [PC.elevatorBadgeFill.at(settings.elevatorBadges.fillColor), PC.elevatorBadgeBorder.at(settings.elevatorBadges.borderColor), ...vElevator, ...vTailBg];
 
   const {
-    floors, activeFloorId, exportWarnings, textFit, teleportGroups, teleportCollisionKeys, maxSplit,
+    floors, activeFloorId, textFit, teleportGroups, teleportCollisionKeys, maxSplit,
     colorVisibility, gate, activePaths, globalActivePaths,
   } = useExportPanelModel(settings, VECTOR_BY_CORRIDORS_PARAM_REGISTRY, "corridors", computeVectorByCorridorsWarningsAcrossFloors, globalSettings);
 
@@ -170,14 +166,6 @@ export function VectorByCorridorsSettingsPanel({ settingsOpen = false, onSetting
     <TextFitContextProvider value={textFit}>
     <div style={styles.root}>
       <ExportZoneContextBar mode="corridors" />
-      <ExportWarningsSection
-        warnings={exportWarnings}
-        zoneWarnings={zoneWarnings}
-        expanded={isExpanded("warnings")}
-        onToggle={() => toggleSection("warnings")}
-        showColorWarnings={showColorWarnings}
-        onShowColorWarningsChange={setShowColorWarnings}
-      />
 
       {settingsOpen && (
         <RendererSettingsDialog

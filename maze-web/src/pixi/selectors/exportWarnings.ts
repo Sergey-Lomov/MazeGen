@@ -70,7 +70,7 @@ export type ExportWarningId =
    *  reaches a corridor segment that does not belong to the marker's own node. */
   | "marker_extension_hits_corridor"
   /** PNG export canvas-fit warnings (not maze-content geometry) — built locally by
-   *  `PngExportSettingsPanel` from `computeDigitalExportFit`/`computePrintExportFit`'s own result,
+   *  `ExportWarningsCardSection` from `computeDigitalExportFit`/`computePrintExportFit`'s own result,
    *  not through `computeVectorByWallsWarnings`. Carry no `nodes`/`edges` (canvas-level, not
    *  per-cell). */
   | "png_content_overflows_canvas"

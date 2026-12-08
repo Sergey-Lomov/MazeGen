@@ -4,6 +4,7 @@ import {
   computeAnalyticsCard,
   computeGenerationCard,
   computeImageExportCard,
+  computeRenderingCard,
   presetConnectionsSubtitle,
   zonesSubtitle,
   computeZonesCard,
@@ -207,6 +208,38 @@ describe("computeImageExportCard", () => {
     // file saved with a since-removed mode) — the card must read as "not selected", not throw.
     const card = computeImageExportCard(true, null);
     expect(card.status).toBe("warning");
+  });
+});
+
+describe("computeImageExportCard warnings", () => {
+  it("warns with the walkthrough warning count (GitHub issue #1103)", () => {
+    const card = computeImageExportCard(true, { label: () => "Vector by walls" }, 2);
+    expect(card.status).toBe("warning");
+    expect(card.comment).toBe(m["status.warnings_count"]({ count: 2 }));
+  });
+});
+
+describe("computeRenderingCard (GitHub issue #1121)", () => {
+  const mode = { label: () => "Vector by walls" };
+
+  it("is unavailable without a maze", () => {
+    expect(computeRenderingCard(false, mode).status).toBe("unavailable");
+  });
+
+  it("warns while no render mode is selected", () => {
+    expect(computeRenderingCard(true, null).status).toBe("warning");
+  });
+
+  it("warns with the export zone override warning count", () => {
+    const card = computeRenderingCard(true, mode, 3);
+    expect(card.status).toBe("warning");
+    expect(card.comment).toBe(m["status.warnings_count"]({ count: 3 }));
+  });
+
+  it("is set and names the active mode", () => {
+    const card = computeRenderingCard(true, mode);
+    expect(card.status).toBe("set");
+    expect(card.comment).toContain("Vector by walls");
   });
 });
 

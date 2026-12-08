@@ -9,7 +9,6 @@ import { TextFitContextProvider } from "./TextFitContext";
 import { splitSlotColor } from "../../domain/colorUtils";
 import { canvas } from "../../domain/colorTokens";
 import { computeVectorByWallsWarningsAcrossFloors } from "../../pixi/selectors/exportWarnings";
-import { ExportWarningsSection } from "./ExportWarningsSection";
 import { ExportZoneContextBar, useEffectiveWallsSettings, useOtherContextOverrides, useZoneRowContext } from "./ExportZoneOverrides";
 import { SizeAdaptationRow } from "./SizeAdaptationRow";
 import { MarkerSettingsGroup, markerShapeSelectOptions } from "./MarkerSettingsGroup";
@@ -21,7 +20,7 @@ import { CollapsibleSubGroup } from "./CollapsibleSubGroup";
 import { MarkerIndexSection } from "./MarkerIndexSection";
 import { FloorLabelSection } from "./FloorLabelSection";
 import { TeleportSettingsSection } from "./TeleportSettingsSection";
-import { useExportPanelModel, useZoneWallsWarnings } from "./useExportPanelModel";
+import { useExportPanelModel } from "./useExportPanelModel";
 import { SharedStyleSection, RendererSettingsDialog } from "./SharedStyleSection";
 import type { RenderModeSettingsPanelProps } from "./imageExportRegistry";
 import { TopologySettingsSection } from "./TopologySettingsSection";
@@ -62,9 +61,6 @@ export function VectorByWallsSettingsPanel({ settingsOpen = false, onSettingsClo
   const globalSettings = useMazeStore((s) => s.vectorByWallsSettings);
   const zone = useZoneRowContext("walls", settings.links);
   const otherOverrides = useOtherContextOverrides("walls");
-  const showColorWarnings = useMazeStore((s) => s.showColorWarnings);
-  const zoneWarnings = useZoneWallsWarnings();
-  const setShowColorWarnings = useMazeStore((s) => s.setShowColorWarnings);
   const setBackground = useMazeStore((s) => s.setVectorByWallsBackground);
   const setShowGrid = useMazeStore((s) => s.setVectorByWallsShowGrid);
   const setGridColor = useMazeStore((s) => s.setVectorByWallsGridColor);
@@ -112,7 +108,7 @@ export function VectorByWallsSettingsPanel({ settingsOpen = false, onSettingsClo
   const removeLink = useMazeStore((s) => s.removeVectorByWallsLink);
 
   const {
-    floors, activeFloorId, exportWarnings, textFit, teleportGroups, teleportCollisionKeys, maxSplit,
+    floors, activeFloorId, textFit, teleportGroups, teleportCollisionKeys, maxSplit,
     colorVisibility, gate, activePaths, globalActivePaths,
   } = useExportPanelModel(settings, VECTOR_BY_WALLS_PARAM_REGISTRY, "walls", computeVectorByWallsWarningsAcrossFloors, globalSettings);
 
@@ -179,14 +175,6 @@ export function VectorByWallsSettingsPanel({ settingsOpen = false, onSettingsClo
     <TextFitContextProvider value={textFit}>
     <div style={styles.root}>
       <ExportZoneContextBar mode="walls" />
-      <ExportWarningsSection
-        warnings={exportWarnings}
-        zoneWarnings={zoneWarnings}
-        expanded={isExpanded("warnings")}
-        onToggle={() => toggleSection("warnings")}
-        showColorWarnings={showColorWarnings}
-        onShowColorWarningsChange={setShowColorWarnings}
-      />
 
       {settingsOpen && (
         <RendererSettingsDialog

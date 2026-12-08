@@ -13,17 +13,18 @@ function setBaseState(overrides: Record<string, unknown> = {}) {
   useMazeStore.setState({
     ...baseStoreState(),
     openCard: "image_export",
-    openExportFormatSettings: "png",
     // Explicit default (not part of `baseStoreState()`) — `useMazeStore.setState` merges rather
-    // than replacing, so without this a prior test's `exportFormatSettingsCovered: true` override
+    // than replacing, so without this a prior test's `exportModeSettingsCovered: true` override
     // would otherwise leak into every test after it.
-    exportFormatSettingsCovered: false,
+    exportModeSettingsCovered: false,
     activeRenderMode: "vector_by_walls",
     vectorByWallsSettings: DEFAULT_VECTOR_BY_WALLS_SETTINGS,
     pngExportSettings: DEFAULT_PNG_EXPORT_SETTINGS,
     nodes: [{ id: 0, x: 0, y: 0, i: 0 }, { id: 1, x: 1, y: 0, i: 0 }],
     ...overrides,
   });
+  // The panel open is the one of the output mode in use, unless a test says otherwise.
+  if (!("openExportModeSettings" in overrides)) useMazeStore.setState({ openExportModeSettings: useMazeStore.getState().pngExportSettings.outputMode });
 }
 
 beforeEach(() => {
@@ -314,11 +315,11 @@ describe("ExportFrameOverlay — physical 1:1 viewport command", () => {
   });
 
   // GitHub issue #629 follow-up: another `SidePanel` (e.g. the color picker) stacked on top of the
-  // PNG settings panel covers it without closing it (`openExportFormatSettings` stays "png") — the
+  // export mode settings panel covers it without closing it (`openExportModeSettings` stays open) — the
   // frame overlay must still treat the panel as not-open, same as the "export panel closed" case
   // above, rather than keep drawing/dimming for a panel the user can no longer see or act on.
   it("is a no-op when the PNG settings panel is covered by another SidePanel", () => {
-    printState({ exportFormatSettingsCovered: true });
+    printState({ exportModeSettingsCovered: true });
     const { overlay, setViewportTransform } = makeOverlay();
     setViewportTransform.mockClear();
 

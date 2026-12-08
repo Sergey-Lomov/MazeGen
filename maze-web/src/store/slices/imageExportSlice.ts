@@ -190,8 +190,8 @@ export const imageExportTransientUi = {
   hoveredTeleportNodeIds: null,
   hoveredTeleportCells: null,
   hoveredExportWarningKey: null,
-  openExportFormatSettings: null,
-  exportFormatSettingsCovered: false,
+  openExportModeSettings: null,
+  exportModeSettingsCovered: false,
   exportTopologyOpen: false,
 } satisfies Partial<ImageExportState>;
 
@@ -301,8 +301,8 @@ const buildImageExportSlice = (set: GuardedSet): ImageExportState & ImageExportA
   setExportTopologyOpen: (open) => set({ exportTopologyOpen: open }),
   // A newly (re)opened panel is never covered on open — reset here rather than left stale from
   // whatever the previously open format's covered state happened to be.
-  setOpenExportFormatSettings: (format) => set({ openExportFormatSettings: format, exportFormatSettingsCovered: false }),
-  setExportFormatSettingsCovered: (covered) => set({ exportFormatSettingsCovered: covered }),
+  setOpenExportModeSettings: (mode) => set({ openExportModeSettings: mode, exportModeSettingsCovered: false }),
+  setExportModeSettingsCovered: (covered) => set({ exportModeSettingsCovered: covered }),
   setPngOutputMode: (mode) => set((s) => ({ pngExportSettings: { ...s.pngExportSettings, outputMode: mode } })),
   setDigitalScale: (scale) =>
     set((s) => ({ pngExportSettings: { ...s.pngExportSettings, digital: { ...s.pngExportSettings.digital, scale } } })),

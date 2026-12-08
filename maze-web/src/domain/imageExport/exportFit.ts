@@ -56,13 +56,9 @@ function addUniform(margin: ExportMargin, extra: number): ExportMargin {
  * than a settings-only worst case, there's no separate wider variant needed to guard against a
  * coincidentally tight fixed canvas clipping a marker.
  *
- * `contentWidth`/`contentHeight` (the maze's own rendered size after scaling, always returned)
- * let a caller compute a fill percentage for a "doesn't fit" warning — distinct from `width`/
- * `height` (the canvas/file's own pixel size, which for `fixed_size` is exactly
- * `settings.fixedWidth`/`fixedHeight`, not the content size). `overflow` is only ever true for
- * `fixed_size`, when the content doesn't fit the fixed canvas — export still proceeds; anything
- * outside the `RenderTexture`'s bounds is simply not drawn (hardware clip), same as the print
- * mode's own overflow warnings.
+ * `overflow` is only ever true for `fixed_size`, when the content doesn't fit the fixed canvas —
+ * export still proceeds; anything outside the `RenderTexture`'s bounds is simply not drawn
+ * (hardware clip), same as the print mode's own overflow warnings.
  *
  * `basis` (`ContentBoundsBasis`) selects the mode's own raw bbox before margin is applied —
  * `"cell"` (default) for a mode whose content reaches the cell's own polygon boundary, `"center"`
@@ -73,7 +69,7 @@ export function computeDigitalExportFit(
   margin: ExportMargin,
   settings: DigitalExportSettings,
   basis: ContentBoundsBasis = "cell",
-): ExportFit & { contentWidth: number; contentHeight: number; overflow: boolean } {
+): ExportFit & { overflow: boolean } {
   const { scale, canvasMode, marginValue, fixedWidth, fixedHeight } = settings;
 
   if (canvasMode === "margin_px") {
@@ -81,7 +77,7 @@ export function computeDigitalExportFit(
     const raw = contentWorldBounds(cfg, nodes, addUniform(margin, extra), basis);
     const contentWidth = raw.width * scale;
     const contentHeight = raw.height * scale;
-    return { width: contentWidth, height: contentHeight, x: -raw.minX * scale, y: -raw.minY * scale, scale, contentWidth, contentHeight, overflow: false, worldX: raw.minX, worldY: raw.minY };
+    return { width: contentWidth, height: contentHeight, x: -raw.minX * scale, y: -raw.minY * scale, scale, overflow: false, worldX: raw.minX, worldY: raw.minY };
   }
 
   if (canvasMode === "margin_cells") {
@@ -89,7 +85,7 @@ export function computeDigitalExportFit(
     const raw = contentWorldBounds(cfg, nodes, addUniform(margin, extra), basis);
     const contentWidth = raw.width * scale;
     const contentHeight = raw.height * scale;
-    return { width: contentWidth, height: contentHeight, x: -raw.minX * scale, y: -raw.minY * scale, scale, contentWidth, contentHeight, overflow: false, worldX: raw.minX, worldY: raw.minY };
+    return { width: contentWidth, height: contentHeight, x: -raw.minX * scale, y: -raw.minY * scale, scale, overflow: false, worldX: raw.minX, worldY: raw.minY };
   }
 
   if (canvasMode === "fixed_size") {
@@ -103,8 +99,6 @@ export function computeDigitalExportFit(
       x: contentX - raw.minX * scale,
       y: contentY - raw.minY * scale,
       scale,
-      contentWidth,
-      contentHeight,
       overflow: contentWidth > fixedWidth || contentHeight > fixedHeight,
       worldX: raw.minX - contentX / scale,
       worldY: raw.minY - contentY / scale,
@@ -115,5 +109,5 @@ export function computeDigitalExportFit(
   const raw = contentWorldBounds(cfg, nodes, margin, basis);
   const contentWidth = raw.width * scale;
   const contentHeight = raw.height * scale;
-  return { width: contentWidth, height: contentHeight, x: -raw.minX * scale, y: -raw.minY * scale, scale, contentWidth, contentHeight, overflow: false, worldX: raw.minX, worldY: raw.minY };
+  return { width: contentWidth, height: contentHeight, x: -raw.minX * scale, y: -raw.minY * scale, scale, overflow: false, worldX: raw.minX, worldY: raw.minY };
 }

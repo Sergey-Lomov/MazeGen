@@ -14,6 +14,7 @@ import { PresetConnectionsController } from "./PresetConnectionsController";
 import { PostEditRenderer } from "./PostEditRenderer";
 import { PostEditController } from "./PostEditController";
 import { ImageExportRenderer } from "./imageExport/ImageExportRenderer";
+import { RenderingRenderer } from "./rendering/RenderingRenderer";
 import { ExportFrameOverlay } from "./imageExport/ExportFrameOverlay";
 import { PngExporter } from "./imageExport/PngExporter";
 import { fitFieldViewport } from "./FieldEditorOverlay";
@@ -58,6 +59,7 @@ export const TESSELLATION_CONFIG_BY_CARD: Record<FeatureId, ConfigResolver> = {
   generation: (st) => st.activeFieldConfig,
   post_edit: (st) => st.activeFieldConfig,
   analytics: (st) => st.activeFieldConfig,
+  rendering: (st) => st.activeFieldConfig,
   image_export: (st) => st.activeFieldConfig,
 };
 
@@ -108,6 +110,8 @@ export class MazeScene {
   private postEditController: PostEditController;
   private analyticsRenderer: AnalyticsRenderer;
   private analyticsContainer: Container;
+  private renderingRenderer: RenderingRenderer;
+  private renderingContainer: Container;
   private imageExportRenderer: ImageExportRenderer;
   private imageExportContainer: Container;
   /** The selected composition shape's outline and handles: above every other layer of the canvas. */
@@ -162,6 +166,7 @@ export class MazeScene {
     this.postEditContainer = new Container();
     this.tessellationContainer = new Container();
     this.analyticsContainer = new Container();
+    this.renderingContainer = new Container();
     this.imageExportContainer = new Container();
     this.compositionSelectionContainer = new Container();
     this.cutLinesContainer = new Container();
@@ -179,6 +184,7 @@ export class MazeScene {
       this.postEditContainer,
       this.tessellationContainer,
       this.analyticsContainer,
+      this.renderingContainer,
       this.imageExportContainer,
       // The hover of a zone or group named in a settings row (GitHub issue #1038, #1040) reads over the export image too.
       this.zoneHoverContainer,
@@ -202,6 +208,7 @@ export class MazeScene {
     this.generationRenderer = new GenerationRenderer(this.viewport);
     this.tessellationRenderer = new TessellationRenderer(this.tessellationContainer);
     this.analyticsRenderer = new AnalyticsRenderer(this.analyticsContainer);
+    this.renderingRenderer = new RenderingRenderer(this.renderingContainer);
     this.imageExportRenderer = new ImageExportRenderer(this.imageExportContainer, this.compositionSelectionContainer);
     this.exportFrameOverlay = new ExportFrameOverlay(
       this.imageExportFrameContainer,
@@ -263,6 +270,7 @@ export class MazeScene {
       this.postEditRenderer,
       this.tessellationRenderer,
       this.analyticsRenderer,
+      this.renderingRenderer,
       this.imageExportRenderer,
       this.exportFrameOverlay,
     ];
@@ -753,7 +761,7 @@ export class MazeScene {
     this.app.resize();
     if (this.exportFrameOverlay.fitLayoutToScreen()) return;
     const { nodes, previewFieldConfig, openCard, floors, floorFields, activeFloorId } = useMazeStore.getState();
-    const showsMaze = (openCard === "generation" || openCard === "post_edit" || openCard === "analytics" || openCard === "image_export") && nodes.length > 0;
+    const showsMaze = (openCard === "generation" || openCard === "post_edit" || openCard === "analytics" || openCard === "rendering" || openCard === "image_export") && nodes.length > 0;
     const activeFloorIndex = Math.max(floors.findIndex((f) => f.id === activeFloorId), 0);
     const state = useMazeStore.getState();
     const activeMode = state.activeRenderMode;
@@ -798,6 +806,7 @@ export class MazeScene {
     this.generationRenderer.destroy();
     this.tessellationRenderer.destroy();
     this.analyticsRenderer.destroy();
+    this.renderingRenderer.destroy();
     this.imageExportRenderer.destroy();
     this.exportFrameOverlay.destroy();
     this.cutLinesOverlay.destroy();

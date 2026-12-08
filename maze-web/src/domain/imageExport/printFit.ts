@@ -289,7 +289,7 @@ export function computeViewportFromPrintPlacement(
 
 /** Computes the scale that makes the maze content (at `scale=1`) exactly fill the available
  * (margin-inset) area on the limiting axis. A pure, one-shot calculation — it doesn't read or
- * write `print.scaleAutoFit` itself. `PngExportSettingsPanel` applies its result only when the
+ * write `print.scaleAutoFit` itself. `PrintExportSettingsPanel` applies its result only when the
  * user presses the one-shot auto-fit action. */
 export function computeAutoFitPrintScale(
   cfg: FieldConfig,

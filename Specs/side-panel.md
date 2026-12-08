@@ -86,12 +86,12 @@ Pressing Escape closes the panel — but only when:
 Notified (from a `useEffect`, post-paint) whenever this instance's topmost status changes,
 including on initial mount. Lets a panel react to being covered by another `SidePanel` without
 either panel knowing about the other — e.g. `ManageSplitNodesDialog` clears its on-canvas cell
-outline while covered, `PngExportSettingsPanel` hides its print-frame canvas overlay.
+outline while covered, the Export card hides its on-canvas frame overlay.
 
 ### Consumers
 
-`ColorPickerPanel` (overlay), `DebugPanel`, `AnalyticsFeature`, `ImageExportFeature` (render-mode
-settings, overlay for nested config), `PostEditChangesPanel`, `SplitNodesDialogView`,
+`ColorPickerPanel` (overlay), `DebugPanel`, `AnalyticsFeature`, `RenderingFeature` (render-mode
+settings, overlay for nested config), `ImageExportFeature` (digital and print settings), `PostEditChangesPanel`, `SplitNodesDialogView`,
 `VertexBasedSettingsPanel`, `MirrorPanel`, `TopologyPanel`, `GlueEditorPanel`, `FloorsPanel`.
 
 ### Top-edge hit testing (issue #679)
