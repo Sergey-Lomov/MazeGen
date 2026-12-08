@@ -197,6 +197,43 @@ describe("ImageExportFeature", () => {
     expect(useMazeStore.getState().exportFormatSettingsCovered).toBe(false);
   });
 
+  describe("renderer settings dialog (GitHub issue #1096)", () => {
+    const gearName = () => m["image_export.vector_by_walls.section_settings"]();
+    const dialogTitle = () => screen.queryByText(m["image_export.settings_dialog.section_links"]());
+
+    function openDialog(resetAction = vi.fn()) {
+      useMazeStore.setState({ activeRenderMode: "vector_by_walls", openRenderModeSettings: "vector_by_walls", resetVectorByWallsSettings: resetAction });
+      render(<ImageExportFeature onExportPng={() => Promise.resolve(null)} />);
+      expect(dialogTitle()).toBeNull();
+      fireEvent.click(screen.getByRole("button", { name: gearName() }));
+      expect(dialogTitle()).toBeInTheDocument();
+      return resetAction;
+    }
+
+    it("the panel header gear opens the dialog and closing the panel resets it", () => {
+      openDialog();
+      act(() => useMazeStore.getState().setOpenRenderModeSettings(null));
+      act(() => useMazeStore.getState().setOpenRenderModeSettings("vector_by_walls"));
+      expect(dialogTitle()).toBeNull();
+    });
+
+    it("the gear stays enabled inside a zone context", () => {
+      useMazeStore.setState({ showZoneOverrideButtons: true, exportOverrideContext: { kind: "zone", id: 1 } });
+      openDialog();
+      expect(screen.getByRole("button", { name: gearName() })).toBeEnabled();
+    });
+
+    it("Reset all parameters resets only after the confirmation", () => {
+      const reset = openDialog();
+      fireEvent.click(screen.getByRole("button", { name: m["image_export.vector_by_walls.shared_style_reset_all"]() }));
+      fireEvent.click(screen.getByRole("button", { name: m["common.cancel"]() }));
+      expect(reset).not.toHaveBeenCalled();
+      fireEvent.click(screen.getByRole("button", { name: m["image_export.vector_by_walls.shared_style_reset_all"]() }));
+      fireEvent.click(screen.getByRole("button", { name: m["common.ok"]() }));
+      expect(reset).toHaveBeenCalledTimes(1);
+    });
+  });
+
   describe("style preset load (GitHub issue #750)", () => {
     function pickPresetFile(content: unknown, container: HTMLElement) {
       const input = container.querySelector('input[name="visual-preset-file"]') as HTMLInputElement;

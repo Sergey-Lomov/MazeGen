@@ -4,12 +4,19 @@ import { VectorByWallsSettingsPanel } from "./VectorByWallsSettingsPanel";
 import { VectorByCorridorsSettingsPanel } from "./VectorByCorridorsSettingsPanel";
 import * as m from "~/paraglide/messages";
 
+/** Props a render mode's panel gets from the `SidePanel` header's gear button (GitHub issue #1096). */
+export interface RenderModeSettingsPanelProps {
+  /** Whether the renderer "Settings" dialog is open; the panel renders the dialog itself. */
+  settingsOpen?: boolean;
+  onSettingsClose?: () => void;
+}
+
 export interface RenderModeDescriptor {
   id: RenderModeId;
   label: () => string;
   /** Settings panel content shown in the mode's `SidePanel`, or `null` for a mode with no
    * settings yet. */
-  SettingsPanel: React.ComponentType | null;
+  SettingsPanel: React.ComponentType<RenderModeSettingsPanelProps> | null;
 }
 
 /// Single source of truth for the Image Export card's switcher — one entry per rendering mode.

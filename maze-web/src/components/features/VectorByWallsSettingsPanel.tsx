@@ -22,7 +22,8 @@ import { MarkerIndexSection } from "./MarkerIndexSection";
 import { FloorLabelSection } from "./FloorLabelSection";
 import { TeleportSettingsSection } from "./TeleportSettingsSection";
 import { useExportPanelModel, useZoneWallsWarnings } from "./useExportPanelModel";
-import { SharedStyleSection, SettingsSection } from "./SharedStyleSection";
+import { SharedStyleSection, RendererSettingsDialog } from "./SharedStyleSection";
+import type { RenderModeSettingsPanelProps } from "./imageExportRegistry";
 import { TopologySettingsSection } from "./TopologySettingsSection";
 import { DEFAULT_VECTOR_BY_WALLS_SETTINGS as D } from "../../store/slices/imageExportDefaults";
 import { TILE_SIZE } from "../../domain/constants";
@@ -55,8 +56,10 @@ import * as m from "~/paraglide/messages";
  * match the editor's normal grid/floor/wall/marker appearance exactly (except the one-way color,
  * which uses a brighter standalone default — GitHub issue #292). Section layout (row gap, divider
  * between sections) mirrors `AnalyticsFeature`'s collapsible sections. */
-export function VectorByWallsSettingsPanel() {
+export function VectorByWallsSettingsPanel({ settingsOpen = false, onSettingsClose = () => {} }: RenderModeSettingsPanelProps) {
   const settings = useEffectiveWallsSettings();
+  // The Settings dialog edits the global links, whichever context the panel shows.
+  const globalSettings = useMazeStore((s) => s.vectorByWallsSettings);
   const zone = useZoneRowContext("walls", settings.links);
   const otherOverrides = useOtherContextOverrides("walls");
   const showColorWarnings = useMazeStore((s) => s.showColorWarnings);
@@ -110,8 +113,8 @@ export function VectorByWallsSettingsPanel() {
 
   const {
     floors, activeFloorId, exportWarnings, textFit, teleportGroups, teleportCollisionKeys, maxSplit,
-    colorVisibility, gate, activePaths,
-  } = useExportPanelModel(settings, VECTOR_BY_WALLS_PARAM_REGISTRY, "walls", computeVectorByWallsWarningsAcrossFloors);
+    colorVisibility, gate, activePaths, globalActivePaths,
+  } = useExportPanelModel(settings, VECTOR_BY_WALLS_PARAM_REGISTRY, "walls", computeVectorByWallsWarningsAcrossFloors, globalSettings);
 
   const sectionsExpanded = useMazeStore((s) => s.vectorByWallsSectionsExpanded);
   const setSectionExpanded = useMazeStore((s) => s.setVectorByWallsSectionExpanded);
@@ -185,25 +188,19 @@ export function VectorByWallsSettingsPanel() {
         onShowColorWarningsChange={setShowColorWarnings}
       />
 
-      <SectionHeader
-        label={m["image_export.vector_by_walls.section_settings"]()}
-        expanded={isExpanded("settings")}
-        onToggle={() => toggleSection("settings")}
-      />
-      {isExpanded("settings") && !zone && (
-        <SettingsSection
+      {settingsOpen && (
+        <RendererSettingsDialog
+          onClose={onSettingsClose}
           onResetAll={resetAllSettings}
-          settings={settings}
-          links={settings.links}
+          settings={globalSettings}
+          links={globalSettings.links}
           registry={VECTOR_BY_WALLS_PARAM_REGISTRY}
           onSetLinkEnabled={setLinkEnabled}
           onAddLink={addLink}
           onRemoveLink={removeLink}
-          activePaths={activePaths}
+          activePaths={globalActivePaths}
         />
       )}
-
-      <div style={styles.divider} />
 
       <SectionHeader
         label={m["image_export.vector_by_walls.section_shared_style"]()}

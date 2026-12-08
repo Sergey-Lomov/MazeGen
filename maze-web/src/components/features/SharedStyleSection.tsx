@@ -2,13 +2,16 @@ import type React from "react";
 import type { LinkPath } from "../../store/parameterLinkSchema";
 import { useState } from "react";
 import { LabelFontRow } from "./LabelFontRow";
-import { indent, spacing, typography, muted } from "../../styles/theme";
+import { indent, spacing, typography, muted, ui } from "../../styles/theme";
 import { Button } from "../Button";
 import { SelectRow } from "../SelectRow";
 import { ToggleRow } from "../ToggleRow";
-import { Inline } from "../Layout";
 import { Modal } from "../Modal";
+import { ConfirmModal } from "../ConfirmModal";
 import { SectionHeader } from "../SectionHeader";
+import { InfoIconButton } from "../InfoIconButton";
+import { ContextsGeneralInfo, ContextsInfoSection } from "./ExportZoneOverrides";
+import { sharedStyles } from "../../styles/shared";
 import { MarkerAppearanceRows } from "./MarkerFieldRows";
 import { LinkedSelectRow, LinkedSliderRow } from "./LinkedRows";
 import { TEXT_MARGIN_RANGE } from "../../domain/renderConstants";
@@ -41,15 +44,15 @@ function ParamLinksInfoModal({ onClose }: { onClose: () => void }) {
   );
 }
 
-/** The "Settings" section (GitHub issue #668) — one collapsible section, placed before "Shared
- *  style", holding every link-editing/management control that isn't itself a style value: link
- *  icon visibility, "Manage links...", and the destructive "Reset all settings". The cut-line editor
- *  lives with the Cut lines subsection (GitHub issue #924). Split out of what
- *  used to be one combined "Shared style" section (GitHub issue #322/#643) so style configuration
- *  and management actions don't clutter each other, per the issue's own rationale. Shared by
+/** The renderer "Settings" dialog (GitHub issues #668, #1096) — opened by the gear button in the
+ *  renderer panel's header, holding every link-editing/management control that isn't itself a style
+ *  value: link icon visibility, zone override display, "Manage links...", and the destructive
+ *  "Reset all parameters". The cut-line editor lives with the Cut lines subsection (GitHub issue
+ *  #924). Kept out of the panel so it stays focused on the renderer's parameters. Shared by
  *  `VectorByWallsSettingsPanel`/`VectorByCorridorsSettingsPanel`, same per-mode-setters-only-differ
  *  reuse convention as `SharedStyleSection` itself. */
-export function SettingsSection<P extends LinkPath>({
+export function RendererSettingsDialog<P extends LinkPath>({
+  onClose,
   onResetAll,
   settings,
   links,
@@ -59,6 +62,7 @@ export function SettingsSection<P extends LinkPath>({
   onRemoveLink,
   activePaths,
 }: {
+  onClose: () => void;
   onResetAll: () => void;
   /** Backs the "Manage links..." dialog (GitHub issue #644) — the active render mode's own link
    *  graph/registry and mutators, generic over that mode's `ParamPath` union. */
@@ -80,51 +84,70 @@ export function SettingsSection<P extends LinkPath>({
   const setShowZoneOverrideButtons = useMazeStore((s) => s.setShowZoneOverrideButtons);
   const zoneOverrideDisplay = useMazeStore((s) => s.zoneOverrideDisplay);
   const setZoneOverrideDisplay = useMazeStore((s) => s.setZoneOverrideDisplay);
-  const [displayInfoOpen, setDisplayInfoOpen] = useState(false);
+  const [contextsInfoOpen, setContextsInfoOpen] = useState(false);
+  const [resetConfirmOpen, setResetConfirmOpen] = useState(false);
 
   return (
-    <div style={styles.block}>
-      <SelectRow
-        label={m["image_export.param_links.link_icon_visibility_label"]()}
-        value={linkIconVisibility}
-        options={[
-          { value: "always" as LinkIconVisibility, label: m["image_export.param_links.link_icon_visibility_always"]() },
-          { value: "linked" as LinkIconVisibility, label: m["image_export.param_links.link_icon_visibility_linked"]() },
-          { value: "never" as LinkIconVisibility, label: m["image_export.param_links.link_icon_visibility_never"]() },
-        ]}
-        onChange={setLinkIconVisibility}
-      />
-      <ToggleRow
-        label={m["image_export.zone_overrides.show_buttons"]()}
-        checked={showZoneOverrideButtons}
-        onChange={setShowZoneOverrideButtons}
-      />
-      <SelectRow
-        label={m["image_export.zone_overrides.display_label"]()}
-        value={zoneOverrideDisplay}
-        options={[
-          { value: "none" as ZoneOverrideDisplay, label: m["image_export.zone_overrides.display_none"]() },
-          { value: "always" as ZoneOverrideDisplay, label: m["image_export.zone_overrides.display_always"]() },
-          { value: "onRequest" as ZoneOverrideDisplay, label: m["image_export.zone_overrides.display_on_request"]() },
-        ]}
-        onChange={setZoneOverrideDisplay}
-        info={() => setDisplayInfoOpen(true)}
-      />
-      <Inline gap="rowGap" align="stretch">
-        <Button variant="secondary" layoutStyle={styles.manageLinksButton} onClick={() => setLinksDialogOpen(true)}>
+    <Modal title={m["image_export.vector_by_walls.section_settings"]()} size="fit" onClose={onClose}>
+    <div style={styles.dialogBody}>
+      <div style={styles.sectionTitleRow}>
+        <div style={sharedStyles.sectionHeader}>{m["image_export.settings_dialog.section_links"]()}</div>
+        <InfoIconButton onClick={() => setInfoOpen(true)} />
+      </div>
+      <div style={styles.block}>
+        <SelectRow
+          label={m["image_export.param_links.link_icon_visibility_label"]()}
+          value={linkIconVisibility}
+          options={[
+            { value: "always" as LinkIconVisibility, label: m["image_export.param_links.link_icon_visibility_always"]() },
+            { value: "linked" as LinkIconVisibility, label: m["image_export.param_links.link_icon_visibility_linked"]() },
+            { value: "never" as LinkIconVisibility, label: m["image_export.param_links.link_icon_visibility_never"]() },
+          ]}
+          onChange={setLinkIconVisibility}
+        />
+        <Button variant="secondary" onClick={() => setLinksDialogOpen(true)}>
           {m["image_export.param_links.manage_links"]()}
         </Button>
-        <Button variant="secondary" layoutStyle={styles.infoButton} onClick={() => setInfoOpen(true)} title={m["image_export.param_links.info_title"]()}>
-          &#8505;
-        </Button>
-      </Inline>
-      <Button variant="destructive" onClick={onResetAll}>
+      </div>
+      <div style={styles.sectionTitleRow}>
+        <div style={sharedStyles.sectionHeader}>{m["image_export.settings_dialog.section_contexts"]()}</div>
+        <InfoIconButton onClick={() => setContextsInfoOpen(true)} />
+      </div>
+      <div style={styles.block}>
+        <ToggleRow
+          label={m["image_export.zone_overrides.show_buttons"]()}
+          checked={showZoneOverrideButtons}
+          onChange={setShowZoneOverrideButtons}
+        />
+        <SelectRow
+          label={m["image_export.zone_overrides.display_label"]()}
+          value={zoneOverrideDisplay}
+          options={[
+            { value: "none" as ZoneOverrideDisplay, label: m["image_export.zone_overrides.display_none"]() },
+            { value: "always" as ZoneOverrideDisplay, label: m["image_export.zone_overrides.display_always"]() },
+            { value: "onRequest" as ZoneOverrideDisplay, label: m["image_export.zone_overrides.display_on_request"]() },
+          ]}
+          onChange={setZoneOverrideDisplay}
+        />
+      </div>
+      <div style={styles.divider} />
+      <Button variant="destructive" onClick={() => setResetConfirmOpen(true)}>
         {m["image_export.vector_by_walls.shared_style_reset_all"]()}
       </Button>
+      {resetConfirmOpen && (
+        <ConfirmModal
+          message={m["image_export.settings_dialog.reset_all_confirm"]()}
+          onConfirm={() => { setResetConfirmOpen(false); onResetAll(); }}
+          onCancel={() => setResetConfirmOpen(false)}
+        />
+      )}
       {infoOpen && <ParamLinksInfoModal onClose={() => setInfoOpen(false)} />}
-      {displayInfoOpen && (
-        <Modal title={m["image_export.zone_overrides.display_info_title"]()} onClose={() => setDisplayInfoOpen(false)}>
-          <div style={styles.infoText}>{m["image_export.zone_overrides.display_info_text"]()}</div>
+      {contextsInfoOpen && (
+        <Modal title={m["image_export.settings_dialog.contexts_info_title"]()} onClose={() => setContextsInfoOpen(false)}>
+          <ContextsGeneralInfo />
+          <ContextsInfoSection title={m["image_export.vector_by_walls.section_settings"]()}>
+            <div style={styles.infoText}>{m["image_export.settings_dialog.contexts_info_settings"]()}</div>
+          </ContextsInfoSection>
         </Modal>
       )}
       {linksDialogOpen && (
@@ -140,6 +163,7 @@ export function SettingsSection<P extends LinkPath>({
         />
       )}
     </div>
+    </Modal>
   );
 }
 
@@ -151,7 +175,7 @@ export function SettingsSection<P extends LinkPath>({
  *  width — the same `MarkerAppearanceRows` every marker-like consumer renders), each a shared value
  *  that every linked dependent field across the panel follows. Per-field reset buttons live on the
  *  *dependent* field's own row elsewhere in the panel, not here. Link editing/icon-visibility/
- *  "Reset all settings" live in the separate "Settings" section (GitHub issue #668) — this section
+ *  "Reset all parameters" live in the separate "Settings" section (GitHub issue #668) — this section
  *  is style values only. */
 export function SharedStyleSection<P extends LinkPath>({
   settings,
@@ -257,16 +281,10 @@ export function SharedStyleSection<P extends LinkPath>({
 }
 
 const styles: Record<string, React.CSSProperties> = {
+  divider: { borderTop: `1px solid ${ui.border.default}`, margin: `${spacing.sectionGap / 2}px 0` },
+  sectionTitleRow: { display: "flex", alignItems: "center", gap: spacing.itemGap },
+  dialogBody: { display: "flex", flexDirection: "column", gap: spacing.itemGap },
   block: { display: "flex", flexDirection: "column", gap: spacing.itemGap, paddingLeft: indent.tree },
   group: { display: "flex", flexDirection: "column", gap: spacing.itemGap, paddingLeft: indent.tree },
-  manageLinksButton: { flex: 1 },
-  infoButton: {
-    flex: "none",
-    padding: "0 10px",
-    fontSize: typography.icon.fontSize,
-    display: "flex",
-    alignItems: "center",
-    justifyContent: "center",
-  },
   infoText: { ...muted(typography.body) },
 };

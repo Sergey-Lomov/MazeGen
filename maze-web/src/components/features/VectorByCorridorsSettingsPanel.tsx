@@ -17,7 +17,8 @@ import { MarkerIndexSection } from "./MarkerIndexSection";
 import { FloorLabelSection } from "./FloorLabelSection";
 import { TeleportSettingsSection } from "./TeleportSettingsSection";
 import { useExportPanelModel, useZoneCorridorsWarnings } from "./useExportPanelModel";
-import { SharedStyleSection, SettingsSection } from "./SharedStyleSection";
+import { SharedStyleSection, RendererSettingsDialog } from "./SharedStyleSection";
+import type { RenderModeSettingsPanelProps } from "./imageExportRegistry";
 import { TopologySettingsSection } from "./TopologySettingsSection";
 import { DEFAULT_VECTOR_BY_CORRIDORS_SETTINGS as D } from "../../store/slices/imageExportDefaults";
 import { VECTOR_BY_CORRIDORS_PARAM_REGISTRY } from "../../store/parameterLinksRegistry";
@@ -55,8 +56,10 @@ const MAX_SPLIT_GAP_WIDTH = 10;
  * `TeleportSettingsSection`, only the underlying store setters differ (`patch*`), same reuse
  * convention as the Waypoints section's `MarkerSettingsGroup`. Bottom warnings section mirrors
  * `VectorByWallsSettingsPanel`'s own layout so both panels stay visually consistent. */
-export function VectorByCorridorsSettingsPanel() {
+export function VectorByCorridorsSettingsPanel({ settingsOpen = false, onSettingsClose = () => {} }: RenderModeSettingsPanelProps) {
   const settings = useEffectiveCorridorsSettings();
+  // The Settings dialog edits the global links, whichever context the panel shows.
+  const globalSettings = useMazeStore((s) => s.vectorByCorridorsSettings);
   const zone = useZoneRowContext("corridors", settings.links);
   const otherOverrides = useOtherContextOverrides("corridors");
   const zoneWarnings = useZoneCorridorsWarnings();
@@ -158,8 +161,8 @@ export function VectorByCorridorsSettingsPanel() {
 
   const {
     floors, activeFloorId, exportWarnings, textFit, teleportGroups, teleportCollisionKeys, maxSplit,
-    colorVisibility, gate, activePaths,
-  } = useExportPanelModel(settings, VECTOR_BY_CORRIDORS_PARAM_REGISTRY, "corridors", computeVectorByCorridorsWarningsAcrossFloors);
+    colorVisibility, gate, activePaths, globalActivePaths,
+  } = useExportPanelModel(settings, VECTOR_BY_CORRIDORS_PARAM_REGISTRY, "corridors", computeVectorByCorridorsWarningsAcrossFloors, globalSettings);
 
   return (
     <LinkContextProvider value={{ links: settings.links, registry: VECTOR_BY_CORRIDORS_PARAM_REGISTRY, onSetLinkEnabled: setLinkEnabled, onAddLink: addLink, activePaths, gate, zone, otherOverrides } as unknown as LinkContextValue<string>}>
@@ -176,25 +179,19 @@ export function VectorByCorridorsSettingsPanel() {
         onShowColorWarningsChange={setShowColorWarnings}
       />
 
-      <SectionHeader
-        label={m["image_export.vector_by_walls.section_settings"]()}
-        expanded={isExpanded("settings")}
-        onToggle={() => toggleSection("settings")}
-      />
-      {isExpanded("settings") && (
-        <SettingsSection
+      {settingsOpen && (
+        <RendererSettingsDialog
+          onClose={onSettingsClose}
           onResetAll={resetAllSettings}
-          settings={settings}
-          links={settings.links}
+          settings={globalSettings}
+          links={globalSettings.links}
           registry={VECTOR_BY_CORRIDORS_PARAM_REGISTRY}
           onSetLinkEnabled={setLinkEnabled}
           onAddLink={addLink}
           onRemoveLink={removeLink}
-          activePaths={activePaths}
+          activePaths={globalActivePaths}
         />
       )}
-
-      <div style={styles.divider} />
 
       <SectionHeader
         label={m["image_export.vector_by_walls.section_shared_style"]()}

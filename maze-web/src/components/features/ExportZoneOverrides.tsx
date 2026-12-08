@@ -100,6 +100,26 @@ export function useOtherContextOverrides(mode: ExportOverrideMode): OtherContext
 
 const toValue = (v: unknown): ExportOverrideValue | undefined => (typeof v === "number" || typeof v === "boolean" || typeof v === "string" ? v : undefined);
 
+/** One titled block of a contexts info dialog (the panel's and the settings dialog's share the same layout). */
+export function ContextsInfoSection({ title, children }: { title: string; children: React.ReactNode }) {
+  return (
+    <div>
+      <div style={styles.infoSectionTitle}>{title}</div>
+      {children}
+    </div>
+  );
+}
+
+/** The mechanism explanation both contexts info dialogs open with, so they describe it identically. */
+export function ContextsGeneralInfo() {
+  return (
+    <ContextsInfoSection title={m["image_export.zone_context.info_section_general"]()}>
+      <div style={styles.infoText}>{m["image_export.zone_context.info_what"]()}</div>
+      <div style={styles.infoText}>{m["image_export.zone_context.info_rules"]()}</div>
+    </ContextsInfoSection>
+  );
+}
+
 /** The bar on top of the panel that picks the zone context: the whole maze, or one zone or group. */
 export function ExportZoneContextBar({ mode }: { mode: ExportOverrideMode }) {
   const show = useMazeStore((s) => s.showZoneOverrideButtons);
@@ -155,9 +175,10 @@ export function ExportZoneContextBar({ mode }: { mode: ExportOverrideMode }) {
       </FlatIconButton>
       {infoOpen && (
         <Modal title={m["image_export.zone_context.info_title"]()} onClose={() => setInfoOpen(false)}>
-          <div style={styles.infoText}>{m["image_export.zone_context.info_what"]()}</div>
-          <div style={styles.infoText}>{m["image_export.zone_context.info_how"]()}</div>
-          <div style={styles.infoText}>{m["image_export.zone_context.info_rules"]()}</div>
+          <ContextsGeneralInfo />
+          <ContextsInfoSection title={m["image_export.zone_context.info_section_panel"]()}>
+            <div style={styles.infoText}>{m["image_export.zone_context.info_how"]()}</div>
+          </ContextsInfoSection>
         </Modal>
       )}
       {confirmingDelete && override && (
@@ -191,5 +212,6 @@ const styles: Record<string, React.CSSProperties> = {
   // A line as tall as a bubble (14px text plus its border), so the label and the bubbles centre on one line.
   label: { ...muted(typography.body), lineHeight: "16px" },
   infoText: { ...typography.body, marginBottom: spacing.itemGap },
+  infoSectionTitle: { ...typography.body, fontWeight: "bold", marginBottom: spacing.itemGap },
   targets: { flex: 1, minWidth: 0, display: "flex", flexWrap: "wrap", alignItems: "center", gap: spacing.itemGap },
 };

@@ -138,6 +138,8 @@ export function useExportPanelModel<S extends ExportSettings, P extends string>(
   registry: Record<P, ParamDescriptor>,
   mode: LinkMode,
   computeWarnings: ComputeWarnings<S>,
+  /** The global settings, whichever context `settings` shows: the Settings dialog marks its active paths from them. */
+  globalSettings: S = settings,
 ) {
   const rawNodes = useMazeStore((s) => s.nodes);
   const rawEdges = useMazeStore((s) => s.edges);
@@ -225,6 +227,11 @@ export function useExportPanelModel<S extends ExportSettings, P extends string>(
     [registry, mode, activityContext, settings],
   );
 
+  const globalActivePaths = useMemo(
+    () => (globalSettings === settings ? activePaths : computeActivePaths(registry, mode, activityContext, globalSettings)),
+    [registry, mode, activityContext, settings, globalSettings, activePaths],
+  );
+
   // The panel asks its section/row conditions by schema name instead of reading the flags itself.
   const gate = useCallback(
     (name: GateName) => isGateOpen(name, mode, activityContext, settings),
@@ -233,6 +240,6 @@ export function useExportPanelModel<S extends ExportSettings, P extends string>(
 
   return {
     floors, activeFloorId, exportWarnings, textFit, teleportGroups, teleportCollisionKeys, maxSplit,
-    colorVisibility, gate, activePaths,
+    colorVisibility, gate, activePaths, globalActivePaths,
   };
 }

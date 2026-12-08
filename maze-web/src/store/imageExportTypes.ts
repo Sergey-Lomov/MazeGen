@@ -1237,7 +1237,7 @@ export interface ImageExportActions {
   /** "Synchronize" — clears every override across every group, re-applying all four shared values
    *  to every dependent field. */
   forceVectorByCorridorsSharedStyle: () => void;
-  /** "Reset all settings" — restores the whole `vectorByCorridorsSettings` object (shared style
+  /** "Reset all parameters" — restores the whole `vectorByCorridorsSettings` object (shared style
    *  included, overrides cleared) to its defaults. */
   resetVectorByCorridorsSettings: () => void;
   /** Enables/disables the link (if any) targeting `target`, without touching the field's own value
@@ -1349,7 +1349,7 @@ export interface ImageExportActions {
   /** "Synchronize" — clears every override across every group, re-applying all four shared values
    *  to every dependent field. */
   forceVectorByWallsSharedStyle: () => void;
-  /** "Reset all settings" — restores the whole `vectorByWallsSettings` object (shared style
+  /** "Reset all parameters" — restores the whole `vectorByWallsSettings` object (shared style
    *  included, overrides cleared) to its defaults. */
   resetVectorByWallsSettings: () => void;
   /** Same role as `setVectorByCorridorsLinkEnabled`, over `VectorByWallsParamPath`. */

@@ -1,7 +1,9 @@
 import { useEffect, useRef, useState, type CSSProperties } from "react";
 import { useMazeStore } from "../../store/mazeStore";
 import type { RenderModeId, ExportFormatId, PngExportSettings } from "../../store/mazeStore";
+import { Settings } from "lucide-react";
 import { Button } from "../Button";
+import { FlatIconButton } from "../FlatIconButton";
 import { LoadIconButton } from "../LoadIconButton";
 import { SaveIconButton } from "../SaveIconButton";
 import { ui, inset, spacing } from "../../styles/theme";
@@ -47,7 +49,11 @@ export function ImageExportFeature({ onExportPng, onFocusTeleportConnector = () 
   const exportTopologyOpen = useMazeStore((s) => s.exportTopologyOpen);
   const teleportConnectorEdit = useMazeStore((s) => s.teleportConnectorEdit);
   const finishTeleportConnectorEdit = useMazeStore((s) => s.finishTeleportConnectorEdit);
+  const [rendererSettingsOpen, setRendererSettingsOpen] = useState(false);
   const [pendingDownload, setPendingDownload] = useState<{ kind: "png" | "style"; defaultBaseName: string; extension: string } | null>(null);
+
+  // The Settings dialog belongs to one open panel: another panel, or none, starts with it closed.
+  useEffect(() => { setRendererSettingsOpen(false); }, [openRenderModeSettings]);
 
   // Opening the feature shows the active renderer's settings panel at once, unless a panel is already open.
   useEffect(() => {
@@ -186,8 +192,17 @@ export function ImageExportFeature({ onExportPng, onFocusTeleportConnector = () 
       )}
 
       {openMode && (
-        <SidePanel title={openMode.label()} stackKey="image-export-render-mode" onClose={() => setOpenRenderModeSettings(null)}>
-          {openMode.SettingsPanel ? <openMode.SettingsPanel /> : (
+        <SidePanel
+          title={openMode.label()}
+          stackKey="image-export-render-mode"
+          onClose={() => { setRendererSettingsOpen(false); setOpenRenderModeSettings(null); }}
+          headerActions={openMode.SettingsPanel && (
+            <FlatIconButton title={m["image_export.vector_by_walls.section_settings"]()} onClick={() => setRendererSettingsOpen(true)}>
+              <Settings size={16} />
+            </FlatIconButton>
+          )}
+        >
+          {openMode.SettingsPanel ? <openMode.SettingsPanel settingsOpen={rendererSettingsOpen} onSettingsClose={() => setRendererSettingsOpen(false)} /> : (
             <span>{m["image_export.settings_empty"]()}</span>
           )}
         </SidePanel>
