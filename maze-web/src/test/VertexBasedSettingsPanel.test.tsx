@@ -6,6 +6,7 @@ import * as m from "~/paraglide/messages";
 
 beforeEach(() => {
   useMazeStore.setState({
+    autoCompositions: false,
     initialConfig: { method: "custom_vertex_based", depth_first: 0.9, corridor_chance: 0.7, branching: 0.5, directionality: 0.0, cyclicity: 0.0 },
     elementsConfig: { one_way_chance: 0.04, teleport_chance: 0, teleport_one_way_chance: 0, split_chance: 0 },
     floors: [{ id: 1, title: "Floor 1" }] as never,

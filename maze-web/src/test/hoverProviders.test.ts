@@ -272,6 +272,7 @@ describe("zoom reset controls", () => {
     };
     const scene = {
       app: { canvas, renderer: { resolution: 2, extract }, stage: {} },
+      canvasMirror: { mirrorClientX: (x: number) => x, isMirrored: () => false },
       clientToCanvasPx: (MazeScene.prototype as any).clientToCanvasPx,
     } as unknown as MazeScene;
 

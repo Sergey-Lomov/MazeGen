@@ -129,7 +129,7 @@ describe("isEntityVisible", () => {
 
 describe("ParamFields", () => {
   beforeEach(() => {
-    useMazeStore.setState({ floors: [{ id: "a", title: "Floor 1" }] });
+    useMazeStore.setState({ autoCompositions: false, floors: [{ id: "a", title: "Floor 1" }] });
   });
 
   describe("conditional visibility (floor count)", () => {

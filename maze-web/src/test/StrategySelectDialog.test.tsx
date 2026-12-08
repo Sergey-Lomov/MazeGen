@@ -14,6 +14,7 @@ const availableStrategies = [
 
 beforeEach(() => {
   useMazeStore.setState({
+    autoCompositions: false,
     availableStrategies,
     rules: [{ id: "g1", name: "Rule 1", kind: "missing_endpoints", checks: [{ localId: 0, typeId: "missing_endpoints", params: {}, disabled: false }], nextLocalCheckId: 1, strategyId: "random_endpoints", strategyParams: {}, disabled: false, ruleDisabled: false, params: {}, nestedStrategies: [], collapsed: false }],
   });

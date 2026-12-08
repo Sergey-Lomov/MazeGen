@@ -30,7 +30,7 @@ function load(visibleBottom = true): void {
 
 const selected = () => useMazeStore.getState().selectedCompositionElementId;
 
-beforeEach(() => useMazeStore.setState({ compositionListOnTop: true } as never));
+beforeEach(() => useMazeStore.setState({ autoCompositions: false, compositionListOnTop: true } as never));
 afterEach(() => useMazeStore.setState({ compositionListOnTop: false } as never));
 
 describe("canvas click selection (GitHub issue #1102)", () => {
