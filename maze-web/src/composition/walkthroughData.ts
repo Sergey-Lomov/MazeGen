@@ -1,6 +1,7 @@
 import { CSS_FONT_WEIGHTS, DEFAULT_LABEL_FONT, withMsdfConversion, type LabelFont } from "../domain/renderers/fontChoice";
 import { DEFAULT_MAZE_RENDER_STYLE } from "../domain/defaultMazeRenderStyle";
 import { assertObject, optEnum, optNumber } from "../validation/validatePrimitives";
+import { readAlphas } from "./colorAlpha";
 
 export const WALKTHROUGH_TYPE_ID = "walkthrough";
 
@@ -42,6 +43,9 @@ export interface WalkthroughData {
   color: string;
   /** `#RRGGBB`, the icons style's non-target sides. */
   otherColor: string;
+  /** Opacity of `color` and of `otherColor`, 0 to 1; absent means opaque (`colorAlpha.ts`). */
+  colorAlpha?: number;
+  otherColorAlpha?: number;
   /** The icons style's line width (world units). */
   lineWidth: number;
   /** The letters' font. */
@@ -106,6 +110,7 @@ export function validateWalkthroughData(raw: unknown, path: string): Walkthrough
     color: typeof obj.color === "string" && COLOR_PATTERN.test(obj.color) ? obj.color : d.color,
     otherColor: typeof obj.otherColor === "string" && COLOR_PATTERN.test(obj.otherColor) ? obj.otherColor : d.otherColor,
     lineWidth: Math.min(WALKTHROUGH_LINE_WIDTH_RANGE.max, Math.max(WALKTHROUGH_LINE_WIDTH_RANGE.min, positive(obj, "lineWidth", d.lineWidth))),
+    ...readAlphas(obj, ["colorAlpha", "otherColorAlpha"]),
     font: readFont(obj.font, d.font),
   };
 }

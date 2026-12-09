@@ -6,6 +6,7 @@ import { floorView } from "../floorView";
 import { getTileDiagram } from "../../domain/tessellationGeometry";
 import type { WalkthroughData } from "../../composition/walkthroughData";
 import { walkthroughLayout } from "../../composition/walkthroughData";
+import { alphaOf } from "../../composition/colorAlpha";
 import { lettersSupported, projectWalkthroughSteps } from "../../composition/walkthroughRoute";
 import type { WalkthroughDirection, WalkthroughStep } from "../../composition/walkthroughSteps";
 import { createLinkIconBuilder } from "./walkthroughLinkIcon";
@@ -33,11 +34,11 @@ type LinkIcons = (step: WalkthroughStep) => Container | null;
 
 /** The connection's entry icon, drawn by the maze's own renderers in the look of the active render mode (`createLinkIconBuilder`),
  *  scaled to fit the symbol and centred on it. A jump of unknown kind, or one with no marker to show, gets a ring. */
-function linkSymbol(step: WalkthroughStep, size: number, color: number, icons: LinkIcons): Container {
+function linkSymbol(step: WalkthroughStep, size: number, color: number, alpha: number, icons: LinkIcons): Container {
   const icon = icons(step);
   if (!icon) {
     const ring = new Graphics();
-    ring.circle(0, 0, size * JUMP_RADIUS).stroke({ width: size * ARROW_WIDTH_RATIO, color });
+    ring.circle(0, 0, size * JUMP_RADIUS).stroke({ width: size * ARROW_WIDTH_RATIO, color, alpha });
     return ring;
   }
   const b = icon.getLocalBounds();
@@ -49,14 +50,15 @@ function linkSymbol(step: WalkthroughStep, size: number, color: number, icons: L
   return holder;
 }
 
-function arrowSymbol(step: WalkthroughStep, size: number, color: number, icons: LinkIcons): Container {
+function arrowSymbol(step: WalkthroughStep, size: number, color: number, alpha: number, icons: LinkIcons): Container {
   const { angle } = step;
-  if (angle === null) return linkSymbol(step, size, color, icons);
+  if (angle === null) return linkSymbol(step, size, color, alpha, icons);
   const g = new Graphics();
   const half = size * ARROW_HALF;
   const head = size * ARROW_HEAD;
-  g.moveTo(-half, 0).lineTo(half - head * 0.6, 0).stroke({ width: size * ARROW_WIDTH_RATIO, color });
-  g.poly([half, 0, half - head, -head * 0.6, half - head, head * 0.6]).fill(color);
+  // A translucent shaft stops at the head's base, so it does not lie over the head.
+  g.moveTo(-half, 0).lineTo(alpha < 1 ? half - head : half - head * 0.6, 0).stroke({ width: size * ARROW_WIDTH_RATIO, color, alpha });
+  g.poly([half, 0, half - head, -head * 0.6, half - head, head * 0.6]).fill({ color, alpha });
   g.rotation = angle;
   return g;
 }
@@ -105,33 +107,33 @@ export function shapeScales(tiles: readonly (TileView | null)[], size: number): 
  *  non-target colour, all at `lineWidth`. A jump has no tile: it is the connection's icon alone, with no cell frame (a ring when its
  *  kind is unknown). */
 function iconSymbol(
-  step: WalkthroughStep, size: number, color: number, otherColor: number, lineWidth: number, tile: TileView | null, scales: Map<string, number>, icons: LinkIcons,
+  step: WalkthroughStep, size: number, color: number, alpha: number, otherColor: number, otherAlpha: number, lineWidth: number, tile: TileView | null, scales: Map<string, number>, icons: LinkIcons,
 ): Container {
-  if (step.face === null) return linkSymbol(step, size, color, icons);
+  if (step.face === null) return linkSymbol(step, size, color, alpha, icons);
   const root = new Container();
   const g = new Graphics();
   root.addChild(g);
   if (!tile) return root;
   const { diagram, cx, cy } = tile;
   const k = scales.get(tile.shape) ?? size / tile.extent;
-  const drawSide = (index: number, sideColor: number): void => {
+  const drawSide = (index: number, sideColor: number, sideAlpha: number): void => {
     const polyline = diagram.sides[index]?.polyline;
     if (!polyline || polyline.length === 0) return;
     g.moveTo((polyline[0].x - cx) * k, (polyline[0].y - cy) * k);
     for (const p of polyline.slice(1)) g.lineTo((p.x - cx) * k, (p.y - cy) * k);
-    g.stroke({ width: lineWidth, color: sideColor, cap: "round", join: "round" });
+    g.stroke({ width: lineWidth, color: sideColor, alpha: sideAlpha, cap: "round", join: "round" });
   };
   // The target side goes last, over the corners it shares with its neighbours.
-  diagram.sides.forEach((_, i) => { if (i !== step.face) drawSide(i, otherColor); });
-  drawSide(step.face, color);
+  diagram.sides.forEach((_, i) => { if (i !== step.face) drawSide(i, otherColor, otherAlpha); });
+  drawSide(step.face, color, alpha);
   return root;
 }
 
 /** Three dots in a row, the mark of a walkthrough that did not fit: it stands in the last cell of the table. */
-function ellipsisSymbol(size: number, color: number): Graphics {
+function ellipsisSymbol(size: number, color: number, alpha: number): Graphics {
   const g = new Graphics();
   const step = size * ELLIPSIS_STEP;
-  for (const dx of [-step, 0, step]) g.circle(dx, 0, size * ELLIPSIS_RADIUS).fill(color);
+  for (const dx of [-step, 0, step]) g.circle(dx, 0, size * ELLIPSIS_RADIUS).fill({ color, alpha });
   return g;
 }
 
@@ -149,6 +151,8 @@ export function walkthroughDisplay(d: WalkthroughData): Container {
   root.position.set(d.x, d.y);
   const color = Number.parseInt(d.color.slice(1), 16);
   const otherColor = Number.parseInt(d.otherColor.slice(1), 16);
+  const alpha = alphaOf(d.colorAlpha);
+  const otherAlpha = alphaOf(d.otherColorAlpha);
   const layout = walkthroughLayout(d, steps.length);
   const half = d.cellSize / 2;
   const overflow = !layout.fits;
@@ -159,18 +163,19 @@ export function walkthroughDisplay(d: WalkthroughData): Container {
     const { x, y } = layout.position(i);
     let symbol: Container;
     if (overflow && i === layout.capacity - 1) {
-      symbol = ellipsisSymbol(d.symbolSize, color);
+      symbol = ellipsisSymbol(d.symbolSize, color, alpha);
     } else if (d.style === "letters" && step.angle === null) {
-      symbol = linkSymbol(step, d.symbolSize, color, icons);
+      symbol = linkSymbol(step, d.symbolSize, color, alpha, icons);
     } else if (d.style === "letters") {
       const letter = step.direction ? LETTER_KEYS[step.direction]() : m["composition.walkthrough.letter.jump"]();
       const label = makeCenteredLabel(letter, d.font, d.symbolSize, color);
       label.anchor.set(0.5, 0.5);
+      label.alpha = alpha;
       symbol = label;
     } else if (d.style === "arrows") {
-      symbol = arrowSymbol(step, d.symbolSize, color, icons);
+      symbol = arrowSymbol(step, d.symbolSize, color, alpha, icons);
     } else {
-      symbol = iconSymbol(step, d.symbolSize, color, otherColor, d.lineWidth, tiles[i], scales, icons);
+      symbol = iconSymbol(step, d.symbolSize, color, alpha, otherColor, otherAlpha, d.lineWidth, tiles[i], scales, icons);
     }
     symbol.position.set(x + half, y + half);
     root.addChild(symbol);
