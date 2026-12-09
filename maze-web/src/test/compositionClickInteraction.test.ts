@@ -25,7 +25,7 @@ function setup(prepare: (x: number, y: number) => () => void) {
 
 describe("canvas click on the export composition (GitHub issue #1102)", () => {
   it("applies the selection prepared at the press only when the release is a click, not a drag", () => {
-    useMazeStore.setState({ openCard: "image_export" } as never);
+    useMazeStore.setState({ openCard: "compositions" } as never);
     const applied = vi.fn();
     const prepare = vi.fn(() => applied);
     const { stageHandlers, interaction } = setup(prepare);
@@ -47,7 +47,7 @@ describe("canvas click on the export composition (GitHub issue #1102)", () => {
     const prepare = vi.fn(() => applied);
     const { stageHandlers, interaction } = setup(prepare);
 
-    useMazeStore.setState({ openCard: "image_export" } as never);
+    useMazeStore.setState({ openCard: "compositions" } as never);
     stageHandlers.pointerdown({ globalX: 10, globalY: 10, button: 2 });
     stageHandlers.pointerup({ globalX: 10, globalY: 10, button: 2 });
     useMazeStore.setState({ openCard: "generation" } as never);

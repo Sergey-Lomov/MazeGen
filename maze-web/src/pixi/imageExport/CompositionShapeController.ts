@@ -5,16 +5,17 @@ import { toViewportCoordinates } from "../../domain/pointerInteraction";
 import { activeSelectedElementId } from "../../composition/compositionSelection";
 import { CANVAS_EDITED_TYPE_IDS, type CanvasEditedData, type Point } from "../../composition/shapeData";
 import { MAZE_AREA_TYPE_ID, type MazeAreaData } from "../../composition/mazeAreaData";
+import { resolveElementType } from "../../composition/elementTypes";
+import { placeCompositionElement } from "./compositionPlacement";
 import type { ExportMargin } from "../../domain/imageExport/exportMargins";
 import { elementBox, type WorldBox } from "./compositionBounds";
 import type { FieldConfig } from "../../fieldConfig";
 import { areaFrameCorners, oppositeAreaCorner, resizedAreaFrame } from "../../composition/mazeAreaFrame";
 import { controlGridOrigin, snapFrameShift, snapPoint, type FrameAnchor, type SnapKind } from "../../composition/compositionGrid";
 import {
-  draggedHandleId,
+  dragShapeHandle,
   handleAligned,
   insertShapePoint,
-  moveShapeHandle,
   removeShapePoint,
   shapeFrameBox,
   shapeHandles,
@@ -94,6 +95,7 @@ export class CompositionShapeController implements PointerHandler {
 
   onPointerDown(canvasX: number, canvasY: number, button: number, _shiftKey?: boolean, clickCount = 1): void {
     if (button === 0 && this.grab(canvasX, canvasY, this.countPress(canvasX, canvasY, clickCount))) return;
+    if (button === 0 && this.beginCreate(canvasX, canvasY)) return;
     this.panning = true;
     this.pan.start(canvasX, canvasY);
   }
@@ -150,7 +152,7 @@ export class CompositionShapeController implements PointerHandler {
     return false;
   }
 
-  onPointerMove(canvasX: number, canvasY: number, _buttons?: number, shiftKey?: boolean, _ctrlKey?: boolean, _metaKey?: boolean, altKey?: boolean): void {
+  onPointerMove(canvasX: number, canvasY: number, _buttons?: number, shiftKey?: boolean, ctrlKey?: boolean, metaKey?: boolean, altKey?: boolean): void {
     if (this.panning) {
       this.pan.move(canvasX, canvasY);
       return;
@@ -169,12 +171,14 @@ export class CompositionShapeController implements PointerHandler {
     if (this.drag.kind === "area_corner") {
       const p = (snap && snapPoint(raw, snap.cfg, snap.origin, snap.kinds, radius)) || raw;
       const { fixed, frame, base } = this.drag;
-      st.updateCompositionElementData(shape.id, resizedAreaFrame(base, frame, fixed, p));
+      st.updateCompositionElementData(shape.id, resizedAreaFrame(base, frame, fixed, p, { symmetric: !!shiftKey, proportional: !!(ctrlKey || metaKey) }));
     } else if (this.drag.kind === "handle") {
       const p = (snap && snapPoint(raw, snap.cfg, snap.origin, snap.kinds, radius)) || raw;
-      const modifiers = { symmetric: !!shiftKey, breakAlignment: !!altKey, alignmentLocked: this.drag.aligned };
-      st.updateCompositionElementData(shape.id, moveShapeHandle(shape.type, shape.data, this.drag.id, p, modifiers));
-      this.drag = { ...this.drag, id: draggedHandleId(shape.type, shape.data, this.drag.id, p) };
+      const modifiers = { symmetric: !!shiftKey, breakAlignment: !!altKey, proportional: !!(ctrlKey || metaKey) };
+      const step = dragShapeHandle(shape.type, shape.data, this.drag.id, p, modifiers, this.drag.aligned);
+      st.updateCompositionElementData(shape.id, step.data);
+      // A pair that snapped back onto one line (a control brought near its pair's line) stays on it for the rest of the drag.
+      this.drag = { ...this.drag, id: step.id, aligned: step.aligned };
     } else {
       // The move is measured from the press, so the frame's anchor can snap and then leave the grid again.
       const { start, base } = this.drag;
@@ -195,6 +199,23 @@ export class CompositionShapeController implements PointerHandler {
 
   onPointerUp(): void {
     this.cancelPointerGesture();
+  }
+
+  /** A press that misses the selected element while an element tool is picked adds the next element there (GitHub issue #1120): one
+   *  centred on the press, its properties opened (the ones open before are closed). A type that needs its
+   *  dialog first leaves the press point for it. False when no tool is picked. */
+  private beginCreate(canvasX: number, canvasY: number): boolean {
+    const st = useMazeStore.getState();
+    const tool = st.compositionTool;
+    if (tool === null) return false;
+    const viewport = this.getViewport();
+    const raw = toViewportCoordinates(canvasX, canvasY, viewport);
+    const snap = snapContext(st);
+    const at = (snap && snapPoint(raw, snap.cfg, snap.origin, snap.kinds, SNAP_GRAB_PX / Math.max(viewport.scale.x, 1e-9))) || raw;
+    st.endCompositionElementEdit();
+    if (resolveElementType(tool)?.needsInit) st.setCompositionPlacement({ tool, x: at.x, y: at.y });
+    else placeCompositionElement(tool, at);
+    return true;
   }
 
   cancelPointerGesture(): void {

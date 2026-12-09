@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { fieldOf } from "./fieldConfigFixtures";
 import {
-  anchorPoint, gridOriginOf, readCompositionGrid, resolveGridOrigin, snapFrameShift, snapPoint, DEFAULT_COMPOSITION_GRID, type CompositionGrid, type SnapKind,
+  anchorPoint, gridOriginOf, readCompositionGrid, snapFrameShift, snapPoint, DEFAULT_COMPOSITION_GRID, type SnapKind,
 } from "../composition/compositionGrid";
 
 const { getCellCenter, cellBounds } = await import("../domain/tessellationGeometry");
@@ -11,20 +11,10 @@ const zero = { x: 0, y: 0 };
 const ALL: SnapKind[] = ["cell_center", "node", "side_center"];
 
 describe("composition grid origin (GitHub issue #1104)", () => {
-  const sources = { sheet: { minX: 10, minY: 20, maxX: 110, maxY: 220 }, areaOffsets: new Map([["a", { x: 5, y: 6 }]]) };
-  const grid = (binding: CompositionGrid["binding"]): CompositionGrid => ({ offset: { x: 1, y: 2 }, binding });
-
-  it("takes the manual offset, a sheet corner or a maze area's offset", () => {
-    expect(resolveGridOrigin(grid({ kind: "manual" }), sources)).toEqual({ x: 1, y: 2 });
-    expect(resolveGridOrigin(grid({ kind: "sheet_corner", corner: "bottom_right" }), sources)).toEqual({ x: 110, y: 220 });
-    expect(resolveGridOrigin(grid({ kind: "sheet_corner", corner: "top_left" }), sources)).toEqual({ x: 10, y: 20 });
-    expect(resolveGridOrigin(grid({ kind: "maze_area", elementId: "a" }), sources)).toEqual({ x: 5, y: 6 });
-  });
-
-  it("falls back to the manual offset when the bound source is missing", () => {
-    expect(resolveGridOrigin(grid({ kind: "maze_area", elementId: "gone" }), sources)).toEqual({ x: 1, y: 2 });
-    expect(resolveGridOrigin(grid({ kind: "sheet_corner", corner: "top_left" }), { ...sources, sheet: null })).toEqual({ x: 1, y: 2 });
-    expect(resolveGridOrigin(DEFAULT_COMPOSITION_GRID, sources)).toEqual({ x: 0, y: 0 });
+  it("is the grid's own offset, zero without a grid", () => {
+    expect(gridOriginOf({ grid: { offset: { x: 1, y: 2 } } })).toEqual({ x: 1, y: 2 });
+    expect(gridOriginOf({})).toEqual({ x: 0, y: 0 });
+    expect(gridOriginOf(undefined)).toEqual({ x: 0, y: 0 });
   });
 });
 
@@ -75,17 +65,8 @@ describe("snapping to the composition grid", () => {
 describe("composition grid data", () => {
   it("reads a file's grid leniently", () => {
     expect(readCompositionGrid(undefined)).toEqual(DEFAULT_COMPOSITION_GRID);
-    expect(readCompositionGrid({ offset: { x: 3, y: "bad" }, binding: { kind: "sheet_corner", corner: "nowhere" } })).toEqual({ offset: { x: 3, y: 0 }, binding: { kind: "manual" } });
-    expect(readCompositionGrid({ offset: { x: 1, y: 2 }, binding: { kind: "maze_area", elementId: "e" } }).binding).toEqual({ kind: "maze_area", elementId: "e" });
-  });
-
-  it("binds the origin to a maze area element of the composition", () => {
-    const composition = {
-      grid: { offset: { x: 0, y: 0 }, binding: { kind: "maze_area", elementId: "e" } } as const,
-      elements: [{ id: "e", type: "maze_area", data: { floorId: "f", area: null, offset: { x: 9, y: 8 } } }],
-    };
-    expect(gridOriginOf(composition, null)).toEqual({ x: 9, y: 8 });
-    expect(gridOriginOf(undefined, null)).toEqual({ x: 0, y: 0 });
+    expect(readCompositionGrid({ offset: { x: 3, y: "bad" } })).toEqual({ offset: { x: 3, y: 0 } });
+    expect(readCompositionGrid({ offset: { x: 1, y: 2 }, binding: { kind: "maze_area", elementId: "e" } })).toEqual({ offset: { x: 1, y: 2 } });
   });
 });
 
@@ -95,7 +76,7 @@ describe("composition grid store", () => {
     useMazeStore.setState({ autoCompositions: false } as never);
     const id = useMazeStore.getState().activeCompositionId;
     useMazeStore.getState().setCompositionGrid({ offset: { x: 4, y: 5 } });
-    expect(useMazeStore.getState().compositions.find((c) => c.id === id)!.grid).toEqual({ offset: { x: 4, y: 5 }, binding: { kind: "manual" } });
+    expect(useMazeStore.getState().compositions.find((c) => c.id === id)!.grid).toEqual({ offset: { x: 4, y: 5 } });
     useMazeStore.getState().setCompositionSnap({ kinds: ["node"], anchor: "bottom_center" });
     expect(useMazeStore.getState().compositionSnap).toMatchObject({ kinds: ["node"], anchor: "bottom_center" });
     expect(useMazeStore.getState().compositionGridSync).toBe(true);

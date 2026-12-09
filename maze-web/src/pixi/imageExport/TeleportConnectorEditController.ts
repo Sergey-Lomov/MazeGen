@@ -6,7 +6,7 @@ import { getCellCenter, getCellVertices } from "../../domain/tessellationGeometr
 import { selectFloorScopedMaze } from "../../domain/selectors/mazeSelectors";
 import { distanceToSegment } from "./cutLines";
 import { CUBIC_SAMPLE_STEPS, editableCurvePoints, manualPathMode, straightCubicControls, teleportConnectorKey } from "../../domain/renderers/teleportConnectorManual";
-import { isCurvePairAligned, moveCurvePoint, pathFromPoints, splitCurveSegment } from "../../domain/renderers/connectorPathEdit";
+import { dragCurvePoint, isCurvePairAligned, pathFromPoints, splitCurveSegment } from "../../domain/renderers/connectorPathEdit";
 import type { ConnectorEditPath, UnfoldedPath } from "../renderers/teleportConnectorRouting";
 import { isFarPoint, placedPoints, segmentPieces, toEditFrame } from "./connectorSeamFrame";
 import { notifyTeleportConnectorEndpointCannotBeRemoved } from "../../notifications/teleportConnectorEditNotifications";
@@ -153,8 +153,9 @@ export class TeleportConnectorEditController implements PointerHandler, Viewport
     const current = this.path(this.dragging.key);
     if (!current) return;
     const authored = useMazeStore.getState().vectorByWallsSettings.manualTeleportConnectorPaths?.[this.dragging.key];
-    if (authored && manualPathMode(authored) === "curve") moveCurvePoint(current, this.dragging.index, point, !!shiftKey, !!altKey, this.dragging.alignmentLocked);
-    else { current[this.dragging.index * 2] = point[0]; current[this.dragging.index * 2 + 1] = point[1]; }
+    if (authored && manualPathMode(authored) === "curve") {
+      this.dragging.alignmentLocked = dragCurvePoint(current, this.dragging.index, point, { symmetric: !!shiftKey, breakAlignment: !!altKey }, this.dragging.alignmentLocked);
+    } else { current[this.dragging.index * 2] = point[0]; current[this.dragging.index * 2 + 1] = point[1]; }
     this.write(this.dragging.key, current);
   }
 

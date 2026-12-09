@@ -131,7 +131,7 @@ describe("composition layer on the main canvas", () => {
   });
 
   it("outlines the frame of the selected element in the focus blue, and nothing for a hidden or no selection", () => {
-    useMazeStore.setState({ ...defaultCompositionState(), ...compositionTransientUi, openCard: "image_export", compositionListOnTop: true });
+    useMazeStore.setState({ ...defaultCompositionState(), ...compositionTransientUi, openCard: "compositions" });
     const parent = new Container();
     const layer = new CompositionLayer(parent, noMargin);
     // The grid lines are a Graphics too, under the selection: the selection is the last one.
@@ -152,13 +152,11 @@ describe("composition layer on the main canvas", () => {
     store().selectCompositionElement("element_1");
     store().setCompositionElementVisible("element_1", true);
     expect(outlined()).toBe(true);
-    // Another panel on top: the selection is kept but its outline goes; it comes back with the composition panel.
-    store().setCompositionPanelOnTop("list", false);
-    expect(outlined()).toBe(false);
-    expect(store().selectedCompositionElementId).toBe("element_1");
-    store().setCompositionPanelOnTop("list", true);
+    // A picked element tool keeps the current element outlined: a press that misses it starts the next one.
+    store().setCompositionTool("text");
     expect(outlined()).toBe(true);
-    store().setCompositionPanelOnTop("list", false);
+    store().setCompositionTool(null);
+    expect(outlined()).toBe(true);
     layer.destroy();
   });
 
@@ -207,6 +205,8 @@ describe("composition layer on the main canvas", () => {
     const layer = new CompositionLayer(parent, noMargin);
     expect(colorsOf(parent)).toEqual([]);
     useMazeStore.setState({ openCard: "image_export" });
+    expect(colorsOf(parent)).toHaveLength(1);
+    useMazeStore.setState({ openCard: "compositions" });
     expect(colorsOf(parent)).toHaveLength(1);
     useMazeStore.setState({ openCard: "post_edit" });
     expect(colorsOf(parent)).toEqual([]);
@@ -327,7 +327,7 @@ describe("composition in the project file", () => {
     useMazeStore.setState({ ...defaultCompositionState(), ...compositionTransientUi, compositionPanelOpen: true, selectedCompositionElementId: "stale" });
     await store().loadProject(parseAndValidate(JSON.parse(JSON.stringify(saved))));
     expect(elements().map((e) => e.id)).toEqual(["element_1"]);
-    expect(store().compositionPanelOpen).toBe(false);
+    expect(store().compositionPanelOpen).toBe(true);
     expect(store().selectedCompositionElementId).toBeNull();
   });
 });

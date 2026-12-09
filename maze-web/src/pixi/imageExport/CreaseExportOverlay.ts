@@ -8,6 +8,7 @@ import { drawExportEdgeMarkers, edgeMarkerStyleOf, selectExportEdgeMarkers, shif
 import { resolveActiveCutPlan } from "./exportContent";
 import type { ExportMargin } from "../../domain/imageExport/exportMargins";
 import { liveView, type StateView } from "../floorView";
+import { exportPictureCard } from "./modeRendererCard";
 
 /// What the overlay is drawn from: it redraws only when one of these changes.
 function creaseOverlayInputs(st: MazeStore): readonly unknown[] {
@@ -47,7 +48,7 @@ export class CreaseExportOverlay implements ViewportListener {
     g.mask = null;
     const st = this.floorOf(useMazeStore.getState());
     const mode = st.activeRenderMode;
-    if (!mode || st.openCard !== "image_export" || st.nodes.length === 0) return;
+    if (!mode || !exportPictureCard(st.openCard) || st.nodes.length === 0) return;
     const style = creaseStyleOf(st, mode);
     const creases = selectExportCreases(st, style);
     const markerStyle = edgeMarkerStyleOf(st, mode);

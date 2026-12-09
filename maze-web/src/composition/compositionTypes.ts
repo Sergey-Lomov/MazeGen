@@ -18,12 +18,15 @@ export interface CompositionState {
   autoCompositions: boolean;
   /** Selected element of the active composition; `null` while none is. */
   selectedCompositionElementId: string | null;
+  /** Whether the element list panel is open (it is by default). */
   compositionPanelOpen: boolean;
-  /** Whether the element list panel / the element edit panel is the topmost side panel (`SidePanel.onTopChange`). The element
-   *  selection acts on the canvas only while either is. */
-  compositionListOnTop: boolean;
+  /** Whether the element edit panel is the topmost side panel (`SidePanel.onTopChange`). */
   compositionEditOnTop: boolean;
-  /** The element whose edit panel is open; the selection stays on it meanwhile. */
+  /** The element type picked on the Compositions card to be placed by the next click on the canvas (`null`: none; GitHub issue #1120). */
+  compositionTool: string | null;
+  /** Where an element that needs its source first (an image, a maze area) is to be placed once its dialog confirms; the dialog is open while set. */
+  compositionPlacement: { tool: string; x: number; y: number } | null;
+  /** The element whose edit panel is open; it is the selected one, and selecting another element moves the panel to it. */
   editingCompositionElementId: string | null;
   /** True while the preview key is held in a shape edit: the canvas hides the shape's outline and handles. */
   compositionEditPreview: boolean;
@@ -67,12 +70,16 @@ export interface CompositionActions {
   updateCompositionElementData: (elementId: string, data: unknown) => void;
   setCompositionElementVisible: (elementId: string, visible: boolean) => void;
   setCompositionElementLocked: (elementId: string, locked: boolean) => void;
-  /** Selects an element, or clears the selection with `null`. Ignored while an element is being edited. */
+  /** Selects an element, or clears the selection with `null`. An open edit panel follows the selection: it moves to the new element
+   *  (closing when that is locked or none). */
   selectCompositionElement: (elementId: string | null) => void;
-  /** Opens the editing of an element: it becomes the selected one and stays so until `endCompositionElementEdit`. */
+  /** Opens the editing of an element and selects it. */
   startCompositionElementEdit: (elementId: string) => void;
   endCompositionElementEdit: () => void;
-  setCompositionPanelOnTop: (panel: "list" | "edit", onTop: boolean) => void;
+  setCompositionEditOnTop: (onTop: boolean) => void;
+  /** Picks the element type the next click on the canvas places, or drops the pick with `null`. */
+  setCompositionTool: (tool: string | null) => void;
+  setCompositionPlacement: (placement: CompositionState["compositionPlacement"]) => void;
   setCompositionPanelOpen: (open: boolean) => void;
   setCompositionEditPreview: (on: boolean) => void;
   /** Changes the active composition's grid; the origin binding and offset can be set apart. Ignored while auto compositions are on. */

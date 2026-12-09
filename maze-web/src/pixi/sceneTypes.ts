@@ -1,5 +1,5 @@
 import type { MazeState } from "../store/storeTypes";
-import { compositionActive } from "../composition/elementTypes";
+import { compositionEditing } from "../composition/elementTypes";
 
 export interface ViewportListener {
   onViewportChanged(x: number, y: number, w: number, h: number, scale: number, navigation?: "layout" | "canvas"): void;
@@ -24,7 +24,7 @@ export function backgroundImageEditMode(state: MazeState): "transform" | "crop" 
  * edited) is visible; the stored edit state alone never claims input (GitHub issue #947). */
 export function isTeleportConnectorEditActive(state: Pick<MazeState, "teleportConnectorEdit" | "openCard" | "activeRenderMode">): boolean {
   const edit = state.teleportConnectorEdit;
-  return !!edit && state.openCard === "image_export" && state.activeRenderMode === edit.renderMode;
+  return !!edit && state.openCard === "rendering" && state.activeRenderMode === edit.renderMode;
 }
 
 /** The floor-label drag owns canvas input only on the export card, in the drag's render mode and floor. */
@@ -33,10 +33,10 @@ export function isFloorLabelDragActive(state: Pick<MazeState, "floorLabelDrag" |
   return !!drag && state.openCard === "image_export" && state.activeRenderMode === drag.renderMode && state.activeFloorId === drag.floorId;
 }
 
-/** Whether a click on the canvas selects a composition element: on the export card, outside the editors that own the pointer
+/** Whether a click on the canvas selects a composition element: on the Compositions card, outside the editors that own the pointer
  *  (the teleport connector editor, the floor label drag, a background image edit). */
 export function isCompositionPickActive(state: MazeState): boolean {
-  return compositionActive(state) && !isTeleportConnectorEditActive(state) && !isFloorLabelDragActive(state) && backgroundImageEditMode(state) === null;
+  return compositionEditing(state) && !isTeleportConnectorEditActive(state) && !isFloorLabelDragActive(state) && backgroundImageEditMode(state) === null;
 }
 
 export interface PointerHandler {

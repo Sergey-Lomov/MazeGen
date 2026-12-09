@@ -11,9 +11,10 @@ import { DEFAULT_COMPOSITION_GRID, DEFAULT_SNAP_SETTINGS } from "../../compositi
 /** Resting value of the composition selection and panel; loading a project resets them. */
 export const compositionTransientUi = {
   selectedCompositionElementId: null,
-  compositionPanelOpen: false,
-  compositionListOnTop: false,
+  compositionPanelOpen: true,
   compositionEditOnTop: false,
+  compositionTool: null,
+  compositionPlacement: null,
   editingCompositionElementId: null,
   compositionEditPreview: false,
   compositionSnap: DEFAULT_SNAP_SETTINGS,
@@ -52,9 +53,11 @@ function editActive(s: CompositionState, edit: (c: Composition) => Composition):
   return { compositions: s.compositions.map((c) => (c === current ? edited : c)) };
 }
 
-/** Element editing is live and reverts when its panel closes any other way than "Confirm", which needs the element's composition
- *  to stay active: while an element is being edited the active composition cannot change (as the selection cannot). */
-const compositionLocked = (s: CompositionState) => s.editingCompositionElementId !== null;
+/** `elementId` when that element of the active composition has an edit panel (it is neither locked nor owned by auto compositions), else `null`. */
+const editableElementId = (s: CompositionState, elementId: string | null): string | null => {
+  const target = elementId === null ? undefined : activeOf(s)?.elements.find((e) => e.id === elementId);
+  return target && !target.locked && (!frozen(s) || target.type === GRID_TYPE_ID) ? target.id : null;
+};
 
 /** Switching the composition drops what belonged to the old one: selection, element editing, the shape preview. */
 const compositionSwitchReset = {
@@ -96,12 +99,12 @@ export const createCompositionSlice: StateCreator<MazeStore, [], [], Composition
   },
   resetCompositions: () => {
     const s = get();
-    if (frozen(s) || compositionLocked(s) || s.floors.length === 0) return;
+    if (frozen(s) || s.floors.length === 0) return;
     set({ ...defaultCompositionState(s.floors), autoCompositions: false, ...compositionSwitchReset });
     showActiveCompositionFloor();
   },
 
-  addComposition: () => set((s) => (compositionLocked(s) || frozen(s) ? {} : {
+  addComposition: () => set((s) => (frozen(s) ? {} : {
     compositions: [...s.compositions, emptyComposition(`composition_${s.nextCompositionNumber}`, `Composition ${s.nextCompositionNumber}`)],
     activeCompositionId: `composition_${s.nextCompositionNumber}`,
     nextCompositionNumber: s.nextCompositionNumber + 1,
@@ -116,7 +119,6 @@ export const createCompositionSlice: StateCreator<MazeStore, [], [], Composition
       set({ compositions });
       return;
     }
-    if (compositionLocked(s)) return;
     const next = compositions[Math.min(index, compositions.length - 1)];
     set({ compositions, activeCompositionId: next.id, ...compositionSwitchReset });
     const floorId = compositionFloorId(next);
@@ -136,7 +138,7 @@ export const createCompositionSlice: StateCreator<MazeStore, [], [], Composition
   duplicateComposition: (compositionId) => {
     const s = get();
     const index = s.compositions.findIndex((c) => c.id === compositionId);
-    if (index < 0 || compositionLocked(s) || frozen(s)) return;
+    if (index < 0 || frozen(s)) return;
     const source = s.compositions[index];
     let elementNumber = s.nextElementNumber;
     const copy: Composition = {
@@ -154,7 +156,7 @@ export const createCompositionSlice: StateCreator<MazeStore, [], [], Composition
   setActiveComposition: (compositionId) => {
     const s = get();
     const target = s.compositions.find((c) => c.id === compositionId);
-    if (!target || compositionId === s.activeCompositionId || compositionLocked(s)) return;
+    if (!target || compositionId === s.activeCompositionId) return;
     set({ activeCompositionId: compositionId, ...compositionSwitchReset });
     const floorId = compositionFloorId(target);
     if (floorId !== null) get().setActiveFloorId(floorId);
@@ -207,12 +209,15 @@ export const createCompositionSlice: StateCreator<MazeStore, [], [], Composition
   }),
   setCompositionElementVisible: (elementId, visible) => set((s) => (frozen(s) ? {} : editActive(s, (c) => withElementPatched(c, elementId, { visible })))),
   setCompositionElementLocked: (elementId, locked) => set((s) => (frozen(s) ? {} : editActive(s, (c) => withElementPatched(c, elementId, { locked })))),
-  selectCompositionElement: (elementId) => set((s) => (s.editingCompositionElementId === null ? { selectedCompositionElementId: elementId } : {})),
+  // An open edit panel follows the selection, as long as the new element can be edited.
+  selectCompositionElement: (elementId) => set((s) => ({ selectedCompositionElementId: elementId, ...(s.editingCompositionElementId !== null && { editingCompositionElementId: editableElementId(s, elementId) }) })),
   startCompositionElementEdit: (elementId) => set((s) => (frozen(s) && activeOf(s)?.elements.find((e) => e.id === elementId)?.type !== GRID_TYPE_ID ? {} : { editingCompositionElementId: elementId, selectedCompositionElementId: elementId })),
   endCompositionElementEdit: () => set({ editingCompositionElementId: null }),
-  setCompositionPanelOnTop: (panel, onTop) => set(panel === "list" ? { compositionListOnTop: onTop } : { compositionEditOnTop: onTop }),
-  // Closing the panel ends the editing it started: nothing stays selected (and so outlined on the canvas).
-  setCompositionPanelOpen: (open) => set(open ? { compositionPanelOpen: true } : { compositionPanelOpen: false, editingCompositionElementId: null, selectedCompositionElementId: null, compositionEditPreview: false }),
+  setCompositionEditOnTop: (onTop) => set({ compositionEditOnTop: onTop }),
+  setCompositionTool: (tool) => set({ compositionTool: tool }),
+  setCompositionPlacement: (placement) => set({ compositionPlacement: placement }),
+  // Closing the list ends the editing it started; the selection stays, it belongs to the card (the canvas acts without the list).
+  setCompositionPanelOpen: (open) => set(open ? { compositionPanelOpen: true } : { compositionPanelOpen: false, editingCompositionElementId: null, compositionEditPreview: false }),
   setCompositionEditPreview: (on) => set({ compositionEditPreview: on }),
   setCompositionGrid: (patch) => set((s) => {
     if (frozen(s)) return {};

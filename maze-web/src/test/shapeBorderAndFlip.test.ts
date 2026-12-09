@@ -10,8 +10,8 @@ const { CompositionShapeController } = await import("../pixi/imageExport/Composi
 
 const square = [{ x: 0, y: 0 }, { x: 10, y: 0 }, { x: 10, y: 10 }, { x: 0, y: 10 }];
 
-beforeEach(() => useMazeStore.setState({ autoCompositions: false, compositionListOnTop: true } as never));
-afterEach(() => useMazeStore.setState({ compositionListOnTop: false } as never));
+beforeEach(() => useMazeStore.setState({ openCard: "compositions", compositionTool: null, autoCompositions: false } as never));
+afterEach(() => useMazeStore.setState({ openCard: "generation" } as never));
 
 describe("shape border position (GitHub issue #1102)", () => {
   it("defaults to the centre and reads leniently", () => {
@@ -56,7 +56,7 @@ describe("rectangle corner drag past the opposite side", () => {
 
   it("grows the other way when dragged through, keeping the opposite corner still", () => {
     useMazeStore.setState({
-      openCard: "image_export",
+      openCard: "compositions",
       compositions: [{ id: "c", name: "C", elements: [{ id: "e", type: RECTANGLE_TYPE_ID, name: "R", visible: true, locked: false, data: { ...rect(), width: 100, height: 100 } }] }],
       activeCompositionId: "c",
       selectedCompositionElementId: "e",

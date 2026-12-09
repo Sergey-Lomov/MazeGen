@@ -16,6 +16,7 @@ import { readJsonFile } from "../jsonFile";
 import { registerNotificationCode } from "../../notifications/notificationRegistry";
 import { notify } from "../../notifications/notificationStore";
 import { downloadVisualPresetFile, saveJsonInPlace, serializeVisualPreset, parseVisualPreset, visualPresetFileAccept, FileKindMismatchError, VISUAL_PRESET_FILE_EXTENSION } from "../../store/projectExport";
+import { TeleportConnectorEditorPanel } from "./TeleportConnectorEditorPanel";
 import * as m from "~/paraglide/messages";
 
 const VISUAL_PRESET_LOAD_SOURCE = "visual_preset_load";
@@ -31,11 +32,13 @@ for (const code of Object.values(VISUAL_PRESET_LOAD_CODES)) {
 
 /** The Rendering card (GitHub issue #1121): the render modes with their settings panels, the warnings of the active mode's
  *  parameters, and the save/load of the visual style. Its picture is drawn by `RenderingRenderer`, not the Image Export one. */
-export function RenderingFeature() {
+export function RenderingFeature({ onFocusTeleportConnector = () => {} }: { onFocusTeleportConnector?: (points: readonly [number, number][]) => void }) {
   const activeRenderMode = useMazeStore((s) => s.activeRenderMode);
   const setActiveRenderMode = useMazeStore((s) => s.setActiveRenderMode);
   const openRenderModeSettings = useMazeStore((s) => s.openRenderModeSettings);
   const setOpenRenderModeSettings = useMazeStore((s) => s.setOpenRenderModeSettings);
+  const teleportConnectorEdit = useMazeStore((s) => s.teleportConnectorEdit);
+  const finishTeleportConnectorEdit = useMazeStore((s) => s.finishTeleportConnectorEdit);
   const loadVisualPreset = useMazeStore((s) => s.loadVisualPreset);
   const presetInputRef = useRef<HTMLInputElement>(null);
   const [styleSaveOpen, setStyleSaveOpen] = useState(false);
@@ -137,6 +140,8 @@ export function RenderingFeature() {
           onCancel={() => setStyleSaveOpen(false)}
         />
       )}
+
+      {teleportConnectorEdit && <TeleportConnectorEditorPanel onClose={finishTeleportConnectorEdit} onFocusPath={onFocusTeleportConnector} />}
 
       {openMode && (
         <SidePanel

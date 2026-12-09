@@ -3,7 +3,7 @@ import { act, fireEvent, render, screen } from "@testing-library/react";
 import * as m from "~/paraglide/messages";
 import { useMazeStore } from "../store/mazeStore";
 import { compositionTransientUi, defaultCompositionState } from "../store/slices/compositionSlice";
-import { CompositionPanel } from "../components/features/CompositionPanel";
+import { CompositionsFeature } from "../components/features/CompositionsFeature";
 import { ImageFields, ImageWarning } from "../components/features/ImageFields";
 import { ImageSourceDialog } from "../components/features/ImageSourceDialog";
 import { InfoWarningBubble } from "../components/InfoWarningBubble";
@@ -163,7 +163,7 @@ describe("image sources (#1113)", () => {
     it("asks before removing the selected element, and removes it on confirm", () => {
       useMazeStore.getState().addCompositionElement("text");
       const [{ name }] = useMazeStore.getState().compositions[0].elements;
-      render(<CompositionPanel />);
+      render(<CompositionsFeature />);
       fireEvent.keyDown(window, { code: "Delete" });
       expect(screen.getByText(m["composition.confirm_remove"]({ name }))).toBeInTheDocument();
       expect(names()).toEqual([name]);
@@ -173,7 +173,7 @@ describe("image sources (#1113)", () => {
 
     it("keeps the element when the confirmation is cancelled", () => {
       useMazeStore.getState().addCompositionElement("text");
-      render(<CompositionPanel />);
+      render(<CompositionsFeature />);
       fireEvent.keyDown(window, { code: "Delete" });
       fireEvent.click(screen.getByRole("button", { name: m["common.cancel"]() }));
       expect(names()).toHaveLength(1);
@@ -182,7 +182,7 @@ describe("image sources (#1113)", () => {
     it("does nothing for a locked element, with no selection, or while typing in a field", () => {
       useMazeStore.getState().addCompositionElement("text");
       const [{ id }] = useMazeStore.getState().compositions[0].elements;
-      render(<CompositionPanel />);
+      render(<CompositionsFeature />);
       const input = document.body.appendChild(document.createElement("input"));
       fireEvent.keyDown(input, { code: "Delete" });
       expect(screen.queryByRole("button", { name: m["common.ok"]() })).toBeNull();

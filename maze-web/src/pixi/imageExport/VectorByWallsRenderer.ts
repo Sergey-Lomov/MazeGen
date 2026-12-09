@@ -3,7 +3,7 @@ import { Container, Graphics } from "pixi.js";
 import { floorIdsWithCut } from "./exportContent";
 import { useMazeStore } from "../../store/mazeStore";
 import { liveState, type StateSource } from "../floorView";
-import type { ModeRendererCard } from "./modeRendererCard";
+import { modeRendererCardOpen, type ModeRendererCard } from "./modeRendererCard";
 import { LABEL_FONT_LOADED_EVENT } from "../../domain/renderers/fontChoice";
 import { CellFillRenderer } from "../renderers/CellFillRenderer";
 import { WallRenderer } from "../renderers/WallRenderer";
@@ -370,7 +370,7 @@ export class VectorByWallsRenderer {
   private unsubscribe: (() => void) | null = null;
   private readonly rerenderLoadedFont = () => {
     const state = this.source();
-    if (state.openCard === this.card) this.renderAll(state);
+    if (modeRendererCardOpen(state.openCard, this.card)) this.renderAll(state);
   };
 
   private geometryCache: {
@@ -450,7 +450,7 @@ export class VectorByWallsRenderer {
     // Inside the warning highlight container (shown with the renderer): above the boundary highlight, below the connector shapes.
     const coordinateWarningContainer = new Container();
     this.warningHighlightContainer.addChildAt(coordinateWarningContainer, 1);
-    this.coordinateWarning = new CoordinateWarningHighlight(coordinateWarningContainer, (state) => state.openCard === this.card);
+    this.coordinateWarning = new CoordinateWarningHighlight(coordinateWarningContainer, (state) => modeRendererCardOpen(state.openCard, this.card));
 
     this.syncVisibility(this.source());
     this.subscribe();
@@ -480,9 +480,9 @@ export class VectorByWallsRenderer {
         state.zoneGroups !== prev.zoneGroups;
 
       const settingsChanged = state.vectorByWallsSettings !== prev.vectorByWallsSettings;
-      if ((dataChanged || settingsChanged) && state.openCard === this.card) {
+      if ((dataChanged || settingsChanged) && modeRendererCardOpen(state.openCard, this.card)) {
         this.renderAll(state);
-      } else if ((state.hoveredExportWarningKey !== prev.hoveredExportWarningKey || state.hoveredTeleportNodeIds !== prev.hoveredTeleportNodeIds || state.hoveredTeleportCells !== prev.hoveredTeleportCells) && state.openCard === this.card) {
+      } else if ((state.hoveredExportWarningKey !== prev.hoveredExportWarningKey || state.hoveredTeleportNodeIds !== prev.hoveredTeleportNodeIds || state.hoveredTeleportCells !== prev.hoveredTeleportCells) && modeRendererCardOpen(state.openCard, this.card)) {
         this.renderWarningHighlight(state);
       }
 
@@ -491,7 +491,7 @@ export class VectorByWallsRenderer {
   }
 
   private syncVisibility(state: ReturnType<typeof useMazeStore.getState>): void {
-    const visible = state.openCard === this.card;
+    const visible = modeRendererCardOpen(state.openCard, this.card);
     this.backgroundGrid.setVisible(visible);
     this.floorContainer.visible = visible;
     this.closedCellsContainer.visible = visible;
@@ -514,7 +514,7 @@ export class VectorByWallsRenderer {
     this.viewport = { x, y, w, h, scale };
     this.backgroundGrid.onViewportChanged(this.viewport);
     const state = this.source();
-    if (state.openCard === this.card) {
+    if (modeRendererCardOpen(state.openCard, this.card)) {
       this.backgroundGrid.render(state.vectorByWallsSettings, state.activeFieldConfig);
       this.innerGridContainer.visible = state.vectorByWallsSettings.showInnerGrid;
       // Hidden content (the backdrop pass of a cut sheet) needs no grid of its own.

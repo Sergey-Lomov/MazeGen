@@ -81,35 +81,3 @@ describe("multiple compositions (GitHub issue #1105)", () => {
     expect(store().activeFloorId).toBe(second.id);
   });
 });
-
-describe("composition lock while an element is edited (GitHub issue #1105)", () => {
-  beforeEach(() => {
-    useMazeStore.setState({ ...defaultCompositionState(), ...compositionTransientUi });
-    store().addCompositionElement(TEXT_TYPE.id);
-    store().addComposition();
-    store().setActiveComposition("composition_1");
-    store().startCompositionElementEdit("element_1");
-  });
-
-  it("keeps the active composition while an edit is open", () => {
-    store().setActiveComposition("composition_2");
-    store().addComposition();
-    store().duplicateComposition("composition_1");
-    expect(store().nextCompositionNumber).toBe(3);
-    store().removeComposition("composition_1");
-    expect(store().activeCompositionId).toBe("composition_1");
-    expect(ids()).toEqual(["composition_1", "composition_2"]);
-  });
-
-  it("still removes an inactive composition, and switches again once the edit ends", () => {
-    store().removeComposition("composition_2");
-    expect(ids()).toEqual(["composition_1"]);
-    store().addComposition();
-    expect(ids()).toEqual(["composition_1"]);
-    store().endCompositionElementEdit();
-    store().addComposition();
-    store().setActiveComposition("composition_1");
-    store().setActiveComposition("composition_3");
-    expect(store().activeCompositionId).toBe("composition_3");
-  });
-});

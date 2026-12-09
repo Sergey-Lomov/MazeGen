@@ -11,6 +11,7 @@ import { cutLineColors, cutLineStyleOf } from "./cutLineStyle";
 import { clipSpans, cutLineSides, lineInside, type Vec2 } from "./cutLines";
 import { drawnSideSpans } from "./cutLineSpans";
 import { liveView, type StateView } from "../floorView";
+import { exportPictureCard } from "./modeRendererCard";
 
 const LINE_PX = 2;
 const HOVER_LINE_PX = 4;
@@ -65,7 +66,7 @@ export class CutLinesOverlay implements ViewportListener {
     const mode = st.activeRenderMode;
     const style = mode ? cutLineStyleOf(st, mode) : null;
     // Out of the topology panel the lines are part of the picture, as the style of the render mode draws them.
-    const onImage = !editing && style !== null && style.showCutLines && st.openCard === "image_export" && st.nodes.length > 0;
+    const onImage = !editing && style !== null && style.showCutLines && exportPictureCard(st.openCard) && st.nodes.length > 0;
     if (!editing && !onImage) return;
     const imageColor = onImage ? cutLineColors(style, st.activeFieldConfig, st.floorTopology[st.activeFloorId]) : null;
     const arrows = selectActiveSeamArrows(st);
