@@ -3,7 +3,7 @@ import type { Container } from "pixi.js";
 import type { Viewport } from "../../domain/renderers/types";
 import type { FieldConfig } from "../../fieldConfig";
 import { makeProjection } from "../../domain/tessellationProjection";
-import { gridEdgesForCells, gridEdgesNearDisplayRect } from "../../domain/tessellationGeometry";
+import { cellBounds, cellsInDisplayRect, gridEdgesForCells, gridEdgesNearDisplayRect } from "../../domain/tessellationGeometry";
 import { tracePath } from "../../domain/geometry/pathRenderer";
 import { TILE_SIZE } from "../../domain/constants";
 import { GRID_LINE_ALPHA } from "../../domain/renderConstants";
@@ -60,6 +60,15 @@ function profileGrid<T>(owner: string, phase: string, work: () => T): T {
   return value;
 }
 
+/** A line of `GridRenderer` is a stroke one world unit wide, so on screen it is `scale` pixels wide. It is sharp when its edges are on whole
+ *  pixels. This moves the world coordinate `world` of such a line (under `screen = world * scale + offset`) to the nearest place where its
+ *  left edge is a whole pixel; the other lines of the lattice follow when the cell is a whole number of pixels wide. */
+export function snapStrokeToPixelEdge(world: number, offset: number, scale: number): number {
+  const centre = world * scale + offset;
+  const snapped = Math.round(centre - scale / 2) + scale / 2;
+  return (snapped - offset) / scale;
+}
+
 interface WorldRect {
   minX: number;
   maxX: number;
@@ -87,6 +96,8 @@ export class GridRenderer {
   private lastRender: GridRenderState | null = null;
   private rebuildTimer: ReturnType<typeof setTimeout> | null = null;
   private pendingRender: { data: { viewport: Viewport; color?: number }; cfg: FieldConfig } | null = null;
+  private anchorCfg: FieldConfig | null = null;
+  private anchor = { minX: 0, minY: 0, maxX: 0, maxY: 0 };
 
   constructor(container: Container, private readonly diagnosticOwner = "unknown") {
     this.g = new Graphics();
@@ -94,10 +105,11 @@ export class GridRenderer {
   }
 
   render(
-    data: { viewport: Viewport; color?: number },
+    requested: { viewport: Viewport; color?: number },
     cfg: FieldConfig,
     cells?: readonly [number, number][],
   ): void {
+    const data = this.placeOnWholePixels(requested, cfg);
     if (this.canReuseViewportGeometry(data, cfg, cells)) return;
     if (cells === undefined && this.shouldDeferViewportRebuild(data, cfg)) {
       this.pendingRender = { data, cfg };
@@ -112,6 +124,23 @@ export class GridRenderer {
     }
     this.cancelPendingRebuild();
     profileGrid(this.diagnosticOwner, "rebuild", () => this.renderNow(data, cfg, cells));
+  }
+
+  /** Moves the grid layer so the first lattice lines (the box of a cell near the origin) sit on whole screen pixels and returns the
+   *  request with the viewport the layer now sees. The lines then render sharp at any pan and zoom, at the cost of a
+   *  shift under half a pixel against the content. Only axis-aligned lines gain; slanted ones stay antialiased. */
+  private placeOnWholePixels<T extends { viewport: Viewport }>(data: T, cfg: FieldConfig): T {
+    if (this.anchorCfg !== cfg) {
+      // Not every lattice coordinate is a cell (Cairo skips some), so take a cell the core reports near the origin.
+      const [first] = cellsInDisplayRect({ minX: 0, maxX: 4 * TILE_SIZE, minY: 0, maxY: 4 * TILE_SIZE }, "intersects", cfg);
+      this.anchor = first ? cellBounds([first], cfg) : { minX: 0, minY: 0, maxX: 0, maxY: 0 };
+      this.anchorCfg = cfg;
+    }
+    const { x, y, scale } = data.viewport;
+    const dx = snapStrokeToPixelEdge(this.anchor.minX, x, scale) - this.anchor.minX;
+    const dy = snapStrokeToPixelEdge(this.anchor.minY, y, scale) - this.anchor.minY;
+    this.g.position.set(dx, dy);
+    return { ...data, viewport: { ...data.viewport, x: x + dx * scale, y: y + dy * scale } };
   }
 
   private cancelPendingRebuild(): void {

@@ -16,7 +16,7 @@ import { useMazeStore } from "../store/mazeStore";
 const { CompositionShapeController, selectedEditableShape } = await import("../pixi/imageExport/CompositionShapeController");
 const { elementFrame } = await import("../pixi/imageExport/compositionBounds");
 
-beforeEach(() => useMazeStore.setState({ openCard: "compositions", compositionTool: null } as never));
+beforeEach(() => useMazeStore.setState({ openCard: "compositions", compositionTool: null, autoCompositions: false } as never));
 afterEach(() => useMazeStore.setState({ openCard: "generation" } as never));
 
 /** A test builder: the line data in `mode`, a curve with smooth controls made by the shared path helper. */

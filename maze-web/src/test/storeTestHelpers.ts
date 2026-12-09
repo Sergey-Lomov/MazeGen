@@ -177,6 +177,8 @@ export function baseStoreState() {
     nextFloorNumber: 2,
     activeFloorId: TEST_FLOOR_ID,
     floorFields: { [TEST_FLOOR_ID]: baseFloorFieldConfig() },
+    // Auto compositions (on by default) re-seed the compositions and the shown floor whenever a test sets `floors` by hand.
+    autoCompositions: false,
     activeFieldConfig: fieldOf("square", { shape: "rect", cols: 10, rows: 10 }),
     nodes: [],
     edges: [],

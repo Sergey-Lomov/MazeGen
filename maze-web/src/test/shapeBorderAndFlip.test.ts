@@ -10,7 +10,7 @@ const { CompositionShapeController } = await import("../pixi/imageExport/Composi
 
 const square = [{ x: 0, y: 0 }, { x: 10, y: 0 }, { x: 10, y: 10 }, { x: 0, y: 10 }];
 
-beforeEach(() => useMazeStore.setState({ openCard: "compositions", compositionTool: null } as never));
+beforeEach(() => useMazeStore.setState({ openCard: "compositions", compositionTool: null, autoCompositions: false } as never));
 afterEach(() => useMazeStore.setState({ openCard: "generation" } as never));
 
 describe("shape border position (GitHub issue #1102)", () => {

@@ -12,6 +12,7 @@ vi.mock("pixi.js", () => {
     lineTo = vi.fn(() => this);
     stroke = vi.fn(() => this);
     destroy = vi.fn();
+    position = { x: 0, y: 0, set(x: number, y: number) { this.x = x; this.y = y; } };
 
     constructor() {
       pixi.graphics.push(this);
@@ -29,8 +30,30 @@ import {
   viewportGridMaxChordAngle,
   viewportGridCellCount,
 } from "../pixi/renderers/GridRenderer";
+import { TILE_SIZE } from "../domain/constants";
 import { fieldOf } from "./fieldConfigFixtures";
-import { cellsInDisplayRect, getCellVertices, gridEdgesForCells, gridEdgesNearDisplayRect } from "../domain/tessellationGeometry";
+import { cellBounds, cellsInDisplayRect, getCellVertices, gridEdgesForCells, gridEdgesNearDisplayRect } from "../domain/tessellationGeometry";
+
+describe("whole pixel placement", () => {
+  it.each([["square"], ["cairo"]] as const)("puts the first %s lattice lines on whole screen pixels at fractional pan and zoom", (kind) => {
+    pixi.graphics.length = 0;
+    const renderer = new GridRenderer({ addChild: vi.fn() } as never);
+    const cfg = fieldOf(kind, { shape: "rect", cols: 10, rows: 10 });
+    const graphics = pixi.graphics[pixi.graphics.length - 1] as unknown as { position: { x: number; y: number } };
+    const [first] = cellsInDisplayRect({ minX: 0, maxX: 4 * TILE_SIZE, minY: 0, maxY: 4 * TILE_SIZE }, "intersects", cfg);
+    const corner = cellBounds([first], cfg);
+
+    for (const [x, y, scale] of [[10.3, -4.7, 1], [0.4, 33.9, 2], [-7.25, 2.5, 1.5]]) {
+      renderer.render({ viewport: { x, y, w: 100, h: 100, scale } }, cfg);
+      const left = (corner.minX + graphics.position.x) * scale + x - scale / 2;
+      const top = (corner.minY + graphics.position.y) * scale + y - scale / 2;
+      expect(Math.abs(left - Math.round(left))).toBeLessThan(1e-9);
+      expect(Math.abs(top - Math.round(top))).toBeLessThan(1e-9);
+      expect(Math.abs(graphics.position.x * scale)).toBeLessThanOrEqual(0.5 + 1e-9);
+    }
+    renderer.destroy();
+  });
+});
 
 describe("viewport grid density", () => {
   it("counts the inclusive viewport bounds", () => {

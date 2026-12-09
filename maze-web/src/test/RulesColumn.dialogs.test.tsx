@@ -57,7 +57,7 @@ function defaultRules() {
 }
 
 beforeEach(() => {
-  useMazeStore.setState({ rules: defaultRules(), availableChecks: [], availableStrategies: [] });
+  useMazeStore.setState({ autoCompositions: false, rules: defaultRules(), availableChecks: [], availableStrategies: [] });
 });
 
 // For tests that remove a check/rule via a click and then assert on store state, `slots` must

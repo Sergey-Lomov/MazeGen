@@ -12,7 +12,7 @@ const floors = [
 ];
 
 beforeEach(() => {
-  useMazeStore.setState({ floors, activeFloorId: "b" });
+  useMazeStore.setState({ autoCompositions: false, floors, activeFloorId: "b" });
 });
 
 describe("FloorSwitcher", () => {
