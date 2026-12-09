@@ -136,6 +136,14 @@ value isn't wiped. Applying commits the working color exactly as in #499.
 
 Other models each add their own button and editor in their own #498 sub-issue.
 
+## Opacity row (#1125)
+
+A color can carry an opacity (0 to 1), optional per call site: `ColorSwatch`, `ColorRow` and `ColorPickerPanel` take an `alpha` prop, and only a call site that passes it gets the row. Today those are the composition elements' colors (`Specs/composition.md`, "Color opacity"); every renderer parameter's picker is unchanged and has no opacity.
+
+With `alpha` set the panel shows `AlphaEditor` under the model editor: a `GradientSlider` (0 to 100, the track a ramp of the working color from transparent to opaque over a checkerboard) and a percent input (`ColorChannelInput`, same buffering as the channel inputs). Every swatch of a translucent color (the swatch, the preview, recent colors, tools, project colors) is drawn by `colorWithAlphaBackground`: split along the diagonal, the top-left half the color without opacity, the bottom-right half the color as it looks, over a checkerboard; an opaque color is plain. Its tooltip adds the opacity in percent (`colorWithAlphaLabel`). The opacity is independent of the color model and of the hex field, which stays `#RRGGBB`.
+
+Callbacks: with `alpha`, `onApply` and `onPreview` get the opacity as a second argument and `ColorSwatch.onChange` follows; Cancel previews the opening color and opacity again. Without `alpha` they are called with the color alone, as before. The project-colors list (opaque colors) and the eyedropper set the color only and keep the working opacity; a recent color or a tool swatch sets its own opacity too (see below); project color warnings ignore it.
+
 ## HSL model (#501)
 
 Selected via its own toggle button next to **RGB**. `HslModelEditor` renders, top to bottom:
@@ -450,8 +458,10 @@ browser tabs.
 Stored in `localStorage` under `colorPicker.recentColors`, **global to the app, not per project**
 — it's a session convenience, not project data, so the project file is untouched.
 
+Each entry is a color with its opacity (`RecentColor`, `{ color, alpha }`; `pushRecentColor(color, alpha = 1)`), and the swatch is drawn split along the diagonal when translucent (#1125, see "Opacity row"). Entries are de-duplicated by color and opacity together. A picker without an opacity row records `1`; an entry stored by an older version as a bare number reads as opaque.
+
 Clicking a swatch sets the picker's working color only (same path as a project-color row or a
-Tools swatch) — it does not commit; Apply still commits as in #499.
+Tools swatch) — it does not commit; Apply still commits as in #499. In a picker with an opacity row it sets the entry's opacity too; in one without, only the color.
 
 ## Tools block (#504, #505)
 
@@ -482,8 +492,8 @@ swatches from the base color's OKLCH triple (`colorToOklch`):
   first, `data-testid="color-picker-tools-swatches"`.
 - **Divergence** ("Divergence (OKLCH)" / "Расхождение (OKLCH)") — generalizes the old Analogous
   (Hue) and Monochromatic (Lightness) tools, adding Chroma as a third case. A `SelectRow` picks the
-  **scale** (Hue / Lightness / Chroma — `color_picker.tools.scale.*`), the other two OKLCH channels
-  stay fixed at the base's own values. Two independent rows, labeled "+" / "-", each with its own
+  **scale** (Hue / Lightness / Chroma — `color_picker.tools.scale.*`, plus Transparency in a picker with an opacity row, #1125), the other two OKLCH channels
+  stay fixed at the base's own values (and so does the opacity, except on the Transparency scale, where the swatches keep the base color and step its opacity, 0-100%). Two independent rows, labeled "+" / "-", each with its own
   shared `count` (1-10) and `step` slider (range and format depend on the scale: 1-180° for Hue,
   0-100 for Lightness, `0..OKLCH_MAX_CHROMA` to 3 decimals for Chroma). Row *N* holds `count`
   swatches at `step, 2*step, … count*step` off the base on that row's side of the chosen scale
@@ -497,7 +507,7 @@ swatches from the base color's OKLCH triple (`colorToOklch`):
   and, for Lightness/Chroma, **min/max sliders** (each with a `RotateCcw`-icon reset-to-auto
   button, `color_picker.tools.reset_auto`) set the split range — defaulting to an auto range per
   scale (`RANGE_SPLIT_AUTO_MIN`/`MAX`: L 15-95, C 0-`OKLCH_MAX_CHROMA`). Lightness min/max are
-  bounded to 0-100%; Chroma min/max are bounded to 0-`OKLCH_MAX_CHROMA`. Hue has no min/max
+  bounded to 0-100%; Chroma min/max are bounded to 0-`OKLCH_MAX_CHROMA`. Transparency (a picker with an opacity row only, #1125) works like Lightness on the base color's opacity: min/max 0-100%, auto range 0-100%, the swatches keep the base color. Hue has no min/max
   sliders — its range is always the full 0-360° circle starting at the base hue (wrapping), so the
   base's own hue is implicitly one endpoint. `count` swatches are spaced evenly across
   `[min, max]` inclusive (`rangeSteps`) — the base's own value isn't necessarily one of them.

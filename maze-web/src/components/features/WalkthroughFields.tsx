@@ -8,6 +8,7 @@ import { typography, spacing } from "../../styles/theme";
 import { SliderRow } from "../SliderRow";
 import { FontRow } from "../FontRow";
 import { UnregisteredColorRow } from "../ColorRow";
+import { alphaOf } from "../../composition/colorAlpha";
 import { weightsOf } from "../FontPickerPanel";
 import { WALKTHROUGH_CELL_SIZE_RANGE, WALKTHROUGH_LINE_WIDTH_RANGE, WALKTHROUGH_MODES, WALKTHROUGH_STYLES, WALKTHROUGH_SYMBOL_SIZE_RANGE, type WalkthroughData } from "../../composition/walkthroughData";
 import { convertsToMsdf, isMsdfFamilyLoaded, labelFontEquals, withMsdfConversion, type LabelFont } from "../../domain/renderers/fontChoice";
@@ -115,10 +116,11 @@ export function WalkthroughFields({ data, onChange }: { data: WalkthroughData; o
       <UnregisteredColorRow
         label={data.style === "icons" ? m["composition.walkthrough.target_color"]() : m["image_export.floors.text_color"]()}
         color={hexToNumber(data.color)}
-        onChange={(color) => onChange({ ...data, color: numberToHex(color) })}
+        alpha={alphaOf(data.colorAlpha)}
+        onChange={(color, colorAlpha) => onChange({ ...data, color: numberToHex(color), colorAlpha })}
       />
       {data.style === "icons" && (
-        <UnregisteredColorRow label={m["composition.walkthrough.other_color"]()} color={hexToNumber(data.otherColor)} onChange={(color) => onChange({ ...data, otherColor: numberToHex(color) })} />
+        <UnregisteredColorRow label={m["composition.walkthrough.other_color"]()} color={hexToNumber(data.otherColor)} alpha={alphaOf(data.otherColorAlpha)} onChange={(color, otherColorAlpha) => onChange({ ...data, otherColor: numberToHex(color), otherColorAlpha })} />
       )}
       {data.style === "letters" && (
         <>

@@ -13,6 +13,7 @@ import { SectionHeader } from "../SectionHeader";
 import { TextFieldRow } from "../TextFieldRow";
 import { FontRow } from "../FontRow";
 import { weightsOf } from "../FontPickerPanel";
+import { alphaOf } from "../../composition/colorAlpha";
 import { TEXT_ALIGNMENTS, TEXT_FONT_SIZE_RANGE, TEXT_TYPE_ID, type TextData } from "../../composition/textData";
 import { CANVAS_EDITED_TYPE_IDS, SHAPE_TYPE_IDS, type ShapeData } from "../../composition/shapeData";
 import { IMAGE_TYPE_ID, type ImageData } from "../../composition/imageData";
@@ -220,12 +221,13 @@ function TextFields({ data, onChange }: { data: TextData; onChange: (data: TextD
           )}
           <TextStyleRows
             rows={PLAIN_ROWS}
-            value={{ size: data.fontSize, margin: data.textMargin, color: hexToNumber(data.color) }}
+            value={{ size: data.fontSize, margin: data.textMargin, color: hexToNumber(data.color), alpha: alphaOf(data.colorAlpha) }}
             onChange={(patch) => onChange({
               ...data,
               ...(patch.size !== undefined && { fontSize: patch.size }),
               ...(patch.margin !== undefined && { textMargin: patch.margin }),
               ...(patch.color !== undefined && { color: numberToHex(patch.color) }),
+              ...(patch.alpha !== undefined && { colorAlpha: patch.alpha }),
             })}
             sizeRange={TEXT_FONT_SIZE_RANGE}
             sizeTrailing={<AutoFitIcon disabled={data.text.trim() === ""} onClick={() => onChange({ ...data, fontSize: fittedFontSize(data) ?? data.fontSize })} tooltipDescription={m["composition.edit.autofit_tooltip"]()} />}
@@ -235,7 +237,7 @@ function TextFields({ data, onChange }: { data: TextData; onChange: (data: TextD
       <SectionHeader label={m["image_export.floors.background_subsection"]()} expanded={open.plate} onToggle={() => toggle("plate")} />
       {open.plate && (
         <Stack gap="itemGap" style={styles.section}>
-          <TextPlateRows rows={PLAIN_ROWS} plate={data} onChange={(plate) => onChange({ ...data, ...plate })} shapeTestId="composition-plate-shape" />
+          <TextPlateRows rows={PLAIN_ROWS} withAlpha plate={data} onChange={(plate) => onChange({ ...data, ...plate })} shapeTestId="composition-plate-shape" />
         </Stack>
       )}
     </>

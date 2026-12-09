@@ -29,7 +29,10 @@ export function UnregisteredColorRow(props: ColorRowViewProps) {
 }
 
 interface ColorRowViewProps {
-  label: string; color: number; onChange: (color: number) => void; disabled?: boolean;
+  label: string; color: number; onChange: (color: number, alpha: number) => void; disabled?: boolean;
+  /** Opacity of the color (0 to 1), for a color that has one — a composition element's. Forwarded to `ColorSwatch`, which then
+   *  shows an opacity row in the picker and passes the opacity as `onChange`'s second argument. */
+  alpha?: number;
   /** Tooltip explaining why the row is disabled — shown over the whole row while `disabled`
    *  (accessible `Tooltip`, GitHub issue #768). */
   disabledHint?: string;
@@ -53,12 +56,12 @@ interface ColorRowViewProps {
   field?: ColorField;
 }
 
-function ColorRowView({ label, color, onChange, disabled, disabledHint, resetButton, onOpen, onCancel, priorityColors, defaultColor, field }: ColorRowViewProps) {
+function ColorRowView({ label, color, alpha, onChange, disabled, disabledHint, resetButton, onOpen, onCancel, priorityColors, defaultColor, field }: ColorRowViewProps) {
   return (
     <Tooltip content={disabled ? disabledHint : undefined} block>
       <Inline gap="groupGap">
         <span style={{ ...styles.label, ...(disabled ? { opacity: 0.4 } : {}) }}>{label}</span>
-        <ColorSwatch color={color} onChange={onChange} disabled={disabled} onOpen={onOpen} onCancel={onCancel} priorityColors={priorityColors} defaultColor={defaultColor} field={field} fallbackName={label} />
+        <ColorSwatch color={color} alpha={alpha} onChange={onChange} disabled={disabled} onOpen={onOpen} onCancel={onCancel} priorityColors={priorityColors} defaultColor={defaultColor} field={field} fallbackName={label} />
         {resetButton}
       </Inline>
     </Tooltip>

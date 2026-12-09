@@ -4,6 +4,7 @@ import { TEXT_PLATE_SHAPES, type TextPlateStyle } from "../store/imageExportType
 import { DEFAULT_FLOOR_LABEL_SETTINGS } from "../store/slices/imageExportDefaults";
 import { DEFAULT_TEXT_MARGIN, PLATE_SKEW_RANGE } from "../domain/renderConstants";
 import { assertObject, optEnum, optNumber } from "../validation/validatePrimitives";
+import { readAlphas } from "./colorAlpha";
 
 export const TEXT_TYPE_ID = "text";
 
@@ -37,6 +38,10 @@ export interface TextData extends TextPlateStyle {
   fontSize: number;
   /** `#RRGGBB`. */
   color: string;
+  /** Opacity of the text, of the plate's fill and of its border, each 0 to 1; absent means opaque (`colorAlpha.ts`). */
+  colorAlpha?: number;
+  fillAlpha?: number;
+  borderAlpha?: number;
   align: TextAlignment;
   /** Distance the text keeps from the plate edge (the frame edge without a plate), as `TextStyleFields.textMargin`. */
   textMargin: number;
@@ -115,6 +120,7 @@ export function validateTextData(raw: unknown, path: string): TextData {
     borderWidth: optAtLeast(obj, "borderWidth", d.borderWidth, 0),
     fillColor: optNumber(obj, "fillColor", d.fillColor),
     borderColor: optNumber(obj, "borderColor", d.borderColor),
+    ...readAlphas(obj, ["colorAlpha", "fillAlpha", "borderAlpha"]),
   };
 }
 

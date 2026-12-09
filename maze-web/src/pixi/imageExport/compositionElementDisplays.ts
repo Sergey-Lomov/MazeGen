@@ -9,6 +9,7 @@ import { drawTextPlate, insetTextPlate, textPlateArea } from "../renderers/textP
 import { useMazeStore } from "../../store/mazeStore";
 import { resolveBackgroundColor } from "../../domain/imageExport/exportMargins";
 import { MazeAreaDisplay } from "./MazeAreaDisplay";
+import { alphaOf } from "../../composition/colorAlpha";
 import {
   CIRCLE_TYPE_ID, CURVE_TYPE_ID, LINE_TYPE_ID, POLYGON_TYPE_ID, RECTANGLE_TYPE_ID, REGULAR_POLYGON_TYPE_ID,
   type LineData, type ShapeStyle,
@@ -63,6 +64,7 @@ function textDisplay(raw: unknown): Container {
     label.anchor.set(0, 0.5);
     label.pivot.y = inkShift;
     label.position.set(x, y);
+    label.alpha = alphaOf(d.colorAlpha);
     root.addChild(label);
   }
   return root;

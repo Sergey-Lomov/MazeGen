@@ -6,6 +6,7 @@ import {
   BORDER_POSITIONS, END_SIZE_RANGE, LINE_END_KINDS, CURVE_TYPE_ID, LINE_STYLES, POLYGON_TYPE_ID, REGULAR_POLYGON_TYPE_ID, SIDES_RANGE, STROKE_WIDTH_RANGE, isPathType,
   type LineData, type LineEnd, type RegularPolygonData, type ShapeData, type ShapeStyle,
 } from "../../composition/shapeData";
+import { alphaOf } from "../../composition/colorAlpha";
 import { EmbeddedHotkeyHint } from "../EmbeddedHotkeyHint";
 import * as m from "~/paraglide/messages";
 
@@ -48,7 +49,7 @@ function TypeFields({ typeId, data, onChange }: { typeId: string; data: ShapeDat
         <EndRows label={m["composition.shape.start_end"]()} end={line.startEnd} onChange={(startEnd) => onChange({ ...line, startEnd })} testId="composition-line-start-end" />
         <EndRows label={m["composition.shape.end_end"]()} end={line.endEnd} onChange={(endEnd) => onChange({ ...line, endEnd })} testId="composition-line-end-end" />
         {(line.startEnd.kind !== "none" || line.endEnd.kind !== "none") && (
-          <UnregisteredColorRow label={m["composition.shape.ends_fill_color"]()} color={line.endFillColor} onChange={(endFillColor) => onChange({ ...line, endFillColor })} />
+          <UnregisteredColorRow label={m["composition.shape.ends_fill_color"]()} color={line.endFillColor} alpha={alphaOf(line.endFillAlpha)} onChange={(endFillColor, endFillAlpha) => onChange({ ...line, endFillColor, endFillAlpha })} />
         )}
       </>
     );
@@ -76,7 +77,7 @@ function TypeFields({ typeId, data, onChange }: { typeId: string; data: ShapeDat
 function StyleFields({ line, data, onChange }: { line: boolean; data: ShapeData; onChange: (data: ShapeData) => void }) {
   return (
     <>
-      <UnregisteredColorRow label={line ? m["composition.shape.line_color"]() : m["composition.shape.stroke_color"]()} color={data.strokeColor} onChange={(strokeColor) => onChange({ ...data, strokeColor })} />
+      <UnregisteredColorRow label={line ? m["composition.shape.line_color"]() : m["composition.shape.stroke_color"]()} color={data.strokeColor} alpha={alphaOf(data.strokeAlpha)} onChange={(strokeColor, strokeAlpha) => onChange({ ...data, strokeColor, strokeAlpha })} />
       <SliderRow
         label={line ? m["composition.shape.line_width"]() : m["composition.shape.stroke_width"]()}
         value={data.strokeWidth}
@@ -104,7 +105,7 @@ function StyleFields({ line, data, onChange }: { line: boolean; data: ShapeData;
         />
       )}
       {!line && (
-        <UnregisteredColorRow label={m["composition.shape.fill_color"]()} color={(data as ShapeStyle).fillColor} onChange={(fillColor) => onChange({ ...data, fillColor } as ShapeData)} />
+        <UnregisteredColorRow label={m["composition.shape.fill_color"]()} color={(data as ShapeStyle).fillColor} alpha={alphaOf((data as ShapeStyle).fillAlpha)} onChange={(fillColor, fillAlpha) => onChange({ ...data, fillColor, fillAlpha } as ShapeData)} />
       )}
     </>
   );

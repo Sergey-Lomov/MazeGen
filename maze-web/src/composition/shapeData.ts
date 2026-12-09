@@ -5,6 +5,7 @@ import { pairsOf } from "../domain/renderers/connectorPathEdit";
 import { IMAGE_TYPE_ID, type ImageData } from "./imageData";
 import { WALKTHROUGH_TYPE_ID, type WalkthroughData } from "./walkthroughData";
 import { TEXT_TYPE_ID, textFrameCorners, type TextData } from "./textData";
+import { readAlphas } from "./colorAlpha";
 
 export const LINE_TYPE_ID = "line";
 export const CURVE_TYPE_ID = "curve";
@@ -39,6 +40,8 @@ export interface Point {
 /** How the outline of a shape (the whole of a line) is drawn. The stroke is centred on the geometry. */
 export interface StrokeStyle {
   strokeColor: number;
+  /** 0 to 1; absent means opaque (`colorAlpha.ts`). */
+  strokeAlpha?: number;
   /** World units; 0 draws no outline. */
   strokeWidth: number;
   lineStyle: LineStyle;
@@ -50,6 +53,8 @@ export type BorderPosition = (typeof BORDER_POSITIONS)[number];
 /** A closed shape also has a fill, and its border sits on the geometry's line (`center`), inside the shape or outside it. */
 export interface ShapeStyle extends StrokeStyle {
   fillColor: number;
+  /** 0 to 1; absent means opaque. */
+  fillAlpha?: number;
   borderPosition: BorderPosition;
 }
 
@@ -75,6 +80,8 @@ export interface LineData extends StrokeStyle {
   endEnd: LineEnd;
   /** The fill color of the end decorations; they are outlined in the stroke color with the stroke width. */
   endFillColor: number;
+  /** 0 to 1; absent means opaque. */
+  endFillAlpha?: number;
 }
 
 export interface CircleData extends ShapeStyle {
@@ -182,13 +189,14 @@ const clamp = (n: number, min: number, max: number) => Math.min(max, Math.max(mi
 function readStroke(obj: Record<string, unknown>, d: StrokeStyle): StrokeStyle {
   return {
     strokeColor: finite(obj, "strokeColor", d.strokeColor),
+    ...readAlphas(obj, ["strokeAlpha"]),
     strokeWidth: clamp(atLeast(obj, "strokeWidth", d.strokeWidth, 0), STROKE_WIDTH_RANGE.min, STROKE_WIDTH_RANGE.max),
     lineStyle: optEnum(obj, "lineStyle", LINE_STYLES, d.lineStyle),
   };
 }
 
 function readShapeStyle(obj: Record<string, unknown>, d: ShapeStyle): ShapeStyle {
-  return { ...readStroke(obj, d), fillColor: finite(obj, "fillColor", d.fillColor), borderPosition: optEnum(obj, "borderPosition", BORDER_POSITIONS, d.borderPosition) };
+  return { ...readStroke(obj, d), fillColor: finite(obj, "fillColor", d.fillColor), ...readAlphas(obj, ["fillAlpha"]), borderPosition: optEnum(obj, "borderPosition", BORDER_POSITIONS, d.borderPosition) };
 }
 
 /** `[x, y]` pairs, or `null` when `raw` is not a list of at least `min` valid ones. */
@@ -219,6 +227,7 @@ function validatePathData(raw: unknown, path: string, mode: LineData["mode"]): L
     startEnd: readLineEnd(obj.startEnd, d.startEnd),
     endEnd: readLineEnd(obj.endEnd, d.endEnd),
     endFillColor: finite(obj, "endFillColor", d.endFillColor),
+    ...readAlphas(obj, ["endFillAlpha"]),
   };
   // Controls that do not fit the nodes are dropped: a curve makes smooth ones then (`curveControls`).
   const controls = mode === "curve" ? readPairs(obj.controls, 0) : null;

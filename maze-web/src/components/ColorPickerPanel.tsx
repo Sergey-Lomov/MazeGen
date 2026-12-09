@@ -7,6 +7,8 @@ import { SectionHeader } from "./SectionHeader";
 import { ColorEyedropperOverlay } from "./ColorEyedropperOverlay";
 import { ui, radius, typography, spacing, font, indent } from "../styles/theme";
 import { HEX_COLOR_RE, colorToHex, hexToColor } from "./colorFormat";
+import { AlphaEditor } from "./AlphaEditor";
+import { colorWithAlphaBackground, colorWithAlphaLabel } from "./alphaSwatch";
 import { RgbModelEditor } from "./RgbModelEditor";
 import { HslModelEditor } from "./HslModelEditor";
 import { OklchModelEditor } from "./OklchModelEditor";
@@ -38,8 +40,12 @@ const MODELS: { key: ColorModel; label: () => string }[] = [
 interface Props {
   /** Color the swatch currently holds, used to seed the working color on open. */
   color: number;
-  /** Commit handler — called once with the working color when the user hits "Apply". */
-  onApply: (color: number) => void;
+  /** Opacity of the color, 0 to 1. Present only for a color that has one (a composition element's): the picker then shows an
+   *  opacity row, and `onApply` / `onPreview` carry the working opacity as their second argument. Absent, the picker has no
+   *  opacity and passes `1`. */
+  alpha?: number;
+  /** Commit handler — called once with the working color (and opacity) when the user hits "Apply". */
+  onApply: (color: number, alpha: number) => void;
   /** Dismiss handler — called on "Cancel", the header close button, or Escape. */
   onClose: () => void;
   /** Live-preview handler (GitHub issue #513). Called with the working color on every change while
@@ -50,7 +56,7 @@ interface Props {
    *  call site whose `onChange` marks the maze dirty or pushes a history entry must pass a lighter
    *  handler here that only updates the render. A handler that is expensive per call should
    *  throttle itself. */
-  onPreview?: (color: number) => void;
+  onPreview?: (color: number, alpha: number) => void;
   /** Called once when the user cancels (Cancel button, header close, or Escape) — after the
    *  restoring `onPreview` call, before `onClose` (GitHub issue #666). Lets the call site undo any
    *  side effect that a mid-session preview/commit tick had beyond the color value itself — e.g.
@@ -83,8 +89,14 @@ interface Props {
  *  Live canvas preview (GitHub issue #513): while open, every working-color change is pushed through
  *  `onPreview` so the canvas renders the color in context; Cancel / header close / Escape push the
  *  original color back before closing, Apply leaves the last preview in place. */
-export function ColorPickerPanel({ color, onApply, onClose, onPreview, onCancel, priorityColors, defaultColor, field, fallbackName }: Props) {
+export function ColorPickerPanel({ color, alpha, onApply, onClose, onPreview, onCancel, priorityColors, defaultColor, field, fallbackName }: Props) {
+  const hasAlpha = alpha !== undefined;
   const [working, setWorking] = useState(color);
+  const [workingAlpha, setWorkingAlpha] = useState(alpha ?? 1);
+  // The latest opacity for the handlers below, which run between renders (a slider tick, then a color tick in the same frame).
+  const alphaRef = useRef(workingAlpha);
+  alphaRef.current = workingAlpha;
+  const originalAlpha = useRef(alpha ?? 1).current;
   const [model, setModel] = useState<ColorModel>("rgb");
   const [projectColorsExpanded, setProjectColorsExpanded] = useState(false);
   const [showAllProjectColors, setShowAllProjectColors] = useState(false);
@@ -157,7 +169,7 @@ export function ColorPickerPanel({ color, onApply, onClose, onPreview, onCancel,
   // leave a stale color pending after the picker unmounts. Same pattern as `StepSlider`.
   const onPreviewRef = useRef(onPreview);
   onPreviewRef.current = onPreview;
-  const pendingPreview = useRef<number | null>(null);
+  const pendingPreview = useRef<{ color: number; alpha: number } | null>(null);
   const previewScheduled = useRef(false);
   const previewRafId = useRef<number | null>(null);
 
@@ -172,15 +184,18 @@ export function ColorPickerPanel({ color, onApply, onClose, onPreview, onCancel,
       previewRafId.current = null;
     }
     if (pendingPreview.current !== null) {
-      onPreviewRef.current?.(pendingPreview.current);
+      const { color: previewColor, alpha: previewAlpha } = pendingPreview.current;
+      // A color with no opacity keeps the one-argument call its handlers were written for.
+      if (hasAlpha) onPreviewRef.current?.(previewColor, previewAlpha);
+      else (onPreviewRef.current as ((color: number) => void) | undefined)?.(previewColor);
       pendingPreview.current = null;
     }
   }
 
   /** Queue a live-canvas preview of the working color, coalesced to one call per animation frame. */
-  function preview(next: number) {
+  function preview(next: number, nextAlpha = alphaRef.current) {
     if (!onPreviewRef.current) return;
-    pendingPreview.current = next;
+    pendingPreview.current = { color: next, alpha: nextAlpha };
     if (previewScheduled.current) return;
     previewScheduled.current = true;
     previewRafId.current = requestAnimationFrame(flushPreview);
@@ -191,7 +206,7 @@ export function ColorPickerPanel({ color, onApply, onClose, onPreview, onCancel,
    *  frame) — an earlier previewed color may already be on the canvas. */
   function cancel() {
     if (onPreviewRef.current) {
-      pendingPreview.current = originalColor;
+      pendingPreview.current = { color: originalColor, alpha: originalAlpha };
       flushPreview();
     }
     onCancel?.();
@@ -203,8 +218,16 @@ export function ColorPickerPanel({ color, onApply, onClose, onPreview, onCancel,
    *  committed color into the "Recently used" list (GitHub issue #506). */
   function apply() {
     flushPreview();
-    pushRecentColor(working);
-    onApply(working);
+    pushRecentColor(working, hasAlpha ? workingAlpha : 1);
+    if (hasAlpha) onApply(working, workingAlpha);
+    else (onApply as (color: number) => void)(working);
+  }
+
+  /** The opacity row's edit: only the opacity changes, the color stays. */
+  function setAlpha(next: number) {
+    setWorkingAlpha(next);
+    alphaRef.current = next;
+    preview(pendingPreview.current?.color ?? working, next);
   }
 
   /** Update the working color from a model editor; the hex field re-syncs on its own since it's
@@ -216,9 +239,14 @@ export function ColorPickerPanel({ color, onApply, onClose, onPreview, onCancel,
 
   /** Click on a "Project colors" row (GitHub issue #503) — set the working color, same path as the
    *  hex field (updates working + live preview; does not commit — Apply still commits). */
-  function pickProjectColor(next: number) {
+  function pickProjectColor(next: number, nextAlpha?: number) {
     setWorking(next);
-    preview(next);
+    // A color that carries its own opacity (a recent one, a tool's swatch) sets it too, in a picker that has an opacity row.
+    if (hasAlpha && nextAlpha !== undefined) {
+      setWorkingAlpha(nextAlpha);
+      alphaRef.current = nextAlpha;
+    }
+    preview(next, hasAlpha && nextAlpha !== undefined ? nextAlpha : alphaRef.current);
   }
 
   /** A pixel picked via the canvas eyedropper (GitHub issue #507) — same path as a project-color
@@ -245,7 +273,7 @@ export function ColorPickerPanel({ color, onApply, onClose, onPreview, onCancel,
         onKeyDown={(e) => { if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); cancel(); } }}
       >
         <div style={styles.content}>
-          <div style={{ ...styles.preview, background: colorToHex(working) }} data-testid="color-picker-preview" />
+          <div style={{ ...styles.preview, background: colorWithAlphaBackground(working, workingAlpha) }} data-testid="color-picker-preview" />
           <TextFieldRow
             label={m["color_picker.hex_label"]()}
             value={colorToHex(working)}
@@ -279,18 +307,19 @@ export function ColorPickerPanel({ color, onApply, onClose, onPreview, onCancel,
           {model === "rgb" && <RgbModelEditor color={working} onChange={setWorkingColor} />}
           {model === "hsl" && <HslModelEditor color={working} onChange={setWorkingColor} />}
           {model === "oklch" && <OklchModelEditor color={working} onChange={setWorkingColor} />}
+          {hasAlpha && <AlphaEditor color={working} alpha={workingAlpha} onChange={setAlpha} />}
           {recentColors.length > 0 && (
             <>
               <div style={styles.projectColorsDivider} />
               <div style={styles.recentColors}>
                 <span style={styles.recentColorsLabel}>{m["color_picker.recent_colors"]()}</span>
                 <div style={styles.swatchRow} data-testid="color-picker-recent-colors">
-                  {recentColors.map((color, i) => (
-                    <Tooltip key={i} content={colorToHex(color)}><button
+                  {recentColors.map(({ color, alpha: recentAlpha }, i) => (
+                    <Tooltip key={i} content={colorWithAlphaLabel(color, recentAlpha)}><button
                       type="button"
                       className="hoverable"
-                      style={{ ...styles.recentSwatch, background: colorToHex(color) }}
-                      onClick={() => pickProjectColor(color)}
+                      style={{ ...styles.recentSwatch, background: colorWithAlphaBackground(color, recentAlpha) }}
+                      onClick={() => pickProjectColor(color, recentAlpha)}
                     /></Tooltip>
                   ))}
                 </div>
@@ -299,7 +328,7 @@ export function ColorPickerPanel({ color, onApply, onClose, onPreview, onCancel,
           )}
           <div style={styles.projectColorsDivider} />
           {showColorWarnings && <PickerWarningsSection warnings={colorWarnings} testId="color-picker-export-warnings" />}
-          <ToolsSection seedColor={originalColor} workingColor={working} onPick={pickProjectColor} />
+          <ToolsSection seedColor={originalColor} seedAlpha={hasAlpha ? originalAlpha : undefined} workingColor={working} workingAlpha={hasAlpha ? workingAlpha : undefined} onPick={pickProjectColor} />
           {projectColorGroups.total > 0 && (
             <div style={styles.projectColors}>
               <SectionHeader
