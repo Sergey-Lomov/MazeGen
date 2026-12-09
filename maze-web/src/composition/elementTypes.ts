@@ -141,9 +141,15 @@ export function resolveElementType(id: string): CompositionElementType | null {
   return ELEMENT_TYPES.find((t) => t.id === id) ?? null;
 }
 
-/** The composition is part of the Image Export feature only: in every other feature the canvas is what it always was. */
+/** The composition is part of the Compositions and Image Export features only: in every other feature the canvas is what it
+ *  always was. It is drawn on both cards and edited on the Compositions card alone (GitHub issue #1120). */
 export function compositionActive(state: Pick<MazeStore, "openCard">): boolean {
-  return state.openCard === "image_export";
+  return state.openCard === "compositions" || state.openCard === "image_export";
+}
+
+/** Whether the canvas edits the composition: on the Compositions card, where its panels live. */
+export function compositionEditing(state: Pick<MazeStore, "openCard">): boolean {
+  return state.openCard === "compositions";
 }
 
 /** Whether the active floor's own picture and its overlays are drawn: always outside the export feature, and there only

@@ -1,3 +1,4 @@
+import { placeCompositionElement } from "../../pixi/imageExport/compositionPlacement";
 import { useMemo, useState, type CSSProperties } from "react";
 import { useMazeStore } from "../../store/mazeStore";
 import { ItemSelectDialog } from "../dialogs/ItemSelectDialog";
@@ -10,6 +11,8 @@ import * as m from "~/paraglide/messages";
 
 interface Props {
   onClose: () => void;
+  /** The world point the added area is centred at (a click with the tool picked); without it the area takes its default place. */
+  at?: { x: number; y: number };
 }
 
 /** The choices are keyed `floorId` for a whole floor and `floorId#index` for one of its enclosed parts. */
@@ -21,7 +24,7 @@ function keyOf(floorId: string, index: number | null): string {
 
 /** Add-area dialog of the composition (GitHub issue #1100): every floor and the parts of it enclosed by gluings, grouped
  *  by floor. The same area can be added again and again. */
-export function MazeAreaDialog({ onClose }: Props) {
+export function MazeAreaDialog({ onClose, at }: Props) {
   const floors = useMazeStore((s) => s.floors);
   const floorFields = useMazeStore((s) => s.floorFields);
   const floorTopology = useMazeStore((s) => s.floorTopology);
@@ -42,7 +45,8 @@ export function MazeAreaDialog({ onClose }: Props) {
     const name = selected.index === null
       ? m["composition.area.name_floor"]({ floor: selected.floorTitle })
       : m["composition.area.name_part"]({ floor: selected.floorTitle, part: selected.part });
-    addElement(MAZE_AREA_TYPE_ID, { data, name });
+    if (at) placeCompositionElement(MAZE_AREA_TYPE_ID, at, { data, name });
+    else addElement(MAZE_AREA_TYPE_ID, { data, name });
     onClose();
   }
 

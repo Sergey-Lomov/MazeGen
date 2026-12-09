@@ -1,7 +1,6 @@
 ﻿import { TESSELLATION_UI } from "../domain/geometry/tessellationUi";
 import { zoneOverrideWarningCount } from "../domain/zoneOverrides";
 import React, { useRef, useState } from "react";
-import { walkthroughWarnings } from "../composition/elementProblems";
 import { useShallow } from "zustand/react/shallow";
 import { Maximize2, Bug } from "lucide-react";
 import { FeatureCard } from "./FeatureCard";
@@ -23,6 +22,8 @@ import { RenderingFeature } from "./features/RenderingFeature";
 import { useRenderingWarningCount } from "./features/RenderingWarningsSection";
 import { useExportCardWarningCount } from "./features/ExportWarningsCardSection";
 import { ImageExportFeature } from "./features/ImageExportFeature";
+import { CompositionsFeature } from "./features/CompositionsFeature";
+import { useCompositionWarnings } from "./features/CompositionWarningsCardSection";
 import { resolveRenderMode } from "./features/imageExportRegistry";
 import { resolveIssue, isIssueEntirelyHidden } from "./issueRegistry";
 import { readJsonFile } from "./jsonFile";
@@ -193,13 +194,20 @@ export function computeRenderingCard(hasNodes: boolean, resolvedRenderMode: { la
   return { status: "set", comment: m["status.renderer"]({ mode: resolvedRenderMode.label() }) };
 }
 
-/// The export needs a render mode as the rendering does. The warning count is the card's Warnings section plus the solution
-/// walkthroughs that are not fully drawn (GitHub issue #1103).
-export function computeImageExportCard(hasNodes: boolean, resolvedRenderMode: { label: () => string } | null, walkthroughWarningCount = 0): ImageExportCardData {
+/// The export needs a render mode as the rendering does. The warning count is the one of the card's Warnings section.
+export function computeImageExportCard(hasNodes: boolean, resolvedRenderMode: { label: () => string } | null, warningCount = 0): ImageExportCardData {
   if (!hasNodes) return { status: "unavailable", comment: m["status.post_edit_unavailable"]() };
   if (resolvedRenderMode === null) return { status: "warning", comment: m["status.render_mode_not_selected"]() };
-  if (walkthroughWarningCount > 0) return { status: "warning", comment: m["status.warnings_count"]({ count: walkthroughWarningCount }) };
+  if (warningCount > 0) return { status: "warning", comment: m["status.warnings_count"]({ count: warningCount }) };
   return { status: "set", comment: m["status.renderer"]({ mode: resolvedRenderMode.label() }) };
+}
+
+/// The Compositions card (GitHub issue #1120) needs a maze to show. The warning count is the one of its Warnings section: the
+/// visible elements of the active composition that are not fully drawn.
+export function computeCompositionsCard(hasNodes: boolean, warningCount = 0): ImageExportCardData {
+  if (!hasNodes) return { status: "unavailable", comment: m["status.post_edit_unavailable"]() };
+  if (warningCount > 0) return { status: "warning", comment: m["status.warnings_count"]({ count: warningCount }) };
+  return { status: "set", comment: m["status.compositions_ready"]() };
 }
 
 /** Field-derived card state, selected as primitives: a cell edit replaces `floorFields`, and the panel
@@ -275,7 +283,7 @@ export function FeaturesPanel({ onRefit, onExportPng, onFocusTeleportConnector }
   const nodes = useMazeStore((s) => s.nodes);
   const activeRenderMode = useMazeStore((s) => s.activeRenderMode);
   const analyticsIssues = useMazeStore(useShallow(selectAnalyticsIssues));
-  const walkthroughWarningTotal = useMazeStore((s) => walkthroughWarnings(s).length);
+  const compositionWarningTotal = useCompositionWarnings().length;
   const renderingWarningTotal = useRenderingWarningCount();
   const exportCardWarningTotal = useExportCardWarningCount();
   const showFullyPresetLockedIssues = useMazeStore((s) => s.showFullyPresetLockedIssues);
@@ -386,7 +394,8 @@ export function FeaturesPanel({ onRefit, onExportPng, onFocusTeleportConnector }
 
   const resolvedRenderMode = activeRenderMode !== null ? resolveRenderMode(activeRenderMode) : null;
   const renderingCard = computeRenderingCard(nodes.length > 0, resolvedRenderMode, renderingWarningTotal);
-  const imageExportCard = computeImageExportCard(nodes.length > 0, resolvedRenderMode, exportCardWarningTotal + walkthroughWarningTotal);
+  const imageExportCard = computeImageExportCard(nodes.length > 0, resolvedRenderMode, exportCardWarningTotal);
+  const compositionsCard = computeCompositionsCard(nodes.length > 0, compositionWarningTotal);
 
   // No checks beats an unbounded repair loop — both are "warning", but having nothing to check
   // at all is the more fundamental gap, so its message takes priority when both are true.
@@ -495,7 +504,16 @@ export function FeaturesPanel({ onRefit, onExportPng, onFocusTeleportConnector }
         expanded={openCard === "rendering"}
         onOpen={() => handleToggle("rendering")}
       >
-        <RenderingFeature />
+        <RenderingFeature onFocusTeleportConnector={onFocusTeleportConnector ?? (() => {})} />
+      </FeatureCard>
+      <FeatureCard
+        title={m["compositions.title"]()}
+        status={compositionsCard.status}
+        comment={compositionsCard.comment}
+        expanded={openCard === "compositions"}
+        onOpen={() => handleToggle("compositions")}
+      >
+        <CompositionsFeature />
       </FeatureCard>
       <FeatureCard
         title={m["image_export.title"]()}
@@ -504,7 +522,7 @@ export function FeaturesPanel({ onRefit, onExportPng, onFocusTeleportConnector }
         expanded={openCard === "image_export"}
         onOpen={() => handleToggle("image_export")}
       >
-        <ImageExportFeature onExportPng={onExportPng} onFocusTeleportConnector={onFocusTeleportConnector ?? (() => {})} />
+        <ImageExportFeature onExportPng={onExportPng} />
       </FeatureCard>
       </div>
       <div style={styles.footer}>

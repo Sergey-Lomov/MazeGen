@@ -3,7 +3,6 @@ import { render, screen, fireEvent, waitFor } from "@testing-library/react";
 import { ImageExportFeature } from "../components/features/ImageExportFeature";
 import { SidePanel } from "../components/SidePanel";
 import { useMazeStore } from "../store/mazeStore";
-import { defaultCompositionState } from "../store/slices/compositionSlice";
 import { baseStoreState } from "./storeTestHelpers";
 import * as m from "~/paraglide/messages";
 import { DEFAULT_PNG_EXPORT_SETTINGS } from "../store/slices/imageExportSlice";
@@ -119,41 +118,4 @@ describe("ImageExportFeature", () => {
     expect(useMazeStore.getState().exportModeSettingsCovered).toBe(false);
   });
 
-});
-
-describe("ImageExportFeature auto compositions (GitHub issue #1106)", () => {
-  const renderCard = () => render(<ImageExportFeature onExportPng={() => Promise.resolve(null)} />);
-  const toggle = () => screen.getByRole("checkbox", { name: m["composition.auto_label"]() });
-
-  it("disables the composition buttons while on, and enables them when off", () => {
-    useMazeStore.setState({ ...defaultCompositionState(useMazeStore.getState().floors) });
-    renderCard();
-    const list = screen.getByRole("button", { name: m["composition.compositions_title"]() });
-    expect((list as HTMLButtonElement).disabled).toBe(true);
-    expect((screen.getByRole("button", { name: m["composition.title"]() }) as HTMLButtonElement).disabled).toBe(true);
-    fireEvent.click(toggle());
-    expect(useMazeStore.getState().autoCompositions).toBe(false);
-    expect((screen.getByRole("button", { name: m["composition.title"]() }) as HTMLButtonElement).disabled).toBe(false);
-  });
-
-  it("asks before replacing the user's compositions, and keeps them when cancelled", () => {
-    useMazeStore.setState({ ...defaultCompositionState(), autoCompositions: false });
-    useMazeStore.getState().addComposition();
-    renderCard();
-    fireEvent.click(toggle());
-    expect(useMazeStore.getState().autoCompositions).toBe(false);
-    fireEvent.click(screen.getByRole("button", { name: m["common.cancel"]() }));
-    expect(useMazeStore.getState().compositions).toHaveLength(2);
-    fireEvent.click(toggle());
-    fireEvent.click(screen.getByRole("button", { name: m["common.ok"]() }));
-    expect(useMazeStore.getState().autoCompositions).toBe(true);
-    expect(useMazeStore.getState().compositions).toHaveLength(useMazeStore.getState().floors.length);
-  });
-
-  it("explains auto compositions in a dialog opened by the info button", () => {
-    renderCard();
-    expect(screen.queryByText(m["composition.auto_info_p1"]())).toBeNull();
-    fireEvent.click(screen.getByRole("button", { name: "Info" }));
-    expect(screen.getByText(m["composition.auto_info_p1"]())).toBeTruthy();
-  });
 });

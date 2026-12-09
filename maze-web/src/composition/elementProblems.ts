@@ -38,13 +38,13 @@ export function elementProblem(element: CompositionElement, state: MazeStore): s
   }
 }
 
-/** The visible walkthroughs of the active composition that are not fully drawn, with the reason (GitHub issue #1103). They are listed
- *  among the export warnings and counted in the Image Export card's status. */
-export function walkthroughWarnings(state: MazeStore): { elementId: string; name: string; message: string }[] {
+/** The visible elements of the active composition that are not fully drawn, with the reason (GitHub issues #1103, #1120). They are
+ *  listed in the Compositions card's warnings section and counted in its status. */
+export function compositionWarnings(state: MazeStore): { elementId: string; name: string; message: string }[] {
   const composition = state.compositions.find((c) => c.id === state.activeCompositionId);
   const result: { elementId: string; name: string; message: string }[] = [];
   for (const element of composition?.elements ?? []) {
-    if (!element.visible || element.type !== WALKTHROUGH_TYPE_ID) continue;
+    if (!element.visible) continue;
     const message = elementProblem(element, state);
     if (message) result.push({ elementId: element.id, name: element.name, message });
   }

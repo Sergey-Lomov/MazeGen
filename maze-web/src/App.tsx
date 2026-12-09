@@ -1,3 +1,4 @@
+import { installAltMenuGuard } from "./keyboard/altMenuGuard";
 import React, { useEffect, useRef, useState } from "react";
 import { Application } from "pixi.js";
 import { MazeScene } from "./pixi/MazeScene";
@@ -49,8 +50,8 @@ export function App() {
   const qualityOpen = openCard === "quality";
   const floorCount = useMazeStore((s) => s.floors.length);
   const compositionCount = useMazeStore((s) => s.compositions.length);
-  // The Image Export card scopes the canvas by composition (GitHub issue #1105), so the floor switcher gives way to the composition one.
-  const exportOpen = openCard === "image_export";
+  // The Compositions and Image Export cards scope the canvas by composition (GitHub issues #1105, #1120), so the floor switcher gives way to the composition one.
+  const exportOpen = openCard === "compositions" || openCard === "image_export";
   const showFloorSwitcher = floorCount > 1 && !exportOpen && !FLOOR_SWITCHER_HIDDEN_CARDS.has(openCard);
   const showCompositionSwitcher = exportOpen && compositionCount > 1;
   // Select only the two flags: the whole floor field object changes on every cell edit and would re-render the app.
@@ -63,6 +64,8 @@ export function App() {
   useEffect(() => {
     loadRegistry();
   }, [loadRegistry]);
+
+  useEffect(() => installAltMenuGuard(), []);
 
   // Pixi's own `resizeTo` keeps `app.screen` in sync with the canvas div's real size, but nothing
   // re-notifies screen-space overlays (ExportFrameOverlay's print/digital export frame) when that

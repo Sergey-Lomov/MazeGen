@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
+import { useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import { Button } from "../Button";
 import { hasOpenModal } from "../Modal";
 import { isTypingTarget } from "../../pixi/domUtils";
@@ -36,69 +36,45 @@ import { ui, typography, radius, spacing, indent } from "../../styles/theme";
 import { sharedStyles } from "../../styles/shared";
 import * as m from "~/paraglide/messages";
 
+/** Shows the edit panel of the element the store marks as being edited, so it opens from the element list and from placing a new
+ *  element alike (GitHub issue #1120). */
+export function CompositionEditHost() {
+  const editingId = useMazeStore((s) => s.editingCompositionElementId);
+  const end = useMazeStore((s) => s.endCompositionElementEdit);
+  return editingId !== null ? <CompositionElementEditPanel key={editingId} elementId={editingId} onClose={end} /> : null;
+}
+
 /** Side panel that edits one composition element (GitHub issue #1101): its name and, by type, the fields of its data. Shapes (#1102) have a geometry and a style section (`ShapeFields`). The text
  *  element has its text and alignment, a collapsible "Font" section (font, weight when the font offers more than one, size with auto-fit, padding, color) and the backplate rows shared with the floor label (`TextSettingsRows`). Every edit goes to the store at
- *  once, and the "Confirm" button keeps them; any other way of closing restores the element as it was. A locked or removed element closes the panel. */
+ *  once and stay when the panel closes. A locked or removed element closes the panel. */
 export function CompositionElementEditPanel({ elementId, onClose }: { elementId: string; onClose: () => void }) {
   const element = useMazeStore((s) => s.compositions.find((c) => c.id === s.activeCompositionId)?.elements.find((e) => e.id === elementId));
   const rename = useMazeStore((s) => s.renameCompositionElement);
   const update = useMazeStore((s) => s.updateCompositionElementData);
   const editable = !!element && !element.locked;
-  // Edits are live on the canvas. What the element was when the panel opened comes back unless the edit is confirmed, so
-  // closing the panel in any other way (its close button, Escape, the composition panel closing) leaves everything as it was.
-  const original = useRef(element ? { name: element.name, data: element.data } : null);
-  const confirmed = useRef(false);
-  useEffect(() => () => {
-    const saved = original.current;
-    if (confirmed.current || !saved) return;
-    const state = useMazeStore.getState();
-    const current = state.compositions.find((c) => c.id === state.activeCompositionId)?.elements.find((e) => e.id === elementId);
-    if (!current) return;
-    if (current.data !== saved.data) state.updateCompositionElementData(elementId, saved.data);
-    if (current.name !== saved.name) state.renameCompositionElement(elementId, saved.name);
-  }, [elementId]);
-  const startEdit = useMazeStore((s) => s.startCompositionElementEdit);
-  const endEdit = useMazeStore((s) => s.endCompositionElementEdit);
-  const setOnTop = useMazeStore((s) => s.setCompositionPanelOnTop);
-  useEffect(() => () => setOnTop("edit", false), [setOnTop]);
-  // The element being edited is the selected one, so the canvas shows its outline and handles from the start; the store keeps it
-  // selected (a click on the canvas cannot move the selection away) until the panel closes.
-  useEffect(() => {
-    startEdit(elementId);
-    return endEdit;
-  }, [elementId, startEdit, endEdit]);
+  const setOnTop = useMazeStore((s) => s.setCompositionEditOnTop);
+  useEffect(() => () => setOnTop(false), [setOnTop]);
   useEffect(() => {
     if (!editable) onClose();
   }, [editable, onClose]);
-  const [askDiscard, setAskDiscard] = useState(false);
   const [askRemove, setAskRemove] = useState(false);
   const remove = useMazeStore((s) => s.removeCompositionElement);
-  const confirm = useCallback(() => {
-    confirmed.current = true;
-    onClose();
-  }, [onClose]);
-  // Delete asks to remove the element, like in the list; Enter confirms the edits. Neither works while another panel is on top
-  // of this one, while typing in a field, on a focused button or select (Enter already acts there), or while a dialog is open.
+  // Delete asks to remove the element, like in the list. It does not work while another panel is on top of this one, while typing in
+  // a field, on a focused button or select, or while a dialog is open.
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
-      if ((e.code !== "Delete" && e.code !== "Enter" && e.code !== "NumpadEnter") || e.ctrlKey || e.metaKey || e.altKey || e.shiftKey || isTypingTarget(e.target) || hasOpenModal()) return;
+      if (e.code !== "Delete" || e.ctrlKey || e.metaKey || e.altKey || e.shiftKey || isTypingTarget(e.target) || hasOpenModal()) return;
       if (e.target instanceof HTMLElement && (e.target.tagName === "BUTTON" || e.target.tagName === "SELECT")) return;
       if (!useMazeStore.getState().compositionEditOnTop) return;
       e.preventDefault();
-      if (e.code === "Delete") setAskRemove(true);
-      else confirm();
+      setAskRemove(true);
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [confirm]);
+  }, []);
   if (!element || !editable) return null;
-  // Closing any way but "Confirm" drops the edits, so with edits made it asks first.
-  const dirty = !!original.current && (element.name !== original.current.name || element.data !== original.current.data);
-  const requestClose = () => (dirty ? setAskDiscard(true) : onClose());
-
   return (
-    <SidePanel title={m["composition.edit_title"]()} stackKey="composition-element" onClose={requestClose} onTopChange={(isTop) => setOnTop("edit", isTop)}>
-      {askDiscard && <ConfirmModal message={m["composition.edit.discard_confirm"]()} onConfirm={onClose} onCancel={() => setAskDiscard(false)} />}
+    <SidePanel title={m["composition.edit_title"]()} stackKey="composition-element" onClose={onClose} onTopChange={(isTop) => setOnTop(isTop)}>
       {askRemove && (
         <ConfirmModal
           message={m["composition.confirm_remove"]({ name: element.name })}
@@ -139,14 +115,11 @@ export function CompositionElementEditPanel({ elementId, onClose }: { elementId:
           <ImageActions data={element.data as ImageData} onChange={(data) => update(element.id, data)} />
         )}
         <Button
-          variant="primary"
+          variant="destructive"
           // Right under the image buttons it keeps their spacing; after the fields it stands apart.
-          layoutStyle={element.type === IMAGE_TYPE_ID ? styles.confirmInStack : styles.confirm}
-          onClick={confirm}
+          layoutStyle={element.type === IMAGE_TYPE_ID ? styles.removeInStack : styles.remove}
+          onClick={() => setAskRemove(true)}
         >
-          {m["composition.edit.confirm"]()}
-        </Button>
-        <Button variant="destructive" layoutStyle={styles.confirmInStack} onClick={() => setAskRemove(true)}>
           {m["composition.remove"]()}
         </Button>
         {element.type === IMAGE_TYPE_ID && <ImageWarning url={(element.data as ImageData).url} />}
@@ -254,8 +227,8 @@ function TextFields({ data, onChange }: { data: TextData; onChange: (data: TextD
 
 const styles: Record<string, CSSProperties> = {
   body: { padding: spacing.groupGap },
-  confirm: { width: "100%", marginTop: spacing.groupGap },
-  confirmInStack: { width: "100%" },
+  remove: { width: "100%", marginTop: spacing.groupGap },
+  removeInStack: { width: "100%" },
   section: { paddingLeft: indent.tree },
   textBlock: { display: "flex", flexDirection: "column", gap: 4 },
   label: { ...typography.body },

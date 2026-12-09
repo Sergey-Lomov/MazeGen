@@ -2,8 +2,8 @@ import { Container, Graphics } from "pixi.js";
 import { useMazeStore } from "../../store/mazeStore";
 import type { Composition, CompositionElement } from "../../composition/compositionModel";
 import { CANVAS_EDITED_TYPE_IDS, type CanvasEditedData } from "../../composition/shapeData";
-import { shapeGuide, shapeHandleGuides, shapeHandles } from "../../composition/shapeEdit";
-import { compositionActive } from "../../composition/elementTypes";
+import { shapeFrameBox, shapeGuide, shapeHandleGuides, shapeHandles } from "../../composition/shapeEdit";
+import { compositionActive, compositionEditing } from "../../composition/elementTypes";
 import { activeSelectedElementId } from "../../composition/compositionSelection";
 import { MAZE_AREA_TYPE_ID } from "../../composition/mazeAreaData";
 import { IMAGE_TYPE_ID } from "../../composition/imageData";
@@ -16,9 +16,8 @@ import { elementBox, elementFrame } from "./compositionBounds";
 import { COMPOSITION_ELEMENT_DISPLAYS, type CompositionDisplay } from "./compositionElementDisplays";
 import { CompositionGridLayer } from "./CompositionGridLayer";
 import { traceDashedPath } from "./dashedPath";
-import { controlGridOrigin, SnapTargetCache } from "../../composition/compositionGrid";
+import { anchorPoint, controlGridOrigin, SnapTargetCache, type FrameAnchor } from "../../composition/compositionGrid";
 import { GRID_TYPE_ID } from "../../composition/gridData";
-import { compositionPanelOnTop } from "../../composition/compositionSelection";
 import type { PathCommand } from "../../wasm/mazeService";
 import { gridEdgesNearDisplayRect } from "../../domain/tessellationGeometry";
 import { makeProjection } from "../../domain/tessellationProjection";
@@ -43,6 +42,7 @@ const CONTROL_COLOR = 0x8a8a8a;
 const CONTROL_RADIUS_PX = 4;
 const CONTROL_DOT_PX = 2;
 const SNAP_DOT_PX = 2.5;
+const ANCHOR_RADIUS_PX = 4;
 
 /** Draws the active composition's visible elements on the main canvas, bottom of the z-order first (GitHub issue #1099).
  *  Owned by `ImageExportRenderer`. It knows only the common element shell: each element's Pixi object comes from
@@ -68,6 +68,8 @@ export class CompositionLayer {
   private selectedId: string | null = null;
   /** The preview key is held: no outline or handles, so the shape shows as it will look. */
   private previewing = false;
+  /** The snapping anchor the selection's dot was drawn for. */
+  private anchor: FrameAnchor | null = null;
 
   /** `margin` is the active render mode's export margin, which a maze area's frame includes. */
   constructor(parent: Container, private readonly margin: () => ExportMargin, selectionParent: Container = parent) {
@@ -112,7 +114,7 @@ export class CompositionLayer {
       this.selectedId = selected;
       this.previewing = preview;
       this.rebuild(active);
-    } else if (selected !== this.selectedId || preview !== this.previewing) {
+    } else if (selected !== this.selectedId || preview !== this.previewing || state.compositionSnap.anchor !== this.anchor) {
       this.selectedId = selected;
       this.previewing = preview;
       this.drawSelection();
@@ -123,7 +125,7 @@ export class CompositionLayer {
    *  and maze areas, and whether a composition panel is on top. */
   private syncGrid(state: ReturnType<typeof useMazeStore.getState>): void {
     const active = activeComposition(state);
-    const source = [state.compositionControlGrid, state.compositionGridSync, state.compositionSnap, state.compositionEditPreview, state.activeFieldConfig, active?.grid, active?.elements, compositionPanelOnTop(state)];
+    const source = [state.compositionControlGrid, state.compositionGridSync, state.compositionSnap, state.compositionEditPreview, state.activeFieldConfig, active?.grid, active?.elements, compositionEditing(state)];
     if (source.every((value, i) => value === this.gridSource[i])) return;
     this.gridSource = source;
     this.drawGrid();
@@ -135,7 +137,7 @@ export class CompositionLayer {
     grid.clear();
     const state = useMazeStore.getState();
     const active = activeComposition(state);
-    if (!active || !this.viewport || !state.compositionControlGrid || state.compositionEditPreview || !compositionPanelOnTop(state)) return;
+    if (!active || !this.viewport || !state.compositionControlGrid || state.compositionEditPreview || !compositionEditing(state)) return;
     const [x, y, w, h, scale] = this.viewport;
     const cfg = state.activeFieldConfig;
     if (!shouldRenderViewportGrid(makeProjection(cfg).gridBounds(x, y, w, h, scale))) return;
@@ -207,10 +209,32 @@ export class CompositionLayer {
    *  selection, a hidden element or one that draws nothing. */
   private drawSelection(): void {
     this.selection.clear();
+    this.anchor = useMazeStore.getState().compositionSnap.anchor;
     if (this.previewing) return;
     const element = this.selectedId === null ? undefined : this.shown?.elements.find((e) => e.id === this.selectedId);
     if (!element?.visible) return;
     const scale = this.viewport?.[4] || 1;
+    this.drawFrame(element, scale);
+    this.drawAnchor(element, scale);
+  }
+
+  /** The point of the element's frame that snapping moves onto the grid (the anchor picked on the card), as a dot in the selection
+   *  blue. It hides with the rest of the controls while the preview key is held. A locked element is not dragged, so has none. */
+  private drawAnchor(element: CompositionElement, scale: number): void {
+    if (element.locked) return;
+    const state = useMazeStore.getState();
+    const box = CANVAS_EDITED_TYPE_IDS.includes(element.type)
+      ? shapeFrameBox(element.type, element.data as CanvasEditedData)
+      : elementBox(element.type, element.data, state, this.margin);
+    if (!box) return;
+    const point = anchorPoint(box, state.compositionSnap.anchor);
+    const g = this.selection;
+    g.circle(point.x, point.y, ANCHOR_RADIUS_PX / scale);
+    g.fill({ color: SELECTION_COLOR });
+    g.stroke({ width: SELECTION_WIDTH_PX / 2 / scale, color: 0xffffff });
+  }
+
+  private drawFrame(element: CompositionElement, scale: number): void {
     if (CANVAS_EDITED_TYPE_IDS.includes(element.type)) {
       this.drawShapeSelection(element, scale);
       return;
@@ -255,7 +279,19 @@ export class CompositionLayer {
     const data = element.data as CanvasEditedData;
     const guide = shapeGuide(element.type, data);
     if (!guide) return;
+    this.drawFrameBox(guide, shapeFrameBox(element.type, data), scale);
     this.drawGuideAndHandles(guide, shapeHandles(element.type, data), shapeHandleGuides(element.type, data), element.locked, scale);
+  }
+
+  /** The element's frame (the box its anchor lies on, `shapeFrameBox`) as a dashed rectangle, for an element whose guide line does not
+   *  repeat it: a line, a curve, a circle, a polygon, a turned rectangle or text. */
+  private drawFrameBox(guide: { path: { x: number; y: number }[]; closed: boolean }, box: ReturnType<typeof shapeFrameBox>, scale: number): void {
+    if (!box) return;
+    const isBox = guide.closed && guide.path.length === 4 && guide.path.every((p) => (p.x === box.minX || p.x === box.maxX) && (p.y === box.minY || p.y === box.maxY));
+    if (isBox) return;
+    const corners = [{ x: box.minX, y: box.minY }, { x: box.maxX, y: box.minY }, { x: box.maxX, y: box.maxY }, { x: box.minX, y: box.maxY }];
+    traceDashedPath(this.selection, corners, true, SELECTION_DASH_PX / scale, SELECTION_GAP_PX / scale);
+    this.selection.stroke({ width: SHAPE_GUIDE_WIDTH_PX / scale, color: SELECTION_COLOR, join: "miter" });
   }
 
   /** The look every edited element shares: its guide line in the selection blue, thin, and its key points as small squares (a

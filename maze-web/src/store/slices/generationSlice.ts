@@ -207,7 +207,7 @@ export const createGenerationSlice: StateCreator<MazeStore, [], [], GenerationSt
   setRandomSeed: (v) => set({ randomSeed: v }),
 
   setOpenCard: (card) => set((state) => ({
-    ...(card === "image_export" ? chooseFloorLabelModeOnce(state) : {}),
+    ...(card === "image_export" || card === "compositions" ? chooseFloorLabelModeOnce(state) : {}),
     openCard: card,
     ...(state.openCard === "preset_connections" && card !== "preset_connections"
       ? { hoveredCoordinateWarning: null }

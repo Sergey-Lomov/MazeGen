@@ -7,31 +7,19 @@ import {
   nearestCellCoord,
 } from "../domain/tessellationGeometry";
 import type { Point } from "./shapeData";
-import { MAZE_AREA_TYPE_ID, type MazeAreaData } from "./mazeAreaData";
 import { bottomGridElement, type GridData } from "./gridData";
 
 /** The composition grid and the snapping to it (GitHub issue #1104, `Specs/composition.md`).
  *
  *  The grid is the selected tessellation's own lattice (a `FieldConfig`), translated by an origin that is independent of the
- *  floors' own positions. Only the origin is configurable: set by hand, bound to a corner of the sheet, or bound to the grid of
- *  a maze area element. */
-
-export const GRID_SHEET_CORNERS = ["top_left", "top_right", "bottom_left", "bottom_right"] as const;
-export type GridSheetCorner = (typeof GRID_SHEET_CORNERS)[number];
-
-/** Where the grid's origin comes from. */
-export type GridOriginBinding =
-  | { kind: "manual" }
-  | { kind: "sheet_corner"; corner: GridSheetCorner }
-  | { kind: "maze_area"; elementId: string };
+ *  floors' own positions. Only the origin is configurable, by aligning it to the sheet or to a maze area. */
 
 export interface CompositionGrid {
-  /** The translation of the lattice, in world units; the origin of a `manual` binding. */
+  /** The translation of the lattice, in world units. Set only by the align buttons (to the sheet, to a maze area). */
   offset: Point;
-  binding: GridOriginBinding;
 }
 
-export const DEFAULT_COMPOSITION_GRID: CompositionGrid = { offset: { x: 0, y: 0 }, binding: { kind: "manual" } };
+export const DEFAULT_COMPOSITION_GRID: CompositionGrid = { offset: { x: 0, y: 0 } };
 
 /** A box in world units. */
 export interface GridBox {
@@ -39,27 +27,6 @@ export interface GridBox {
   minY: number;
   maxX: number;
   maxY: number;
-}
-
-/** What the grid origin may be resolved from: the sheet's box, and the offset of each maze area element by element id. */
-export interface GridOriginSources {
-  sheet: GridBox | null;
-  areaOffsets: ReadonlyMap<string, Point>;
-}
-
-/** The translation of the lattice. A binding whose source is not there (no sheet, a removed or non-area element) falls back
- *  to the grid's own `offset`, so the grid never disappears. */
-export function resolveGridOrigin(grid: CompositionGrid, sources: GridOriginSources): Point {
-  const { binding } = grid;
-  if (binding.kind === "sheet_corner" && sources.sheet) {
-    const { minX, minY, maxX, maxY } = sources.sheet;
-    return { x: binding.corner.endsWith("left") ? minX : maxX, y: binding.corner.startsWith("top") ? minY : maxY };
-  }
-  if (binding.kind === "maze_area") {
-    const offset = sources.areaOffsets.get(binding.elementId);
-    if (offset) return offset;
-  }
-  return grid.offset;
 }
 
 /** What a dragged point may snap to: the centre of a cell, a node (a corner where sides meet) or the centre of a side. */
@@ -248,23 +215,17 @@ export function readCompositionGrid(raw: unknown): CompositionGrid {
   const obj = raw as Record<string, unknown>;
   const num = (v: unknown) => (typeof v === "number" && Number.isFinite(v) ? v : 0);
   const offset = typeof obj.offset === "object" && obj.offset !== null ? (obj.offset as Record<string, unknown>) : {};
-  const b = typeof obj.binding === "object" && obj.binding !== null ? (obj.binding as Record<string, unknown>) : {};
-  let binding: GridOriginBinding = { kind: "manual" };
-  if (b.kind === "sheet_corner" && (GRID_SHEET_CORNERS as readonly unknown[]).includes(b.corner)) binding = { kind: "sheet_corner", corner: b.corner as GridSheetCorner };
-  else if (b.kind === "maze_area" && typeof b.elementId === "string") binding = { kind: "maze_area", elementId: b.elementId };
-  return { offset: { x: num(offset.x), y: num(offset.y) }, binding };
+  return { offset: { x: num(offset.x), y: num(offset.y) } };
 }
 
-/** The grid origin of a composition: its `grid` (the default when absent) resolved against the maze areas among its elements. */
-export function gridOriginOf(composition: { grid?: CompositionGrid; elements: readonly { id: string; type: string; data: unknown }[] } | undefined, sheet: GridBox | null): Point {
-  const areaOffsets = new Map<string, Point>();
-  for (const e of composition?.elements ?? []) if (e.type === MAZE_AREA_TYPE_ID) areaOffsets.set(e.id, (e.data as MazeAreaData).offset);
-  return resolveGridOrigin(composition?.grid ?? DEFAULT_COMPOSITION_GRID, { sheet, areaOffsets });
+/** The grid origin of a composition: its `grid` offset (the default when absent). */
+export function gridOriginOf(composition: { grid?: CompositionGrid } | undefined): Point {
+  return (composition?.grid ?? DEFAULT_COMPOSITION_GRID).offset;
 }
 
 /** The origin of the control grid, the one snapping uses: with `sync` on and a grid element among the composition's, that of the
  *  bottom-most visible one, else the composition's own `grid` (`gridOriginOf`). */
-export function controlGridOrigin(composition: Parameters<typeof gridOriginOf>[0], sync: boolean, sheet: GridBox | null = null): Point {
+export function controlGridOrigin(composition: { grid?: CompositionGrid; elements: readonly { id: string; type: string; visible?: boolean; data: unknown }[] } | undefined, sync: boolean): Point {
   const element = sync ? bottomGridElement(composition?.elements ?? []) : undefined;
-  return element ? (element.data as GridData).offset : gridOriginOf(composition, sheet);
+  return element ? (element.data as GridData).offset : gridOriginOf(composition);
 }

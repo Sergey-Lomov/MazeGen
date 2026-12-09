@@ -40,7 +40,7 @@ export function GridFields({ data, onChange }: { data: GridData; onChange: (data
   };
   const fromControl = () => {
     const state = useMazeStore.getState();
-    setOffset({ ...controlGridOrigin(state.compositions.find((c) => c.id === state.activeCompositionId), state.compositionGridSync, getSheetBox()) });
+    setOffset({ ...controlGridOrigin(state.compositions.find((c) => c.id === state.activeCompositionId), state.compositionGridSync) });
   };
 
   return (

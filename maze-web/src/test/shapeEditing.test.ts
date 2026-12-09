@@ -16,8 +16,8 @@ import { useMazeStore } from "../store/mazeStore";
 const { CompositionShapeController, selectedEditableShape } = await import("../pixi/imageExport/CompositionShapeController");
 const { elementFrame } = await import("../pixi/imageExport/compositionBounds");
 
-beforeEach(() => useMazeStore.setState({ compositionListOnTop: true } as never));
-afterEach(() => useMazeStore.setState({ compositionListOnTop: false } as never));
+beforeEach(() => useMazeStore.setState({ openCard: "compositions", compositionTool: null } as never));
+afterEach(() => useMazeStore.setState({ openCard: "generation" } as never));
 
 /** A test builder: the line data in `mode`, a curve with smooth controls made by the shared path helper. */
 function setLineMode(d: LineData, mode: LineData["mode"]): LineData {
@@ -34,7 +34,7 @@ describe("shape canvas editing (GitHub issue #1102)", () => {
     expect(ids(LINE_TYPE_ID)).toEqual(["p0", "p1"]);
     expect(ids(CIRCLE_TYPE_ID)).toEqual(["center", "rim"]);
     expect(ids(RECTANGLE_TYPE_ID)).toEqual(["corner0", "corner1", "corner2", "corner3"]);
-    expect(ids(REGULAR_POLYGON_TYPE_ID)).toEqual(["center", "vertex"]);
+    expect(ids(REGULAR_POLYGON_TYPE_ID)).toEqual(["vertex"]);
     expect(ids(POLYGON_TYPE_ID)).toEqual(["vertex0", "vertex1", "vertex2"]);
   });
 
@@ -70,8 +70,6 @@ describe("shape canvas editing (GitHub issue #1102)", () => {
     expect(up.rotation).toBeCloseTo(0);
     const right = moveShapeHandle(REGULAR_POLYGON_TYPE_ID, regular, "vertex", { x: 4, y: 0 }) as { radius: number; rotation: number };
     expect(right.rotation).toBeCloseTo(90);
-    const moved = moveShapeHandle(REGULAR_POLYGON_TYPE_ID, regular, "center", { x: 3, y: 4 }) as { cx: number; cy: number };
-    expect([moved.cx, moved.cy]).toEqual([3, 4]);
   });
 
   it("translates every shape type whole", () => {
@@ -187,7 +185,7 @@ describe("CompositionShapeController", () => {
   const pan = { start: () => {}, move: () => {}, end: () => {} };
   const setup = (type: string, data: unknown, patch: { locked?: boolean } = {}) => {
     useMazeStore.setState({
-      openCard: "image_export",
+      openCard: "compositions",
       compositions: [{ id: "c", name: "C", elements: [{ id: "e", type, name: "S", visible: true, locked: patch.locked ?? false, data }] }],
       activeCompositionId: "c",
       selectedCompositionElementId: "e",

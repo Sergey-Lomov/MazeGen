@@ -159,7 +159,7 @@ export function defaultRectangleData(ordinal: number): RectangleData {
 
 export function defaultRegularPolygonData(ordinal: number): RegularPolygonData {
   const o = origin(ordinal);
-  return { ...DEFAULT_SHAPE_STYLE, cx: o + 60, cy: o + 60, radius: 60, sides: 5, rotation: 0 };
+  return { ...DEFAULT_SHAPE_STYLE, cx: o + 60, cy: o + 60, radius: 60, sides: 3, rotation: 0 };
 }
 
 export function defaultPolygonData(ordinal: number): PolygonData {

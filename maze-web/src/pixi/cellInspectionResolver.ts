@@ -110,14 +110,14 @@ function resolveMazeSource(st: MazeState): MazeSource {
   if (st.openCard === "post_edit") {
     return buildPostEditMazeSource(st);
   }
-  if (st.openCard === "analytics" || st.openCard === "rendering" || st.openCard === "image_export") {
+  if (st.openCard === "analytics" || st.openCard === "rendering" || st.openCard === "compositions" || st.openCard === "image_export") {
     const { start, finish } = resolveConfirmedEndpoints(st);
     return { nodeById: new Map(st.nodes.map((n) => [n.id, n])), edges: st.edges, start, finish };
   }
   return null;
 }
 
-const CARDS_WITH_MAZE: ReadonlySet<FeatureId> = new Set(["generation", "post_edit", "analytics", "rendering", "image_export"]);
+const CARDS_WITH_MAZE: ReadonlySet<FeatureId> = new Set(["generation", "post_edit", "analytics", "rendering", "compositions", "image_export"]);
 
 /** Builds the cell-inspector status-bar text for grid cell `(x, y)` under the current hover,
  *  reading whichever node/edge set `resolveMazeSource` says represents the open card's own maze.

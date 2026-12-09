@@ -12,7 +12,7 @@ How a teleport pair's connecting line is drawn on the web canvas, for the `"orth
 
 `maze-web/src/pixi/imageExport/TeleportConnectorEditController.ts` — canvas editor of manual paths.
 `maze-web/src/pixi/sceneTypes.ts` — `isTeleportConnectorEditActive` / `isFloorLabelDragActive`, the predicates deciding whether an export edit mode owns canvas input.
-`maze-web/src/store/exportEditStateSync.ts` — `installExportEditStateSync`, drops the export edit modes' state when the export card closes.
+`maze-web/src/store/exportEditStateSync.ts` — `installExportEditStateSync`, drops the connector edit state when the Rendering card closes, and the floor-label drag when the export card closes.
 `maze-web/src/store/teleportConnectorPathSync.ts` — `installTeleportConnectorPathSync`, drops stale manual paths.
 
 ## Connector styles
@@ -116,18 +116,18 @@ whose pairs remain absent from that final maze are still discarded.
 
 Connector editing belongs to the export feature (GitHub issue #947). The editor owns canvas input
 only while `isTeleportConnectorEditActive` holds: `teleportConnectorEdit` is set, the open card is
-`image_export` and the active render mode is the edited one. The controller router
+`rendering` (the card that hosts the renderer's settings and its editor panel; the export card shows only the resulting connectors) and the active render mode is the edited one. The controller router
 (`MazeScene.getController`), the editor's own pointer handler, its hit plane and the
 Escape/Delete keys all use this one predicate, so switching to another feature hands canvas input
 to that feature. `installExportEditStateSync` additionally drops the edit state when the
-open card changes away from `image_export`, so returning to export starts with editing off. The
+open card changes away from `rendering`, so returning to it starts with editing off. The
 floor-label drag follows the same rule (`isFloorLabelDragActive`: export card, the drag's render
 mode and floor; its state is dropped by the same sync).
 
 The connector editor explains these interactions in place: left-click a point to select it or a path
 to insert a point; right-click a point to delete it; and hold the platform modifier while moving a
 point to snap it to a field anchor. In Cubic curve mode, holding Alt while moving a handle adjusts
-it independently, while holding Shift adjusts its paired handles symmetrically. Holding P
+it independently, while holding Shift adjusts its paired handles symmetrically. A handle released by Alt and dragged back near its pair's line snaps onto it and keeps the pair aligned for the rest of that drag (Alt held drops that lock, so the pair stays free after Alt is released); the curve element of a composition uses the same helpers (`moveCurvePoint`, `stickyAlignment`), so both behave alike. Holding P
 hides every point marker and guide so the connectors render as they will in the maze (GitHub issue #998);
 the editor ignores pointer presses meanwhile, and releasing P (or losing window focus) restores the
 markers. A preview still held when editing ends is dropped, so the next session starts with the
