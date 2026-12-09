@@ -34,6 +34,16 @@ describe("CompositionsFeature (GitHub issue #1120)", () => {
     expect(tool()).toBeNull();
   });
 
+  it("makes the tool sticky by a double click on its button", () => {
+    render(<CompositionsFeature />);
+    fireEvent.doubleClick(addButton("circle"));
+    expect(tool()).toBe("circle");
+    expect(useMazeStore.getState().compositionToolSticky).toBe(true);
+    fireEvent.click(addButton("circle"));
+    expect(tool()).toBeNull();
+    expect(useMazeStore.getState().compositionToolSticky).toBe(false);
+  });
+
   it("picks an element tool by its hotkey and drops it on a second press, but not while typing or editing", () => {
     render(<CompositionsFeature />);
     fireEvent.keyDown(window, { code: "Digit4" });

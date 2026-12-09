@@ -34,7 +34,7 @@ export type CompositionDisplay = Container & { onViewportChanged?(x: number, y: 
 /** Builds the Pixi object of one composition element from its type's `data`, positioned in the canvas's world units. */
 export type CompositionElementDisplay = (data: unknown) => CompositionDisplay;
 
-/** The frame's centre is the container's origin and its rotation pivot. The backplate is the floor label's (`drawTextPlate`) with its border inside the frame (`insetTextPlate`) and the gap outside it,
+/** The frame's centre is the container's origin; the element's rotation is applied by `CompositionLayer`. The backplate is the floor label's (`drawTextPlate`) with its border inside the frame (`insetTextPlate`) and the gap outside it,
  *  the text sits in the plate less its margin (`textPlateArea`). `layoutText` breaks, wraps and cuts the text to that
  *  area; each line is one label anchored at the left of its pen and the middle of its line box (not of its ink), so what the
  *  glyphs look like never moves it: leading spaces shift a line, descenders do not. The gap ring takes the active render
@@ -44,7 +44,6 @@ function textDisplay(raw: unknown): Container {
   const root = new Container();
   const centre = textFrameCentre(d);
   root.position.set(centre.x, centre.y);
-  root.rotation = (d.rotation * Math.PI) / 180;
   const state = useMazeStore.getState();
   const surface = state.activeRenderMode ? resolveBackgroundColor(state.activeRenderMode, state) : DEFAULT_SURFACE;
   const body = insetTextPlate(d);

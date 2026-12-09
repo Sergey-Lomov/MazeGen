@@ -20,9 +20,9 @@ function load(visibleBottom = true): void {
       id: "c",
       name: "C",
       elements: [
-        { id: "rect", type: RECTANGLE_TYPE_ID, name: "R", visible: visibleBottom, locked: false, data: rect },
-        { id: "circle", type: CIRCLE_TYPE_ID, name: "O", visible: true, locked: true, data: circle },
-        { id: "line", type: LINE_TYPE_ID, name: "L", visible: true, locked: false, data: line },
+        { id: "rect", type: RECTANGLE_TYPE_ID, name: "R", visible: visibleBottom, locked: false, rotation: 0, data: rect },
+        { id: "circle", type: CIRCLE_TYPE_ID, name: "O", visible: true, locked: true, rotation: 0, data: circle },
+        { id: "line", type: LINE_TYPE_ID, name: "L", visible: true, locked: false, rotation: 0, data: line },
       ],
     }],
     activeCompositionId: "c",
@@ -46,6 +46,13 @@ describe("canvas click selection (GitHub issue #1102)", () => {
   it("skips a locked element, so the one under it is picked", () => {
     selectCompositionElementAt(viewport, margin, 50, 50);
     expect(selected()).toBe("rect");
+  });
+
+  it("selects nothing while auto compositions are on", () => {
+    useMazeStore.setState({ autoCompositions: true } as never);
+    selectCompositionElementAt(viewport, margin, 50, 50);
+    expect(selected()).toBeNull();
+    useMazeStore.setState({ autoCompositions: false } as never);
   });
 
   it("skips hidden elements", () => {
@@ -76,8 +83,8 @@ describe("canvas click selection (GitHub issue #1102)", () => {
 
 describe("what a canvas click can hit", () => {
   const elements = (...list: unknown[]) => useMazeStore.setState({ compositions: [{ id: "c", name: "C", elements: list }] } as never);
-  const text = { id: "text", type: TEXT_TYPE_ID, name: "T", visible: true, locked: false, data: { ...defaultTextData(1, "t"), x: 0, y: 0, width: 100, height: 40, rotation: 0 } };
-  const area = { id: "area", type: "maze_area", name: "A", visible: true, locked: false, data: { floorId: "gone", area: null, offset: { x: 0, y: 0 } } };
+  const text = { id: "text", type: TEXT_TYPE_ID, name: "T", visible: true, locked: false, rotation: 0, data: { ...defaultTextData(1, "t"), x: 0, y: 0, width: 100, height: 40 } };
+  const area = { id: "area", type: "maze_area", name: "A", visible: true, locked: false, rotation: 0, data: { floorId: "gone", area: null, offset: { x: 0, y: 0 } } };
 
   beforeEach(() => load());
 
@@ -115,7 +122,7 @@ describe("canvas placement with an element tool picked (GitHub issue #1120)", ()
     useMazeStore.setState({ autoCompositions: false } as never);
   });
 
-  it("places the element centred at the press, selects it, opens its properties and keeps the tool", () => {
+  it("places the element centred at the press, selects it, opens its properties and returns to selection", () => {
     useMazeStore.getState().setCompositionTool("circle");
     const c = controller();
     c.onPointerDown(500, 400, 0);
@@ -125,14 +132,14 @@ describe("canvas placement with an element tool picked (GitHub issue #1120)", ()
     expect(added.type).toBe("circle");
     expect(state.selectedCompositionElementId).toBe(added.id);
     expect(state.editingCompositionElementId).toBe(added.id);
-    expect(state.compositionTool).toBe("circle");
+    expect(state.compositionTool).toBeNull();
     const data = added.data as { cx: number; cy: number };
     expect(data.cx).toBeCloseTo(500);
     expect(data.cy).toBeCloseTo(400);
   });
 
   it("starts the next element with a press that misses the current one, keeping the edits made to the current one", () => {
-    useMazeStore.getState().setCompositionTool("rectangle");
+    useMazeStore.getState().setCompositionTool("rectangle", true);
     const c = controller();
     c.onPointerDown(500, 400, 0);
     c.onPointerUp();
@@ -160,6 +167,17 @@ describe("canvas placement with an element tool picked (GitHub issue #1120)", ()
     expect((last().data as { x: number }).x).toBeCloseTo(before.x + 20);
   });
 
+  it("keeps a sticky tool picked for more placements", () => {
+    useMazeStore.getState().setCompositionTool("circle", true);
+    const c = controller();
+    c.onPointerDown(500, 400, 0);
+    c.onPointerUp();
+    c.onPointerDown(600, 400, 0);
+    c.onPointerUp();
+    expect(useMazeStore.getState().compositionTool).toBe("circle");
+    expect(useMazeStore.getState().compositions[0].elements.filter((e) => e.type === "circle")).toHaveLength(3);
+  });
+
   it("leaves the point to the dialog of a type that needs its source", () => {
     useMazeStore.getState().setCompositionTool("image");
     const c = controller();
@@ -168,7 +186,7 @@ describe("canvas placement with an element tool picked (GitHub issue #1120)", ()
     const state = useMazeStore.getState();
     expect(state.compositions[0].elements).toHaveLength(3);
     expect(state.compositionPlacement).toEqual({ tool: "image", x: 30, y: 40 });
-    expect(state.compositionTool).toBe("image");
+    expect(state.compositionTool).toBeNull();
   });
 
   it("selects nothing by a click while a tool is picked", () => {

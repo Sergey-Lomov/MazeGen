@@ -180,7 +180,7 @@ export function CompositionsFeature() {
 
       <span style={styles.sectionLabel}>{m["compositions.add_section"]()}</span>
       <div ref={addRowRef} style={styles.iconRow} data-testid="composition-add-row">
-        <ToolIconButton selected={tool === null} title={m["composition.tool_select"]()} shortcut={[SELECT_SHORTCUT]} onClick={() => setTool(null)}>
+        <ToolIconButton selected={tool === null} title={m["composition.tool_select"]()} shortcut={[SELECT_SHORTCUT]} description={lockedTip} disabled={autoCompositions} onClick={() => setTool(null)}>
           <MousePointer2 size={20} />
         </ToolIconButton>
         {ELEMENT_TYPES.map((type) => (
@@ -192,6 +192,7 @@ export function CompositionsFeature() {
             description={lockedTip}
             disabled={autoCompositions}
             onClick={() => setTool(tool === type.id ? null : type.id)}
+            onDoubleClick={() => setTool(type.id, true)}
           >
             {ELEMENT_ICONS[type.id]}
           </ToolIconButton>

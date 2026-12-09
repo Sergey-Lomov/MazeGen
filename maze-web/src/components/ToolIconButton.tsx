@@ -17,6 +17,8 @@ type Props = {
   /** Modifier key shown before the tooltip explanation. */
   descriptionShortcut?: readonly ShortcutKey[];
   onClick: () => void;
+  /** A double click, which follows the two clicks it is made of. */
+  onDoubleClick?: () => void;
   children: React.ReactNode;
   disabled?: boolean;
   /** Destructive tool — a selected state shows a danger-hued border instead of the accent one. */
@@ -53,7 +55,7 @@ export function ToolTooltip({ title, description, shortcut, descriptionShortcut,
 /** Square icon-only button for tool pickers (GitHub issue #456) — its own button type
  *  ("tool icon", `btn-tool-icon` in global.css), not a toggle. Selection is shown by an accent
  *  border, never a fill swap. Sized to one tessellation cell. */
-export function ToolIconButton({ selected, title, description, shortcut, descriptionShortcut, onClick, children, disabled, danger, preservesFieldSelection }: Props) {
+export function ToolIconButton({ selected, title, description, shortcut, descriptionShortcut, onClick, onDoubleClick, children, disabled, danger, preservesFieldSelection }: Props) {
   return (
     <ToolTooltip title={title} description={description} shortcut={shortcut} descriptionShortcut={descriptionShortcut}>
       <button
@@ -62,6 +64,7 @@ export function ToolIconButton({ selected, title, description, shortcut, descrip
         style={styles.button}
         aria-label={title}
         onClick={onClick}
+        onDoubleClick={onDoubleClick}
         disabled={disabled}
         data-preserves-field-selection={preservesFieldSelection ? "" : undefined}
       >

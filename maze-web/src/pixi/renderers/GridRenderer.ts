@@ -69,6 +69,14 @@ export function snapStrokeToPixelEdge(world: number, offset: number, scale: numb
   return (snapped - offset) / scale;
 }
 
+/** Whether any container from `node` up to the root is rotated. */
+export function isTurned(node: { rotation: number; parent: unknown } | null | undefined): boolean {
+  for (let current = node; current; current = current.parent as typeof node) {
+    if (Math.abs(current.rotation ?? 0) > 1e-9) return true;
+  }
+  return false;
+}
+
 interface WorldRect {
   minX: number;
   maxX: number;
@@ -130,6 +138,11 @@ export class GridRenderer {
    *  request with the viewport the layer now sees. The lines then render sharp at any pan and zoom, at the cost of a
    *  shift under half a pixel against the content. Only axis-aligned lines gain; slanted ones stay antialiased. */
   private placeOnWholePixels<T extends { viewport: Viewport }>(data: T, cfg: FieldConfig): T {
+    // Under a turned container (a rotated composition element) the lattice lines are not screen axes, so there is no pixel to land on.
+    if (isTurned(this.g)) {
+      this.g.position.set(0, 0);
+      return data;
+    }
     if (this.anchorCfg !== cfg) {
       // Not every lattice coordinate is a cell (Cairo skips some), so take a cell the core reports near the origin.
       const [first] = cellsInDisplayRect({ minX: 0, maxX: 4 * TILE_SIZE, minY: 0, maxY: 4 * TILE_SIZE }, "intersects", cfg);

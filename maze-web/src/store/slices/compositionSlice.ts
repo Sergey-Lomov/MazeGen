@@ -3,6 +3,7 @@ import type { MazeStore } from "../storeTypes";
 import type { CompositionState, CompositionActions } from "../../composition/compositionTypes";
 import { emptyComposition, movedInList, withElementAdded, withElementMoved, withElementPatched, withElementRemoved, type Composition } from "../../composition/compositionModel";
 import { GRID_TYPE_ID } from "../../composition/gridData";
+import { isRotatable, normalizeRotation } from "../../composition/elementRotation";
 import { resolveElementType } from "../../composition/elementTypes";
 import { MAZE_AREA_TYPE_ID, type MazeAreaData } from "../../composition/mazeAreaData";
 import { autoFloorCompositions, type FloorRef } from "../../composition/floorCompositions";
@@ -14,6 +15,7 @@ export const compositionTransientUi = {
   compositionPanelOpen: true,
   compositionEditOnTop: false,
   compositionTool: null,
+  compositionToolSticky: false,
   compositionPlacement: null,
   editingCompositionElementId: null,
   compositionEditPreview: false,
@@ -173,7 +175,7 @@ export const createCompositionSlice: StateCreator<MazeStore, [], [], Composition
     }
     const ordinal = (activeOf(s)?.elements.filter((e) => e.type === typeId).length ?? 0) + 1;
     const id = `element_${s.nextElementNumber}`;
-    const element = { id, type: typeId, name: init?.name?.trim() || type.defaultName(ordinal), visible: true, locked: false, data: init ? data : type.createData(ordinal) };
+    const element = { id, type: typeId, name: init?.name?.trim() || type.defaultName(ordinal), visible: true, locked: false, rotation: 0, data: init ? data : type.createData(ordinal) };
     return {
       ...editActive(s, (c) => withElementAdded(c, element)),
       nextElementNumber: s.nextElementNumber + 1,
@@ -207,6 +209,11 @@ export const createCompositionSlice: StateCreator<MazeStore, [], [], Composition
     }
     return editActive(s, (c) => withElementPatched(c, elementId, { data: valid }));
   }),
+  setCompositionElementRotation: (elementId, rotation) => set((s) => {
+    const target = activeOf(s)?.elements.find((e) => e.id === elementId);
+    if (frozen(s) || !target || target.locked || !isRotatable(target.type)) return {};
+    return editActive(s, (c) => withElementPatched(c, elementId, { rotation: normalizeRotation(rotation) }));
+  }),
   setCompositionElementVisible: (elementId, visible) => set((s) => (frozen(s) ? {} : editActive(s, (c) => withElementPatched(c, elementId, { visible })))),
   setCompositionElementLocked: (elementId, locked) => set((s) => (frozen(s) ? {} : editActive(s, (c) => withElementPatched(c, elementId, { locked })))),
   // An open edit panel follows the selection, as long as the new element can be edited.
@@ -214,7 +221,7 @@ export const createCompositionSlice: StateCreator<MazeStore, [], [], Composition
   startCompositionElementEdit: (elementId) => set((s) => (frozen(s) && activeOf(s)?.elements.find((e) => e.id === elementId)?.type !== GRID_TYPE_ID ? {} : { editingCompositionElementId: elementId, selectedCompositionElementId: elementId })),
   endCompositionElementEdit: () => set({ editingCompositionElementId: null }),
   setCompositionEditOnTop: (onTop) => set({ compositionEditOnTop: onTop }),
-  setCompositionTool: (tool) => set({ compositionTool: tool }),
+  setCompositionTool: (tool, sticky = false) => set({ compositionTool: tool, compositionToolSticky: tool !== null && sticky }),
   setCompositionPlacement: (placement) => set({ compositionPlacement: placement }),
   // Closing the list ends the editing it started; the selection stays, it belongs to the card (the canvas acts without the list).
   setCompositionPanelOpen: (open) => set(open ? { compositionPanelOpen: true } : { compositionPanelOpen: false, editingCompositionElementId: null, compositionEditPreview: false }),

@@ -12,7 +12,8 @@ import { IMAGE_LOADED_EVENT } from "../../composition/imageSource";
 import { LABEL_FONT_LOADED_EVENT } from "../../domain/renderers/fontChoice";
 import type { ExportMargin } from "../../domain/imageExport/exportMargins";
 import { areaFrameCorners } from "../../composition/mazeAreaFrame";
-import { elementBox, elementFrame } from "./compositionBounds";
+import { elementBox, elementFrame, rotationFrame, rotationHandle, withBoxCache } from "./compositionBounds";
+import { boxCorners, toWorld, turnedViewport, type RotationFrame } from "../../composition/elementRotation";
 import { COMPOSITION_ELEMENT_DISPLAYS, type CompositionDisplay } from "./compositionElementDisplays";
 import { CompositionGridLayer } from "./CompositionGridLayer";
 import { traceDashedPath } from "./dashedPath";
@@ -28,6 +29,11 @@ interface BuiltDisplay {
   type: string;
   data: unknown;
   display: CompositionDisplay;
+  /** Carries the display and turns it by the element's rotation about the centre of its box (GitHub issue #1127). */
+  holder: Container;
+  /** How the holder is turned now, as a key; `null` before the display has seen a viewport. */
+  turn: string | null;
+  frame: RotationFrame | null;
 }
 
 /** The focus blue of the UI (`:focus-visible` rings), and the width of the selection frame in screen pixels. The line is drawn
@@ -43,6 +49,7 @@ const CONTROL_RADIUS_PX = 4;
 const CONTROL_DOT_PX = 2;
 const SNAP_DOT_PX = 2.5;
 const ANCHOR_RADIUS_PX = 4;
+const ROTATION_HANDLE_RADIUS_PX = 5;
 
 /** Draws the active composition's visible elements on the main canvas, bottom of the z-order first (GitHub issue #1099).
  *  Owned by `ImageExportRenderer`. It knows only the common element shell: each element's Pixi object comes from
@@ -155,7 +162,7 @@ export class CompositionLayer {
 
   /** A font finished loading: the labels already drawn used the fallback font, so every display is built again. */
   private readonly onFontLoaded = () => {
-    for (const entry of this.built.values()) entry.display.destroy({ children: true });
+    for (const entry of this.built.values()) entry.holder.destroy({ children: true });
     this.built.clear();
     this.rebuild(this.shown);
   };
@@ -170,101 +177,150 @@ export class CompositionLayer {
   private dropDisplaysOf(type: string): void {
     for (const [id, entry] of this.built) {
       if (entry.type !== type) continue;
-      entry.display.destroy({ children: true });
+      entry.holder.destroy({ children: true });
       this.built.delete(id);
     }
   }
 
   private rebuild(composition: Composition | undefined): void {
+    withBoxCache(() => this.rebuildNow(composition));
+  }
+
+  private rebuildNow(composition: Composition | undefined): void {
     this.shown = composition;
     const kept = new Set<string>();
-    const ordered: CompositionDisplay[] = [];
+    const ordered: Container[] = [];
+    const state = useMazeStore.getState();
     for (const element of composition?.elements ?? []) {
       if (!element.visible) continue;
       const factory = COMPOSITION_ELEMENT_DISPLAYS[element.type];
       if (!factory) continue;
       let entry = this.built.get(element.id);
       if (!entry || entry.type !== element.type || entry.data !== element.data) {
-        entry?.display.destroy({ children: true });
-        entry = { type: element.type, data: element.data, display: factory(element.data) };
-        if (this.viewport) entry.display.onViewportChanged?.(...this.viewport);
+        entry?.holder.destroy({ children: true });
+        const display = factory(element.data);
+        const holder = new Container();
+        holder.addChild(display);
+        entry = { type: element.type, data: element.data, display, holder, turn: null, frame: null };
         this.built.set(element.id, entry);
       }
+      this.turnHolder(entry, element, state);
       kept.add(element.id);
-      ordered.push(entry.display);
+      ordered.push(entry.holder);
     }
     // Hidden or removed elements lose their display; it is rebuilt when they come back.
     for (const [id, entry] of this.built) {
       if (kept.has(id)) continue;
-      entry.display.destroy({ children: true });
+      entry.holder.destroy({ children: true });
       this.built.delete(id);
     }
     // `removeChildren` detaches without destroying, so the reused displays survive the reorder.
     this.root.removeChildren();
-    for (const display of ordered) this.root.addChild(display);
+    for (const holder of ordered) this.root.addChild(holder);
     this.drawSelection();
+  }
+
+  /** Turns the element's holder by its rotation about the centre of its box. A display that follows the viewport is given the box of the
+   *  screen turned back into its own frame, whenever the turn changes (and when it is new). */
+  private turnHolder(entry: BuiltDisplay, element: CompositionElement, state: ReturnType<typeof useMazeStore.getState>): void {
+    const frame = rotationFrame(element, state, this.margin);
+    const { holder } = entry;
+    if (frame) {
+      holder.pivot.set(frame.centre.x, frame.centre.y);
+      holder.position.set(frame.centre.x, frame.centre.y);
+      holder.rotation = (frame.rotation * Math.PI) / 180;
+    } else {
+      holder.pivot.set(0, 0);
+      holder.position.set(0, 0);
+      holder.rotation = 0;
+    }
+    entry.frame = frame;
+    const key = frame ? `${frame.rotation}|${frame.centre.x}|${frame.centre.y}` : "";
+    if (key === entry.turn) return;
+    entry.turn = key;
+    if (this.viewport) entry.display.onViewportChanged?.(...turnedViewport(this.viewport, frame));
   }
 
   /** Outlines the selected element's frame, in screen pixels of constant width whatever the zoom. Nothing is drawn for no
    *  selection, a hidden element or one that draws nothing. */
   private drawSelection(): void {
+    withBoxCache(() => this.drawSelectionNow());
+  }
+
+  private drawSelectionNow(): void {
     this.selection.clear();
     this.anchor = useMazeStore.getState().compositionSnap.anchor;
     if (this.previewing) return;
     const element = this.selectedId === null ? undefined : this.shown?.elements.find((e) => e.id === this.selectedId);
     if (!element?.visible) return;
     const scale = this.viewport?.[4] || 1;
-    this.drawFrame(element, scale);
-    this.drawAnchor(element, scale);
+    const frame = rotationFrame(element, useMazeStore.getState(), this.margin);
+    this.drawFrame(element, scale, frame);
+    this.drawAnchor(element, scale, frame);
+    this.drawRotationHandle(element, scale);
+  }
+
+  /** The rotation handle (GitHub issue #1127): a small circle above the middle of the frame's top edge, joined to it by a thin line. It
+   *  turns with the element and stays a fixed distance away on screen. */
+  private drawRotationHandle(element: CompositionElement, scale: number): void {
+    const handle = rotationHandle(element, useMazeStore.getState(), this.margin, scale);
+    if (!handle) return;
+    const g = this.selection;
+    g.moveTo(handle.edge.x, handle.edge.y);
+    g.lineTo(handle.handle.x, handle.handle.y);
+    g.stroke({ width: SHAPE_GUIDE_WIDTH_PX / scale, color: SELECTION_COLOR });
+    g.circle(handle.handle.x, handle.handle.y, ROTATION_HANDLE_RADIUS_PX / scale);
+    g.fill({ color: 0xffffff });
+    g.stroke({ width: SELECTION_WIDTH_PX / 2 / scale, color: SELECTION_COLOR });
   }
 
   /** The point of the element's frame that snapping moves onto the grid (the anchor picked on the card), as a dot in the selection
    *  blue. It hides with the rest of the controls while the preview key is held. A locked element is not dragged, so has none. */
-  private drawAnchor(element: CompositionElement, scale: number): void {
+  private drawAnchor(element: CompositionElement, scale: number, frame: RotationFrame | null): void {
     if (element.locked) return;
     const state = useMazeStore.getState();
     const box = CANVAS_EDITED_TYPE_IDS.includes(element.type)
       ? shapeFrameBox(element.type, element.data as CanvasEditedData)
       : elementBox(element.type, element.data, state, this.margin);
     if (!box) return;
-    const point = anchorPoint(box, state.compositionSnap.anchor);
+    const point = toWorld(frame, anchorPoint(box, state.compositionSnap.anchor));
     const g = this.selection;
     g.circle(point.x, point.y, ANCHOR_RADIUS_PX / scale);
     g.fill({ color: SELECTION_COLOR });
     g.stroke({ width: SELECTION_WIDTH_PX / 2 / scale, color: 0xffffff });
   }
 
-  private drawFrame(element: CompositionElement, scale: number): void {
+  private drawFrame(element: CompositionElement, scale: number, frame: RotationFrame | null): void {
     if (CANVAS_EDITED_TYPE_IDS.includes(element.type)) {
-      this.drawShapeSelection(element, scale);
+      this.drawShapeSelection(element, scale, frame);
       return;
     }
     // A maze area's frame looks like the frame of an image or a text: a thin line with a square on each corner.
     if (element.type === MAZE_AREA_TYPE_ID) {
       const box = elementBox(element.type, element.data, useMazeStore.getState(), this.margin);
       if (box) {
-        const corners = areaFrameCorners(box);
+        const corners = areaFrameCorners(box).map((c) => ({ ...c, ...toWorld(frame, c) }));
         this.drawGuideAndHandles({ path: corners, closed: true }, corners.map((c) => ({ ...c, control: false })), [], element.locked, scale);
       }
       return;
     }
-    const frame = elementFrame(element, useMazeStore.getState(), this.margin);
-    if (!frame || frame.length < 2) return;
+    const outline = elementFrame(element, useMazeStore.getState(), this.margin);
+    if (!outline || outline.length < 2) return;
     const width = SELECTION_WIDTH_PX / scale;
     const dash = SELECTION_DASH_PX / scale;
     const gap = SELECTION_GAP_PX / scale;
     let area = 0;
-    frame.forEach((p, i) => { const q = frame[(i + 1) % frame.length]; area += p.x * q.y - q.x * p.y; });
+    outline.forEach((p, i) => { const q = outline[(i + 1) % outline.length]; area += p.x * q.y - q.x * p.y; });
     const side = area >= 0 ? 1 : -1;
     // The outline runs half the width outside the frame, so the stroke never covers the plate's border; its corners are mitred.
-    const n = frame.length;
+    const n = outline.length;
     const normal = (p: { x: number; y: number }, q: { x: number; y: number }) => {
       const length = Math.hypot(q.x - p.x, q.y - p.y) || 1;
       return { x: ((q.y - p.y) / length) * side, y: (-(q.x - p.x) / length) * side };
     };
-    const path = frame.map((p, i) => {
-      const n1 = normal(frame[(i + n - 1) % n], p);
-      const n2 = normal(p, frame[(i + 1) % n]);
+    const path = outline.map((p, i) => {
+      const n1 = normal(outline[(i + n - 1) % n], p);
+      const n2 = normal(p, outline[(i + 1) % n]);
       const k = width / 2 / Math.max(1 + n1.x * n2.x + n1.y * n2.y, 0.2);
       return { x: p.x + (n1.x + n2.x) * k, y: p.y + (n1.y + n2.y) * k };
     });
@@ -275,21 +331,29 @@ export class CompositionLayer {
   /** A selected shape has no frame: its own line is traced in the selection blue, thin, through the middle of its stroke, and
    *  its key points (the ones the canvas lets the user drag, `CompositionShapeController`) are marked with small squares. A locked
    *  shape shows the line only. */
-  private drawShapeSelection(element: CompositionElement, scale: number): void {
+  private drawShapeSelection(element: CompositionElement, scale: number, frame: RotationFrame | null): void {
     const data = element.data as CanvasEditedData;
     const guide = shapeGuide(element.type, data);
     if (!guide) return;
-    this.drawFrameBox(guide, shapeFrameBox(element.type, data), scale);
-    this.drawGuideAndHandles(guide, shapeHandles(element.type, data), shapeHandleGuides(element.type, data), element.locked, scale);
+    // Everything is computed in the element's own frame and turned onto the canvas to be drawn.
+    const turn = <T extends { x: number; y: number }>(p: T): T => ({ ...p, ...toWorld(frame, p) });
+    this.drawFrameBox(guide, shapeFrameBox(element.type, data), scale, frame);
+    this.drawGuideAndHandles(
+      { path: guide.path.map(turn), closed: guide.closed },
+      shapeHandles(element.type, data).map(turn),
+      shapeHandleGuides(element.type, data).map(([a, b]): [{ x: number; y: number }, { x: number; y: number }] => [turn(a), turn(b)]),
+      element.locked,
+      scale,
+    );
   }
 
   /** The element's frame (the box its anchor lies on, `shapeFrameBox`) as a dashed rectangle, for an element whose guide line does not
    *  repeat it: a line, a curve, a circle, a polygon, a turned rectangle or text. */
-  private drawFrameBox(guide: { path: { x: number; y: number }[]; closed: boolean }, box: ReturnType<typeof shapeFrameBox>, scale: number): void {
+  private drawFrameBox(guide: { path: { x: number; y: number }[]; closed: boolean }, box: ReturnType<typeof shapeFrameBox>, scale: number, frame: RotationFrame | null): void {
     if (!box) return;
     const isBox = guide.closed && guide.path.length === 4 && guide.path.every((p) => (p.x === box.minX || p.x === box.maxX) && (p.y === box.minY || p.y === box.maxY));
     if (isBox) return;
-    const corners = [{ x: box.minX, y: box.minY }, { x: box.maxX, y: box.minY }, { x: box.maxX, y: box.maxY }, { x: box.minX, y: box.maxY }];
+    const corners = boxCorners(box).map((p) => toWorld(frame, p));
     traceDashedPath(this.selection, corners, true, SELECTION_DASH_PX / scale, SELECTION_GAP_PX / scale);
     this.selection.stroke({ width: SHAPE_GUIDE_WIDTH_PX / scale, color: SELECTION_COLOR, join: "miter" });
   }
@@ -333,7 +397,7 @@ export class CompositionLayer {
   onViewportChanged(x: number, y: number, w: number, h: number, scale: number): void {
     this.viewport = [x, y, w, h, scale];
     this.drawGrid();
-    for (const entry of this.built.values()) entry.display.onViewportChanged?.(x, y, w, h, scale);
+    for (const entry of this.built.values()) entry.display.onViewportChanged?.(...turnedViewport(this.viewport, entry.frame));
     this.drawSelection();
   }
 

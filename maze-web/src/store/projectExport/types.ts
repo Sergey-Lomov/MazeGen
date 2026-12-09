@@ -307,7 +307,7 @@ export interface ProjectFile {
   /** Shared underlay source-image crop mode (GitHub issue #680). */
   backgroundImageCropping?: boolean;
   imageExport: ProjectFileImageExport;
-  /** Export compositions (GitHub issue #1099); required since version 7, older files are not loaded. */
+  /** Export compositions (GitHub issue #1099); required since version 7 (elements carry `rotation` since 8), older files are not loaded. */
   compositions: ProjectFileCompositions;
   floors: ProjectFileFloors;
 }
@@ -316,7 +316,8 @@ export interface ProjectFile {
 // and the `suppressPair(s)` fields removed; generation-baked vertical passages/elevators are now
 // full baseline draft entries. Breaking, no migration — same policy as v3 -> v4.
 // v6 -> v7 (GitHub issue #1099): required `compositions` section. Breaking, no migration.
-export const CURRENT_VERSION = 7;
+// v7 -> v8 (GitHub issue #1127): `rotation` on every composition element, moved out of the text's and the regular polygon's data. Breaking, no migration.
+export const CURRENT_VERSION = 8;
 
 /** Project files are plain JSON saved under a dedicated extension, so the load dialog shows only
  *  project files (not debug configs or other JSON). */

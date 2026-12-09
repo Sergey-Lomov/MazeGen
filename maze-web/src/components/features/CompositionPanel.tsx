@@ -5,6 +5,7 @@ import { SidePanel } from "../SidePanel";
 import { ConfirmModal } from "../ConfirmModal";
 import { ListCell, ListCellAction } from "../ListCell";
 import { EditIconButton } from "../EditIconButton";
+import { CompositionHints } from "./CompositionHints";
 import { ui, typography, spacing } from "../../styles/theme";
 import { resolveElementType } from "../../composition/elementTypes";
 import { elementProblem } from "../../composition/elementProblems";
@@ -93,6 +94,7 @@ export function CompositionPanel() {
         ))}
       </div>
       {rows.length === 0 && <div style={styles.panelBody}><span style={styles.empty}>{m["composition.empty"]()}</span></div>}
+      <div style={styles.hints}><CompositionHints /></div>
     </SidePanel>
     {pendingRemove && (
       <ConfirmModal
@@ -110,6 +112,7 @@ export function CompositionPanel() {
 
 const styles: Record<string, CSSProperties> = {
   list: { display: "flex", flexDirection: "column", borderTop: `1px solid ${ui.border.default}` },
+  hints: { padding: `0 ${spacing.groupGap}px ${spacing.groupGap}px` },
   panelBody: { padding: spacing.groupGap },
   empty: { ...typography.body, color: ui.text.secondary },
   summary: { ...typography.body, color: ui.text.disabled, flex: 1, minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" },

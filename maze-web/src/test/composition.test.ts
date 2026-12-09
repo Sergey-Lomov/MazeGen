@@ -114,7 +114,7 @@ describe("composition slice (GitHub issue #1099)", () => {
 });
 
 describe("composition layer on the main canvas", () => {
-  const colorsOf = (layer: Container) => layer.children[0].children.map((c) => (c as Container).label);
+  const colorsOf = (layer: Container) => layer.children[0].children.map((c) => (c as Container).children[0].label);
 
   it("shows visible elements of the active composition in z-order and follows the store", () => {
     useMazeStore.setState({ ...defaultCompositionState(), ...compositionTransientUi, openCard: "image_export" });
@@ -231,7 +231,7 @@ describe("composition layer on the main canvas", () => {
 
 describe("maze picture on the composition canvas", () => {
   it("is shown only with a visible element of a maze-rendering type", () => {
-    const element = (type: string, visible = true) => ({ id: "e", type, name: "E", visible, locked: false, data: {} });
+    const element = (type: string, visible = true) => ({ id: "e", type, name: "E", visible, locked: false, rotation: 0, data: {} });
     const stateWith = (...elements: ReturnType<typeof element>[]) => ({
       compositions: [{ id: "c", name: "C", elements }],
       activeCompositionId: "c",
@@ -312,7 +312,7 @@ describe("composition in the project file", () => {
     };
     expect(withMutation((s) => { s.compositions = []; })).toThrow(/at least one composition/);
     expect(withMutation((s) => { s.activeCompositionId = "missing"; })).toThrow(/activeCompositionId/);
-    const element = { id: "e", type: PLACEHOLDER, name: "E", visible: true, locked: false, data: { x: 0, y: 0, width: 50, height: 20, rotation: 0, text: "T", font: { family: "", weight: 400 }, fontSize: 10, color: "#000000", align: "top_left", textMargin: 1, backgroundShape: "none", cornerRadius: 3, skew: 20, gap: 0, borderWidth: 0, fillColor: 0, borderColor: 0 } };
+    const element = { id: "e", type: PLACEHOLDER, name: "E", visible: true, locked: false, rotation: 0, data: { x: 0, y: 0, width: 50, height: 20, text: "T", font: { family: "", weight: 400 }, fontSize: 10, color: "#000000", align: "top_left", textMargin: 1, backgroundShape: "none", cornerRadius: 3, skew: 20, gap: 0, borderWidth: 0, fillColor: 0, borderColor: 0 } };
     expect(withMutation((s) => { s.compositions[0].elements = [{ ...element, type: "mystery" }]; })).toThrow(/unknown composition element type "mystery"/);
     expect(withMutation((s) => { s.compositions[0].elements = [element, element]; })).toThrow(/Duplicate composition element id/);
     expect(withMutation((s) => { s.compositions[0].elements = [{ ...element, data: "not an object" }]; })).toThrow(/data/);

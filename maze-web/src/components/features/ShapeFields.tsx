@@ -1,5 +1,4 @@
 import { Stack } from "../Layout";
-import { spacing } from "../../styles/theme";
 import { SelectRow } from "../SelectRow";
 import { SliderRow } from "../SliderRow";
 import { UnregisteredColorRow } from "../ColorRow";
@@ -128,11 +127,10 @@ export function ShapeHints({ typeId }: { typeId: string }) {
   const editsPoints = isPathType(typeId) || typeId === POLYGON_TYPE_ID;
   const curve = typeId === CURVE_TYPE_ID;
   return (
-    <div style={{ display: "flex", flexDirection: "column", gap: spacing.groupGap, marginTop: spacing.groupGap * 2 }}>
+    <>
       {editsPoints && <EmbeddedHotkeyHint keys={["LMB"]}>{m["composition.shape.hint_double_click"]()}</EmbeddedHotkeyHint>}
       {curve && <EmbeddedHotkeyHint keys={["Alt"]}>{m["image_export.teleport_connector_editor.hint_independent_handles"]()}</EmbeddedHotkeyHint>}
       {curve && <EmbeddedHotkeyHint keys={["shift"]}>{m["image_export.teleport_connector_editor.hint_symmetric_handles"]()}</EmbeddedHotkeyHint>}
-      <EmbeddedHotkeyHint keys={["P"]}>{m["composition.shape.hint_preview"]()}</EmbeddedHotkeyHint>
-    </div>
+    </>
   );
 }

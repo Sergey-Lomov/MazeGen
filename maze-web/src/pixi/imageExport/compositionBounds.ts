@@ -4,8 +4,9 @@ import { IMAGE_TYPE_ID } from "../../composition/imageData";
 import { WALKTHROUGH_TYPE_ID } from "../../composition/walkthroughData";
 import { TEXT_TYPE_ID, textFrameCorners, type TextData } from "../../composition/textData";
 import type { MazeAreaData } from "../../composition/mazeAreaData";
-import { CANVAS_EDITED_TYPE_IDS, SHAPE_TYPE_IDS, shapeBox, type CanvasEditedData } from "../../composition/shapeData";
-import { pointInPolygon, shapeHit } from "../../composition/shapeEdit";
+import { CANVAS_EDITED_TYPE_IDS, SHAPE_TYPE_IDS, shapeBox, type CanvasEditedData, type Point } from "../../composition/shapeData";
+import { pointInPolygon, shapeFrameBox, shapeHit } from "../../composition/shapeEdit";
+import { boxCentre, boxCorners, isRotatable, toLocal, toWorld, worldBox, type RotationFrame } from "../../composition/elementRotation";
 import { compositionShowsMaze } from "../../composition/elementTypes";
 import { resolveMazeArea } from "../../composition/mazeArea";
 import { areaFrameBox } from "../../composition/mazeAreaFrame";
@@ -29,7 +30,7 @@ export type BoundsState = MazeStore;
  *  (`COMPOSITION_ELEMENT_DISPLAYS`); a type without one has no bounds and does not take part in the fit. */
 type ElementBounds = (data: unknown, state: BoundsState, margin: () => ExportMargin) => WorldBox | null;
 
-/** The text's frame, turned by its rotation: the box of its corners. The text itself may run outside the frame. */
+/** The text's frame (before the element's rotation). The text itself may run outside the frame. */
 function textBounds(raw: unknown): WorldBox {
   const corners = textFrameCorners(raw as TextData);
   const xs = corners.map((c) => c.x);
@@ -83,28 +84,89 @@ const ELEMENT_BOUNDS: Record<string, ElementBounds> = {
   maze_area: mazeAreaBounds,
 };
 
-/** The box of one element's picture, `null` when it draws nothing or its type has no bounds. */
-export function elementBox(type: string, data: unknown, state: BoundsState, margin: () => ExportMargin): WorldBox | null {
-  return ELEMENT_BOUNDS[type]?.(data, state, margin) ?? null;
+/** Boxes computed during the running `withBoxCache` scope, by the identity of the element's data (a maze area's box resolves its cells and
+ *  the cut plan, which is the dear part, and one pass asks for it several times). */
+let boxCache: Map<unknown, WorldBox | null> | null = null;
+
+/** Runs `work` with element boxes cached for its duration. The state and the margin must not change while it runs; a nested scope starts
+ *  a cache of its own, as the work it runs may change the store. */
+export function withBoxCache<T>(work: () => T): T {
+  const outer = boxCache;
+  boxCache = new Map();
+  try {
+    return work();
+  } finally {
+    boxCache = outer;
+  }
 }
 
-/** The outline of the element's own frame, as a closed polygon in world units: a text's turned frame, the box of any other
- *  element except a shape, which has no frame. `null` when the element draws nothing. It is what the canvas marks around the element selected in the list. */
+function boundsOf(type: string, data: unknown, state: BoundsState, margin: () => ExportMargin): WorldBox | null {
+  const compute = ELEMENT_BOUNDS[type];
+  if (!compute) return null;
+  if (!boxCache) return compute(data, state, margin) ?? null;
+  const key = data as object;
+  if (boxCache.has(key)) return boxCache.get(key)!;
+  const box = compute(data, state, margin) ?? null;
+  boxCache.set(key, box);
+  return box;
+}
+
+/** The box of one element's picture, `null` when it draws nothing or its type has no bounds. */
+export function elementBox(type: string, data: unknown, state: BoundsState, margin: () => ExportMargin): WorldBox | null {
+  return boundsOf(type, data, state, margin);
+}
+
+/** The box whose anchor the element turns about, in its own frame (before its rotation): the box its anchor lies on for what the
+ *  canvas edits (`shapeFrameBox`: the geometry, not the stroke, so editing the stroke never moves the element), the picture's box
+ *  for any other. `null` when the element draws nothing. */
+export function rotationBox(element: CompositionElement, state: BoundsState, margin: () => ExportMargin): WorldBox | null {
+  if (CANVAS_EDITED_TYPE_IDS.includes(element.type)) return shapeFrameBox(element.type, element.data as CanvasEditedData);
+  return boundsOf(element.type, element.data, state, margin) ?? null;
+}
+
+/** How the element is turned on the canvas; `null` while it is upright (or cannot be turned, or draws nothing). */
+export function rotationFrame(element: CompositionElement, state: BoundsState, margin: () => ExportMargin): RotationFrame | null {
+  if (element.rotation === 0 || !isRotatable(element.type)) return null;
+  const box = rotationBox(element, state, margin);
+  return box ? { centre: boxCentre(box), rotation: element.rotation } : null;
+}
+
+/** How far above the top edge of the element's frame the rotation handle sits, in screen pixels. */
+const ROTATION_HANDLE_OFFSET_PX = 26;
+
+/** The rotation handle of an unlocked, rotatable element, on the canvas: the middle of its frame's top edge (`edge`), the handle
+ *  a fixed screen distance above it along the frame's own up (`handle`), and the centre it turns about. `scale` is the viewport's
+ *  zoom, which keeps the distance constant on screen. `null` for a locked element, a type that cannot be turned and one with no box. */
+export function rotationHandle(element: CompositionElement, state: BoundsState, margin: () => ExportMargin, scale: number): { edge: Point; handle: Point; centre: Point } | null {
+  if (element.locked || !isRotatable(element.type)) return null;
+  const box = rotationBox(element, state, margin);
+  if (!box) return null;
+  const frame: RotationFrame = { centre: boxCentre(box), rotation: element.rotation };
+  const edge = { x: frame.centre.x, y: box.minY };
+  const handle = { x: frame.centre.x, y: box.minY - ROTATION_HANDLE_OFFSET_PX / Math.max(scale, 1e-9) };
+  return { edge: toWorld(frame, edge), handle: toWorld(frame, handle), centre: frame.centre };
+}
+
+/** The outline of the element's own frame, as a closed polygon in world units: a text's frame, the box of any other
+ *  element except a shape, which has no frame, turned by the element's rotation. `null` when the element draws nothing. It is what the
+ *  canvas marks around the element selected in the list. */
 export function elementFrame(element: CompositionElement, state: BoundsState, margin: () => ExportMargin): { x: number; y: number }[] | null {
-  if (element.type === TEXT_TYPE_ID) return textFrameCorners(element.data as TextData);
+  const frame = rotationFrame(element, state, margin);
+  if (element.type === TEXT_TYPE_ID) return textFrameCorners(element.data as TextData).map((p) => toWorld(frame, p));
   // A shape is outlined by its own line instead (`CompositionLayer`), not by a frame.
   if (CANVAS_EDITED_TYPE_IDS.includes(element.type)) return null;
-  const box = ELEMENT_BOUNDS[element.type]?.(element.data, state, margin);
+  const box = boundsOf(element.type, element.data, state, margin);
   if (!box) return null;
-  return [{ x: box.minX, y: box.minY }, { x: box.maxX, y: box.minY }, { x: box.maxX, y: box.maxY }, { x: box.minX, y: box.maxY }];
+  return boxCorners(box).map((p) => toWorld(frame, p));
 }
 
 /** Whether a world point (with a grab tolerance in world units) lies on the element's picture: on a shape's line or inside a
- *  closed one, inside a text's turned frame, inside any other element's box. */
-function elementHit(element: CompositionElement, state: BoundsState, margin: () => ExportMargin, p: { x: number; y: number }, tolerance: number): boolean {
+ *  closed one, inside a text's frame, inside any other element's box. The point is turned back into the element's own frame first. */
+function elementHit(element: CompositionElement, state: BoundsState, margin: () => ExportMargin, world: { x: number; y: number }, tolerance: number): boolean {
+  const p = toLocal(rotationFrame(element, state, margin), world);
   if (CANVAS_EDITED_TYPE_IDS.includes(element.type)) return shapeHit(element.type, element.data as CanvasEditedData, p, tolerance);
   if (element.type === TEXT_TYPE_ID) return pointInPolygon(p, textFrameCorners(element.data as TextData));
-  const box = ELEMENT_BOUNDS[element.type]?.(element.data, state, margin);
+  const box = boundsOf(element.type, element.data, state, margin);
   return !!box && p.x >= box.minX && p.x <= box.maxX && p.y >= box.minY && p.y <= box.maxY;
 }
 
@@ -119,7 +181,7 @@ export function pickCompositionElement(state: BoundsState, margin: () => ExportM
   return null;
 }
 
-/** The box the whole active composition occupies on the main canvas: the union of its visible elements' pictures. `null`
+/** The box the whole active composition occupies on the main canvas: the union of its visible elements' pictures, turned ones included. `null`
  *  when no element draws anything, and also while the composition still shows the active floor's own picture
  *  (`compositionShowsMaze`), which the editor's own fit and export frame already measure. */
 export function compositionBounds(state: BoundsState, margin: () => ExportMargin): WorldBox | null {
@@ -128,8 +190,10 @@ export function compositionBounds(state: BoundsState, margin: () => ExportMargin
   let union: WorldBox | null = null;
   for (const element of composition?.elements ?? []) {
     if (!element.visible) continue;
-    const box = ELEMENT_BOUNDS[element.type]?.(element.data, state, margin);
-    if (!box) continue;
+    const local = boundsOf(element.type, element.data, state, margin);
+    if (!local) continue;
+    // A turned element takes the box of its turned picture.
+    const box = worldBox(rotationFrame(element, state, margin), local);
     union = union
       ? { minX: Math.min(union.minX, box.minX), minY: Math.min(union.minY, box.minY), maxX: Math.max(union.maxX, box.maxX), maxY: Math.max(union.maxY, box.maxY) }
       : box;

@@ -26,7 +26,7 @@ export function wholeFloorOf(composition: Composition): string | null {
 }
 
 function newGridElement(id: string): CompositionElement {
-  return { id, type: GRID_TYPE_ID, name: gridElementName(1), visible: true, locked: false, data: defaultGridData() };
+  return { id, type: GRID_TYPE_ID, name: gridElementName(1), visible: true, locked: false, rotation: 0, data: defaultGridData() };
 }
 
 /** Floor compositions for `floors`, in floor order, keeping the ids of those already there (a floor's composition survives
@@ -50,7 +50,7 @@ export function autoFloorCompositions(state: CompositionCore, floors: readonly F
     const composition = emptyComposition(`composition_${nextCompositionNumber++}`, floor.title);
     const data: MazeAreaData = { floorId: floor.id, area: null, offset: { x: 0, y: 0 } };
     composition.elements.push(newGridElement(`element_${nextElementNumber++}`));
-    composition.elements.push({ id: `element_${nextElementNumber++}`, type: MAZE_AREA_TYPE_ID, name: floor.title, visible: true, locked: false, data });
+    composition.elements.push({ id: `element_${nextElementNumber++}`, type: MAZE_AREA_TYPE_ID, name: floor.title, visible: true, locked: false, rotation: 0, data });
     return composition;
   });
   const activeCompositionId = compositions.some((c) => c.id === state.activeCompositionId) ? state.activeCompositionId : (compositions[0]?.id ?? state.activeCompositionId);
