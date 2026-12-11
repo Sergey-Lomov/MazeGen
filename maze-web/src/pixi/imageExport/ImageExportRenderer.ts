@@ -9,6 +9,7 @@ import { exportSeamLayerShown } from "../SeamHoverTracker";
 import { NO_MARGIN, resolveActiveCutPlan } from "./exportContent";
 import type { ConnectorEditPath } from "../renderers/teleportConnectorRouting";
 import { CompositionLayer } from "./CompositionLayer";
+import { CompositionPaperLayout } from "./CompositionPaperLayout";
 import { floorPictureShown } from "../../composition/elementTypes";
 
 type MazeState = ReturnType<typeof useMazeStore.getState>;
@@ -54,6 +55,8 @@ export class ImageExportRenderer implements ViewportListener {
   private readonly seamLayer: SeamArrowLayer;
   /** The composition's elements, above the maze picture and below the seam arrows (GitHub issue #1099). */
   private readonly compositionLayer: CompositionLayer;
+  /** The paper layout guide over the composition, shown on the Compositions card while it is switched on. */
+  private readonly paperLayout: CompositionPaperLayout;
   private unsubscribe: (() => void) | null = null;
   private lastViewport = { x: 0, y: 0, w: 0, h: 0, scale: 1 };
 
@@ -66,6 +69,7 @@ export class ImageExportRenderer implements ViewportListener {
       const mode = useMazeStore.getState().activeRenderMode;
       return (mode ? this.getModeRenderer(mode)?.getRequiredExportMargin() : undefined) ?? NO_MARGIN;
     }, selectionParent);
+    this.paperLayout = new CompositionPaperLayout(this.container);
     this.container.addChild(this.seamArrowContainer);
     this.seamLayer = new SeamArrowLayer(this.seamArrowContainer);
     this.seamArrowContainer.visible = exportSeamLayerShown(useMazeStore.getState());
@@ -190,6 +194,7 @@ export class ImageExportRenderer implements ViewportListener {
   onViewportChanged(x: number, y: number, w: number, h: number, scale: number): void {
     this.lastViewport = { x, y, w, h, scale };
     this.compositionLayer.onViewportChanged(x, y, w, h, scale);
+    this.paperLayout.onViewportChanged(x, y, w, h, scale);
     // A picture hidden by the composition (no maze element) is not redrawn for the viewport.
     if (floorPictureShown(useMazeStore.getState())) this.applyViewport();
   }
@@ -204,6 +209,7 @@ export class ImageExportRenderer implements ViewportListener {
   destroy(): void {
     this.unsubscribe?.();
     this.compositionLayer.destroy();
+    this.paperLayout.destroy();
     this.seamLayer.destroy();
     this.seamArrowContainer.destroy();
     this.destroyCopies();

@@ -268,6 +268,8 @@ configuration, so changing the layout in this dialog changes the print calculato
 settings as well. The dialog has the same "Mode" select and size field as the print calculator (GitHub issue #1054): the mode comes from `print.sizeMode` and is written back on confirmation. It opens with the same default and minimum as the print calculator (`resolvePrintSizeMode`, `defaultPrintEnteredSize` in `printFit.ts`, `minPrintEnteredSize` in `fieldPrintSizing.ts`: a minimum side of 8 mm, never the size of `print.scale`); the value is shown in that mode's measure and converted to the cell size (diameter) on apply. The cell measure is derived from `print.scale` and the print DPI. The guide is hidden outside custom mode and is not part of the
 generated field or export image.
 
+The switch, gear and dialog are one shared component, `PaperLayoutToggle`, also used by the Compositions card (GitHub issue #1128, `Specs/composition.md`); the messages are `paper_layout.*`, not tied to the field editor. The dialog has two forms (`extended` prop): the field editor uses the extended one described above; the Compositions card uses the basic one with the paper, orientation and margins only (no mode, no cell size; the stored cell size and mode stay as they are).
+
 ### Background image print fitting (GitHub issue #675)
 
 Custom mode's background-image settings provide **Transform for print**. The action uses the same

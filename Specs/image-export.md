@@ -1216,6 +1216,8 @@ Pure function: `(cfg, nodes, margin, settings: DigitalExportSettings, wallMargin
 
 ### Print mode (`computePrintExportFit`, `printFit.ts`)
 
+The print position `origin` ("Original", GitHub issue #1128) puts the world origin at the sheet's centre, whatever the content is (`computePrintExportFit`); `PrintExportSettings.anchorChosen` tells whether the user picked a position, otherwise it follows the auto compositions switch (`Specs/composition.md`).
+
 A physical sheet (`PrintExportSettings.paperSize` — A0-A5, Letter/Legal/Tabloid, or `custom` with `customWidthMm`/`customHeightMm`, `PAPER_SIZES_MM` in `paperSizes.ts` — swapped for `orientation: "landscape"`) rasterized at one of four DPIs (`PrintDensity` → `DPI_BY_DENSITY`: screen 96, draft 150, print 300, high 600). The maze content (bbox inset by the **wall-only** margin — `resolveWallExportMargin`, never the marker-inclusive one; using the wider margin here would leave unwanted extra space around content that doesn't actually have those markers) is placed inside the sheet's margin-inset area (`marginHMm`/`marginVMm`, default 5mm each) per `settings.anchor` — one of 9 fixed positions via `placeInBox`, or `"custom"` (bypasses `placeInBox`; `offsetXMm`/`offsetYMm` are used directly, already margin-relative).
 
 Unlike digital mode, the canvas is **always** the full sheet size — content is placed within it, never the other way around, and can end up not filling the sheet, or extending past its edges. Two informational (non-blocking) flags on `PrintFit`, both edge-rect checks against the placed content's actual rect (not just a size comparison, since an off-center anchor including `"custom"` can poke past one edge while still being small enough to "fit"):

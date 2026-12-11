@@ -11,6 +11,13 @@ describe("serializeProject / parseAndValidate round-trip: tessellation and field
     expect(reparsed).toEqual(serialized);
   });
 
+  it("round-trips the paper layout switches", () => {
+    const state = { ...makeState(), showPaperLayout: true, showCompositionPaperLayout: false };
+    const reparsed = parseAndValidate(JSON.parse(JSON.stringify(serializeProject(state))));
+    expect(reparsed.ui?.showPaperLayout).toBe(true);
+    expect(reparsed.ui?.showCompositionPaperLayout).toBe(false);
+  });
+
   it("rejects an unknown tessellation kind", () => {
     const raw = toJson(makeState());
     raw.tessellation.kind = "octagonal";

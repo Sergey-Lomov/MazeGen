@@ -9,12 +9,10 @@ import { typography, muted, spacing, indent } from "../../styles/theme";
 import { ConfirmModal } from "../ConfirmModal";
 import { hasGeneration } from "../../store/storeHelpers";
 import { FieldPrintSizingDialog } from "../dialogs/FieldPrintSizingDialog";
-import { PaperLayoutDialog } from "../dialogs/PaperLayoutDialog";
+import { PaperLayoutToggle } from "./PaperLayoutToggle";
 import { Switch } from "../Switch";
 import { Stack, Inline } from "../Layout";
-import { ToggleRow } from "../ToggleRow";
 import { BackgroundImageToggle } from "../BackgroundImageToggle";
-import { SettingsIconButton } from "../SettingsIconButton";
 import { isPredefinedFieldConfig } from "../../pixi/fieldPrintSizing";
 import { configAllCells } from "../../domain/tessellationCells";
 import type { InputNormalizationReason } from "../inputNormalization";
@@ -65,7 +63,6 @@ export function FieldSetupFeature() {
   const [confirmPending, setConfirmPending] = useState<ConfirmPending>(null);
   const [floorsPanelOpen, setFloorsPanelOpen] = useSidePanelOpen("floors");
   const [printSizingDialogOpen, setPrintSizingDialogOpen] = useState(false);
-  const [paperLayoutDialogOpen, setPaperLayoutDialogOpen] = useState(false);
 
   const isCustom = fieldEditMode === "custom";
   const printableConfig = !isCustom && fieldConfig && isPredefinedFieldConfig(fieldConfig)
@@ -222,16 +219,7 @@ export function FieldSetupFeature() {
           </div>
           <SmoothingToggleRow customEditor={isCustom} />
           <div style={styles.originRow}>
-            <ToggleRow
-              label={m["field.paper_layout.title"]()}
-              checked={showPaperLayout}
-              onChange={setShowPaperLayout}
-              layoutStyle={{ flex: 1 }}
-              action={<SettingsIconButton
-                title={m["field.paper_layout.configure"]()}
-                onClick={() => setPaperLayoutDialogOpen(true)}
-              />}
-            />
+            <PaperLayoutToggle currentConfig={activeFieldConfigNow} show={showPaperLayout} setShow={setShowPaperLayout} extended />
           </div>
           <BackgroundImageToggle />
           <div style={styles.originRow}>
@@ -319,16 +307,6 @@ export function FieldSetupFeature() {
             setPrintFieldSizing(printSizing, config);
           }}
           onClose={() => setPrintSizingDialogOpen(false)}
-        />
-      )}
-      {paperLayoutDialogOpen && (
-        <PaperLayoutDialog
-          config={activeFieldConfigNow()}
-          onApply={(input) => {
-            setPrintFieldSizing(input, { tessellation: activeFieldConfigNow().tessellation });
-            setShowPaperLayout(true);
-          }}
-          onClose={() => setPaperLayoutDialogOpen(false)}
         />
       )}
     </Stack>

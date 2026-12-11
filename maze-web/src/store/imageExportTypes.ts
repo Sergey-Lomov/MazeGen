@@ -32,7 +32,7 @@ export type PaperOrientation = "portrait" | "landscape";
 export type PrintAnchor = "top_left" | "top_center" | "top_right"
   | "center_left" | "center" | "center_right"
   | "bottom_left" | "bottom_center" | "bottom_right"
-  | "custom";
+  | "origin" | "custom";
 
 export interface DigitalExportSettings {
   /** Multiplier of `TILE_SIZE` — same world-space unit as `PrintExportSettings.scale`. Kept as a
@@ -65,6 +65,8 @@ export interface PrintExportSettings {
    * print auto-fit is a one-shot panel action, never a persistent mode. */
   scaleAutoFit: boolean;
   anchor: PrintAnchor;
+  /** The user picked a position (the dropdown or panning under the frame). Until then the position follows the auto compositions switch: centred with it on, the original one with it off. Absent reads as not chosen. */
+  anchorChosen?: boolean;
   /** Content offset in mm from the margin-inset area's top-left corner — only meaningful (and only
    * ever written) when `anchor === "custom"`, set automatically when the user pans/zooms the maze
    * under the on-canvas print frame (see `ExportFrameOverlay`) instead of picking one of the 9
@@ -655,7 +657,7 @@ export const FLOOR_LABEL_ANCHORS = [
   "top_left", "top_center", "top_right",
   "center_left", "center", "center_right",
   "bottom_left", "bottom_center", "bottom_right",
-] as const satisfies readonly Exclude<PrintAnchor, "custom">[];
+] as const satisfies readonly Exclude<PrintAnchor, "custom" | "origin">[];
 
 export type FloorLabelAnchor = (typeof FLOOR_LABEL_ANCHORS)[number];
 

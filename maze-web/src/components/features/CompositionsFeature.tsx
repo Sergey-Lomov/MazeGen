@@ -15,6 +15,7 @@ import { CompositionPanel } from "./CompositionPanel";
 import { CompositionEditHost } from "./CompositionElementEditPanel";
 import { CompositionsPanel } from "./CompositionsPanel";
 import { CompositionGridSection } from "./CompositionGridSection";
+import { PaperLayoutToggle } from "./PaperLayoutToggle";
 import { CompositionWarningsCardSection } from "./CompositionWarningsCardSection";
 import { MazeAreaDialog } from "./MazeAreaDialog";
 import { ImageSourceDialog } from "./ImageSourceDialog";
@@ -162,6 +163,8 @@ export function CompositionsFeature() {
     else setAutoCompositions(on);
   }
 
+  const showPaperLayout = useMazeStore((s) => s.showCompositionPaperLayout);
+  const setShowPaperLayout = useMazeStore((s) => s.setShowCompositionPaperLayout);
   const lockedTip = autoCompositions ? m["composition.auto_locked_tip"]() : undefined;
 
   const pendingRemove = useMazeStore((st) => st.compositions.find((c) => c.id === st.activeCompositionId)?.elements.find((e) => e.id === pendingRemoveId));
@@ -221,6 +224,15 @@ export function CompositionsFeature() {
       >
         {m["composition.compositions_title"]()}
       </Button>
+
+      <PaperLayoutToggle
+        currentConfig={() => useMazeStore.getState().activeFieldConfig}
+        show={showPaperLayout}
+        setShow={setShowPaperLayout}
+        disabled={autoCompositions}
+        disabledHint={lockedTip}
+        layoutStyle={{ width: "100%" }}
+      />
 
       {autoInfoOpen && <AutoCompositionsInfoModal onClose={() => setAutoInfoOpen(false)} />}
       {autoConfirmOpen && (

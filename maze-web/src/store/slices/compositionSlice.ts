@@ -68,6 +68,15 @@ const compositionSwitchReset = {
   compositionEditPreview: false,
 } satisfies Partial<CompositionState>;
 
+/** The print position follows the auto compositions switch while the user has not chosen one (`PrintExportSettings.anchorChosen`): centred
+ *  while they are on, the original one (the sheet built around the zero point, as on the Compositions card) when the user plans the composition. */
+function untouchedPrintAnchorFor(s: MazeStore, auto: boolean): Pick<MazeStore, "pngExportSettings"> | Record<string, never> {
+  const print = s.pngExportSettings.print;
+  const anchor = auto ? "center" : "origin";
+  if (print.anchorChosen || print.anchor === anchor) return {};
+  return { pngExportSettings: { ...s.pngExportSettings, print: { ...print, anchor } } };
+}
+
 /** While auto compositions are on, the compositions and their elements are owned by it and cannot be edited. */
 const frozen = (s: CompositionState) => s.autoCompositions;
 
@@ -89,11 +98,12 @@ export const createCompositionSlice: StateCreator<MazeStore, [], [], Composition
   };
   return {
   ...defaultCompositionState(),
+  showCompositionPaperLayout: true,
   ...compositionTransientUi,
   setAutoCompositions: (on) => {
     if (get().autoCompositions === on) return;
     // Replacing the compositions drops the selection and the element editing like a switch of the active composition.
-    set({ autoCompositions: on, ...(on ? compositionSwitchReset : {}) });
+    set((s) => ({ autoCompositions: on, ...(on ? compositionSwitchReset : {}), ...untouchedPrintAnchorFor(s, on) }));
     if (on) applyAutoCompositions();
   },
   updateAutoCompositions: () => {
@@ -102,7 +112,7 @@ export const createCompositionSlice: StateCreator<MazeStore, [], [], Composition
   resetCompositions: () => {
     const s = get();
     if (frozen(s) || s.floors.length === 0) return;
-    set({ ...defaultCompositionState(s.floors), autoCompositions: false, ...compositionSwitchReset });
+    set({ ...defaultCompositionState(s.floors), autoCompositions: false, ...compositionSwitchReset, ...untouchedPrintAnchorFor(s, false) });
     showActiveCompositionFloor();
   },
 
@@ -232,6 +242,7 @@ export const createCompositionSlice: StateCreator<MazeStore, [], [], Composition
   }),
   setCompositionControlGrid: (on) => set({ compositionControlGrid: on }),
   setCompositionGridSync: (on) => set({ compositionGridSync: on }),
+  setShowCompositionPaperLayout: (on) => set({ showCompositionPaperLayout: on }),
   setCompositionSnap: (patch) => set((s) => ({ compositionSnap: { ...s.compositionSnap, ...patch } })),
 };
 };

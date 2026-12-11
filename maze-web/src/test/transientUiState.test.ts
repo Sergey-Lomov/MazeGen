@@ -9,7 +9,7 @@ const NOT_TRANSIENT: Record<string, readonly string[]> = {
   "restored from the project file by loadProject": [
     "seed", "tessellationKind", "tessellationParams", "hexOrientation", "triOrientation", "tessellationConfirmed",
     "previewKind", "previewParams", "previewHexOrientation", "previewTriOrientation", "previewFieldConfig",
-    "activeFieldConfig", "showFieldOrigin", "showBackgroundImage", "backgroundImage",
+    "activeFieldConfig", "showFieldOrigin", "showPaperLayout", "showCompositionPaperLayout", "showBackgroundImage", "backgroundImage",
     "backgroundImageManualPositioning", "backgroundImageCropping", "floorFields", "presetConnections",
     "defaultEdgeState", "presetStart", "presetFinish", "presetGenSource", "generationSourceMode",
     "showPresetOrigin", "showPresetLocks", "lockedNodes", "autoLock", "autoLockedNodes", "presetsDirty",
@@ -42,7 +42,7 @@ const NOT_TRANSIENT: Record<string, readonly string[]> = {
   ],
   "app-wide, independent of the project": [
     "registryError", "registryLoaded", "availableChecks", "availableStrategies", "availableRuleParams",
-    "showFieldOverlay", "showPaperLayout", "showNodeIds", "showCoords", "showMaze", "showKruskalDsuGroups",
+    "showFieldOverlay", "showNodeIds", "showCoords", "showMaze", "showKruskalDsuGroups",
     "showFullyPresetLockedIssues", "postEditAutoCompact", "debugAutoSwitchFloor", "debugFocusToken",
     "presetSectionsExpanded",
   ],

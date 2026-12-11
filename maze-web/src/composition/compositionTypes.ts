@@ -16,6 +16,8 @@ export interface CompositionState {
   /** Auto compositions: keeps the compositions matching the floors (GitHub issue #1106): each floor has one composition holding its whole
    *  maze area, and neither the list nor the compositions can be edited. */
   autoCompositions: boolean;
+  /** The paper layout guide is shown on the Compositions card (on by default). It is off and locked while auto compositions are on. Saved in the project's `ui`, not in a composition. */
+  showCompositionPaperLayout: boolean;
   /** Selected element of the active composition; `null` while none is. */
   selectedCompositionElementId: string | null;
   /** Whether the element list panel is open (it is by default). */
@@ -91,4 +93,5 @@ export interface CompositionActions {
   setCompositionSnap: (patch: Partial<SnapSettings>) => void;
   setCompositionControlGrid: (on: boolean) => void;
   setCompositionGridSync: (on: boolean) => void;
+  setShowCompositionPaperLayout: (on: boolean) => void;
 }

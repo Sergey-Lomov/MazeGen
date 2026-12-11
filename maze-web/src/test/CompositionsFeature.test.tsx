@@ -167,6 +167,7 @@ describe("computeCompositionsCard", () => {
   it("is unavailable without a maze, warns with the count of warnings, and is set otherwise", () => {
     expect(computeCompositionsCard(false).status).toBe("unavailable");
     expect(computeCompositionsCard(true, 2)).toEqual({ status: "warning", comment: m["status.warnings_count"]({ count: 2 }) });
-    expect(computeCompositionsCard(true).status).toBe("set");
+    expect(computeCompositionsCard(true, 0, true)).toEqual({ status: "set", comment: m["status.compositions_auto"]() });
+    expect(computeCompositionsCard(true, 0, false, 3)).toEqual({ status: "set", comment: m["status.compositions_count"]({ count: 3 }) });
   });
 });

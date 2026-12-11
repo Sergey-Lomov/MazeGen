@@ -823,7 +823,7 @@ export const KNOWN_ANCHORS: PrintAnchor[] = [
   "top_left", "top_center", "top_right",
   "center_left", "center", "center_right",
   "bottom_left", "bottom_center", "bottom_right",
-  "custom",
+  "origin", "custom",
 ];
 
 export function validateDigitalExportSettings(v: unknown, path: string): DigitalExportSettings {
@@ -871,6 +871,7 @@ export function validatePrintExportSettings(v: unknown, path: string): PrintExpo
     anchor: optEnum(obj, "anchor", KNOWN_ANCHORS, d.anchor),
     offsetXMm: optNumber(obj, "offsetXMm", d.offsetXMm),
     offsetYMm: optNumber(obj, "offsetYMm", d.offsetYMm),
+    anchorChosen: optBool(obj, "anchorChosen", d.anchorChosen ?? false),
     mirror: optBool(obj, "mirror", d.mirror),
   };
 }

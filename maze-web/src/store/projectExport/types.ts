@@ -71,6 +71,10 @@ export interface ProjectFileUi {
   showPresetOrigin: boolean;
   showPresetLocks: boolean;
   showFieldOrigin: boolean;
+  /** The paper layout guide is shown; its paper and margins are the print settings in `pngExportSettings`. */
+  showPaperLayout: boolean;
+  /** The paper layout guide on the Compositions card (on by default). */
+  showCompositionPaperLayout: boolean;
   openCard: FeatureId;
   postEditAutoConfirm: boolean;
 }

@@ -223,6 +223,8 @@ export function parseAndValidate(raw: unknown): ProjectFile {
     showPresetOrigin: optBool(uiObj, "showPresetOrigin", false),
     showPresetLocks: optBool(uiObj, "showPresetLocks", true),
     showFieldOrigin: optBool(uiObj, "showFieldOrigin", true),
+    showPaperLayout: optBool(uiObj, "showPaperLayout", false),
+    showCompositionPaperLayout: optBool(uiObj, "showCompositionPaperLayout", true),
     // The "floors" card (removed in GitHub issue #1010) now lives inside the field setup card.
     openCard: uiObj != null && uiObj.openCard === "floors" ? "field_setup"
       : uiObj != null && typeof uiObj.openCard === "string" && validFeatureIds.includes(uiObj.openCard as FeatureId) ? uiObj.openCard as FeatureId : "basic_config",

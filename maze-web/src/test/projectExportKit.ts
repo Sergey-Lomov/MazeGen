@@ -101,6 +101,8 @@ export function makeState(overrides: Partial<MazeState> = {}): MazeState {
     debugAutoPlayDelay: 200,
     showPresetOrigin: false,
     showFieldOrigin: true,
+    showPaperLayout: false,
+    showCompositionPaperLayout: true,
     openCard: "basic_config",
     postEditAutoConfirm: true,
     activeRenderMode: null,

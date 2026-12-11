@@ -269,6 +269,8 @@ export const useMazeStore = create<MazeStore>()((...a) => {
       showPresetOrigin: file.ui.showPresetOrigin,
       showPresetLocks: file.ui.showPresetLocks,
       showFieldOrigin: file.ui.showFieldOrigin,
+      showPaperLayout: file.ui.showPaperLayout,
+      showCompositionPaperLayout: file.ui.showCompositionPaperLayout,
       showBackgroundImage: file.showBackgroundImage ?? false,
       backgroundImage: file.backgroundImage === null || file.backgroundImage === undefined
         ? null

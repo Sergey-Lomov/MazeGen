@@ -1,3 +1,4 @@
+import { compositionPaperLayoutOn } from "./paperLayoutGeometry";
 import type { Application } from "pixi.js";
 import type { Container } from "pixi.js";
 import { useMazeStore } from "../store/mazeStore";
@@ -57,7 +58,7 @@ export class SceneInteraction {
       this.setConnectorPreview(true);
       return;
     }
-    if (e.code === CONNECTOR_PREVIEW_CODE && !e.ctrlKey && !e.metaKey && !e.altKey && !e.shiftKey && (activeSelectedElementId(state) !== null || (state.compositionControlGrid && compositionEditing(state)))) {
+    if (e.code === CONNECTOR_PREVIEW_CODE && !e.ctrlKey && !e.metaKey && !e.altKey && !e.shiftKey && (activeSelectedElementId(state) !== null || (state.compositionControlGrid && compositionEditing(state)) || compositionPaperLayoutOn(state))) {
       e.preventDefault();
       state.setCompositionEditPreview(true);
       return;
