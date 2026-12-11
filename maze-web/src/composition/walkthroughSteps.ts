@@ -1,5 +1,6 @@
 import type { FieldConfig } from "../fieldConfig";
 import { getCellCenter, getFaceEdgeSegment, getNeighborData } from "../domain/tessellationGeometry";
+import { faceIndexTo } from "../domain/faceNeighbors";
 import type { WalkthroughMode } from "./walkthroughData";
 
 /** What the solution walkthrough reads of the maze: the route's node ids and, per node, its cell and floor. */
@@ -73,7 +74,8 @@ export function exitOf(
   cfg: FieldConfig, from: { x: number; y: number }, to: { x: number; y: number },
 ): { face: number; angle: number; faces: number } | null {
   const { offsets } = getNeighborData(cfg, from.x, from.y);
-  const face = offsets.findIndex(([dx, dy]) => from.x + dx === to.x && from.y + dy === to.y);
+  // Seam-aware: a glued face leads to its seam partner, which is no neighbour by offset.
+  const face = faceIndexTo(cfg, [from.x, from.y], [to.x, to.y]);
   if (face === -1) return null;
   const edge = getFaceEdgeSegment([from.x, from.y], face, cfg);
   if (!edge) return null;
