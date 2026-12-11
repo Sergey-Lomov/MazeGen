@@ -24,7 +24,7 @@ import { NO_MARGIN, resolveActiveCutPlan } from "./imageExport/exportContent";
 import { makeProjection } from "../domain/tessellationProjection";
 import type { TessellationProjection } from "../domain/tessellationProjection";
 import { useMazeStore } from "../store/mazeStore";
-import { compositionActive, compositionEditing, floorPictureShown } from "../composition/elementTypes";
+import { compositionActive, compositionEditing } from "../composition/elementTypes";
 import { compositionBounds } from "./imageExport/compositionBounds";
 import { backgroundImageEditMode, isFloorLabelDragActive, isTeleportConnectorEditActive } from "./sceneTypes";
 import type { ViewportListener, PointerHandler } from "./sceneTypes";
@@ -373,8 +373,8 @@ export class MazeScene {
     // Renderers react to store updates by editing Pixi objects, which the scheduler's render-group
     // hooks already pick up; this explicit request is the safety net for any update path they miss.
     this.unsubscribeRender = useMazeStore.subscribe(() => { this.renderScheduler.requestRender(); this.teleportConnectorEditController.render(); });
-    // The active floor's cut lines, creases and connector editing sit on its picture: hidden with it (GitHub issue #1099).
-    const syncCompositionMaze = (state: ReturnType<typeof useMazeStore.getState>): void => { this.cutLinesContainer.visible = floorPictureShown(state); };
+    // The active floor's cut lines, creases and connector editing sit on its picture: hidden while a composition is drawn (GitHub issue #1099).
+    const syncCompositionMaze = (state: ReturnType<typeof useMazeStore.getState>): void => { this.cutLinesContainer.visible = !compositionActive(state); };
     syncCompositionMaze(useMazeStore.getState());
     this.unsubscribeCompositionMaze = useMazeStore.subscribe(syncCompositionMaze);
     this.subscribeToEditField();

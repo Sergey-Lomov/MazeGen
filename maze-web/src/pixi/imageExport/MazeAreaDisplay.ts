@@ -3,7 +3,7 @@ import type { MazeStore } from "../../store/storeTypes";
 import type { MazeAreaData } from "../../composition/mazeAreaData";
 import { resolveMazeArea } from "../../composition/mazeArea";
 import { areaFrameBox } from "../../composition/mazeAreaFrame";
-import { createModeRenderer, type ModeRenderer } from "./modeRendererFactory";
+import { ModeBackdrop } from "./ModeBackdrop";
 import { cellBounds, getCellVertices } from "../../domain/tessellationGeometry";
 import type { ExportMargin } from "../../domain/imageExport/exportMargins";
 import { floorStateSource, floorViewOf, type StateSource, type StateView } from "../floorView";
@@ -54,7 +54,7 @@ export class MazeAreaDisplay extends Container implements CompositionDisplay {
   private readonly backdropClip = new Container();
   private readonly backdropMask = new Graphics();
   private readonly radiusMask = new Graphics();
-  private backdropRenderer: ModeRenderer | null = null;
+  private readonly backdropLayer: ModeBackdrop;
   /** Holds the picture, clipped to the frame. */
   private readonly frameClip = new Container();
   private readonly frameClipMask = new Graphics();
@@ -71,7 +71,6 @@ export class MazeAreaDisplay extends Container implements CompositionDisplay {
   private readonly creases: CreaseExportOverlay;
   private copies: SheetCopy[] = [];
   private copiesMode: RenderModeId | null = null;
-  private backdropMode: RenderModeId | null = null;
   private viewport = { x: 0, y: 0, w: 0, h: 0, scale: 1 };
   private readonly unsubscribe: () => void;
 
@@ -79,6 +78,7 @@ export class MazeAreaDisplay extends Container implements CompositionDisplay {
     super();
     this.floorOf = floorViewOf(data.floorId);
     this.source = floorStateSource(data.floorId);
+    this.backdropLayer = new ModeBackdrop(this.backdrop, this.source);
     this.position.set(data.offset.x, data.offset.y);
     this.addChild(this.areaMask);
     this.addChild(this.backdropMask);
@@ -115,7 +115,7 @@ export class MazeAreaDisplay extends Container implements CompositionDisplay {
     const local = this.localViewport();
     for (const copy of this.copies) copy.renderer.onViewportChanged(local.x, local.y, local.w, local.h, local.scale);
     this.cutLines.onViewportChanged(local.x, local.y, local.w, local.h, local.scale);
-    this.backdropRenderer?.onViewportChanged(local.x, local.y, local.w, local.h, local.scale);
+    this.backdropLayer.onViewportChanged(local);
   }
 
   private clear(): void {
@@ -128,13 +128,8 @@ export class MazeAreaDisplay extends Container implements CompositionDisplay {
     this.radiusMask.clear();
     this.frameClipMask.clear();
     this.backdrop.mask = null;
-    this.destroyBackdrop();
+    this.backdropLayer.clear();
     this.visible = false;
-  }
-
-  private destroyBackdrop(): void {
-    this.backdropRenderer?.destroy();
-    this.backdropRenderer = null;
   }
 
   private destroyCopies(): void {
@@ -159,13 +154,7 @@ export class MazeAreaDisplay extends Container implements CompositionDisplay {
       this.copies.push(createSheetCopy(mode, this.layers, local, this.source));
       this.copiesMode = mode;
     }
-    if (!this.backdropRenderer || this.backdropMode !== mode) {
-      this.destroyBackdrop();
-      this.backdropRenderer = createModeRenderer(mode, this.backdrop, this.source);
-      this.backdropRenderer.setRenderPass("backdrop");
-      this.backdropMode = mode;
-      this.backdropRenderer.onViewportChanged(local.x, local.y, local.w, local.h, local.scale);
-    }
+    this.backdropLayer.sync(mode, local);
     const plan = resolveCutPlan({
       cfg: st.activeFieldConfig,
       floorId: this.data.floorId,
@@ -238,7 +227,7 @@ export class MazeAreaDisplay extends Container implements CompositionDisplay {
     this.creases.destroy();
     this.glueTabRenderer.destroy();
     this.destroyCopies();
-    this.destroyBackdrop();
+    this.backdropLayer.clear();
     this.backdrop.mask = null;
     this.sheet.mask = null;
     this.content.mask = null;

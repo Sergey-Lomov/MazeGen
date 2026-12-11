@@ -15,6 +15,7 @@ import { areaFrameCorners } from "../../composition/mazeAreaFrame";
 import { elementBox, elementFrame, rotationFrame, rotationHandle, withBoxCache } from "./compositionBounds";
 import { boxCorners, toWorld, turnedViewport, type RotationFrame } from "../../composition/elementRotation";
 import { COMPOSITION_ELEMENT_DISPLAYS, type CompositionDisplay } from "./compositionElementDisplays";
+import { turnHolderBy } from "./compositionExportScene";
 import { CompositionGridLayer } from "./CompositionGridLayer";
 import { traceDashedPath } from "./dashedPath";
 import { anchorPoint, controlGridOrigin, SnapTargetCache, type FrameAnchor } from "../../composition/compositionGrid";
@@ -225,15 +226,7 @@ export class CompositionLayer {
   private turnHolder(entry: BuiltDisplay, element: CompositionElement, state: ReturnType<typeof useMazeStore.getState>): void {
     const frame = rotationFrame(element, state, this.margin);
     const { holder } = entry;
-    if (frame) {
-      holder.pivot.set(frame.centre.x, frame.centre.y);
-      holder.position.set(frame.centre.x, frame.centre.y);
-      holder.rotation = (frame.rotation * Math.PI) / 180;
-    } else {
-      holder.pivot.set(0, 0);
-      holder.position.set(0, 0);
-      holder.rotation = 0;
-    }
+    turnHolderBy(holder, frame);
     entry.frame = frame;
     const key = frame ? `${frame.rotation}|${frame.centre.x}|${frame.centre.y}` : "";
     if (key === entry.turn) return;

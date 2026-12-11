@@ -7,7 +7,6 @@ import { MAZE_AREA_TYPE_ID, type MazeAreaData } from "../../composition/mazeArea
 import { CANVAS_EDITED_TYPE_IDS, SHAPE_TYPE_IDS, shapeBox, type CanvasEditedData, type Point } from "../../composition/shapeData";
 import { pointInPolygon, shapeFrameBox, shapeHit } from "../../composition/shapeEdit";
 import { boxCentre, boxCorners, isRotatable, toLocal, toWorld, worldBox, type RotationFrame } from "../../composition/elementRotation";
-import { compositionShowsMaze } from "../../composition/elementTypes";
 import { resolveMazeArea } from "../../composition/mazeArea";
 import { areaFrameBox } from "../../composition/mazeAreaFrame";
 import { cellBounds } from "../../domain/tessellationGeometry";
@@ -210,10 +209,8 @@ export function pickCompositionElement(state: BoundsState, margin: () => ExportM
 }
 
 /** The box the whole active composition occupies on the main canvas: the union of its visible elements' pictures, turned ones included. `null`
- *  when no element draws anything, and also while the composition still shows the active floor's own picture
- *  (`compositionShowsMaze`), which the editor's own fit and export frame already measure. */
+ *  when no element draws anything. */
 export function compositionBounds(state: BoundsState, margin: () => ExportMargin): WorldBox | null {
-  if (compositionShowsMaze(state)) return null;
   const composition = state.compositions.find((c) => c.id === state.activeCompositionId);
   let union: WorldBox | null = null;
   for (const element of composition?.elements ?? []) {
