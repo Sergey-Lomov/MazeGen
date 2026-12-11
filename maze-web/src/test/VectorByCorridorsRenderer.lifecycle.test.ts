@@ -133,6 +133,15 @@ describe("VectorByCorridorsRenderer lifecycle and rendering", () => {
     expect(renderer.layers.highlight).toBe((grid as { highlight?: unknown }).highlight);
   });
 
+  it("prepareForExport makes the background grid draw every viewport change at once", () => {
+    mockStore.current = baseState({ vectorByCorridorsSettings: settingsB });
+    const renderer = makeRenderer();
+    const grid = (renderer as unknown as { backgroundGrid: { grid: { setDeferRebuilds: ReturnType<typeof vi.fn> } } }).backgroundGrid.grid;
+    expect(grid.setDeferRebuilds).not.toHaveBeenCalled();
+    renderer.prepareForExport();
+    expect(grid.setDeferRebuilds).toHaveBeenCalledWith(false);
+  });
+
   it("getBackgroundColor resolves to the mode's own configurable background (GitHub issue #309)", () => {
     mockStore.current = baseState({ vectorByCorridorsSettings: settingsB });
     const renderer = makeRenderer();

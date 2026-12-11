@@ -353,6 +353,10 @@ export class VectorByCorridorsRenderer implements ModeRenderer {
     this.backgroundGrid.setPass(pass);
   }
 
+  prepareForExport(): void {
+    this.backgroundGrid.drawGridImmediately();
+  }
+
   getBackgroundColor(): number {
     const state = this.source();
     return resolveBackgroundColor("vector_by_corridors", { vectorByWallsSettings: state.vectorByWallsSettings, vectorByCorridorsSettings: state.vectorByCorridorsSettings });

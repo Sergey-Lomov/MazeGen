@@ -61,6 +61,7 @@ export class PngExporter {
     const guides = new Graphics();
     const creaseGraphics = new Graphics();
     const modeRenderer = createModeRenderer(mode, exportContainer);
+    modeRenderer.prepareForExport();
     let renderTexture: RenderTexture | null = null;
     try {
       const floorNodes = selectFloorScopedMaze(state.nodes, [], state.floors, state.activeFloorId).nodes;

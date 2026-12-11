@@ -22,6 +22,10 @@ export interface ModeRenderer extends ViewportListener {
    * `resolveBackgroundColor`. Used to pick a contrasting color for canvas-drawn UI (e.g. the
    * print-mode export frame) that must stay visible against it. */
   getBackgroundColor(): number;
+  /** For an instance whose picture is rendered right after its viewport is set (`PngExporter`): its grid is then drawn at
+   * once on every viewport change instead of after the idle delay a live canvas uses while panning, which a one-off render
+   * would never wait for. */
+  prepareForExport(): void;
   /** Which part of the picture is drawn: the backdrop (background fill and grid, over the whole viewport), the
    * content above it, the overlay (everything that must stay above the content of every cut copy: split shapes,
    * widen patches, teleports, markers, index labels), or all of them. A cut sheet (GitHub issue #859) draws the

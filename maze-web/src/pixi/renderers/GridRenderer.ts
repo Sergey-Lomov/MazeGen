@@ -99,9 +99,23 @@ export class GridRenderer {
   private anchorCfg: FieldConfig | null = null;
   private anchor = { minX: 0, minY: 0, maxX: 0, maxY: 0 };
 
+  private deferRebuilds = true;
+
   constructor(container: Container, private readonly diagnosticOwner = "unknown") {
     this.g = new Graphics();
     container.addChild(this.g);
+  }
+
+  /** Off, every viewport change is drawn at once instead of after the idle delay. An export renders its texture right after
+   *  the viewport is set, so a rebuild left for the timer would never reach the picture, which then shows the grid of the
+   *  previous viewport. */
+  setDeferRebuilds(defer: boolean): void {
+    this.deferRebuilds = defer;
+    // A rebuild already waiting for the timer is drawn now, so the switch never leaves a stale grid behind.
+    const pending = this.pendingRender;
+    if (defer || !pending) return;
+    this.cancelPendingRebuild();
+    profileGrid(this.diagnosticOwner, "rebuild", () => this.renderNow(pending.data, pending.cfg));
   }
 
   render(
@@ -176,7 +190,8 @@ export class GridRenderer {
     // A changed field/configuration must appear immediately. During navigation the old grid already
     // follows the viewport transform, so its expensive path geometry can safely wait for the idle
     // edge of the gesture.
-    return previous !== null
+    return this.deferRebuilds
+      && previous !== null
       && previous.cfg === cfg
       && previous.color === (data.color ?? canvas.grid.line)
       && previous.cells === undefined;

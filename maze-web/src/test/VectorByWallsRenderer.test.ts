@@ -97,8 +97,9 @@ vi.mock("../pixi/renderers/WaypointsRenderer", () => ({
 }));
 
 vi.mock("../pixi/renderers/GridRenderer", () => ({
-  GridRenderer: vi.fn().mockImplementation(function (this: { render: () => void; destroy: () => void }) {
+  GridRenderer: vi.fn().mockImplementation(function (this: { render: () => void; destroy: () => void; setDeferRebuilds: () => void }) {
     this.render = vi.fn();
+    this.setDeferRebuilds = vi.fn();
     this.destroy = vi.fn();
   }),
 }));
@@ -523,6 +524,15 @@ describe("VectorByWallsRenderer", () => {
       stableCfg,
       [[0, 0], [2, -1]],
     );
+  });
+
+  it("prepareForExport makes the background grid draw every viewport change at once", () => {
+    currentState = baseState();
+    const renderer = new VectorByWallsRenderer({ addChild: vi.fn() } as never);
+    const grid = (renderer as unknown as { backgroundGrid: { grid: { setDeferRebuilds: ReturnType<typeof vi.fn> } } }).backgroundGrid.grid;
+    expect(grid.setDeferRebuilds).not.toHaveBeenCalled();
+    renderer.prepareForExport();
+    expect(grid.setDeferRebuilds).toHaveBeenCalledWith(false);
   });
 
   it("getRequiredExportMargin returns zero margin when this maze has no nodes (nothing drawn)", () => {

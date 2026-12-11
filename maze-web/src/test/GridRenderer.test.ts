@@ -275,3 +275,43 @@ describe("gridEdgesForCells", () => {
     expect(new Set(keys).size).toBe(keys.length);
   });
 });
+
+describe("immediate rebuilds", () => {
+  it("draws a rebuild still waiting for the idle timer as soon as rebuilds are made immediate", () => {
+    vi.useFakeTimers();
+    pixi.graphics.length = 0;
+    const cfg = fieldOf("square", { shape: "rect", cols: 10, rows: 10 });
+    const renderer = new GridRenderer({ addChild: vi.fn() } as never, "test");
+    const graphics = pixi.graphics[0] as unknown as { clear: ReturnType<typeof vi.fn> };
+    renderer.render({ viewport: { x: 0, y: 0, w: 100, h: 100, scale: 1 } }, cfg);
+    renderer.render({ viewport: { x: 0, y: 0, w: 3000, h: 3000, scale: 1 } }, cfg);
+    graphics.clear.mockClear();
+
+    renderer.setDeferRebuilds(false);
+    expect(graphics.clear).toHaveBeenCalledOnce();
+    // The timer that was waiting is gone: nothing is drawn a second time.
+    vi.advanceTimersByTime(VIEWPORT_GRID_REBUILD_DELAY_MS);
+    expect(graphics.clear).toHaveBeenCalledOnce();
+    renderer.destroy();
+    vi.useRealTimers();
+  });
+
+  it("draws a viewport change at once only after rebuilds are made immediate, and leaves it to the idle timer otherwise", () => {
+    vi.useFakeTimers();
+    const cfg = fieldOf("square", { shape: "rect", cols: 10, rows: 10 });
+    for (const [immediate, drawnAtOnce] of [[true, true], [false, false]] as const) {
+      pixi.graphics.length = 0;
+      const renderer = new GridRenderer({ addChild: vi.fn() } as never, "test");
+      if (immediate) renderer.setDeferRebuilds(false);
+      const graphics = pixi.graphics[0] as unknown as { clear: ReturnType<typeof vi.fn> };
+      renderer.render({ viewport: { x: 0, y: 0, w: 100, h: 100, scale: 1 } }, cfg);
+      graphics.clear.mockClear();
+
+      renderer.render({ viewport: { x: 0, y: 0, w: 3000, h: 3000, scale: 1 } }, cfg);
+
+      expect(graphics.clear.mock.calls.length > 0).toBe(drawnAtOnce);
+      renderer.destroy();
+    }
+    vi.useRealTimers();
+  });
+});

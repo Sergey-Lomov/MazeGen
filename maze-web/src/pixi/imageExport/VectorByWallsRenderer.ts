@@ -284,6 +284,11 @@ export class BackgroundGridLayer<TSettings extends { background: number; showGri
     this.viewport = viewport;
   }
 
+  /** The grid follows every viewport change at once, for a render that follows the change immediately (`ModeRenderer.prepareForExport`). */
+  drawGridImmediately(): void {
+    this.grid.setDeferRebuilds(false);
+  }
+
   destroy(): void {
     this.background.destroy();
     this.backgroundContainer.destroy();
@@ -572,6 +577,10 @@ export class VectorByWallsRenderer {
   setRenderPass(pass: RenderPass): void {
     this.renderPass = pass;
     this.backgroundGrid.setPass(pass);
+  }
+
+  prepareForExport(): void {
+    this.backgroundGrid.drawGridImmediately();
   }
 
   getBackgroundColor(): number {

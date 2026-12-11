@@ -19,6 +19,7 @@ interface FakeNode {
 
 const renders: { offset: [number, number]; masked: boolean; clear: boolean | undefined; strokes: number; pass: string; crease?: { offset: [number, number]; masked: boolean } }[] = [];
 const pass = { current: "full", log: [] as string[] };
+const modeCalls: string[] = [];
 const mode = { hasOverlay: true };
 const drawn = { fills: [] as unknown[], strokes: 0, polys: [] as number[][] };
 
@@ -49,8 +50,9 @@ vi.mock("../pixi/imageExport/modeRendererFactory", () => ({
   createModeRenderer: () => ({
     getRequiredExportMargin: () => ({ left: 5, right: 5, top: 5, bottom: 5 }),
     getBackgroundColor: () => 0xabcdef,
+    prepareForExport: () => { modeCalls.push("prepareForExport"); },
     hasOverlay: mode.hasOverlay,
-    onViewportChanged: () => {},
+    onViewportChanged: () => { modeCalls.push("onViewportChanged"); },
     setRenderPass: (p: string) => { pass.current = p; pass.log.push(p); },
     destroy: () => {},
   }),
@@ -118,11 +120,17 @@ beforeEach(() => {
   drawn.polys = [];
   pass.current = "full";
   pass.log = [];
+  modeCalls.length = 0;
   mode.hasOverlay = true;
   app.renderer.render.mockClear();
 });
 
 describe("PngExporter cut sheet", () => {
+  it("makes the mode renderer draw at once before it gets the export viewport", async () => {
+    await new PngExporter(app as never).export(setState({}));
+    expect(modeCalls).toEqual(["prepareForExport", "onViewportChanged"]);
+  });
+
   it("renders the scene once without cuts", async () => {
     const settings = setState({});
     const blob = await new PngExporter(app as never).export(settings);
