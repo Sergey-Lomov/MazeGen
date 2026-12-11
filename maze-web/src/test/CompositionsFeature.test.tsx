@@ -34,6 +34,16 @@ describe("CompositionsFeature (GitHub issue #1120)", () => {
     expect(tool()).toBeNull();
   });
 
+  it("makes the tool sticky by a double click on its button", () => {
+    render(<CompositionsFeature />);
+    fireEvent.doubleClick(addButton("circle"));
+    expect(tool()).toBe("circle");
+    expect(useMazeStore.getState().compositionToolSticky).toBe(true);
+    fireEvent.click(addButton("circle"));
+    expect(tool()).toBeNull();
+    expect(useMazeStore.getState().compositionToolSticky).toBe(false);
+  });
+
   it("picks an element tool by its hotkey and drops it on a second press, but not while typing or editing", () => {
     render(<CompositionsFeature />);
     fireEvent.keyDown(window, { code: "Digit4" });
@@ -157,6 +167,7 @@ describe("computeCompositionsCard", () => {
   it("is unavailable without a maze, warns with the count of warnings, and is set otherwise", () => {
     expect(computeCompositionsCard(false).status).toBe("unavailable");
     expect(computeCompositionsCard(true, 2)).toEqual({ status: "warning", comment: m["status.warnings_count"]({ count: 2 }) });
-    expect(computeCompositionsCard(true).status).toBe("set");
+    expect(computeCompositionsCard(true, 0, true)).toEqual({ status: "set", comment: m["status.compositions_auto"]() });
+    expect(computeCompositionsCard(true, 0, false, 3)).toEqual({ status: "set", comment: m["status.compositions_count"]({ count: 3 }) });
   });
 });

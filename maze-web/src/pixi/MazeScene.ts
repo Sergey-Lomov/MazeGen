@@ -19,11 +19,12 @@ import { ExportFrameOverlay } from "./imageExport/ExportFrameOverlay";
 import { PngExporter } from "./imageExport/PngExporter";
 import { fitFieldViewport } from "./FieldEditorOverlay";
 import { fitBoundsViewport, fitMazeViewport } from "./viewportFit";
+import { shownPaperLayoutBox } from "./paperLayoutGeometry";
 import { NO_MARGIN, resolveActiveCutPlan } from "./imageExport/exportContent";
 import { makeProjection } from "../domain/tessellationProjection";
 import type { TessellationProjection } from "../domain/tessellationProjection";
 import { useMazeStore } from "../store/mazeStore";
-import { compositionActive, compositionEditing, floorPictureShown } from "../composition/elementTypes";
+import { compositionActive, compositionEditing } from "../composition/elementTypes";
 import { compositionBounds } from "./imageExport/compositionBounds";
 import { backgroundImageEditMode, isFloorLabelDragActive, isTeleportConnectorEditActive } from "./sceneTypes";
 import type { ViewportListener, PointerHandler } from "./sceneTypes";
@@ -149,6 +150,11 @@ export class MazeScene {
   private unwatchDevicePixelRatio: (() => void) | null = null;
   private unsubscribeEditField: (() => void) | null = null;
   private unsubscribePreview: (() => void) | null = null;
+  private unsubscribeExportFit: (() => void) | null = null;
+  /** The viewport the last fit set, and whether the fit is still to be followed: from opening a card that fits (and from the auto-zoom
+   *  button) until the user moves the view, a canvas resize (a side panel mounting) fits again. */
+  private lastFit: { x: number; y: number; scale: number } | null = null;
+  private fitFollowsResize = false;
   private canvasMirror!: CanvasMirror;
   private unsubscribeQualityOpen: (() => void) | null = null;
   private unsubscribeQualityRules: (() => void) | null = null;
@@ -367,12 +373,13 @@ export class MazeScene {
     // Renderers react to store updates by editing Pixi objects, which the scheduler's render-group
     // hooks already pick up; this explicit request is the safety net for any update path they miss.
     this.unsubscribeRender = useMazeStore.subscribe(() => { this.renderScheduler.requestRender(); this.teleportConnectorEditController.render(); });
-    // The active floor's cut lines, creases and connector editing sit on its picture: hidden with it (GitHub issue #1099).
-    const syncCompositionMaze = (state: ReturnType<typeof useMazeStore.getState>): void => { this.cutLinesContainer.visible = floorPictureShown(state); };
+    // The active floor's cut lines, creases and connector editing sit on its picture: hidden while a composition is drawn (GitHub issue #1099).
+    const syncCompositionMaze = (state: ReturnType<typeof useMazeStore.getState>): void => { this.cutLinesContainer.visible = !compositionActive(state); };
     syncCompositionMaze(useMazeStore.getState());
     this.unsubscribeCompositionMaze = useMazeStore.subscribe(syncCompositionMaze);
     this.subscribeToEditField();
     this.subscribeToPreview();
+    this.subscribeToExportFit();
     this.subscribeToQualityOpen();
     this.subscribeToQualityRulesReconfirm();
     this.unwatchDevicePixelRatio = watchDevicePixelRatio((dpr) => this.applyDevicePixelRatio(dpr));
@@ -456,6 +463,17 @@ export class MazeScene {
    this.viewport.y = cy + (this.viewport.y - cy) / currentScale;
    this.viewport.scale.set(1);
    this.syncLayersToViewport();
+  }
+
+  /** The Compositions and Image Export cards open with the same fit as the auto-zoom button (`refit`). */
+  private subscribeToExportFit(): void {
+    let prevCard = useMazeStore.getState().openCard;
+    this.unsubscribeExportFit = useMazeStore.subscribe((state) => {
+      if (state.openCard === prevCard) return;
+      prevCard = state.openCard;
+      if (fitsOnOpen(state.openCard)) this.refit();
+      else this.fitFollowsResize = false;
+    });
   }
 
   private subscribeToPreview(): void {
@@ -600,6 +618,9 @@ export class MazeScene {
       if (layer === this.imageExportFrameContainer) this.exportFrameOverlay.setFrameViewport(layer.x, layer.y, layer.scale.x);
     }
     this.lastSyncedViewport = { x: this.viewport.x, y: this.viewport.y, scale: this.viewport.scale.x };
+    // The user moved the view: it is theirs now, a resize no longer fits it again.
+    const fit = this.lastFit;
+    if (this.fitFollowsResize && fit && (fit.x !== this.viewport.x || fit.y !== this.viewport.y || fit.scale !== this.viewport.scale.x)) this.fitFollowsResize = false;
     for (const listener of this.viewportListeners) {
       const args = [
         this.viewport.x,
@@ -726,6 +747,11 @@ export class MazeScene {
   notifyScreenResized(): void {
     this.app.resize();
     this.syncLayersToViewport();
+    // A side panel mounting after the card opened changes the canvas size: the fit made at opening is made again for it.
+    if (this.fitFollowsResize && fitsOnOpen(useMazeStore.getState().openCard)) {
+      this.refit();
+      return;
+    }
     this.exportFrameOverlay.notifyExternalResize();
   }
 
@@ -760,8 +786,15 @@ export class MazeScene {
     );
   }
 
+  /** The one fit of the view: the auto-zoom button, and opening the Compositions and Image Export cards. */
   refit(): void {
     this.app.resize();
+    this.applyFit();
+    this.lastFit = { x: this.viewport.x, y: this.viewport.y, scale: this.viewport.scale.x };
+    this.fitFollowsResize = fitsOnOpen(useMazeStore.getState().openCard);
+  }
+
+  private applyFit(): void {
     if (this.exportFrameOverlay.fitLayoutToScreen()) return;
     const { nodes, previewFieldConfig, openCard, floors, floorFields, activeFloorId } = useMazeStore.getState();
     const showsMaze = (openCard === "generation" || openCard === "post_edit" || openCard === "analytics" || openCard === "rendering" || openCard === "compositions" || openCard === "image_export") && nodes.length > 0;
@@ -772,7 +805,14 @@ export class MazeScene {
     // The composition replaces the active floor's picture, so the fit follows all of its elements, not one floor or cut sheet.
     const compositionBox = compositionActive(state) ? compositionBounds(state, modeMargin) : null;
     const cutBounds = compositionBox ? undefined : resolveActiveCutPlan(state, modeMargin)?.bounds;
-    const { x, y, scale } = compositionBox
+    // A shown paper layout is fitted whole, with the composition when there is one.
+    const sheetBox = shownPaperLayoutBox(state);
+    const layoutBox = sheetBox && compositionBox
+      ? { minX: Math.min(sheetBox.minX, compositionBox.minX), minY: Math.min(sheetBox.minY, compositionBox.minY), maxX: Math.max(sheetBox.maxX, compositionBox.maxX), maxY: Math.max(sheetBox.maxY, compositionBox.maxY) }
+      : sheetBox;
+    const { x, y, scale } = layoutBox
+      ? fitBoundsViewport(layoutBox, this.app.screen.width, this.app.screen.height)
+      : compositionBox
       ? fitBoundsViewport(compositionBox, this.app.screen.width, this.app.screen.height)
       : cutBounds
       ? fitBoundsViewport(cutBounds, this.app.screen.width, this.app.screen.height)
@@ -802,6 +842,7 @@ export class MazeScene {
     this.unwatchDevicePixelRatio?.();
     this.unsubscribeEditField?.();
     this.unsubscribePreview?.();
+    this.unsubscribeExportFit?.();
     this.unsubscribeQualityOpen?.();
     this.unsubscribeQualityRules?.();
     this.unsubscribeCompositionMaze?.();
@@ -831,4 +872,9 @@ export class MazeScene {
     this.renderScheduler.destroy();
     this.app.destroy();
   }
+}
+
+/** The cards whose opening fits the view the way the auto-zoom button does. */
+function fitsOnOpen(card: string | null): boolean {
+  return card === "compositions" || card === "image_export";
 }

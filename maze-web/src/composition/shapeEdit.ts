@@ -23,26 +23,20 @@ import {
 } from "./shapeData";
 import { IMAGE_TYPE_ID } from "./imageData";
 import { WALKTHROUGH_TYPE_ID } from "./walkthroughData";
-import { TEXT_TYPE_ID, type TextData } from "./textData";
+import { TEXT_TYPE_ID } from "./textData";
 import { resizeCorner } from "./cornerResize";
 import { MAZE_AREA_TYPE_ID, type MazeAreaData } from "./mazeAreaData";
 
 /** What the canvas edits: the shapes, images, walkthroughs and texts (key points and body), and a maze area (body only). */
 type ShapeData = CanvasEditedData | MazeAreaData;
 
-/** The unit vectors of a text frame's own axes on the canvas (its width runs along `u`, its height along `v`). */
-function textAxes(d: Pick<TextData, "rotation">): { u: Point; v: Point } {
-  const rad = (d.rotation * Math.PI) / 180;
-  return { u: { x: Math.cos(rad), y: Math.sin(rad) }, v: { x: -Math.sin(rad), y: Math.cos(rad) } };
-}
-
 /** The corner that stays and the point the dragged corner lands on for a box-shaped element, the held keys applied (`resizeCorner`:
- *  Shift grows about the centre, Ctrl keeps the proportions; a rectangle's are a square's). The box's own axes are the text's turned
- *  ones, the canvas's otherwise. */
+ *  Shift grows about the centre, Ctrl keeps the proportions; a rectangle's are a square's). Both are in the element's own frame
+ *  (before its rotation), whose axes are the canvas's. */
 function cornerDrag(typeId: string, data: CanvasEditedData, handleId: string, to: Point, modifiers: DragModifiers): { fixed: Point; to: Point; u: Point; v: Point } {
   const corners = closedOutline(typeId, data)!;
   const fixed = corners[(Number(handleId.slice("corner".length)) + 2) % 4];
-  const axes = typeId === TEXT_TYPE_ID ? textAxes(data as TextData) : { u: { x: 1, y: 0 }, v: { x: 0, y: 1 } };
+  const axes = { u: { x: 1, y: 0 }, v: { x: 0, y: 1 } };
   const centre = { x: (corners[0].x + corners[2].x) / 2, y: (corners[0].y + corners[2].y) / 2 };
   const width = Math.hypot(corners[1].x - corners[0].x, corners[1].y - corners[0].y);
   const height = Math.hypot(corners[3].x - corners[0].x, corners[3].y - corners[0].y);
@@ -164,23 +158,10 @@ export function moveShapeHandle(typeId: string, data: ShapeData, handleId: strin
       if (handleId === "center") return { ...d, cx: to.x, cy: to.y };
       return { ...d, radius: Math.max(MIN_SHAPE_SIZE, Math.hypot(to.x - d.cx, to.y - d.cy)) };
     }
-    case TEXT_TYPE_ID: {
-      // The frame is turned: the opposite corner stays, width and height are measured along the frame's own axes.
-      const d = data as TextData;
-      const { u, v, fixed, to: landed } = cornerDrag(typeId, d, handleId, to, modifiers);
-      const along = (landed.x - fixed.x) * u.x + (landed.y - fixed.y) * u.y;
-      const across = (landed.x - fixed.x) * v.x + (landed.y - fixed.y) * v.y;
-      const width = Math.max(MIN_SHAPE_SIZE, Math.abs(along));
-      const height = Math.max(MIN_SHAPE_SIZE, Math.abs(across));
-      const sw = along >= 0 ? 1 : -1;
-      const sh = across >= 0 ? 1 : -1;
-      const cx = fixed.x + (u.x * sw * width + v.x * sh * height) / 2;
-      const cy = fixed.y + (u.y * sw * width + v.y * sh * height) / 2;
-      return { ...d, x: cx - width / 2, y: cy - height / 2, width, height };
-    }
     case RECTANGLE_TYPE_ID:
     case IMAGE_TYPE_ID:
-    case WALKTHROUGH_TYPE_ID: {
+    case WALKTHROUGH_TYPE_ID:
+    case TEXT_TYPE_ID: {
       const d = data as RectangleData;
       const { fixed, to: landed } = cornerDrag(typeId, d, handleId, to, modifiers);
       return {
@@ -196,9 +177,8 @@ export function moveShapeHandle(typeId: string, data: ShapeData, handleId: strin
       const dx = to.x - d.cx;
       const dy = to.y - d.cy;
       if (Math.hypot(dx, dy) < 1e-9) return d;
-      // The first vertex is straight up at rotation 0.
-      const rotation = ((((Math.atan2(dy, dx) * 180) / Math.PI + 90) % 360) + 360) % 360;
-      return { ...d, radius: Math.max(MIN_SHAPE_SIZE, Math.hypot(dx, dy)), rotation };
+      // The vertex is straight up from the centre: the turn is the element's own rotation, set apart.
+      return { ...d, radius: Math.max(MIN_SHAPE_SIZE, Math.hypot(dx, dy)) };
     }
     case POLYGON_TYPE_ID: {
       const d = data as PolygonData;
@@ -255,7 +235,7 @@ export function translateShape(typeId: string, data: ShapeData, dx: number, dy: 
   }
 }
 
-/** The box of a shape's own frame: its guide line's box (no stroke), a turned text's frame as its corners' box. `null` for a type with no guide. */
+/** The box of a shape's own frame, before the element's rotation: its guide line's box (no stroke). `null` for a type with no guide. */
 export function shapeFrameBox(typeId: string, data: ShapeData): { minX: number; minY: number; maxX: number; maxY: number } | null {
   const path = shapeGuide(typeId, data)?.path;
   if (!path || path.length === 0) return null;

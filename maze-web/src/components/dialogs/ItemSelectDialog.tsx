@@ -1,6 +1,6 @@
 import React from "react";
 import { Modal } from "../Modal";
-import { SelectableList, SelectableRow } from "../SelectableList";
+import { SelectableList, SelectableRow, type SelectionModifiers } from "../SelectableList";
 import { WarningIcon } from "../WarningIcon";
 import { Tooltip } from "../Tooltip";
 import { ui, dialogSpacing, typography, spacing } from "../../styles/theme";
@@ -22,7 +22,9 @@ interface Props {
   title: string;
   items: Item[];
   selectedId: string;
-  onSelectId: (id: string) => void;
+  onSelectId: (id: string, modifiers: SelectionModifiers) => void;
+  /** Multi-select: every highlighted id (`selectedId` stays the one the arrow keys move from). */
+  selectedIds?: readonly string[];
   rightPanel: React.ReactNode;
   footer: React.ReactNode;
   onClose: () => void;
@@ -31,7 +33,7 @@ interface Props {
   onConfirm?: () => void;
 }
 
-export function ItemSelectDialog({ title, items, selectedId, onSelectId, rightPanel, footer, onClose, onConfirm }: Props) {
+export function ItemSelectDialog({ title, items, selectedId, onSelectId, selectedIds, rightPanel, footer, onClose, onConfirm }: Props) {
   const sections = groupBySection(items);
 
   const values = items.filter((item) => !item.disabled).map((item) => item.id);
@@ -41,7 +43,7 @@ export function ItemSelectDialog({ title, items, selectedId, onSelectId, rightPa
       <SelectableRow
         key={item.id}
         value={item.id}
-        selected={item.id === selectedId}
+        selected={selectedIds ? selectedIds.includes(item.id) : item.id === selectedId}
         disabled={item.disabled}
         indented={item.section !== undefined}
         trailing={item.warning && <WarningIcon />}
@@ -65,7 +67,7 @@ export function ItemSelectDialog({ title, items, selectedId, onSelectId, rightPa
         autoFocus
         selected={selectedId}
         values={values}
-        onSelect={onSelectId}
+        onSelect={(id, _source, modifiers) => onSelectId(id, modifiers)}
         ariaLabel={title}
         style={styles.leftCol}
       >

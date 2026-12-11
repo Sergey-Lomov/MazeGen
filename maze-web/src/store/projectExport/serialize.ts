@@ -129,6 +129,8 @@ export function serializeProject(state: MazeState): ProjectFile {
       showPresetOrigin: state.showPresetOrigin,
       showPresetLocks: state.showPresetLocks ?? true,
       showFieldOrigin: state.showFieldOrigin,
+      showPaperLayout: state.showPaperLayout,
+      showCompositionPaperLayout: state.showCompositionPaperLayout,
       openCard: state.openCard,
       postEditAutoConfirm: state.postEditAutoConfirm,
     },

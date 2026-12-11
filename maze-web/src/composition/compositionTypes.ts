@@ -1,4 +1,4 @@
-import type { Composition } from "./compositionModel";
+import type { Composition, CompositionElement } from "./compositionModel";
 import type { CompositionGrid, SnapSettings } from "./compositionGrid";
 
 /** What an element is created from when its type cannot make it alone (a maze area needs its floor and part). */
@@ -16,6 +16,8 @@ export interface CompositionState {
   /** Auto compositions: keeps the compositions matching the floors (GitHub issue #1106): each floor has one composition holding its whole
    *  maze area, and neither the list nor the compositions can be edited. */
   autoCompositions: boolean;
+  /** The paper layout guide is shown on the Compositions card (on by default). It is off and locked while auto compositions are on. Saved in the project's `ui`, not in a composition. */
+  showCompositionPaperLayout: boolean;
   /** Selected element of the active composition; `null` while none is. */
   selectedCompositionElementId: string | null;
   /** Whether the element list panel is open (it is by default). */
@@ -24,6 +26,8 @@ export interface CompositionState {
   compositionEditOnTop: boolean;
   /** The element type picked on the Compositions card to be placed by the next click on the canvas (`null`: none; GitHub issue #1120). */
   compositionTool: string | null;
+  /** The picked tool stays picked after it places an element (a double click on its button), else it drops back to selection after one. */
+  compositionToolSticky: boolean;
   /** Where an element that needs its source first (an image, a maze area) is to be placed once its dialog confirms; the dialog is open while set. */
   compositionPlacement: { tool: string; x: number; y: number } | null;
   /** The element whose edit panel is open; it is the selected one, and selecting another element moves the panel to it. */
@@ -68,6 +72,12 @@ export interface CompositionActions {
   /** Replaces the `data` of an element with `data`, validated by its type; locked elements, unknown ids and refused data
    *  change nothing. `data` is replaced, never mutated (the canvas layer keeps a display per data object). */
   updateCompositionElementData: (elementId: string, data: unknown) => void;
+  /** Turns an element (degrees clockwise, normalized into `[0, 360)`); ignored for a locked element and for a type that cannot be rotated. */
+  setCompositionElementRotation: (elementId: string, rotation: number) => void;
+  /** Moves and turns the visible, unlocked maze areas of the active composition so that they fill the least sheet of the width to height
+   *  `target` (GitHub issue #1122): the faces of a polyhedron as interlocking triangles, every other area as a rectangle, its frame.
+   *  `boxOf` gives an area's frame on the canvas. Ignored while auto compositions are on and with fewer than two areas. */
+  compactCompositionFaces: (target: { aspect: number; centre?: { x: number; y: number } }, boxOf: (element: CompositionElement) => { minX: number; minY: number; maxX: number; maxY: number } | null) => void;
   setCompositionElementVisible: (elementId: string, visible: boolean) => void;
   setCompositionElementLocked: (elementId: string, locked: boolean) => void;
   /** Selects an element, or clears the selection with `null`. An open edit panel follows the selection: it moves to the new element
@@ -77,8 +87,8 @@ export interface CompositionActions {
   startCompositionElementEdit: (elementId: string) => void;
   endCompositionElementEdit: () => void;
   setCompositionEditOnTop: (onTop: boolean) => void;
-  /** Picks the element type the next click on the canvas places, or drops the pick with `null`. */
-  setCompositionTool: (tool: string | null) => void;
+  /** Picks the element type the next click on the canvas places, or drops the pick with `null`. `sticky` keeps it picked after a placement. */
+  setCompositionTool: (tool: string | null, sticky?: boolean) => void;
   setCompositionPlacement: (placement: CompositionState["compositionPlacement"]) => void;
   setCompositionPanelOpen: (open: boolean) => void;
   setCompositionEditPreview: (on: boolean) => void;
@@ -87,4 +97,5 @@ export interface CompositionActions {
   setCompositionSnap: (patch: Partial<SnapSettings>) => void;
   setCompositionControlGrid: (on: boolean) => void;
   setCompositionGridSync: (on: boolean) => void;
+  setShowCompositionPaperLayout: (on: boolean) => void;
 }

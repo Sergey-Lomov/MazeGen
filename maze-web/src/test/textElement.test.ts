@@ -26,7 +26,6 @@ describe("text element (GitHub issue #1101)", () => {
     expect(read({ align: "justify" }).align).toBe(fallback.align);
     expect(read({ color: "red" }).color).toBe(fallback.color);
     expect(read({ font: { family: "", weight: 450 } }).font).toEqual(fallback.font);
-    expect(read({ rotation: "1" }).rotation).toBe(fallback.rotation);
     expect(read({ fontSize: 5000 }).fontSize).toBe(200);
     expect(read({ fontSize: 1 }).fontSize).toBe(6);
     expect(read({ x: 7 }).x).toBe(7);
@@ -154,12 +153,12 @@ describe("text element (GitHub issue #1101)", () => {
     expect(fitFontSize("  ", 100, 30, measureAt, 6, 200)).toBeNull();
   });
 
-  it("rotates the frame around its centre and bounds it by the corners", () => {
-    const d = base({ x: 10, y: 20, width: 100, height: 40, rotation: 90 });
+  it("bounds a text by its frame turned by the element's rotation about the frame's centre", () => {
+    const d = base({ x: 10, y: 20, width: 100, height: 40 });
     const corners = textFrameCorners(d);
-    expect(corners[0].x).toBeCloseTo(80);
-    expect(corners[0].y).toBeCloseTo(-10);
-    const state = { compositions: [{ id: "c", name: "c", elements: [{ id: "e", type: "text", name: "t", visible: true, locked: false, data: d }] }], activeCompositionId: "c" };
+    expect(corners[0]).toEqual({ x: 10, y: 20 });
+    expect(corners[2]).toEqual({ x: 110, y: 60 });
+    const state = { compositions: [{ id: "c", name: "c", elements: [{ id: "e", type: "text", name: "t", visible: true, locked: false, rotation: 90, data: d }] }], activeCompositionId: "c" };
     const box = compositionBounds(state as never, () => ({ left: 0, right: 0, top: 0, bottom: 0 }))!;
     expect(box.minX).toBeCloseTo(40);
     expect(box.maxX).toBeCloseTo(80);
@@ -175,8 +174,8 @@ describe("default composition", () => {
     const floor = initial.floors[0];
     const elements = initial.compositions[0].elements;
     expect(elements).toHaveLength(2);
-    expect(elements[0]).toMatchObject({ type: "grid", visible: true, locked: false, data: { offset: { x: 0, y: 0 } } });
-    expect(elements[1]).toMatchObject({ type: "maze_area", name: floor.title, visible: true, locked: false, data: { floorId: floor.id, area: null, offset: { x: 0, y: 0 } } });
+    expect(elements[0]).toMatchObject({ type: "grid", visible: true, locked: false, rotation: 0, data: { offset: { x: 0, y: 0 } } });
+    expect(elements[1]).toMatchObject({ type: "maze_area", name: floor.title, visible: true, locked: false, rotation: 0, data: { floorId: floor.id, area: null, offset: { x: 0, y: 0 } } });
     expect(initial.nextElementNumber).toBe(3);
   });
 });

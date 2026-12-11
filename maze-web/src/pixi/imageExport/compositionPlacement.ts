@@ -2,13 +2,16 @@ import { useMazeStore } from "../../store/mazeStore";
 import type { ExportMargin } from "../../domain/imageExport/exportMargins";
 import { translateShape } from "../../composition/shapeEdit";
 import type { CompositionElementInit } from "../../composition/compositionTypes";
-import { elementBox } from "./compositionBounds";
+import type { CompositionElement } from "../../composition/compositionModel";
+import { setMazeAreaOverlapMargin } from "./mazeAreaOverlap";
+import { elementBox, type WorldBox } from "./compositionBounds";
 
 let placementMargin: (() => ExportMargin) | null = null;
 
 /** The scene's margin provider, which measures an element's box for `placeCompositionElement` (also called from dialogs). */
 export function setCompositionPlacementMargin(margin: (() => ExportMargin) | null): void {
   placementMargin = margin;
+  setMazeAreaOverlapMargin(margin);
 }
 
 /** Adds an element of `typeId` (`init` for a type that needs one) and moves it so the centre of its box lies at `point`, a world
@@ -29,4 +32,9 @@ export function placeCompositionElement(typeId: string, point: { x: number; y: n
   // A drag shapes the element from where it was placed; the properties open at once unless the caller opens them when the gesture ends.
   useMazeStore.getState().startCompositionElementEdit(id);
   return id;
+}
+
+/** The frame of a composition element on the canvas, as the scene's margin measures it; `null` when it draws nothing or the scene is not up. */
+export function compositionElementBox(element: CompositionElement): WorldBox | null {
+  return placementMargin ? elementBox(element.type, element.data, useMazeStore.getState(), placementMargin) : null;
 }

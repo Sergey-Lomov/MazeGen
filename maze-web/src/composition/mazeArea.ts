@@ -72,6 +72,11 @@ export function listFloorAreas(state: MazeAreaInputs): FloorAreas[] {
   });
 }
 
+/** The floors with their enclosed parts, as the auto compositions are built from them (`FloorRef`). */
+export function autoFloorRefs(state: MazeAreaInputs): { id: string; title: string; parts: { index: number; part: number }[] }[] {
+  return listFloorAreas(state).map((floor) => ({ id: floor.floorId, title: floor.title, parts: floor.parts.map(({ index, part }) => ({ index, part })) }));
+}
+
 const AREA_GAP_RATIO = 0.1;
 const MIN_AREA_GAP = 20;
 

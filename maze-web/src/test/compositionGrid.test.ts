@@ -186,7 +186,7 @@ describe("grid element presentation (GitHub issue #1104)", () => {
 
   it("summarises the offset, or its absence", async () => {
     const { elementSummary } = await import("../composition/elementSummary");
-    const el = (x: number, y: number) => ({ id: "e", type: "grid", name: "Grid", visible: true, locked: false, data: { offset: { x, y } } });
+    const el = (x: number, y: number) => ({ id: "e", type: "grid", name: "Grid", visible: true, locked: false, rotation: 0, data: { offset: { x, y } } });
     expect(elementSummary(el(0, 0), {} as never)).toBe("No offset");
     expect(elementSummary(el(3, -4), {} as never)).toBe("Offset: 3, -4");
   });

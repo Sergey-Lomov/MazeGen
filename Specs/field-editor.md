@@ -46,8 +46,8 @@ floor's runtime `FieldConfig` is `{ tessellation: { kind, params }, orientation?
 | `circle` | `radius` |
 | `triangle` | `side` |
 | `hexagon` | `radius` |
-| `tetrahedron`, `octahedron`, `icosahedron` | `side` (the edge length in cells, one size input), `net` (a select: tetrahedron star / strip, octahedron band with caps apart / close, icosahedron band with caps; the last value is always the compact print layout), `mode` (0 net, 1 by faces: separate triangles); the compact net forces mode to by faces and locks that select; print sizing grows `side` as for a radial shape and, for the compact net, sets the hidden `aspect` to the width to height of the printable area |
-| `box` | `width`, `height`, `depth` (cells, default 10 each; a "Dimensions" heading above three inputs), `net` (0 cross, 1 T-shaped lying on its side, 2 compact: the faces packed tightly, possibly turned), `mode` (0 net, 1 by faces: six separate rectangles); `net` ("Shape") and `mode` ("Mode") are selects in that order; the compact shape forces mode to by faces and locks that select; print sizing keeps the proportions of the three sides and, for the compact shape, sets the hidden `aspect` to the width to height of the printable area so the faces are packed for that sheet |
+| `tetrahedron`, `octahedron`, `icosahedron` | `side` (the edge length in cells, one size input), `net` (a select: tetrahedron star / strip, octahedron band with caps apart / close, icosahedron band with caps), `mode` (0 net, 1 by faces: separate triangles); print sizing grows `side` as for a radial shape, or, with automatic face compaction, to the largest side whose packed faces fit |
+| `box` | `width`, `height`, `depth` (cells, default 10 each; a "Dimensions" heading above three inputs), `net` (0 cross, 1 T-shaped lying on its side), `mode` (0 net, 1 by faces: six separate rectangles); `net` ("Shape") and `mode` ("Mode") are selects in that order; print sizing keeps the proportions of the three sides, or, with automatic face compaction, scales them to the largest box whose packed faces fit |
 | `custom` | `points` (the free-drawn cell list) |
 
 Which preset shapes a tessellation offers comes from `maze-core` (GitHub issue #762):
@@ -139,12 +139,17 @@ included) by the rectangular search; the radial shapes (`circle`, `hexagon`, `tr
 and bisecting search over their size; a cylinder or torus is sized as the plane and moved down to a
 size that closes up (GitHub issue #894) and fits the sheet. A `box` is scaled as a radial shape by its
 longest side: the three sides keep their proportions (each at least 1), `net` and `mode` stay as
-chosen, and the cache key includes the full box shape. For the compact net the sheet's usable
-width/height ratio is stored as the hidden `aspect` param (x100) so that core packs the faces to fit
-the sheet (set by `packedForSheet` before the call). A polyhedron (`tetrahedron`, `octahedron`,
-`icosahedron`) is scaled the same way by its single `side` (the compact net of each is the one after
-its unfolded nets, `net` param max published by core; `isSwitchedShape` / `compactNetOf`
-(`fieldOps.ts`) cover both box and polyhedra), with the cache key holding the full shape.
+chosen, and the cache key includes the full box shape. A polyhedron (`tetrahedron`, `octahedron`,
+`icosahedron`) is scaled the same way by its single `side`, with the cache key holding the full shape.
+
+**Automatic face compaction (GitHub issue #1122).** The dialog's "Automatic face compaction" switch
+(`autoCompaction` of `PrintFieldSizingInput`, off by default, shown for a box and for the polyhedra
+with a horizontal base: `isCompactSizable`) assumes the faces are arranged by the Compact composition
+button. The size is then computed in the web (`pixi/compactSizing.ts`), not in core: a box keeps its
+proportions and a polyhedron its shape, and the largest size whose faces, packed by the same
+algorithm as the button (`composition/compactLayout.ts`, aspect of the printable area, gap
+`COMPACT_GAP_CELLS`), fit the printable area is found by a doubling and bisecting search. The result
+has no `limit`.
 
 **Smoothing (GitHub issue #957).** With `Smoothing` on, a Default-mode preset loses its terminal cells
 (see Primitive tools), so the field the editor shows is smaller than the full shape. The dialog sends
@@ -267,6 +272,8 @@ size, orientation, margins, and cell measure are read from the shared `pngExport
 configuration, so changing the layout in this dialog changes the print calculator and PNG Print
 settings as well. The dialog has the same "Mode" select and size field as the print calculator (GitHub issue #1054): the mode comes from `print.sizeMode` and is written back on confirmation. It opens with the same default and minimum as the print calculator (`resolvePrintSizeMode`, `defaultPrintEnteredSize` in `printFit.ts`, `minPrintEnteredSize` in `fieldPrintSizing.ts`: a minimum side of 8 mm, never the size of `print.scale`); the value is shown in that mode's measure and converted to the cell size (diameter) on apply. The cell measure is derived from `print.scale` and the print DPI. The guide is hidden outside custom mode and is not part of the
 generated field or export image.
+
+The switch, gear and dialog are one shared component, `PaperLayoutToggle`, also used by the Compositions card (GitHub issue #1128, `Specs/composition.md`); the messages are `paper_layout.*`, not tied to the field editor. The dialog has two forms (`extended` prop): the field editor uses the extended one described above; the Compositions card uses the basic one with the paper, orientation and margins only (no mode, no cell size; the stored cell size and mode stay as they are).
 
 ### Background image print fitting (GitHub issue #675)
 
@@ -417,7 +424,7 @@ shape variant.
 |---|---|---|
 | square `rect` | `cols × rows` | offset by `floor(cols/2), floor(rows/2)` |
 | square `circle` | cells with `x² + y² < r²` | naturally centered |
-| square `box` | `2 × (w·h + h·d + w·d)` | the bounding box of the faces (cross: `2d + 2w` by `h + 2d`; T: `2d + 2w` by `h + 2w`; one extra cell per neighbouring row and column by faces; compact: the tightest packing, faces four cells apart), centered like a rectangle: offset by `floor(width / 2)`, `floor(height / 2)` of that box |
+| square `box` | `2 × (w·h + h·d + w·d)` | the bounding box of the faces (cross: `2d + 2w` by `h + 2d`; T: `2d + 2w` by `h + 2w`; one extra cell per neighbouring row and column by faces), centered like a rectangle: offset by `floor(width / 2)`, `floor(height / 2)` of that box |
 | square `triangle` | `side × (side + 1) / 2` | centered by its bounding box |
 | hex `triangle` | cells whose centers fit the configured triangle | naturally centered |
 | hex `rect` | `cols × rows` cells in a screen-aligned rectangle with alternating half-cell offsets | naturally centered |

@@ -204,10 +204,11 @@ export function computeImageExportCard(hasNodes: boolean, resolvedRenderMode: { 
 
 /// The Compositions card (GitHub issue #1120) needs a maze to show. The warning count is the one of its Warnings section: the
 /// visible elements of the active composition that are not fully drawn.
-export function computeCompositionsCard(hasNodes: boolean, warningCount = 0): ImageExportCardData {
+export function computeCompositionsCard(hasNodes: boolean, warningCount = 0, autoCompositions = false, compositionCount = 0): ImageExportCardData {
   if (!hasNodes) return { status: "unavailable", comment: m["status.post_edit_unavailable"]() };
   if (warningCount > 0) return { status: "warning", comment: m["status.warnings_count"]({ count: warningCount }) };
-  return { status: "set", comment: m["status.compositions_ready"]() };
+  if (autoCompositions) return { status: "set", comment: m["status.compositions_auto"]() };
+  return { status: "set", comment: m["status.compositions_count"]({ count: compositionCount }) };
 }
 
 /** Field-derived card state, selected as primitives: a cell edit replaces `floorFields`, and the panel
@@ -284,6 +285,8 @@ export function FeaturesPanel({ onRefit, onExportPng, onFocusTeleportConnector }
   const activeRenderMode = useMazeStore((s) => s.activeRenderMode);
   const analyticsIssues = useMazeStore(useShallow(selectAnalyticsIssues));
   const compositionWarningTotal = useCompositionWarnings().length;
+  const autoCompositions = useMazeStore((s) => s.autoCompositions);
+  const compositionCount = useMazeStore((s) => s.compositions.length);
   const renderingWarningTotal = useRenderingWarningCount();
   const exportCardWarningTotal = useExportCardWarningCount();
   const showFullyPresetLockedIssues = useMazeStore((s) => s.showFullyPresetLockedIssues);
@@ -395,7 +398,7 @@ export function FeaturesPanel({ onRefit, onExportPng, onFocusTeleportConnector }
   const resolvedRenderMode = activeRenderMode !== null ? resolveRenderMode(activeRenderMode) : null;
   const renderingCard = computeRenderingCard(nodes.length > 0, resolvedRenderMode, renderingWarningTotal);
   const imageExportCard = computeImageExportCard(nodes.length > 0, resolvedRenderMode, exportCardWarningTotal);
-  const compositionsCard = computeCompositionsCard(nodes.length > 0, compositionWarningTotal);
+  const compositionsCard = computeCompositionsCard(nodes.length > 0, compositionWarningTotal, autoCompositions, compositionCount);
 
   // No checks beats an unbounded repair loop — both are "warning", but having nothing to check
   // at all is the more fundamental gap, so its message takes priority when both are true.

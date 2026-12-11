@@ -57,7 +57,7 @@ describe("rectangle corner drag past the opposite side", () => {
   it("grows the other way when dragged through, keeping the opposite corner still", () => {
     useMazeStore.setState({
       openCard: "compositions",
-      compositions: [{ id: "c", name: "C", elements: [{ id: "e", type: RECTANGLE_TYPE_ID, name: "R", visible: true, locked: false, data: { ...rect(), width: 100, height: 100 } }] }],
+      compositions: [{ id: "c", name: "C", elements: [{ id: "e", type: RECTANGLE_TYPE_ID, name: "R", visible: true, locked: false, rotation: 0, data: { ...rect(), width: 100, height: 100 } }] }],
       activeCompositionId: "c",
       selectedCompositionElementId: "e",
     } as never);

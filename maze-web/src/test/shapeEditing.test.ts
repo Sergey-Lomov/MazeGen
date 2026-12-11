@@ -47,7 +47,7 @@ describe("shape canvas editing (GitHub issue #1102)", () => {
   });
 
   it("has no frame for a shape", () => {
-    const element = { id: "e", type: RECTANGLE_TYPE_ID, name: "R", visible: true, locked: false, data: rect() };
+    const element = { id: "e", type: RECTANGLE_TYPE_ID, name: "R", visible: true, locked: false, rotation: 0, data: rect() };
     expect(elementFrame(element, {} as never, () => ({}) as never)).toBeNull();
   });
 
@@ -61,15 +61,15 @@ describe("shape canvas editing (GitHub issue #1102)", () => {
     expect(tiny.height).toBe(1);
   });
 
-  it("sets a circle's radius and a regular polygon's radius and turn from the dragged point", () => {
+  it("sets a circle's radius and a regular polygon's radius from the dragged point, leaving the turn to the element", () => {
     const circle = { ...(resolveElementType(CIRCLE_TYPE_ID)!.createData(1) as object), cx: 0, cy: 0, radius: 5 } as ShapeData;
     expect((moveShapeHandle(CIRCLE_TYPE_ID, circle, "rim", { x: 0, y: 7 }) as { radius: number }).radius).toBeCloseTo(7);
-    const regular = { ...validateRegularPolygonData({}, "d"), cx: 0, cy: 0, radius: 5, rotation: 0 };
-    const up = moveShapeHandle(REGULAR_POLYGON_TYPE_ID, regular, "vertex", { x: 0, y: -9 }) as { radius: number; rotation: number };
+    const regular = { ...validateRegularPolygonData({}, "d"), cx: 0, cy: 0, radius: 5 };
+    const up = moveShapeHandle(REGULAR_POLYGON_TYPE_ID, regular, "vertex", { x: 0, y: -9 }) as { radius: number };
     expect(up.radius).toBeCloseTo(9);
-    expect(up.rotation).toBeCloseTo(0);
-    const right = moveShapeHandle(REGULAR_POLYGON_TYPE_ID, regular, "vertex", { x: 4, y: 0 }) as { radius: number; rotation: number };
-    expect(right.rotation).toBeCloseTo(90);
+    const right = moveShapeHandle(REGULAR_POLYGON_TYPE_ID, regular, "vertex", { x: 4, y: 0 }) as { radius: number };
+    expect(right.radius).toBeCloseTo(4);
+    expect(right).not.toHaveProperty("rotation");
   });
 
   it("translates every shape type whole", () => {
@@ -186,7 +186,7 @@ describe("CompositionShapeController", () => {
   const setup = (type: string, data: unknown, patch: { locked?: boolean } = {}) => {
     useMazeStore.setState({
       openCard: "compositions",
-      compositions: [{ id: "c", name: "C", elements: [{ id: "e", type, name: "S", visible: true, locked: patch.locked ?? false, data }] }],
+      compositions: [{ id: "c", name: "C", elements: [{ id: "e", type, name: "S", visible: true, locked: patch.locked ?? false, rotation: 0, data }] }],
       activeCompositionId: "c",
       selectedCompositionElementId: "e",
     } as never);
@@ -208,21 +208,18 @@ describe("CompositionShapeController", () => {
     expect([dataOf().x, dataOf().y]).toEqual([10, 0]);
   });
 
-  it("resizes a turned text by its corners along its own axes and moves it by its body (GitHub issue #1104)", () => {
-    const text = { ...defaultTextData(1, "T"), x: 0, y: 0, width: 100, height: 40, rotation: 90 };
-    // Turned 90 degrees clockwise about (50, 20): corner0 (top-left) lies at (70, -30), corner2 at (30, 70).
-    expect(shapeHandles(TEXT_TYPE_ID, text).map((h) => [h.x, h.y])).toEqual([[70, -30], [70, 70], [30, 70], [30, -30]]);
-    const resized = moveShapeHandle(TEXT_TYPE_ID, text, "corner0", { x: 70, y: -80 }) as TextData;
+  it("resizes a text by its corners in its own frame and swaps the held corner through the opposite side (GitHub issue #1104)", () => {
+    const text = { ...defaultTextData(1, "T"), x: 0, y: 0, width: 100, height: 40 };
+    expect(shapeHandles(TEXT_TYPE_ID, text).map((h) => [h.x, h.y])).toEqual([[0, 0], [100, 0], [100, 40], [0, 40]]);
+    const resized = moveShapeHandle(TEXT_TYPE_ID, text, "corner0", { x: -50, y: 0 }) as TextData;
     expect(resized.width).toBeCloseTo(150);
     expect(resized.height).toBeCloseTo(40);
-    expect(resized.rotation).toBe(90);
     // The opposite corner stays where it was.
-    expect(textFrameCorners(resized)[2].x).toBeCloseTo(30);
-    expect(textFrameCorners(resized)[2].y).toBeCloseTo(70);
-    // Dragging through the opposite side grows the frame the other way and swaps the held corner.
-    expect(draggedHandleId(TEXT_TYPE_ID, text, "corner0", { x: -10, y: 120 })).toBe("corner2");
+    expect(textFrameCorners(resized)[2].x).toBeCloseTo(100);
+    expect(textFrameCorners(resized)[2].y).toBeCloseTo(40);
+    expect(draggedHandleId(TEXT_TYPE_ID, text, "corner0", { x: 120, y: 60 })).toBe("corner2");
     expect(shapeHit(TEXT_TYPE_ID, text, { x: 50, y: 20 }, 1)).toBe(true);
-    expect(shapeHit(TEXT_TYPE_ID, text, { x: 95, y: 20 }, 1)).toBe(false);
+    expect(shapeHit(TEXT_TYPE_ID, text, { x: 195, y: 20 }, 1)).toBe(false);
     expect((translateShape(TEXT_TYPE_ID, text, 5, 7) as TextData).x).toBe(5);
   });
 

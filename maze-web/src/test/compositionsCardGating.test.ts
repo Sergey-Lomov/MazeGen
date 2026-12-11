@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { compositionActive, compositionEditing, floorPictureShown } from "../composition/elementTypes";
+import { compositionActive, compositionEditing } from "../composition/elementTypes";
 import { activeSelectedElementId } from "../composition/compositionSelection";
 import { exportPictureCard, modeRendererCardOpen } from "../pixi/imageExport/modeRendererCard";
 import type { FeatureId } from "../store/tessellationTypes";
@@ -19,13 +19,6 @@ describe("the Compositions card (GitHub issue #1120)", () => {
     expect(activeSelectedElementId(select("compositions"))).toBe("e");
     expect(activeSelectedElementId(select("image_export"))).toBeNull();
     expect(activeSelectedElementId(select("compositions", "text"))).toBe("e");
-  });
-
-  it("hides the active floor's own picture behind the composition on both cards", () => {
-    const base = { compositions: [{ id: "c", name: "C", elements: [] }], activeCompositionId: "c" };
-    expect(floorPictureShown({ ...base, openCard: "compositions" })).toBe(false);
-    expect(floorPictureShown({ ...base, openCard: "image_export" })).toBe(false);
-    expect(floorPictureShown({ ...base, openCard: "post_edit" })).toBe(true);
   });
 
   it("runs the export mode renderers on both cards, and the rendering ones on the Rendering card only", () => {

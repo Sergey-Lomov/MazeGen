@@ -42,6 +42,7 @@ const ANCHOR_OPTIONS: { value: PrintAnchor; label: string; disabled?: boolean }[
   { value: "bottom_left", label: m["image_export.format.png.print.anchor_bottom_left"]() },
   { value: "bottom_center", label: m["image_export.format.png.print.anchor_bottom_center"]() },
   { value: "bottom_right", label: m["image_export.format.png.print.anchor_bottom_right"]() },
+  { value: "origin", label: m["image_export.format.png.print.anchor_origin"]() },
   { value: "custom", label: m["image_export.format.png.print.anchor_custom"](), disabled: true },
 ];
 

@@ -15,13 +15,19 @@ import { CompositionPanel } from "./CompositionPanel";
 import { CompositionEditHost } from "./CompositionElementEditPanel";
 import { CompositionsPanel } from "./CompositionsPanel";
 import { CompositionGridSection } from "./CompositionGridSection";
+import { PaperLayoutToggle } from "./PaperLayoutToggle";
 import { CompositionWarningsCardSection } from "./CompositionWarningsCardSection";
 import { MazeAreaDialog } from "./MazeAreaDialog";
 import { ImageSourceDialog } from "./ImageSourceDialog";
 import { ELEMENT_TYPES } from "../../composition/elementTypes";
 import { SELECT_SHORTCUT, elementForShortcut, elementShortcut } from "../../composition/elementShortcuts";
+import { autoFloorRefs } from "../../composition/mazeArea";
 import { matchesAutoCompositions } from "../../composition/floorCompositions";
 import { MAZE_AREA_TYPE_ID } from "../../composition/mazeAreaData";
+import { compactProblem } from "../../composition/compactComposition";
+import { compositionElementBox } from "../../pixi/imageExport/compositionPlacement";
+import { compositionPaperLayoutOn, paperLayoutWorldGeometry } from "../../pixi/paperLayoutGeometry";
+import { getSheetBox } from "../../pixi/viewportScaleBridge";
 import { IMAGE_TYPE_ID, defaultImageData } from "../../composition/imageData";
 import { indent, spacing, typography, ui } from "../../styles/theme";
 import * as m from "~/paraglide/messages";
@@ -158,11 +164,33 @@ export function CompositionsFeature() {
   // Turning auto compositions on replaces the compositions: the user is asked first unless they already are the floors' ones.
   function requestAutoCompositions(on: boolean) {
     const state = useMazeStore.getState();
-    if (on && !matchesAutoCompositions(state, state.floors)) setAutoConfirmOpen(true);
+    if (on && !matchesAutoCompositions(state, autoFloorRefs(state))) setAutoConfirmOpen(true);
     else setAutoCompositions(on);
   }
 
+  const showPaperLayout = useMazeStore((s) => s.showCompositionPaperLayout);
+  const setShowPaperLayout = useMazeStore((s) => s.setShowCompositionPaperLayout);
   const lockedTip = autoCompositions ? m["composition.auto_locked_tip"]() : undefined;
+
+  // Compact composition (GitHub issue #1122): enabled while the active composition holds at least two maze areas to arrange.
+  const compactProblemOf = useMazeStore((s) => compactProblem(s.compositions.find((c) => c.id === s.activeCompositionId)?.elements ?? []));
+  const compactTip = autoCompositions ? m["composition.auto_locked_tip"]()
+    : compactProblemOf === "no_faces" ? m["composition.compact_no_faces_tip"]()
+    : m["composition.compact_tip"]();
+  const compactFaces = () => {
+    const state = useMazeStore.getState();
+    // With the paper layout shown, the areas are fitted to its printable area (the sheet less the margins), centred on the sheet.
+    const geometry = compositionPaperLayoutOn(state) ? paperLayoutWorldGeometry(state.activeFieldConfig, state.pngExportSettings.print) : null;
+    const printableWidth = geometry ? geometry.sheetWidth - 2 * geometry.marginHorizontal : 0;
+    const printableHeight = geometry ? geometry.sheetHeight - 2 * geometry.marginVertical : 0;
+    if (geometry && printableWidth > 0 && printableHeight > 0) {
+      state.compactCompositionFaces({ aspect: printableWidth / printableHeight, centre: { x: 0, y: 0 } }, compositionElementBox);
+      return;
+    }
+    const sheet = getSheetBox();
+    const height = sheet ? sheet.maxY - sheet.minY : 0;
+    state.compactCompositionFaces({ aspect: sheet && height > 0 ? (sheet.maxX - sheet.minX) / height : 1 }, compositionElementBox);
+  };
 
   const pendingRemove = useMazeStore((st) => st.compositions.find((c) => c.id === st.activeCompositionId)?.elements.find((e) => e.id === pendingRemoveId));
   const removeElement = useMazeStore((s) => s.removeCompositionElement);
@@ -180,7 +208,7 @@ export function CompositionsFeature() {
 
       <span style={styles.sectionLabel}>{m["compositions.add_section"]()}</span>
       <div ref={addRowRef} style={styles.iconRow} data-testid="composition-add-row">
-        <ToolIconButton selected={tool === null} title={m["composition.tool_select"]()} shortcut={[SELECT_SHORTCUT]} onClick={() => setTool(null)}>
+        <ToolIconButton selected={tool === null} title={m["composition.tool_select"]()} shortcut={[SELECT_SHORTCUT]} description={lockedTip} disabled={autoCompositions} onClick={() => setTool(null)}>
           <MousePointer2 size={20} />
         </ToolIconButton>
         {ELEMENT_TYPES.map((type) => (
@@ -192,6 +220,7 @@ export function CompositionsFeature() {
             description={lockedTip}
             disabled={autoCompositions}
             onClick={() => setTool(tool === type.id ? null : type.id)}
+            onDoubleClick={() => setTool(type.id, true)}
           >
             {ELEMENT_ICONS[type.id]}
           </ToolIconButton>
@@ -220,6 +249,25 @@ export function CompositionsFeature() {
       >
         {m["composition.compositions_title"]()}
       </Button>
+
+      <Button
+        variant="secondary"
+        layoutStyle={{ width: "100%" }}
+        disabled={autoCompositions || compactProblemOf !== null}
+        title={compactTip}
+        onClick={compactFaces}
+      >
+        {m["composition.compact"]()}
+      </Button>
+
+      <PaperLayoutToggle
+        currentConfig={() => useMazeStore.getState().activeFieldConfig}
+        show={showPaperLayout}
+        setShow={setShowPaperLayout}
+        disabled={autoCompositions}
+        disabledHint={lockedTip}
+        layoutStyle={{ width: "100%" }}
+      />
 
       {autoInfoOpen && <AutoCompositionsInfoModal onClose={() => setAutoInfoOpen(false)} />}
       {autoConfirmOpen && (

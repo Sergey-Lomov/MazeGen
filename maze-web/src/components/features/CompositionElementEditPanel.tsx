@@ -7,6 +7,8 @@ import { useMazeStore } from "../../store/mazeStore";
 import { SidePanel } from "../SidePanel";
 import { Stack } from "../Layout";
 import { SelectRow } from "../SelectRow";
+import { SliderRow } from "../SliderRow";
+import { isRotatable } from "../../composition/elementRotation";
 import { SectionHeader } from "../SectionHeader";
 import { TextFieldRow } from "../TextFieldRow";
 import { FontRow } from "../FontRow";
@@ -24,6 +26,7 @@ import { GRID_TYPE_ID, type GridData } from "../../composition/gridData";
 import { GridFields } from "./GridFields";
 import { MazeAreaFields } from "./MazeAreaFields";
 import { ShapeFields, ShapeHints } from "./ShapeFields";
+import { CompositionHints } from "./CompositionHints";
 import { PLAIN_ROWS, TextPlateRows, TextStyleRows } from "./TextSettingsRows";
 import { AutoFitIcon } from "./TextFitContext";
 import { insetTextPlate, textPlateArea } from "../../pixi/renderers/textPlate";
@@ -52,6 +55,7 @@ export function CompositionElementEditPanel({ elementId, onClose }: { elementId:
   const element = useMazeStore((s) => s.compositions.find((c) => c.id === s.activeCompositionId)?.elements.find((e) => e.id === elementId));
   const rename = useMazeStore((s) => s.renameCompositionElement);
   const update = useMazeStore((s) => s.updateCompositionElementData);
+  const setRotation = useMazeStore((s) => s.setCompositionElementRotation);
   const editable = !!element && !element.locked;
   const setOnTop = useMazeStore((s) => s.setCompositionEditOnTop);
   useEffect(() => () => setOnTop(false), [setOnTop]);
@@ -94,6 +98,17 @@ export function CompositionElementEditPanel({ elementId, onClose }: { elementId:
           isValid={(raw) => raw.trim() !== ""}
           inputWidth={200}
         />
+        {isRotatable(element.type) && (
+          <SliderRow
+            label={m["composition.edit.rotation"]()}
+            value={element.rotation}
+            onChange={(rotation) => setRotation(element.id, rotation)}
+            min={0}
+            max={360}
+            step={1}
+            format={(v) => `${Math.round(v * 10) / 10}°`}
+          />
+        )}
         {element.type === MAZE_AREA_TYPE_ID && (
           <MazeAreaFields data={element.data as MazeAreaData} onChange={(data) => update(element.id, data)} />
         )}
@@ -125,7 +140,9 @@ export function CompositionElementEditPanel({ elementId, onClose }: { elementId:
         </Button>
         {element.type === IMAGE_TYPE_ID && <ImageWarning url={(element.data as ImageData).url} />}
         {element.type === WALKTHROUGH_TYPE_ID && <WalkthroughWarning data={element.data as WalkthroughData} />}
-        {([...CANVAS_EDITED_TYPE_IDS, MAZE_AREA_TYPE_ID] as readonly string[]).includes(element.type) && <ShapeHints typeId={element.type} />}
+        <CompositionHints>
+          {([...CANVAS_EDITED_TYPE_IDS, MAZE_AREA_TYPE_ID] as readonly string[]).includes(element.type) && <ShapeHints typeId={element.type} />}
+        </CompositionHints>
       </Stack>
     </SidePanel>
   );

@@ -97,14 +97,13 @@ export interface RectangleData extends ShapeStyle {
   height: number;
 }
 
-/** Drawn from its centre: the first vertex lies straight up from it, turned by `rotation` (degrees, clockwise). */
+/** Drawn from its centre: the first vertex lies straight up from it (the element's own `rotation` turns it). */
 export interface RegularPolygonData extends ShapeStyle {
   cx: number;
   cy: number;
   /** Distance from the centre to a vertex. */
   radius: number;
   sides: number;
-  rotation: number;
 }
 
 export interface PolygonData extends ShapeStyle {
@@ -166,7 +165,7 @@ export function defaultRectangleData(ordinal: number): RectangleData {
 
 export function defaultRegularPolygonData(ordinal: number): RegularPolygonData {
   const o = origin(ordinal);
-  return { ...DEFAULT_SHAPE_STYLE, cx: o + 60, cy: o + 60, radius: 60, sides: 3, rotation: 0 };
+  return { ...DEFAULT_SHAPE_STYLE, cx: o + 60, cy: o + 60, radius: 60, sides: 3 };
 }
 
 export function defaultPolygonData(ordinal: number): PolygonData {
@@ -267,7 +266,6 @@ export function validateRegularPolygonData(raw: unknown, path: string): RegularP
     cy: finite(obj, "cy", d.cy),
     radius: atLeast(obj, "radius", d.radius, 0, true),
     sides: clamp(Math.round(finite(obj, "sides", d.sides)), SIDES_RANGE.min, SIDES_RANGE.max),
-    rotation: finite(obj, "rotation", d.rotation),
   };
 }
 
@@ -286,10 +284,9 @@ export function validatePolygonData(raw: unknown, path: string): PolygonData {
 }
 
 /** The vertices of a regular polygon, clockwise on the canvas from the first one (straight up before rotation). */
-export function regularPolygonPoints(d: Pick<RegularPolygonData, "cx" | "cy" | "radius" | "sides" | "rotation">): Point[] {
-  const turn = (d.rotation * Math.PI) / 180;
+export function regularPolygonPoints(d: Pick<RegularPolygonData, "cx" | "cy" | "radius" | "sides">): Point[] {
   return Array.from({ length: d.sides }, (_, k) => {
-    const angle = turn + (k * 2 * Math.PI) / d.sides - Math.PI / 2;
+    const angle = (k * 2 * Math.PI) / d.sides - Math.PI / 2;
     return { x: d.cx + d.radius * Math.cos(angle), y: d.cy + d.radius * Math.sin(angle) };
   });
 }

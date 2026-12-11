@@ -27,29 +27,35 @@ export interface TopologyWarningSettings<P extends string> {
  *  declares its ids, and a warning id belongs to one group; but it concerns the active floor's net, so its input is the store state. */
 interface TopologyWarningGroup {
   readonly name: string;
+  /** The card that lists the group's warnings: glue tabs and cuts are the Export card's, the alignment marks (which the render
+   *  mode styles and the Rendering card shows) are the Rendering card's. */
+  readonly card: TopologyWarningCard;
   readonly ids: readonly ExportWarningId[];
   readonly run: <P extends string>(state: TopologyWarningState, settings: TopologyWarningSettings<P>, endpoints: EffectiveEndpoints) => ExportWarning[];
 }
+
+export type TopologyWarningCard = "image_export" | "rendering";
 
 /** The effective start and finish node ids (`resolveEffectiveEndpoints`): the state alone does not say where the markers are. */
 export type EffectiveEndpoints = { start: number | null; finish: number | null };
 
 export const TOPOLOGY_WARNING_GROUPS: readonly TopologyWarningGroup[] = [
-  { name: "glueTabs", ids: ["glue_tabs_with_cut_lines", "glue_tabs_overlap", "glue_tab_too_thin", "glue_tab_missing"], run: (state, settings) => computeGlueTabWarnings(state, settings.glueTabs) },
-  { name: "edgeMarkers", ids: ["edge_marker_colors_similar", "edge_marker_looks_like_marker", "edge_marker_low_contrast_background"], run: (state, settings, endpoints) => (
+  { name: "glueTabs", card: "image_export", ids: ["glue_tabs_with_cut_lines", "glue_tabs_overlap", "glue_tab_too_thin", "glue_tab_missing"], run: (state, settings) => computeGlueTabWarnings(state, settings.glueTabs) },
+  { name: "edgeMarkers", card: "rendering", ids: ["edge_marker_colors_similar", "edge_marker_looks_like_marker", "edge_marker_low_contrast_background"], run: (state, settings, endpoints) => (
     // The settings are the whole render mode's (see above); the marks are compared with the mode's other markers, read through the same tracked object.
     computeEdgeMarkerWarningsOf(state, settings, stateMarkerLooks(state, settings as unknown as AnySettings, endpoints))
   ) },
-  { name: "seamAmbiguity", ids: ["seam_matching_ambiguous_without_markers"], run: (state, settings) => computeSeamSectionAmbiguityWarning(state, settings.edgeMarkers) },
+  { name: "seamAmbiguity", card: "rendering", ids: ["seam_matching_ambiguous_without_markers"], run: (state, settings) => computeSeamSectionAmbiguityWarning(state, settings.edgeMarkers) },
 ];
 
 /** The topology warnings of the active floor, each group cached on the state it reads (every field of `TopologyWarningState`) plus the
- *  settings fields it reads — the panel and the hover highlight share the cache. */
-export function computeTopologyWarnings<P extends string>(state: TopologyWarningState, settings: TopologyWarningSettings<P>, endpoints: EffectiveEndpoints): ExportWarning[] {
+ *  settings fields it reads — the panel and the hover highlight share the cache. `card` keeps the groups that card lists (all by default). */
+export function computeTopologyWarnings<P extends string>(state: TopologyWarningState, settings: TopologyWarningSettings<P>, endpoints: EffectiveEndpoints, card?: TopologyWarningCard): ExportWarning[] {
   const inputs = [
     state.activeFloorId, state.activeFieldConfig, state.floorTopology, state.floorCreases, state.pngExportSettings, state.nodes, state.edges, state.floors, endpoints.start, endpoints.finish,
   ];
-  const lists = TOPOLOGY_WARNING_GROUPS.map((group) => trackedMemo(`topology:${group.name}`, inputs, settings, (tracked) => group.run(state, tracked, endpoints)));
+  const groups = card === undefined ? TOPOLOGY_WARNING_GROUPS : TOPOLOGY_WARNING_GROUPS.filter((group) => group.card === card);
+  const lists = groups.map((group) => trackedMemo(`topology:${group.name}`, inputs, settings, (tracked) => group.run(state, tracked, endpoints)));
   // The same list object while every group hits, so the panel does not see a new list on each unrelated settings edit.
-  return inputMemo("topology:merged", lists, () => lists.flat());
+  return inputMemo(`topology:merged:${card ?? "all"}`, lists, () => lists.flat());
 }

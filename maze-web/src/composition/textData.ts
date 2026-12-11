@@ -26,15 +26,13 @@ export function alignmentParts(align: TextAlignment): { h: "left" | "center" | "
 
 /** Data of a `text` element (GitHub issue #1101): multiline text in a frame of its own size on the main canvas, in its
  *  world units, on an optional backplate: the same `TextPlateStyle` the floor label has, drawn by the same `drawTextPlate`;
- *  the frame is the plate's size, and the text fills the frame less `textMargin`. `x`, `y` is the top-left corner of the frame before rotation; `rotation` turns the frame (and the text in
+ *  the frame is the plate's size, and the text fills the frame less `textMargin`. `x`, `y` is the top-left corner of the frame; the element's own `rotation` (the shell's) turns the frame (and the text in
  *  it) around the frame's centre. `width` and `height` are independent of the text. Lines break at `\n` and wrap at the
  *  frame's width; the text never leaves the frame: what does not fit vertically is cut and the last line that does fit
  *  ends with an ellipsis. `align` places the block of lines in the frame, and each line within it horizontally. */
 export interface TextData extends TextPlateStyle {
   x: number;
   y: number;
-  /** Degrees, clockwise on the canvas. */
-  rotation: number;
   text: string;
   font: LabelFont;
   fontSize: number;
@@ -66,7 +64,6 @@ export function defaultTextData(ordinal: number, text: string): TextData {
     x: 20 + step,
     y: 20 + step,
     ...DEFAULT_TEXT_FRAME,
-    rotation: 0,
     text,
     font: { ...DEFAULT_LABEL_FONT },
     fontSize: 24,
@@ -110,7 +107,6 @@ export function validateTextData(raw: unknown, path: string): TextData {
     y: optNumber(obj, "y", d.y),
     width: optAtLeast(obj, "width", d.width, 0, true),
     height: optAtLeast(obj, "height", d.height, 0, true),
-    rotation: optNumber(obj, "rotation", d.rotation),
     text: typeof obj.text === "string" ? obj.text : d.text,
     font: readFont(obj.font, d.font),
     fontSize: Math.min(TEXT_FONT_SIZE_RANGE.max, Math.max(TEXT_FONT_SIZE_RANGE.min, optAtLeast(obj, "fontSize", d.fontSize, 0, true))),
@@ -133,15 +129,9 @@ export function textFrameCentre(d: Pick<TextData, "x" | "y" | "width" | "height"
   return { x: d.x + d.width / 2, y: d.y + d.height / 2 };
 }
 
-/** The frame's corners after rotation, clockwise from the top-left one. */
-export function textFrameCorners(d: Pick<TextData, "x" | "y" | "width" | "height" | "rotation">): { x: number; y: number }[] {
-  const c = textFrameCentre(d);
-  const rad = (d.rotation * Math.PI) / 180;
-  const cos = Math.cos(rad);
-  const sin = Math.sin(rad);
-  return [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([sx, sy]) => {
-    const dx = (sx * d.width) / 2;
-    const dy = (sy * d.height) / 2;
-    return { x: c.x + dx * cos - dy * sin, y: c.y + dx * sin + dy * cos };
-  });
+/** The frame's corners (the element's own frame, before its rotation), clockwise from the top-left one. */
+export function textFrameCorners(d: Pick<TextData, "x" | "y" | "width" | "height">): { x: number; y: number }[] {
+  return [
+    { x: d.x, y: d.y }, { x: d.x + d.width, y: d.y }, { x: d.x + d.width, y: d.y + d.height }, { x: d.x, y: d.y + d.height },
+  ];
 }

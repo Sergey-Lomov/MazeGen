@@ -10,6 +10,9 @@ import { DEFAULT_MAZE_RENDER_STYLE } from "../domain/defaultMazeRenderStyle";
 import { resolveElementType } from "../composition/elementTypes";
 import { shapeScales, type TileView } from "../pixi/imageExport/walkthroughDisplay";
 import { COMPOSITION_ELEMENT_DISPLAYS } from "../pixi/imageExport/compositionElementDisplays";
+import { fieldOf } from "./fieldConfigFixtures";
+import { warmCartesianCache } from "../domain/cartesianCache";
+import type { WireTopology } from "../wasm/types";
 
 const cfg = kindFieldConfig("square");
 
@@ -195,5 +198,39 @@ describe("shapeScales", () => {
 
   it("fills the symbol when every tile of a shape is turned the same way", () => {
     expect(shapeScales([tile("square", 40), tile("square", 40)], 32).get("square")).toBeCloseTo(0.8, 6);
+  });
+});
+
+describe("walkthroughSteps across a topology seam", () => {
+  const columns = 6;
+  const rows = 3;
+  const cells: [number, number][] = [];
+  for (let x = 0; x < columns; x++) for (let y = 0; y < rows; y++) cells.push([x, y]);
+  const field = fieldOf("square", { shape: "custom", points: cells });
+  const cylinder: WireTopology = {
+    fingerprint: "square{}",
+    folds: Array.from({ length: rows }, (_, y) => ({
+      a: { cell: [columns - 1, y] as [number, number], face_idx: 0 }, b: { cell: [0, y] as [number, number], face_idx: 2 }, twist: false, group: 0,
+    })),
+    groups: [{ id: 0, folds: Array.from({ length: rows }, (_, i) => i) }],
+  };
+
+  it("makes a move, not a jump, of a hop through a glued face", () => {
+    warmCartesianCache(field, cylinder);
+    const route: [number, number][] = [[columns - 2, 1], [columns - 1, 1], [0, 1], [1, 1], [2, 1]];
+    const nodes = new Map<number, WalkthroughNode>(route.map(([x, y], id) => [id, { id, x, y, level: 0 }]));
+    const steps = walkthroughSteps({
+      path: [0, 1, 2, 3, 4], node: (id) => nodes.get(id), cfgOf: () => field, forwardChoices: () => 1, mode: "full",
+    });
+    expect(steps.map((s) => s.nodeId)).toEqual([0, 1, 2, 3]);
+    expect(steps.every((s) => s.angle !== null && s.link === null)).toBe(true);
+    expect(steps[1].direction).toBe("right");
+    expect(steps[1].face).toBe(0);
+    // The crossing is a plain move: compact adds nothing to the start step, unlike a teleport.
+    const compact = walkthroughSteps({
+      path: [0, 1, 2, 3, 4], node: (id) => nodes.get(id), cfgOf: () => field, forwardChoices: () => 1, mode: "compact",
+    });
+    expect(compact.map((s) => s.nodeId)).toEqual([0]);
+    warmCartesianCache(field, null);
   });
 });

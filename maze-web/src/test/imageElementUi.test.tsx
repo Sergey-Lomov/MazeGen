@@ -95,7 +95,7 @@ describe("image sources (#1113)", () => {
     requestFor(local).fail();
     expect(imageProblemMessage(remote)).toBe(m["composition.image.problem.url"]());
     expect(imageProblemMessage(local)).toBe(m["composition.image.problem.local"]());
-    const element = { id: "e", type: IMAGE_TYPE_ID, name: "Image", visible: true, locked: false, data: defaultImageData(1, remote) };
+    const element = { id: "e", type: IMAGE_TYPE_ID, name: "Image", visible: true, locked: false, rotation: 0, data: defaultImageData(1, remote) };
     expect(elementProblem(element, useMazeStore.getState())).toBe(m["composition.image.problem.url"]());
     expect(elementSummary(element, useMazeStore.getState())).toBe(m["composition.type.image"]());
   });

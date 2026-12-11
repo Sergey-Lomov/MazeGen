@@ -17,13 +17,19 @@ import { PaperLayoutFields } from "../features/PaperLayoutFields";
 import { NumberInput } from "../NumberInput";
 import { normalizeNumberCommit } from "../inputNormalization";
 
+/** What the dialog applies: the paper and margins always; the cell size and its entry mode only in the extended dialog. */
+export type PaperLayoutInput = Omit<PrintFieldSizingInput, "cellSizeMm"> & { cellSizeMm?: number };
+
 interface Props {
   config: Pick<FieldConfig, "tessellation">;
-  onApply: (input: PrintFieldSizingInput) => void;
+  /** Extended: also the cell size and the mode it is entered in (the field editor, where the layout sets the field's physical size).
+   *  Basic: the paper and margins only, the cell size stays as it is (the Compositions card). */
+  extended?: boolean;
+  onApply: (input: PaperLayoutInput) => void;
   onClose: () => void;
 }
 
-export function PaperLayoutDialog({ config, onApply, onClose }: Props) {
+export function PaperLayoutDialog({ config, extended = false, onApply, onClose }: Props) {
   const print = useMazeStore((s) => s.pngExportSettings.print);
   const [paperSize, setPaperSize] = useState<PaperSize>(print.paperSize);
   const [customWidth, setCustomWidth] = useState(String(print.customWidthMm));
@@ -49,7 +55,7 @@ export function PaperLayoutDialog({ config, onApply, onClose }: Props) {
     marginVMm: parseNumber(marginV),
   };
   const paper = useMemo(() => resolvePrintPaperSizeMm({ paperSize, ...values, orientation }), [paperSize, values.customWidthMm, values.customHeightMm, orientation]);
-  const valid = Number.isFinite(values.cellSizeMm) && values.cellSizeMm > 0
+  const valid = (!extended || (Number.isFinite(values.cellSizeMm) && values.cellSizeMm > 0))
     && Number.isFinite(values.marginHMm) && values.marginHMm >= 0
     && Number.isFinite(values.marginVMm) && values.marginVMm >= 0
     && Number.isFinite(paper.widthMm) && Number.isFinite(paper.heightMm)
@@ -75,6 +81,11 @@ export function PaperLayoutDialog({ config, onApply, onClose }: Props) {
 
   function confirm() {
     if (!valid) return;
+    if (!extended) {
+      onApply({ paperSize, customWidthMm: values.customWidthMm, customHeightMm: values.customHeightMm, orientation, marginHMm: values.marginHMm, marginVMm: values.marginVMm });
+      onClose();
+      return;
+    }
     // Confirming (Enter included) takes a value still being typed as if the field was left.
     const cellSizeMm = cellSizeDraft.current === null
       ? values.cellSizeMm
@@ -84,7 +95,7 @@ export function PaperLayoutDialog({ config, onApply, onClose }: Props) {
   }
 
   return (
-    <Modal title={m["field.paper_layout.title"]()} size="info" onClose={onClose} onConfirm={valid ? confirm : undefined}>
+    <Modal title={m["paper_layout.title"]()} size="info" onClose={onClose} onConfirm={valid ? confirm : undefined}>
       <Stack gap="itemGap">
         <PaperLayoutFields
           paperSize={paperSize}
@@ -101,9 +112,9 @@ export function PaperLayoutDialog({ config, onApply, onClose }: Props) {
           onMarginVChange={setMarginV}
           paperLabel={m["field.print_sizing.paper"]()}
           marginLabel={m["field.print_sizing.margin"]()}
-          inputNamePrefix="field-paper-layout"
+          inputNamePrefix="paper-layout"
         />
-        {sizeModes.length > 1 && (
+        {extended && sizeModes.length > 1 && (
           <SelectRow<PrintSizeMode>
             label={m["field.print_sizing.input_mode"]()}
             value={sizeMode}
@@ -111,7 +122,7 @@ export function PaperLayoutDialog({ config, onApply, onClose }: Props) {
             onChange={handleSizeModeChange}
           />
         )}
-        <Inline gap="itemGap" justify="space-between">
+        {extended && <Inline gap="itemGap" justify="space-between">
           <span style={styles.label}>
             {SIZE_MODE_LABELS[sizeMode].field()}
           </span>
@@ -126,8 +137,8 @@ export function PaperLayoutDialog({ config, onApply, onClose }: Props) {
             />
             <span style={typography.caption}>mm</span>
           </Inline>
-        </Inline>
-        {!valid && <span style={styles.error}>{m["field.paper_layout.invalid"]()}</span>}
+        </Inline>}
+        {!valid && <span style={styles.error}>{m["paper_layout.invalid"]()}</span>}
       </Stack>
       <div style={styles.footer}>
         <Button variant="secondary" dialogAction layoutStyle={styles.footerButton} onClick={onClose}>{m["common.cancel"]()}</Button>

@@ -22,8 +22,7 @@ const SIDE: PresetParam = PresetParam {
     name: "side",
     min: 1,
 };
-/// `0..` = a net of the polyhedron (see `Polyhedron::nets`), the last value = compact print layout
-/// (separate triangles packed in rows; it implies `mode` = by faces).
+/// `0..` = a net of the polyhedron (see `Polyhedron::nets`).
 const NET: PresetParam = PresetParam {
     name: "net",
     min: 0,
@@ -34,14 +33,7 @@ const MODE: PresetParam = PresetParam {
     name: "mode",
     min: 0,
 };
-/// Width to height of the area the compact layout is packed for, in percent (`100` = square).
-/// Only the compact layout reads it.
-const ASPECT: PresetParam = PresetParam {
-    name: "aspect",
-    min: 1,
-};
-
-const PARAMS: &[PresetParam] = &[SIDE, NET, MODE, ASPECT];
+const PARAMS: &[PresetParam] = &[SIDE, NET, MODE];
 
 pub(super) const TETRAHEDRON_PRESET: PresetDescriptor = PresetDescriptor {
     key: "tetrahedron",
@@ -58,17 +50,10 @@ pub(super) const ICOSAHEDRON_PRESET: PresetDescriptor = PresetDescriptor {
 
 /// Largest edge: `20 * side^2` cells of the icosahedron stay within `MAX_PRESET_SIZE`.
 const MAX_SIDE: u32 = 200;
-/// Largest `aspect`: ten times wider than tall.
-const MAX_ASPECT: u32 = 1000;
 
 /// Extra translation (in sums of the unit net's vertices) that spreads the faces of the by-faces
 /// layout: neighbours across a net edge end up three rows apart.
 const SPREAD: i64 = 1;
-/// Horizontal shift between neighbours in a row of the compact layout: their slanted edges are
-/// `5 * sqrt(3) / 2` (about 4.3) cell edges apart, room for connectors across the gap.
-const COMPACT_STEP: i64 = 5;
-/// Rows of the compact layout are at least this many cell rows apart.
-const COMPACT_ROW_GAP: i64 = 4;
 
 /// Whether `key` is one of the polyhedron presets.
 pub(super) fn is_polyhedron(key: &str) -> bool {
@@ -81,8 +66,7 @@ pub(super) fn polyhedron_param_max(key: &str, name: &str) -> Option<u32> {
     match name {
         "side" => Some(MAX_SIDE),
         "mode" => Some(1),
-        "net" => Some(polyhedron.nets.len() as u32),
-        "aspect" => Some(MAX_ASPECT),
+        "net" => Some(polyhedron.nets.len() as u32 - 1),
         _ => None,
     }
 }
@@ -356,67 +340,6 @@ fn face_cells(vertices: [Axial; 3]) -> Vec<TriPoint> {
     cells
 }
 
-/// Triangles of the compact layout: rows of alternating up and down triangles, shifted apart,
-/// `per_row` in a row. Face `k` takes the `k`-th place.
-fn rows(faces: usize, per_row: usize, side: i64) -> Vec<Placed> {
-    let pitch = {
-        let pitch = side + COMPACT_ROW_GAP;
-        pitch + pitch % 2
-    };
-    (0..faces)
-        .map(|face| {
-            let (row, m) = ((face / per_row) as i64, (face % per_row) as i64);
-            let t = m / 2;
-            let unit: [Axial; 3] = if m % 2 == 0 {
-                [(t, 0), (t + 1, 0), (t, 1)]
-            } else {
-                [(t, 1), (t + 1, 0), (t + 1, 1)]
-            };
-            let shift = (COMPACT_STEP * m - row * pitch / 2, row * pitch);
-            Placed {
-                face,
-                vertices: unit.map(|v| (v.0 * side + shift.0, v.1 * side + shift.1)),
-                rot: 0,
-            }
-        })
-        .collect()
-}
-
-/// Width and height of the extent of `placed`, in cell edges.
-fn extent(placed: &[Placed]) -> (f64, f64) {
-    let ij: Vec<(i64, i64)> = placed.iter().flat_map(|p| p.vertices.map(to_ij)).collect();
-    let span = |value: fn(&(i64, i64)) -> i64| {
-        (ij.iter().map(value).max().unwrap() - ij.iter().map(value).min().unwrap()) as f64
-    };
-    (span(|v| v.0) / 4.0, span(|v| v.1) * 3f64.sqrt() / 2.0)
-}
-
-/// The compact print layout: rows of triangles, the number of rows chosen so the extent fits the
-/// smallest area of the requested `aspect` (width to height in percent), then the least empty
-/// space, then the outline closest to that aspect.
-fn compact(faces: usize, side: i64, aspect: i64) -> Layout {
-    let aspect = aspect as f64;
-    let key = |layout: &[Placed]| {
-        let (w, h) = extent(layout);
-        let (w100, h100) = (w * 100.0, h * aspect);
-        (w100.max(h100), w * h, (w100 - h100).abs())
-    };
-    // One layout per number of rows (the rows are filled evenly from the top).
-    let per_row_options: std::collections::BTreeSet<usize> = (1..=faces)
-        .map(|row_count| faces.div_ceil(row_count))
-        .collect();
-    let placed = per_row_options
-        .into_iter()
-        .map(|per_row| rows(faces, per_row, side))
-        .min_by(|a, b| key(a).partial_cmp(&key(b)).unwrap())
-        .expect("at least one layout");
-    Layout {
-        placed,
-        joined: HashSet::new(),
-        by_faces: true,
-    }
-}
-
 struct Options {
     polyhedron: &'static Polyhedron,
     side: i64,
@@ -440,12 +363,6 @@ fn options(key: &str, params: PresetParams<'_>) -> Result<Options, FieldOpError>
             "preset is too large".to_string(),
         ));
     }
-    let aspect = param(params, "aspect");
-    if aspect > MAX_ASPECT {
-        return Err(FieldOpError::InvalidPreset(format!(
-            "\"aspect\" must be at most {MAX_ASPECT}"
-        )));
-    }
     let by_faces = match param(params, "mode") {
         0 => false,
         1 => true,
@@ -456,18 +373,14 @@ fn options(key: &str, params: PresetParams<'_>) -> Result<Options, FieldOpError>
         }
     };
     let net = param(params, "net") as usize;
-    if net > polyhedron.nets.len() {
+    if net >= polyhedron.nets.len() {
         return Err(FieldOpError::InvalidPreset(format!(
             "\"net\" must be at most {}",
-            polyhedron.nets.len()
+            polyhedron.nets.len() - 1
         )));
     }
     let side = i64::from(side);
-    let layout = if net == polyhedron.nets.len() {
-        compact(polyhedron.faces.len(), side, i64::from(aspect))
-    } else {
-        unfold(polyhedron, polyhedron.nets[net], side, by_faces)
-    };
+    let layout = unfold(polyhedron, polyhedron.nets[net], side, by_faces);
     let cells: Vec<TriPoint> = layout
         .placed
         .iter()
@@ -587,8 +500,7 @@ pub(super) fn polyhedron_folds(
 }
 
 /// The crease lines of the polyhedron (GitHub issue #899): one segment on the shared edge of each
-/// pair of faces the net joins. None in the by-faces layouts, where every face works on its own,
-/// the compact one included.
+/// pair of faces the net joins. None in the by-faces layouts, where every face works on its own.
 pub(super) fn polyhedron_creases(
     key: &str,
     params: PresetParams<'_>,

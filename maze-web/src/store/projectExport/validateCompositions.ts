@@ -21,6 +21,7 @@ function validateElement(raw: unknown, path: string): CompositionElement {
     name: assertString(obj.name, `${path}.name`),
     visible: assertBoolean(obj.visible, `${path}.visible`),
     locked: assertBoolean(obj.locked, `${path}.locked`),
+    rotation: assertNumber(obj.rotation, `${path}.rotation`),
     data: type.validateData(obj.data, `${path}.data`),
   };
 }
