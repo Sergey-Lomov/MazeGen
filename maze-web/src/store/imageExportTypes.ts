@@ -92,6 +92,9 @@ export interface PrintFieldSizingInput {
   /** The field is sized as the editor shows it with smoothing on, without the cells smoothing
    * removes (GitHub issue #957). */
   smooth?: boolean;
+  /** The faces of a box or a polyhedron will be arranged compactly on the sheet (GitHub issue #1122): the size is the largest whose
+   *  packed faces fit. Ignored for a shape without faces. */
+  autoCompaction?: boolean;
   /** The mode the cell size was entered in, stored as `PrintExportSettings.sizeMode`; absent leaves it unchanged. */
   sizeMode?: PrintSizeMode;
 }

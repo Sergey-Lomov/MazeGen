@@ -13,6 +13,7 @@ import { TESSELLATION_UI, type PrintSizeMode } from "../../domain/geometry/tesse
 import { sharedStyles } from "../../styles/shared";
 import { controlRowHeight, dialogSpacing, indent, inset, radius, spacing, typography, ui } from "../../styles/theme";
 import { isPredefinedFieldConfig, minPrintEnteredSize, type PredefinedFieldConfig, type PrintFieldSizingInput } from "../../pixi/fieldPrintSizing";
+import { isCompactSizable } from "../../pixi/compactSizing";
 import { printSizingFailure, type PrintSizingAnswer, type PrintSizingFloor, type PrintSizingFloorAnswer, type PrintSizingRequest } from "../../pixi/printSizingJob";
 import { startPrintSizing } from "../../wasm/workerClients";
 import type { WorkerJob } from "../../wasm/workerPool";
@@ -60,6 +61,9 @@ export function FieldPrintSizingDialog({ config, hasMultipleFloors, onApply, onC
   const [marginHText, setMarginHText] = useState(() => String(print.marginHMm));
   const [marginVText, setMarginVText] = useState(() => String(print.marginVMm));
   const [applyToAllStandardFloors, setApplyToAllStandardFloors] = useState(() => hasMultipleFloors);
+  // Offered for a box or a polyhedron, whose faces the Compact composition button arranges (GitHub issue #1122).
+  const compactOffered = useMemo(() => isCompactSizable(config), [config]);
+  const [autoCompaction, setAutoCompaction] = useState(false);
   const customWidthMm = parseNumber(customWidthText);
   const customHeightMm = parseNumber(customHeightText);
   // What is typed in the cell size field until it is committed (on blur or on confirming the dialog).
@@ -74,8 +78,8 @@ export function FieldPrintSizingDialog({ config, hasMultipleFloors, onApply, onC
   const marginVMm = parseNumber(marginVText);
 
   const input = useMemo<PrintFieldSizingInput>(
-    () => ({ paperSize, customWidthMm, customHeightMm, orientation, cellSizeMm, marginHMm, marginVMm, smooth }),
-    [paperSize, customWidthMm, customHeightMm, orientation, cellSizeMm, marginHMm, marginVMm, smooth],
+    () => ({ paperSize, customWidthMm, customHeightMm, orientation, cellSizeMm, marginHMm, marginVMm, smooth, autoCompaction: compactOffered && autoCompaction }),
+    [paperSize, customWidthMm, customHeightMm, orientation, cellSizeMm, marginHMm, marginVMm, smooth, compactOffered, autoCompaction],
   );
   const request = useMemo<PrintSizingRequest>(
     () => ({ config, input, floors: floors.map((floor) => printSizingFloorOf(floor.id, floorFields[floor.id])) }),
@@ -243,6 +247,12 @@ export function FieldPrintSizingDialog({ config, hasMultipleFloors, onApply, onC
             <span style={typography.caption}>mm</span>
           </Inline>
         </Inline>
+        {compactOffered && (
+          <Inline justify="space-between" gap="itemGap">
+            <span style={styles.label}>{m["field.print_sizing.auto_compaction"]()}</span>
+            <Switch checked={autoCompaction} onChange={setAutoCompaction} />
+          </Inline>
+        )}
         {hasMultipleFloors && (
           <Stack gap="elementsGap">
             <Inline justify="space-between" gap="itemGap">

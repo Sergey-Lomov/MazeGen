@@ -10,12 +10,12 @@ import { useActiveModeTopologyWarnings } from "./useExportPanelModel";
 import { hasTooSmallSide } from "../../pixi/printCellSizes";
 import { indent, spacing, ui } from "../../styles/theme";
 
-/** The Export card's warnings section (GitHub issue #1121): the topology warnings (glue tabs, edge alignment marks, cuts)
+/** The Export card's warnings section (GitHub issue #1121): the topology warnings (glue tabs, cuts)
  *  and the warnings of the PNG output, the digital canvas overflow or the print sheet fit and cell sizes, whichever output
  *  mode is on. Collapsed until opened; absent while no render mode is selected. */
 export function useExportCardWarnings() {
   const outputMode = useMazeStore((s) => s.pngExportSettings.outputMode);
-  const topologyWarnings = useActiveModeTopologyWarnings();
+  const topologyWarnings = useActiveModeTopologyWarnings("image_export");
   const { digitalFit, printFit } = usePngExportFit();
   const { cellTypeSizes } = usePngPrintCellSizes();
   const overflows = outputMode === "digital" && !!digitalFit?.overflow;

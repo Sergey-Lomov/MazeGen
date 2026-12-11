@@ -4,7 +4,7 @@ import type { MazeAreaData } from "../../composition/mazeAreaData";
 import { resolveMazeArea } from "../../composition/mazeArea";
 import { areaFrameBox } from "../../composition/mazeAreaFrame";
 import { createModeRenderer, type ModeRenderer } from "./modeRendererFactory";
-import { getCellVertices } from "../../domain/tessellationGeometry";
+import { cellBounds, getCellVertices } from "../../domain/tessellationGeometry";
 import type { ExportMargin } from "../../domain/imageExport/exportMargins";
 import { floorStateSource, floorViewOf, type StateSource, type StateView } from "../floorView";
 import { watchStoreInputs } from "../storeWatch";
@@ -42,15 +42,18 @@ const MASK_FILL = 0xffffff;
  *
  *  The area sits in the middle of its frame (`MazeAreaData.frame`, the picture's own box when absent): the mode's backdrop,
  *  its background and grid, fills the frame behind the picture, and the picture is clipped to the frame. The glue tabs lie
- *  outside the cells and are not clipped by it. */
+ *  outside the cells and are not clipped by it. With `backdropRadius` the backdrop is also limited to that many cells around the
+ *  area's cells; the frame bounds it either way. */
 export class MazeAreaDisplay extends Container implements CompositionDisplay {
   private readonly floorOf: StateView;
   private readonly source: StateSource;
   /** Clips everything the area draws to its cells. */
   private readonly areaMask = new Graphics();
-  /** The mode's background and grid behind the picture, clipped to the frame. */
+  /** The mode's background and grid behind the picture, clipped to the frame (and to the radius around the area when one is set). */
   private readonly backdrop = new Container();
+  private readonly backdropClip = new Container();
   private readonly backdropMask = new Graphics();
+  private readonly radiusMask = new Graphics();
   private backdropRenderer: ModeRenderer | null = null;
   /** Holds the picture, clipped to the frame. */
   private readonly frameClip = new Container();
@@ -79,10 +82,12 @@ export class MazeAreaDisplay extends Container implements CompositionDisplay {
     this.position.set(data.offset.x, data.offset.y);
     this.addChild(this.areaMask);
     this.addChild(this.backdropMask);
+    this.addChild(this.radiusMask);
     this.addChild(this.frameClipMask);
-    this.backdrop.mask = this.backdropMask;
+    this.backdropClip.mask = this.backdropMask;
     this.frameClip.mask = this.frameClipMask;
-    this.addChild(this.backdrop);
+    this.addChild(this.backdropClip);
+    this.backdropClip.addChild(this.backdrop);
     this.addChild(this.tabs);
     this.addChild(this.frameClip);
     this.frameClip.addChild(this.content);
@@ -120,7 +125,9 @@ export class MazeAreaDisplay extends Container implements CompositionDisplay {
     this.regionMask.clear();
     this.areaMask.clear();
     this.backdropMask.clear();
+    this.radiusMask.clear();
     this.frameClipMask.clear();
+    this.backdrop.mask = null;
     this.destroyBackdrop();
     this.visible = false;
   }
@@ -195,6 +202,21 @@ export class MazeAreaDisplay extends Container implements CompositionDisplay {
       mask.rect(frame.minX, frame.minY, frame.maxX - frame.minX, frame.maxY - frame.minY).fill(MASK_FILL);
     }
 
+    this.radiusMask.clear();
+    const { backdropRadius } = this.data;
+    if (backdropRadius === undefined || area.cells.length === 0) {
+      this.backdrop.mask = null;
+    } else {
+      const one = cellBounds([area.cells[0]], area.cfg);
+      const reach = backdropRadius * (one.maxX - one.minX);
+      for (const [x, y] of area.cells) {
+        const cell = this.radiusMask.poly(getCellVertices(x, y, area.cfg).flatMap((v) => [v.x, v.y])).fill(MASK_FILL);
+        // The stroke grows the cell outwards by half its width: twice the reach makes the backdrop reach that far around.
+        if (reach > 0) cell.stroke({ width: 2 * reach, color: MASK_FILL, join: "round" });
+      }
+      this.backdrop.mask = this.radiusMask;
+    }
+
     this.areaMask.clear();
     if (area.whole) {
       this.content.mask = null;
@@ -217,6 +239,7 @@ export class MazeAreaDisplay extends Container implements CompositionDisplay {
     this.glueTabRenderer.destroy();
     this.destroyCopies();
     this.destroyBackdrop();
+    this.backdrop.mask = null;
     this.sheet.mask = null;
     this.content.mask = null;
     super.destroy(options ?? { children: true });

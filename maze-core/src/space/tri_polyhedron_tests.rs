@@ -10,7 +10,7 @@ fn fp() -> TessellationFingerprint {
     TessellationFingerprint::new("tri{}")
 }
 
-/// `(key, faces, edges, nets)`; the compact layout is net `nets`.
+/// `(key, faces, edges, nets)`; `nets` is the number of nets of the polyhedron.
 const POLYHEDRA: [(&str, usize, usize, u32); 3] = [
     ("tetrahedron", 4, 6, 2),
     ("octahedron", 8, 12, 2),
@@ -19,29 +19,28 @@ const POLYHEDRA: [(&str, usize, usize, u32); 3] = [
 
 const SIDES: [u32; 4] = [1, 2, 3, 5];
 
-/// Every combination of net and mode of one polyhedron; the compact layout is always by faces.
+/// Every combination of net and mode of one polyhedron.
 fn variants(nets: u32) -> Vec<(u32, u32)> {
-    (0..=nets).flat_map(|net| [(net, 0), (net, 1)]).collect()
+    (0..nets).flat_map(|net| [(net, 0), (net, 1)]).collect()
 }
 
-fn params(side: u32, net: u32, mode: u32, aspect: u32) -> Vec<(&'static str, u32)> {
+fn params(side: u32, net: u32, mode: u32) -> Vec<(&'static str, u32)> {
     vec![
         ("side", side),
         ("net", net),
         ("mode", mode),
-        ("aspect", aspect),
     ]
 }
 
 fn cells_of(key: &str, side: u32, net: u32, mode: u32) -> Vec<TriPoint> {
     TriTessellation
-        .build_preset(key, &params(side, net, mode, 100))
+        .build_preset(key, &params(side, net, mode))
         .unwrap()
 }
 
 fn field_of(key: &str, side: u32, net: u32, mode: u32) -> Field<TriTessellation> {
     let tessellation = TriTessellation;
-    let p = params(side, net, mode, 100);
+    let p = params(side, net, mode);
     let cells = tessellation.build_preset(key, &p).unwrap();
     let groups = tessellation.build_preset_folds(key, &p).unwrap();
     let mut field = Field::new(Arc::new(tessellation), cells, &mut IdGenerator::new()).unwrap();
@@ -118,13 +117,6 @@ fn a_net_is_one_piece_and_separate_faces_are_apart() {
                     "{key} side {side} net {net} by faces"
                 );
             }
-            for mode in [0, 1] {
-                assert_eq!(
-                    component_count(&cells_of(key, side, nets, mode)),
-                    faces,
-                    "{key} side {side} compact"
-                );
-            }
         }
     }
 }
@@ -135,9 +127,9 @@ fn a_net_glues_the_edges_it_does_not_join_and_separate_faces_glue_all() {
         for side in SIDES {
             for (net, mode) in variants(nets) {
                 let groups = TriTessellation
-                    .build_preset_folds(key, &params(side, net, mode, 100))
+                    .build_preset_folds(key, &params(side, net, mode))
                     .unwrap();
-                let by_faces = mode == 1 || net == nets;
+                let by_faces = mode == 1;
                 let expected = if by_faces { edges } else { edges - (faces - 1) };
                 assert_eq!(
                     groups.len(),
@@ -256,13 +248,9 @@ fn every_layout_of_a_polyhedron_has_the_same_loops() {
 /// (3 for the tetrahedron, 4 for the octahedron, 5 for the icosahedron).
 #[test]
 fn the_shortest_loops_run_around_a_vertex() {
-    for (key, nets, degree) in [
-        ("tetrahedron", 2, 3),
-        ("octahedron", 2, 4),
-        ("icosahedron", 1, 5),
-    ] {
-        let field = field_of(key, 1, nets, 1);
-        let shortest = cells_of(key, 1, nets, 1)
+    for (key, degree) in [("tetrahedron", 3), ("octahedron", 4), ("icosahedron", 5)] {
+        let field = field_of(key, 1, 0, 1);
+        let shortest = cells_of(key, 1, 0, 1)
             .iter()
             .flat_map(|&cell| {
                 TriTessellation
@@ -280,51 +268,12 @@ fn the_shortest_loops_run_around_a_vertex() {
 #[test]
 fn the_nets_differ() {
     for (key, _, _, nets) in POLYHEDRA {
-        let all: Vec<Vec<TriPoint>> = (0..=nets).map(|net| cells_of(key, 3, net, 1)).collect();
+        let all: Vec<Vec<TriPoint>> = (0..nets).map(|net| cells_of(key, 3, net, 1)).collect();
         for (i, a) in all.iter().enumerate() {
             for b in &all[i + 1..] {
                 assert_ne!(a, b, "{key}");
             }
         }
-    }
-}
-
-/// The compact layout keeps the faces far apart, so connectors drawn across the gaps fit.
-#[test]
-fn compact_layout_keeps_faces_apart() {
-    for (key, _, _, nets) in POLYHEDRA {
-        let cells = cells_of(key, 3, nets, 1);
-        let comp = components(&cells);
-        let tessellation = TriTessellation;
-        for (i, a) in cells.iter().enumerate() {
-            let (pa, ca) = (tessellation.center(*a), comp[a]);
-            for b in &cells[i + 1..] {
-                if ca != comp[b] {
-                    let pb = tessellation.center(*b);
-                    let apart = ((pa.x - pb.x).powi(2) + (pa.y - pb.y).powi(2)).sqrt();
-                    assert!(apart > 2.0, "{key}: {a:?} and {b:?} are {apart} apart");
-                }
-            }
-        }
-    }
-}
-
-/// The compact layout follows the aspect of the sheet it is packed for.
-#[test]
-fn compact_layout_follows_the_requested_aspect() {
-    for (key, _, _, nets) in POLYHEDRA {
-        let extent = |aspect| {
-            let cells = TriTessellation
-                .build_preset(key, &params(6, nets, 1, aspect))
-                .unwrap();
-            let centers: Vec<_> = cells.iter().map(|&c| TriTessellation.center(c)).collect();
-            let span = |value: fn(&crate::space::Point) -> f64| {
-                centers.iter().map(value).fold(f64::MIN, f64::max)
-                    - centers.iter().map(value).fold(f64::MAX, f64::min)
-            };
-            span(|p| p.x) / span(|p| p.y)
-        };
-        assert!(extent(1000) > extent(10), "{key}");
     }
 }
 
@@ -342,50 +291,44 @@ fn polyhedra_reject_oversized_and_unknown_parameters() {
     for (key, _, _, nets) in POLYHEDRA {
         assert!(
             tessellation
-                .build_preset(key, &params(0, 0, 0, 100))
+                .build_preset(key, &params(0, 0, 0))
                 .is_err()
         );
         assert!(
             tessellation
-                .build_preset(key, &params(201, 0, 0, 100))
+                .build_preset(key, &params(201, 0, 0))
                 .is_err()
         );
         assert!(
             tessellation
-                .build_preset_folds(key, &params(201, 0, 0, 100))
+                .build_preset_folds(key, &params(201, 0, 0))
                 .is_err()
         );
         assert!(
             tessellation
-                .build_preset(key, &params(200, 0, 0, 100))
+                .build_preset(key, &params(200, 0, 0))
                 .is_ok()
         );
         assert!(
             tessellation
-                .build_preset(key, &params(2, 0, 2, 100))
+                .build_preset(key, &params(2, 0, 2))
                 .is_err()
         );
         assert!(
             tessellation
-                .build_preset(key, &params(2, nets + 1, 0, 100))
-                .is_err()
-        );
-        assert!(
-            tessellation
-                .build_preset(key, &params(2, nets, 1, 1001))
+                .build_preset(key, &params(2, nets, 0))
                 .is_err()
         );
         assert!(tessellation.build_preset(key, &[("side", 2)]).is_err());
         assert_eq!(tessellation.preset_param_max(key, "side"), Some(200));
         assert_eq!(tessellation.preset_param_max(key, "mode"), Some(1));
-        assert_eq!(tessellation.preset_param_max(key, "net"), Some(nets));
-        assert_eq!(tessellation.preset_param_max(key, "aspect"), Some(1000));
+        assert_eq!(tessellation.preset_param_max(key, "net"), Some(nets - 1));
         assert_eq!(tessellation.preset_param_max(key, "radius"), None);
     }
 }
 
 /// The net joins `faces - 1` edges; each gets one crease as long as the polyhedron edge, in the net
-/// mode. By faces (the compact layout included) every face works on its own: no creases.
+/// mode. By faces every face works on its own: no creases.
 #[test]
 fn creases_follow_the_edges_the_net_joins() {
     let edge = 2.0 / 3f64.sqrt().sqrt();
@@ -393,9 +336,9 @@ fn creases_follow_the_edges_the_net_joins() {
         for side in SIDES {
             for (net, mode) in variants(nets) {
                 let creases = TriTessellation
-                    .build_preset_creases(key, &params(side, net, mode, 100))
+                    .build_preset_creases(key, &params(side, net, mode))
                     .unwrap();
-                if mode == 1 || net == nets {
+                if mode == 1 {
                     assert!(
                         creases.is_empty(),
                         "{key} side {side} net {net} mode {mode}"
@@ -431,7 +374,7 @@ fn creases_lie_on_the_sides_of_the_cells_of_both_faces() {
     let tessellation = TriTessellation;
     for (key, _, _, _) in POLYHEDRA {
         for side in [1u32, 3] {
-            let p = params(side, 0, 0, 100);
+            let p = params(side, 0, 0);
             let cells = tessellation.build_preset(key, &p).unwrap();
             let on_line = |[a, b]: [crate::space::Point; 2],
                            from: crate::space::Point,

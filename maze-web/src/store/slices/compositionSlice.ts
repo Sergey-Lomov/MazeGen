@@ -6,6 +6,8 @@ import { GRID_TYPE_ID } from "../../composition/gridData";
 import { isRotatable, normalizeRotation } from "../../composition/elementRotation";
 import { resolveElementType } from "../../composition/elementTypes";
 import { MAZE_AREA_TYPE_ID, type MazeAreaData } from "../../composition/mazeAreaData";
+import { planCompactComposition } from "../../composition/compactComposition";
+import { autoFloorRefs } from "../../composition/mazeArea";
 import { autoFloorCompositions, type FloorRef } from "../../composition/floorCompositions";
 import { DEFAULT_COMPOSITION_GRID, DEFAULT_SNAP_SETTINGS } from "../../composition/compositionGrid";
 
@@ -91,7 +93,7 @@ export const createCompositionSlice: StateCreator<MazeStore, [], [], Composition
   /** Replaces the compositions with the floors' ones; a change of the active composition resets what belonged to the old one. */
   const applyAutoCompositions = () => {
     const s = get();
-    const synced = autoFloorCompositions(s, s.floors);
+    const synced = autoFloorCompositions(s, autoFloorRefs(s));
     if (synced === s) return;
     set({ ...synced, ...(synced.activeCompositionId === s.activeCompositionId ? {} : compositionSwitchReset) });
     showActiveCompositionFloor();
@@ -223,6 +225,16 @@ export const createCompositionSlice: StateCreator<MazeStore, [], [], Composition
     const target = activeOf(s)?.elements.find((e) => e.id === elementId);
     if (frozen(s) || !target || target.locked || !isRotatable(target.type)) return {};
     return editActive(s, (c) => withElementPatched(c, elementId, { rotation: normalizeRotation(rotation) }));
+  }),
+  compactCompositionFaces: (target, boxOf) => set((s) => {
+    const active = activeOf(s);
+    if (frozen(s) || !active) return {};
+    const plan = planCompactComposition(s, active.elements, { ...target, aspect: Number.isFinite(target.aspect) && target.aspect > 0 ? target.aspect : 1 }, boxOf);
+    if (!plan.ok) return {};
+    return editActive(s, (c) => plan.updates.reduce((next, u) => {
+      const target = next.elements.find((e) => e.id === u.elementId);
+      return target ? withElementPatched(next, u.elementId, { rotation: u.rotation, data: { ...(target.data as MazeAreaData), offset: u.offset, ...(u.backdropRadius !== undefined && { backdropRadius: u.backdropRadius }) } }) : next;
+    }, c));
   }),
   setCompositionElementVisible: (elementId, visible) => set((s) => (frozen(s) ? {} : editActive(s, (c) => withElementPatched(c, elementId, { visible })))),
   setCompositionElementLocked: (elementId, locked) => set((s) => (frozen(s) ? {} : editActive(s, (c) => withElementPatched(c, elementId, { locked })))),

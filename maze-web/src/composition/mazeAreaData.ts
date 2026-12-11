@@ -13,6 +13,9 @@ export interface MazeAreaData {
   /** The size of the area's frame, in world units; absent is the area's own box. The frame sits on the middle of the picture's box: the
    *  area is drawn in its centre and the mode's background and grid fill the rest of the frame (GitHub issue #1104). */
   frame?: { width: number; height: number };
+  /** How far around the area's cells the mode's background and grid are drawn, in cell sides (GitHub issue #1122); absent fills the
+   *  whole frame. The frame bounds the backdrop in either case. */
+  backdropRadius?: number;
 }
 
 export function validateMazeAreaData(raw: unknown, path: string): MazeAreaData {
@@ -32,5 +35,13 @@ export function validateMazeAreaData(raw: unknown, path: string): MazeAreaData {
     if (!(width > 0) || !(height > 0)) throw new Error(`Expected ${path}.frame to have a positive width and height`);
     result.frame = { width, height };
   }
+  if (obj.backdropRadius !== undefined) {
+    const radius = assertNumber(obj.backdropRadius, `${path}.backdropRadius`);
+    if (!(radius >= 0)) throw new Error(`Expected ${path}.backdropRadius to be a non-negative number`);
+    result.backdropRadius = radius;
+  }
   return result;
 }
+
+/** The radius a "Radius" backdrop starts from when it is picked. */
+export const DEFAULT_BACKDROP_RADIUS = 2;

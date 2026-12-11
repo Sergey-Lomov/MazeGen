@@ -1,4 +1,4 @@
-import type { Composition } from "./compositionModel";
+import type { Composition, CompositionElement } from "./compositionModel";
 import type { CompositionGrid, SnapSettings } from "./compositionGrid";
 
 /** What an element is created from when its type cannot make it alone (a maze area needs its floor and part). */
@@ -74,6 +74,10 @@ export interface CompositionActions {
   updateCompositionElementData: (elementId: string, data: unknown) => void;
   /** Turns an element (degrees clockwise, normalized into `[0, 360)`); ignored for a locked element and for a type that cannot be rotated. */
   setCompositionElementRotation: (elementId: string, rotation: number) => void;
+  /** Moves and turns the visible, unlocked maze areas of the active composition so that they fill the least sheet of the width to height
+   *  `target` (GitHub issue #1122): the faces of a polyhedron as interlocking triangles, every other area as a rectangle, its frame.
+   *  `boxOf` gives an area's frame on the canvas. Ignored while auto compositions are on and with fewer than two areas. */
+  compactCompositionFaces: (target: { aspect: number; centre?: { x: number; y: number } }, boxOf: (element: CompositionElement) => { minX: number; minY: number; maxX: number; maxY: number } | null) => void;
   setCompositionElementVisible: (elementId: string, visible: boolean) => void;
   setCompositionElementLocked: (elementId: string, locked: boolean) => void;
   /** Selects an element, or clears the selection with `null`. An open edit panel follows the selection: it moves to the new element

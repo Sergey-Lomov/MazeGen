@@ -2,7 +2,7 @@ import React, { Fragment, useState } from "react";
 import { TESSELLATION_UI } from "../../domain/geometry/tessellationUi";
 import { useMazeStore } from "../../store/mazeStore";
 import type { TessellationKind } from "../../store/mazeStore";
-import { BOX_NET_COMPACT, POLYHEDRON_SHAPES, isSwitchedShape, type FieldConfig, type FieldShape, type PolyhedronShapeName, type PresetFieldShapeName } from "../../fieldConfig";
+import { POLYHEDRON_SHAPES, type FieldConfig, type FieldShape, type PolyhedronShapeName, type PresetFieldShapeName } from "../../fieldConfig";
 import { sharedStyles } from "../../styles/shared";
 import { Button } from "../Button";
 import { typography, muted, spacing, indent } from "../../styles/theme";
@@ -17,7 +17,7 @@ import { isPredefinedFieldConfig } from "../../pixi/fieldPrintSizing";
 import { configAllCells } from "../../domain/tessellationCells";
 import type { InputNormalizationReason } from "../inputNormalization";
 import { snapRectToClose } from "../../pixi/rectGluing";
-import { availablePresetKeys, compactNetOf, fieldOperationAvailable, polyhedronFaceCount, polyhedronNetCount, presetParams } from "../../domain/fieldOps";
+import { availablePresetKeys, fieldOperationAvailable, polyhedronFaceCount, polyhedronNetMax, presetParams } from "../../domain/fieldOps";
 import { SizeParam } from "./SizeParam";
 import { TopologyPanel } from "./TopologyPanel";
 import { FloorsPanel } from "./FloorsPanel";
@@ -71,10 +71,7 @@ export function FieldSetupFeature() {
 
   function setField(field: string, value: number): InputNormalizationReason | void {
     if (!fieldConfig) return;
-    // The compact layout of a box or polyhedron is always by faces.
-    const { shape } = fieldConfig;
-    const forced = isSwitchedShape(shape) && field === "net" && value === compactNetOf(fieldConfig.tessellation, shape) ? { mode: 1 } : {};
-    const next = { ...fieldConfig, shape: { ...fieldConfig.shape, [field]: value, ...forced } as FieldShape };
+    const next = { ...fieldConfig, shape: { ...fieldConfig.shape, [field]: value } as FieldShape };
     // A cylinder or torus only exists at sizes that close up (GitHub issue #894): move to the nearest one.
     const closing = snapRectToClose(next, field === "rows" ? "rows" : "cols");
     if (!closing) return;
@@ -125,11 +122,8 @@ export function FieldSetupFeature() {
     const { shape } = fieldConfig;
     if (shape.shape === "custom") return null;
     const values = shape as unknown as Record<string, number>;
-    const compactBox = isSwitchedShape(shape) && shape.net === compactNetOf(fieldConfig.tessellation, shape);
     const params = presetParams(fieldConfig.tessellation, shape.shape);
     return params.map(({ name, min, max }) => {
-      // The compact layout's sheet aspect is set by print sizing, not typed in.
-      if (name === "aspect") return null;
       if (shape.shape === "box" && BOX_SIZES.includes(name)) {
         if (name !== BOX_SIZES[0]) return null;
         // One "Dimensions" caption above the three side inputs in a row.
@@ -158,8 +152,8 @@ export function FieldSetupFeature() {
         return (
           <label key={name} style={styles.label}>
             {paramLabel(tessellationKind, shape.shape, name)}
-            <select style={styles.select} value={compactBox && name === "mode" ? 1 : values[name] ?? 0} name={`field-${name}`}
-              disabled={fieldEditLocked || (compactBox && name === "mode")}
+            <select style={styles.select} value={values[name] ?? 0} name={`field-${name}`}
+              disabled={fieldEditLocked}
               onChange={(e) => setField(name, Number(e.target.value))}>
               {choices.map(({ value, label }) => <option key={value} value={value}>{label}</option>)}
             </select>
@@ -377,23 +371,18 @@ function paramChoices(tessellation: FieldConfig["tessellation"], shape: PresetFi
   if (name === "net") return [
     { value: 0, label: m["field.box.net.cross"]() },
     { value: 1, label: m["field.box.net.t"]() },
-    { value: BOX_NET_COMPACT, label: m["field.box.net.compact"]() },
   ];
   return null;
 }
 
-/** The nets core offers (its `net` max counts them) with their captions, then the compact layout. */
+/** The nets core offers (its `net` max is the last one) with their captions. */
 function polyhedronNetChoices(tessellation: FieldConfig["tessellation"], shape: PolyhedronShapeName): { value: number; label: string }[] {
   const captions: Record<PolyhedronShapeName, string[]> = {
     tetrahedron: [m["field.polyhedron.net.star"](), m["field.polyhedron.net.strip"]()],
     octahedron: [m["field.polyhedron.net.wide"](), m["field.polyhedron.net.close"]()],
     icosahedron: [m["field.polyhedron.net.band"]()],
   };
-  const count = polyhedronNetCount(tessellation, shape);
-  return [
-    ...Array.from({ length: count }, (_, value) => ({ value, label: captions[shape][value] ?? `#${value + 1}` })),
-    { value: count, label: m["field.box.net.compact"]() },
-  ];
+  return Array.from({ length: polyhedronNetMax(tessellation, shape) + 1 }, (_, value) => ({ value, label: captions[shape][value] ?? `#${value + 1}` }));
 }
 
 /** Fallback upper bound of a size param in the editor — UI metadata, used when core publishes no `max`. */

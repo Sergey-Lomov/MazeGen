@@ -21,9 +21,8 @@ const BOXES: [(u32, u32, u32); 6] = [
     (2, 5, 3),
 ];
 
-/// Every combination of net shape (cross, T, compact) and mode (net, by faces). The compact
-/// layout is always by faces, whatever the mode says.
-const VARIANTS: [(u32, u32); 6] = [(0, 0), (0, 1), (1, 0), (1, 1), (2, 0), (2, 1)];
+/// Every combination of net shape (cross, T) and mode (net, by faces).
+const VARIANTS: [(u32, u32); 4] = [(0, 0), (0, 1), (1, 0), (1, 1)];
 
 fn params(size: (u32, u32, u32), net: u32, mode: u32) -> Vec<(&'static str, u32)> {
     vec![
@@ -32,7 +31,6 @@ fn params(size: (u32, u32, u32), net: u32, mode: u32) -> Vec<(&'static str, u32)
         ("depth", size.2),
         ("net", net),
         ("mode", mode),
-        ("aspect", 100),
     ]
 }
 
@@ -116,13 +114,6 @@ fn net_mode_is_one_piece_and_by_faces_mode_is_six_separate_rectangles() {
                 "{size:?} net {net}"
             );
         }
-        for mode in [0, 1] {
-            assert_eq!(
-                component_count(&cells_of(size, 2, mode)),
-                6,
-                "{size:?} compact"
-            );
-        }
     }
 }
 
@@ -137,7 +128,7 @@ fn a_net_glues_seven_edges_and_separate_faces_glue_all_twelve() {
         let edges_total = (4 * (size.0 + size.1 + size.2)) as usize;
         for (net, mode) in VARIANTS {
             let groups = folds(net, mode);
-            let by_faces = mode == 1 || net == 2;
+            let by_faces = mode == 1;
             assert_eq!(
                 groups.len(),
                 if by_faces { 12 } else { 7 },
@@ -165,7 +156,7 @@ fn every_group_runs_along_one_edge_of_the_box() {
                 .build_preset_folds("box", &params(size, net, mode))
                 .unwrap();
             assert!(groups.iter().all(|g| lengths.contains(&g.len())));
-            if mode == 1 || net == 2 {
+            if mode == 1 {
                 for edge in [size.0, size.1, size.2] {
                     let count = groups.iter().filter(|g| g.len() == edge as usize).count();
                     assert!(count >= 4, "{size:?}: four edges of length {edge}");
@@ -180,10 +171,7 @@ fn the_nets_differ() {
     let size = (2, 3, 4);
     let cross = cells_of(size, 0, 0);
     let t = cells_of(size, 1, 0);
-    let compact = cells_of(size, 2, 1);
     assert_ne!(cross, t);
-    assert_ne!(cross, compact);
-    assert_ne!(t, compact);
 }
 
 /// The T lies on its side: it is wider than it is tall for a cube.
@@ -196,51 +184,6 @@ fn the_t_lies_on_its_side() {
             + 1
     };
     assert_eq!((span(|c| c.x), span(|c| c.y)), (12, 9));
-}
-
-/// The compact layout keeps the faces far apart, so connectors drawn across the gaps fit, and is
-/// no wider or taller than the plain two rows of three faces.
-#[test]
-fn compact_layout_keeps_faces_apart_and_fits_the_two_rows_square() {
-    for size in BOXES {
-        let cells = cells_of(size, 2, 0);
-        let comp = components(&cells);
-        for (i, a) in cells.iter().enumerate() {
-            for b in &cells[i + 1..] {
-                if comp[a] != comp[b] {
-                    let apart = (a.x - b.x).abs().max((a.y - b.y).abs());
-                    assert!(apart >= 5, "{size:?}: {a:?} and {b:?} are {apart} apart");
-                }
-            }
-        }
-        let span = |axis: fn(&SquarePoint) -> i32| {
-            axis(cells.iter().max_by_key(|c| axis(c)).unwrap())
-                - axis(cells.iter().min_by_key(|c| axis(c)).unwrap())
-                + 1
-        };
-        let (w, h, d) = (size.0 as i32, size.1 as i32, size.2 as i32);
-        let gap = 4;
-        // Left, front, right above back, top, bottom.
-        let rows_w = (2 * d + w + 2 * gap).max(3 * w + 2 * gap);
-        let rows_h = h + gap + h.max(d);
-        assert!(
-            span(|c| c.x).max(span(|c| c.y)) <= rows_w.max(rows_h),
-            "{size:?}: compact is larger than two rows"
-        );
-    }
-}
-
-/// Six equal faces pack into a 3 by 2 grid.
-#[test]
-fn compact_layout_of_a_cube_is_a_grid_of_three_by_two() {
-    let cells = cells_of((3, 3, 3), 2, 1);
-    let span = |axis: fn(&SquarePoint) -> i32| {
-        axis(cells.iter().max_by_key(|c| axis(c)).unwrap())
-            - axis(cells.iter().min_by_key(|c| axis(c)).unwrap())
-            + 1
-    };
-    let (a, b) = (span(|c| c.x), span(|c| c.y));
-    assert_eq!((a.max(b), a.min(b)), (17, 10));
 }
 
 #[test]
@@ -266,7 +209,7 @@ fn box_rejects_oversized_and_unknown_parameters() {
     );
     assert!(
         tessellation
-            .build_preset("box", &params((2, 2, 2), 0, 2))
+            .build_preset("box", &params((2, 2, 2), 2, 0))
             .is_err()
     );
     assert!(
@@ -280,11 +223,7 @@ fn box_rejects_oversized_and_unknown_parameters() {
         assert_eq!(tessellation.preset_param_max("box", side), Some(408));
     }
     assert_eq!(tessellation.preset_param_max("box", "mode"), Some(1));
-    assert_eq!(tessellation.preset_param_max("box", "net"), Some(2));
-    assert_eq!(tessellation.preset_param_max("box", "aspect"), Some(1000));
-    let mut wide = params((2, 2, 2), 2, 1);
-    wide.last_mut().unwrap().1 = 1001;
-    assert!(tessellation.build_preset("box", &wide).is_err());
+    assert_eq!(tessellation.preset_param_max("box", "net"), Some(1));
 }
 
 #[test]
@@ -422,32 +361,12 @@ fn every_layout_of_a_box_has_the_same_loops() {
     }
 }
 
-/// The compact layout follows the aspect of the sheet it is packed for: six equal faces lie
-/// three by two for a landscape sheet and two by three for a portrait one.
-#[test]
-fn compact_layout_follows_the_requested_aspect() {
-    let span = |cells: &[SquarePoint], axis: fn(&SquarePoint) -> i32| {
-        axis(cells.iter().max_by_key(|c| axis(c)).unwrap())
-            - axis(cells.iter().min_by_key(|c| axis(c)).unwrap())
-            + 1
-    };
-    let with_aspect = |aspect| {
-        let mut p = params((10, 10, 10), 2, 1);
-        p.last_mut().unwrap().1 = aspect;
-        SquareTessellation.build_preset("box", &p).unwrap()
-    };
-    let landscape = with_aspect(141);
-    let portrait = with_aspect(71);
-    assert!(span(&landscape, |c| c.x) > span(&landscape, |c| c.y));
-    assert!(span(&portrait, |c| c.x) < span(&portrait, |c| c.y));
-}
-
 fn crease_length([a, b]: [crate::space::Point; 2]) -> f64 {
     ((a.x - b.x).powi(2) + (a.y - b.y).powi(2)).sqrt()
 }
 
 /// The net joins five of the box edges; each gets one crease as long as the edge, in the net mode.
-/// By faces (the compact layout included) every face works on its own: no creases.
+/// By faces every face works on its own: no creases.
 #[test]
 fn creases_follow_the_edges_the_net_joins() {
     for size in BOXES {
@@ -460,7 +379,7 @@ fn creases_follow_the_edges_the_net_joins() {
             let length: f64 = creases.iter().copied().map(crease_length).sum();
             assert!((length - total).abs() < 1e-9, "{size:?} net {net}");
         }
-        for (net, mode) in [(0, 1), (1, 1), (2, 0), (2, 1)] {
+        for (net, mode) in [(0, 1), (1, 1)] {
             let by_faces = SquareTessellation
                 .build_preset_creases("box", &params(size, net, mode))
                 .unwrap();

@@ -4,6 +4,7 @@ import { useMazeStore } from "../../store/mazeStore";
 import { SectionHeader } from "../SectionHeader";
 import { WarningBubble } from "../WarningBubble";
 import { compositionWarnings } from "../../composition/elementProblems";
+import { mazeAreaOverlapWarnings } from "../../pixi/imageExport/mazeAreaOverlap";
 import { imageStatusVersion, subscribeImageStatus } from "../../composition/imageSource";
 import { resolveExportWarningsSectionTitle } from "./exportWarningsI18n";
 import { indent, spacing, ui } from "../../styles/theme";
@@ -13,7 +14,7 @@ import { indent, spacing, ui } from "../../styles/theme";
 export function useCompositionWarnings() {
   const version = useSyncExternalStore(subscribeImageStatus, imageStatusVersion);
   // Selected as strings: the selector builds new objects on every call, which a shallow comparison would take for a change.
-  const serialized = useMazeStore(useShallow((s) => compositionWarnings(s).map((warning) => JSON.stringify(warning))));
+  const serialized = useMazeStore(useShallow((s) => [...compositionWarnings(s), ...mazeAreaOverlapWarnings(s)].map((warning) => JSON.stringify(warning))));
   void version;
   return useMemo(() => serialized.map((item) => JSON.parse(item) as ReturnType<typeof compositionWarnings>[number]), [serialized]);
 }
@@ -33,7 +34,7 @@ export function CompositionWarningsCardSection() {
       />
       {expanded && count > 0 && (
         <div style={styles.list}>
-          {warnings.map((warning) => <WarningBubble key={warning.elementId} message={`${warning.name}: ${warning.message}`} />)}
+          {warnings.map((warning) => <WarningBubble key={`${warning.elementId}:${warning.message}`} message={`${warning.name}: ${warning.message}`} />)}
         </div>
       )}
       <div style={styles.divider} />

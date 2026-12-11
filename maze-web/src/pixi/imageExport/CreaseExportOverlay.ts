@@ -21,7 +21,8 @@ function creaseOverlayInputs(st: MazeStore): readonly unknown[] {
   ];
 }
 
-/// Draws the crease lines of the active floor on the canvas while the Image Export card is open (GitHub issue #900),
+/// Draws the crease lines of the active floor on the canvas while the Image Export card is open (GitHub issue #900), and its
+/// edge alignment marks on the Rendering card too (GitHub issue #1122),
 /// as the active render mode's crease style shows them on the image: once per cut-plan copy, clipped to the cut region,
 /// like the content. Lives in a viewport-synced layer, so it draws in display space.
 export class CreaseExportOverlay implements ViewportListener {
@@ -48,13 +49,15 @@ export class CreaseExportOverlay implements ViewportListener {
     g.mask = null;
     const st = this.floorOf(useMazeStore.getState());
     const mode = st.activeRenderMode;
-    if (!mode || !exportPictureCard(st.openCard) || st.nodes.length === 0) return;
+    const onRendering = st.openCard === "rendering";
+    if (!mode || !(exportPictureCard(st.openCard) || onRendering) || st.nodes.length === 0) return;
     const style = creaseStyleOf(st, mode);
-    const creases = selectExportCreases(st, style);
+    // The Rendering card shows the maze with its edge alignment marks, not the export's crease lines nor its cut sheet.
+    const creases = onRendering ? [] : selectExportCreases(st, style);
     const markerStyle = edgeMarkerStyleOf(st, mode);
     const markers = selectExportEdgeMarkers(st, markerStyle);
     if (creases.length === 0 && markers.length === 0) return;
-    const plan = resolveActiveCutPlan(st, this.getMargin);
+    const plan = onRendering ? null : resolveActiveCutPlan(st, this.getMargin);
     if (!plan) {
       if (creases.length > 0) drawExportCreases(g, creases, style);
       drawExportEdgeMarkers(g, markers, markerStyle);

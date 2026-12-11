@@ -21,12 +21,8 @@ export type DisplayOrientation = HexOrientation | TriOrientation;
 /** Box preset switches (core publishes them as small integer params): the faces stay joined as a net
  * (`0`) or become six separate rectangles glued along all twelve edges (`1`). */
 export type BoxMode = 0 | 1;
-/** Default `aspect` of a box: the compact layout is packed for a square area. */
-export const BOX_DEFAULT_ASPECT = 100;
-/** The compact box net: always by faces, packed for the printed sheet. */
-export const BOX_NET_COMPACT = 2;
-/** Box net: cross (`0`), T-shaped (`1`) or the compact print layout (`2`, always by faces). */
-export type BoxNet = 0 | 1 | 2;
+/** Box net: cross (`0`) or T-shaped (`1`). */
+export type BoxNet = 0 | 1;
 
 /** The pair of sides a cylinder glues (GitHub issue #894): left and right (`0`) or top and bottom (`1`). */
 export type RectAxis = 0 | 1;
@@ -48,8 +44,8 @@ export type FieldShape =
   | { shape: "circle"; radius: number }
   | { shape: "triangle"; side: number }
   | { shape: "hexagon"; radius: number }
-  | { shape: "box"; width: number; height: number; depth: number; net: BoxNet; mode: BoxMode; aspect: number }
-  | { shape: PolyhedronShapeName; side: number; net: number; mode: BoxMode; aspect: number }
+  | { shape: "box"; width: number; height: number; depth: number; net: BoxNet; mode: BoxMode }
+  | { shape: PolyhedronShapeName; side: number; net: number; mode: BoxMode }
   | { shape: "custom"; points: [number, number][] };
 
 export type FieldShapeName = FieldShape["shape"];

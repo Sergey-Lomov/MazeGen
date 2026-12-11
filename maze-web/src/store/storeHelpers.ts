@@ -241,7 +241,7 @@ const DEFAULT_PRESET_SHAPES: Record<TessellationKind, Partial<Record<PresetField
     torus: { shape: "torus", cols: 11, rows: 11 },
     circle: { shape: "circle", radius: 10 },
     triangle: { shape: "triangle", side: 20 },
-    box: { shape: "box", width: 10, height: 10, depth: 10, net: 0, mode: 0, aspect: 100 },
+    box: { shape: "box", width: 10, height: 10, depth: 10, net: 0, mode: 0 },
   },
   hex: {
     rect: { shape: "rect", cols: 10, rows: 10 },
@@ -259,9 +259,9 @@ const DEFAULT_PRESET_SHAPES: Record<TessellationKind, Partial<Record<PresetField
     triangle: { shape: "triangle", side: 12 },
     hexagon: { shape: "hexagon", radius: 10 },
     circle: { shape: "circle", radius: 10 },
-    tetrahedron: { shape: "tetrahedron", side: 8, net: 0, mode: 0, aspect: 100 },
-    octahedron: { shape: "octahedron", side: 6, net: 0, mode: 0, aspect: 100 },
-    icosahedron: { shape: "icosahedron", side: 4, net: 0, mode: 0, aspect: 100 },
+    tetrahedron: { shape: "tetrahedron", side: 8, net: 0, mode: 0 },
+    octahedron: { shape: "octahedron", side: 6, net: 0, mode: 0 },
+    icosahedron: { shape: "icosahedron", side: 4, net: 0, mode: 0 },
   },
   cairo: {
     rect: { shape: "rect", cols: 10, rows: 10 },

@@ -53,6 +53,24 @@ describe("SelectableList", () => {
     expect(selectedName()).toBe("C");
   });
 
+  it("reports the modifier keys held during a click, and none for an arrow key", () => {
+    const onSelect = vi.fn();
+    render(
+      <SelectableList selected="a" values={ALL} onSelect={onSelect}>
+        {ALL.map((value) => <SelectableRow key={value} value={value} selected={value === "a"}>{value.toUpperCase()}</SelectableRow>)}
+      </SelectableList>,
+    );
+
+    fireEvent.click(screen.getByRole("option", { name: "B" }), { shiftKey: true });
+    expect(onSelect).toHaveBeenLastCalledWith("b", "pointer", { range: true, toggle: false });
+    fireEvent.click(screen.getByRole("option", { name: "C" }), { ctrlKey: true });
+    expect(onSelect).toHaveBeenLastCalledWith("c", "pointer", { range: false, toggle: true });
+    fireEvent.click(screen.getByRole("option", { name: "B" }), { metaKey: true });
+    expect(onSelect).toHaveBeenLastCalledWith("b", "pointer", { range: false, toggle: true });
+    fireEvent.keyDown(screen.getByRole("listbox"), { key: "ArrowDown" });
+    expect(onSelect).toHaveBeenLastCalledWith("b", "keyboard", { range: false, toggle: false });
+  });
+
   it("ignores a click on a disabled row and marks it aria-disabled", () => {
     const onSelect = vi.fn();
     render(<Harness disabled={["b"]} onSelect={onSelect} />);

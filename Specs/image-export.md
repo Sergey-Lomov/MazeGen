@@ -1396,6 +1396,8 @@ The result is memoised on the last call's inputs (floor, field config, topology,
 
 ## Edge alignment markers (GitHub issue #902)
 
+The marks are also drawn on the Rendering card (GitHub issue #1122): `CreaseExportOverlay` draws them there once over the field, without the export's crease lines and without the cut sheet's copies.
+
 GitHub issue #923 adds the `"ambiguous"` visibility mode. It shows a mark only on a glue run whose visible wall, passage, and one-way pattern matches a run of another glue in a separate physical-net component. It uses `selectAmbiguousGlueSections`, the same active-floor analysis as the hidden-marker export warning; unique runs remain unmarked. The existing `"hidden"`, `"gluings"`, and `"all"` modes are unchanged.
 
 When a maze net is assembled physically, it is hard to tell which edges must be joined to which. The export can put markers on matching edges, so the user sees how faces connect. Both vector render modes carry `edgeMarkers: EdgeMarkerStyle` (`imageExportTypes.ts`, default `DEFAULT_EDGE_MARKER_STYLE`, hidden by default):
