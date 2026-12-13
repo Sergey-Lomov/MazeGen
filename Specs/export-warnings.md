@@ -202,6 +202,12 @@ drawn over the floor and the floor remains the relevant base surface even when a
   `textMargin`). The label has no node or cell to highlight, so the warning carries the affected floors
   in `ExportWarning.floors` (merged across floors) and its bubble shows a floor badge per floor; there
   is no hover highlight.
+- `navigation_overlaps_markers` (GitHub issue #1137) — a navigation label overlaps a marker hosted by its own node
+  (start/finish, teleport, vertical passage, elevator); the cells are highlighted. Details recommend minimal indexing
+  with color or symbol marking (smaller than a text plate). `navigation_not_enough_distinct`: color/symbol marking
+  needs more distinct colors/shapes than exist. `navigation_text_low_contrast` / `navigation_symbol_low_contrast`:
+  label text against its plate, symbol against the surface. All come from `computeNavigationData`, the function the
+  renderers use. See `navigation-markers.md`.
 - `marker_index_covers_stop_line` (GitHub issue #744) — a marker-index plate, border included,
   overlaps the stop line (wall tick) of a one-way vertical passage marker on the same floor. The
   plate body draws above the markers, so the overlap hides part of the line and that end of the
@@ -401,7 +407,9 @@ While a start/finish marker is off (`markerEnabled === false`) its `startFill`/`
   `teleport_connector_leaves_field`, `teleport_connector_crosses_marker`, `teleport_connector_arrow_sticks_out`,
   `teleport_connector_too_short_for_arrow`, `teleport_connector_covers_arrow`, `teleport_connector_degenerate`);
 - `elevator_indistinguishable`;
-- `marker_index_covers_stop_line`.
+- `marker_index_covers_stop_line`;
+- the navigation marker warnings (`navigation_overlaps_markers`, `navigation_not_enough_distinct`,
+  `navigation_text_low_contrast`, `navigation_symbol_low_contrast`; GitHub issue #1137, `navigation-markers.md`).
 
 `elevator_badges_overlap` and `elevator_badges_too_many` remain Vector-by-walls-only because the
 corridor renderer does not use the corresponding elevator badge layout warning path today.

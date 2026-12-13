@@ -4,6 +4,8 @@ import { markerIndexPlateFootprint } from "../../domain/selectors/mazeSelectors"
 import type { SeamDisk } from "../selectors/seamCopies";
 import type { MarkerData, VerticalConnectionMarker, VerticalConnectionStyle } from "../../domain/renderers/types";
 import { MarkerIndexRenderer, type MarkerIndexRenderData } from "../renderers/MarkerIndexRenderer";
+import { NavigationRenderer, type NavigationRenderData } from "../renderers/NavigationRenderer";
+import { navigationLabelSize } from "../../domain/selectors/mazeSelectors/navigationMarkers";
 import { VerticalConnectionRenderer, verticalMarkerFootprint, type VerticalConnectionRenderData } from "../renderers/VerticalConnectionRenderer";
 import { WaypointsRenderer } from "../renderers/WaypointsRenderer";
 import type { SeamCopySource } from "../renderers/SeamCopyRenderer";
@@ -22,6 +24,13 @@ export function markerIndexDisks(labels: readonly MarkerIndexLabel[], style: Mar
     const outset = Math.max(0, style.gap) * (label.scale ?? 1) + 1;
     return { x: plate.x + plate.w / 2, y: plate.y + plate.h / 2, r: Math.hypot(plate.w, plate.h) / 2 + outset };
   });
+}
+
+/** The circle bounding a navigation label, gap ring included. */
+export function navigationDisks(data: NavigationRenderData): SeamDisk[] {
+  const { w, h } = navigationLabelSize(data.style);
+  const outset = Math.max(0, data.style.gap) + Math.max(0, data.style.borderWidth) + 1;
+  return data.labels.map((label) => ({ x: label.pos[0], y: label.pos[1], r: Math.hypot(w, h) / 2 + outset }));
 }
 
 /** The circle bounding a vertical-connection marker and, for an elevator, its floor badges. */
@@ -65,6 +74,18 @@ export function markerIndexSource(data: MarkerIndexRenderData | null): SeamCopyS
   };
 }
 
+export function navigationSource(data: NavigationRenderData | null): SeamCopySource | null {
+  if (!data || data.style.mode === "none" || data.labels.length === 0) return null;
+  return {
+    disks: navigationDisks(data),
+    draw: (layers, indices) => {
+      const renderer = new NavigationRenderer(layers.indexBody);
+      renderer.render({ ...data, labels: subset(data.labels, indices) });
+      return () => renderer.destroy();
+    },
+  };
+}
+
 export function verticalSource(data: VerticalConnectionRenderData | null): SeamCopySource | null {
   if (!data) return null;
   return {
@@ -91,11 +112,12 @@ export function waypointSource(data: { markers: MarkerData[]; scaler?: MarkerSca
 
 export interface SeamCopyInputs {
   markerIndex: MarkerIndexRenderData | null;
+  navigation?: NavigationRenderData | null;
   vertical: VerticalConnectionRenderData | null;
   waypoints: { markers: MarkerData[]; scaler?: MarkerScaler } | null;
 }
 
 /** Every kind of artwork that may cross a seam on this floor, for `SeamCopyRenderer.render`. */
-export function buildSeamCopySources({ markerIndex, vertical, waypoints }: SeamCopyInputs): SeamCopySource[] {
-  return [markerIndexSource(markerIndex), verticalSource(vertical), waypointSource(waypoints)].filter((source): source is SeamCopySource => source !== null);
+export function buildSeamCopySources({ markerIndex, navigation = null, vertical, waypoints }: SeamCopyInputs): SeamCopySource[] {
+  return [markerIndexSource(markerIndex), navigationSource(navigation), verticalSource(vertical), waypointSource(waypoints)].filter((source): source is SeamCopySource => source !== null);
 }

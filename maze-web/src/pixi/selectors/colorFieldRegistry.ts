@@ -127,6 +127,14 @@ const schemaField = (path: LinkPath, def: Omit<ColorFieldDef, "visible" | "path"
   visible: (c) => isSchemaPathInMode(path, c.mode) && isPathActive(path, c.mode, c.activity, c.settings),
 });
 
+/** `navigation.borderColor` listed under the role of the marking that shows it: the plate's border, or (`symbol`) the symbol's. */
+const navigationBorderField = (symbol: boolean): ColorFieldDef => {
+  const base = schemaField("navigation.borderColor", { get: (s) => s.navigation.borderColor, set: (s, v) => { s.navigation.borderColor = v; } });
+  const isSymbol = (c: ColorVisibilityContext) => c.settings.navigation.indexing === "minimal" && c.settings.navigation.marking === "symbol";
+  // No `path`: two fields share the row, so the one-to-one panel consistency check does not apply.
+  return { get: base.get, set: base.set, visible: (c) => base.visible(c) && isSymbol(c) === symbol };
+};
+
 /** Everything the system knows about one static color field except its display name. */
 export interface ColorFieldDef {
   /** Is the field shown/drawn under the context — see {@link ColorVisibilityContext}. */
@@ -271,6 +279,12 @@ export const STATIC_FIELD_DEFS: Record<StaticColorFieldKey, ColorFieldDef> = {
     get: (s) => s.markerIndex.borderColor,
     set: (s, v) => { s.markerIndex.borderColor = v; },
   }),
+  navigationFill: schemaField("navigation.fillColor", { get: (s) => s.navigation.fillColor, set: (s, v) => { s.navigation.fillColor = v; } }),
+  navigationText: schemaField("navigation.textColor", { get: (s) => s.navigation.textColor, set: (s, v) => { s.navigation.textColor = v; } }),
+  // One setting, two names: the plate's border (a text marking) and the symbol's border (a symbol marking).
+  navigationBorder: navigationBorderField(false),
+  navigationSymbolBorder: navigationBorderField(true),
+  navigationSymbol: schemaField("navigation.symbolColor", { get: (s) => s.navigation.symbolColor, set: (s, v) => { s.navigation.symbolColor = v; } }),
   floorLabelFill: schemaField("floorLabel.fillColor", { get: (s) => s.floorLabel.fillColor, set: (s, v) => { s.floorLabel.fillColor = v; } }),
   floorLabelBorder: schemaField("floorLabel.borderColor", { get: (s) => s.floorLabel.borderColor, set: (s, v) => { s.floorLabel.borderColor = v; } }),
   floorLabelText: schemaField("floorLabel.textColor", { get: (s) => s.floorLabel.textColor, set: (s, v) => { s.floorLabel.textColor = v; } }),
@@ -295,7 +309,7 @@ export const STATIC_FIELD_ORDER: readonly (readonly StaticColorFieldKey[])[] = [
     "decorLineTwoWay", "decorArrowTwoWay", "decorLineOneWay", "decorArrowOneWay", "decorLineElevator",
     "elevatorBadgeFill", "elevatorBadgeBorder", "elevatorBadgeText",
   ],
-  ["floorLabelFill", "floorLabelBorder", "floorLabelText", "markerIndexFill", "markerIndexText", "markerIndexBorder"],
+  ["floorLabelFill", "floorLabelBorder", "floorLabelText", "markerIndexFill", "markerIndexText", "markerIndexBorder", "navigationFill", "navigationText", "navigationBorder", "navigationSymbol", "navigationSymbolBorder"],
 ];
 
 declare const visibleColorBrand: unique symbol;

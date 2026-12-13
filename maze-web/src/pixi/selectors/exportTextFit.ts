@@ -16,6 +16,7 @@ import { formatIndexLabel } from "../../domain/renderers/indexLabel";
 import { DEFAULT_LABEL_FONT, plainLabelFont } from "../../domain/renderers/fontChoice";
 import { floorLabelText } from "../renderers/FloorLabelRenderer";
 import { buildMarkerIndexLabels } from "../../domain/selectors/mazeSelectors/markerIndex";
+import { buildNavigationLabels, effectiveNavigation } from "../../domain/selectors/mazeSelectors/navigationMarkers";
 import { DEFAULT_MARKER_TEXT_SIZE, DEFAULT_TEXT_MARGIN } from "../../domain/renderConstants";
 import type { ExportWarning, ExportWarningId, WarningFloor } from "./exportWarnings";
 import type { TeleportGroup } from "../../domain/selectors/teleportGroups";
@@ -24,9 +25,9 @@ import { trackedMemo } from "./trackedMemo";
 
 /** Which size control a text label belongs to — one per independent font-size field (GitHub issue
  *  #707). Auto-fit resolves a size per kind; the overflow warnings group start/finish together. */
-export type TextFitKind = "start" | "finish" | "elevator" | "teleport" | "markerIndex" | "floorLabel";
+export type TextFitKind = "start" | "finish" | "elevator" | "teleport" | "markerIndex" | "floorLabel" | "navigation";
 
-export type TextFitSettings = Pick<VectorByWallsSettings, "startMarker" | "finishMarker" | "elevatorBadges" | "teleportFloorBadge" | "teleportConnectorStyle" | "markerIndex" | "floorLabel" | "teleportMergeMode" | "teleportAvoidFieldExit">;
+export type TextFitSettings = Pick<VectorByWallsSettings, "startMarker" | "finishMarker" | "elevatorBadges" | "teleportFloorBadge" | "teleportConnectorStyle" | "markerIndex" | "floorLabel" | "navigation" | "teleportMergeMode" | "teleportAvoidFieldExit">;
 
 export type TextFitEntry = TextFitItem & {
   kind: TextFitKind;
@@ -111,6 +112,21 @@ export function collectTextFitEntries(
     }
   }
 
+  // Navigation labels (GitHub issue #1137): a text marking on a plate, labels of the displayed floor.
+  const navigation = effectiveNavigation(settings.navigation);
+  if (navigation.mode !== "none" && navigation.marking !== "color" && navigation.marking !== "symbol" && navigation.backgroundShape !== "none") {
+    const { all } = buildNavigationLabels(unscoped.nodes, unscoped.edges, cfg, navigation, { pinned: [start, finish] });
+    for (const label of all) {
+      if (label.level !== displayFloorIndex) continue;
+      const [x, y] = nearestCellCoord(label.pos[0], label.pos[1], cfg);
+      entries.push({
+        kind: "navigation", text: label.text, font: plainLabelFont(navigation.textFont), shape: "square", plateSize: 0,
+        plateWidth: navigation.width, plateHeight: navigation.height, plateShape: navigation.backgroundShape, plateSkew: navigation.skew,
+        fontSize: navigation.textSize, margin: navigation.textMargin, nodes: [], cells: [{ x, y, floorIndex: displayFloorIndex }],
+      });
+    }
+  }
+
   // The floor label is a fixed rectangular/parallelogram/capsule plate centered on every floor. Its
   // parallelogram geometry is passed through to text-fit checks so slanted edges are respected.
   const floorLabel = settings.floorLabel;
@@ -145,6 +161,7 @@ export const TEXT_OVERFLOW_WARNING_ID: Record<TextFitKind, ExportWarningId> = {
   teleport: "teleport_badge_text_overflow",
   markerIndex: "marker_index_text_overflow",
   floorLabel: "floor_label_text_overflow",
+  navigation: "navigation_text_overflow",
 };
 
 export function pushTextOverflowWarnings(warnings: ExportWarning[], entries: readonly TextFitEntry[]): void {
@@ -191,6 +208,7 @@ export function textSizeOf(kind: TextFitKind, settings: TextFitSettings): number
     case "teleport": return settings.teleportFloorBadge.textSize;
     case "markerIndex": return settings.markerIndex.textSize;
     case "floorLabel": return settings.floorLabel.textSize;
+    case "navigation": return settings.navigation.textSize;
   }
 }
 
@@ -199,7 +217,7 @@ function computeTextFitItems(
   settings: TextFitSettings, start: number | null, finish: number | null,
   owns?: TextFitOwner,
 ): Record<TextFitKind, TextFitItem[]> {
-  const result: Record<TextFitKind, TextFitItem[]> = { start: [], finish: [], elevator: [], teleport: [], markerIndex: [], floorLabel: [] };
+  const result: Record<TextFitKind, TextFitItem[]> = { start: [], finish: [], elevator: [], teleport: [], markerIndex: [], floorLabel: [], navigation: [] };
   const resolveNodeLevel = selectNodeLevelResolver(nodes);
   const teleportGroups = settings.markerIndex.enabled
     ? getProjectTeleportGroups({ nodes, edges, cfg, floors, avoidFieldExit: settings.teleportAvoidFieldExit, start, finish, mergeTeleports: settings.teleportMergeMode })

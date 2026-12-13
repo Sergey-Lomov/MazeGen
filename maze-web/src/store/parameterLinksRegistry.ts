@@ -127,6 +127,14 @@ function formatMarkerIndexLabelStyle(value: unknown): string {
   return String(value);
 }
 
+function formatPlateShape(value: unknown): string {
+  if (value === "none") return m["image_export.floors.shape_none"]();
+  if (value === "rectangle") return m["image_export.floors.shape_rectangle"]();
+  if (value === "parallelogram") return m["image_export.floors.shape_parallelogram"]();
+  if (value === "capsule") return m["image_export.floors.shape_capsule"]();
+  return String(value);
+}
+
 function formatBoolean(value: unknown): string {
   return value ? m["image_export.param_links.boolean_on"]() : m["image_export.param_links.boolean_off"]();
 }
@@ -146,6 +154,7 @@ const FORMAT_BY_TYPE: Record<ParamType, (value: unknown) => string> = {
   number: formatNumber,
   color: formatColor,
   boolean: formatBoolean,
+  plateShape: formatPlateShape,
 };
 
 /** Value equality per parameter type; every type absent here is a primitive and compares with `Object.is`. */

@@ -14,6 +14,7 @@ import { MarkerSettingsGroup, markerShapeSelectOptions } from "./MarkerSettingsG
 import { ElevatorBadgesSubsection } from "./ElevatorBadgesSubsection";
 import { CollapsibleSubGroup } from "./CollapsibleSubGroup";
 import { MarkerIndexSection } from "./MarkerIndexSection";
+import { NavigationSection } from "./NavigationSection";
 import { FloorLabelSection } from "./FloorLabelSection";
 import { TeleportSettingsSection } from "./TeleportSettingsSection";
 import { useExportPanelModel } from "./useExportPanelModel";
@@ -89,6 +90,7 @@ export function VectorByCorridorsSettingsPanel({ settingsOpen = false, onSetting
   const patchVerticalSharedStyle = useMazeStore((s) => s.patchVectorByCorridorsVerticalSharedStyle);
   const patchElevatorBadges = useMazeStore((s) => s.patchVectorByCorridorsElevatorBadges);
   const patchMarkerIndex = useMazeStore((s) => s.patchVectorByCorridorsMarkerIndexSettings);
+  const patchNavigation = useMazeStore((s) => s.patchVectorByCorridorsNavigationSettings);
   const patchFloorLabel = useMazeStore((s) => s.patchVectorByCorridorsFloorLabelSettings);
   const setElevatorBadgesCornerStyle = useMazeStore((s) => s.setVectorByCorridorsElevatorBadgesCornerStyle);
   const patchTeleportSettings = useMazeStore((s) => s.patchVectorByCorridorsTeleportSettings);
@@ -1163,6 +1165,58 @@ export function VectorByCorridorsSettingsPanel({ settingsOpen = false, onSetting
           onClose={() => setRenderStyleInfoOpen(false)}
         />
       )}
+      <div style={styles.divider} />
+
+      <SectionHeader
+        label={m["image_export.navigation.section"]()}
+        expanded={isExpanded("navigation")}
+        onToggle={() => toggleSection("navigation")}
+      />
+      {isExpanded("navigation") && (
+        <NavigationSection
+          settings={settings.navigation}
+          onChange={patchNavigation}
+          linkTargets={{
+                mode: null,
+                indexing: null,
+                coverage: null,
+                positioning: null,
+                marking: null,
+                offset: "navigation.offset",
+                backgroundShape: "navigation.backgroundShape",
+                skew: "navigation.skew",
+                width: "navigation.width",
+                height: "navigation.height",
+                cornerRadius: "navigation.cornerRadius",
+                gap: "navigation.gap",
+                borderWidth: "navigation.borderWidth",
+                fillColor: "navigation.fillColor",
+                borderColor: "navigation.borderColor",
+                shape: "navigation.shape",
+                size: "navigation.size",
+                symbolColor: "navigation.symbolColor",
+                textColor: "navigation.textColor",
+                textFont: "navigation.textFont",
+                textSize: "navigation.textSize",
+                textMargin: "navigation.textMargin",
+          }}
+          fillColorPriority={[PC.navigationText.at(settings.navigation.textColor), PC.navigationBorder.at(settings.navigation.borderColor), corridor, bg]}
+          textColorPriority={[PC.navigationFill.at(settings.navigation.fillColor), PC.navigationBorder.at(settings.navigation.borderColor), corridor, bg]}
+          borderColorPriority={[PC.navigationFill.at(settings.navigation.fillColor), PC.navigationText.at(settings.navigation.textColor), corridor, bg]}
+          symbolColorPriority={[PC.navigationSymbolBorder.at(settings.navigation.borderColor), corridor, bg]}
+          symbolBorderColorPriority={[PC.navigationSymbol.at(settings.navigation.symbolColor), corridor, bg]}
+          fillColorDefault={D.navigation.fillColor}
+          textColorDefault={D.navigation.textColor}
+          borderColorDefault={D.navigation.borderColor}
+          symbolColorDefault={D.navigation.symbolColor}
+          fillColorField={PC.navigationFill}
+          textColorField={PC.navigationText}
+          borderColorField={PC.navigationBorder}
+          symbolColorField={PC.navigationSymbol}
+          symbolBorderColorField={PC.navigationSymbolBorder}
+        />
+      )}
+
       <TopologySettingsSection
         expanded={isExpanded("topology")}
         onToggle={() => toggleSection("topology")}

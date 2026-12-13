@@ -91,6 +91,11 @@ const WARNING_MESSAGES: Partial<Record<ExportWarningId, () => string>> = {
   floor_label_border_low_contrast_corridor: m["image_export.warning.floor_label_border_low_contrast_corridor"],
   floor_label_border_low_contrast_floor: m["image_export.warning.floor_label_border_low_contrast_floor"],
   floor_label_text_low_contrast: m["image_export.warning.floor_label_text_low_contrast"],
+  navigation_overlaps_markers: m["image_export.warning.navigation_overlaps_markers"],
+  navigation_text_overflow: m["image_export.warning.navigation_text_overflow"],
+  navigation_not_enough_distinct: m["image_export.warning.navigation_not_enough_distinct"],
+  navigation_text_low_contrast: m["image_export.warning.navigation_text_low_contrast"],
+  navigation_symbol_low_contrast: m["image_export.warning.navigation_symbol_low_contrast"],
 };
 
 const WARNING_DESCRIPTIONS: Partial<Record<ExportWarningId, () => string>> = {
@@ -177,6 +182,11 @@ const WARNING_DESCRIPTIONS: Partial<Record<ExportWarningId, () => string>> = {
   floor_label_border_low_contrast_corridor: m["image_export.warning.floor_label_border_low_contrast_corridor_description"],
   floor_label_border_low_contrast_floor: m["image_export.warning.floor_label_border_low_contrast_floor_description"],
   floor_label_text_low_contrast: m["image_export.warning.floor_label_text_low_contrast_description"],
+  navigation_overlaps_markers: m["image_export.warning.navigation_overlaps_markers_description"],
+  navigation_text_overflow: m["image_export.warning.navigation_text_overflow_description"],
+  navigation_not_enough_distinct: m["image_export.warning.navigation_not_enough_distinct_description"],
+  navigation_text_low_contrast: m["image_export.warning.navigation_text_low_contrast_description"],
+  navigation_symbol_low_contrast: m["image_export.warning.navigation_symbol_low_contrast_description"],
 };
 
 export function resolveExportWarningMessage(id: ExportWarningId): string {

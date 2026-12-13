@@ -25,6 +25,8 @@ import type { ElevatorBadgeObstacle } from "../renderers/elevatorBadgeLayout";
 import { hasAnyGlue } from "../selectors/colorFieldRegistry";
 import { buildSplitHostKeys, shiftMarkerIndexLabels } from "../../domain/selectors/mazeSelectors/markerLayout";
 import { MarkerIndexRenderer, type MarkerIndexRenderData } from "../renderers/MarkerIndexRenderer";
+import { NavigationRenderer, type NavigationRenderData } from "../renderers/NavigationRenderer";
+import { computeNavigationData } from "./navigationData";
 import { SeamCopyRenderer } from "../renderers/SeamCopyRenderer";
 import { buildSeamCopySources } from "./seamCopySources";
 import { FloorLabelRenderer, floorLabelPosition } from "../renderers/FloorLabelRenderer";
@@ -360,6 +362,7 @@ export class VectorByWallsRenderer {
   private readonly markers: WaypointsRenderer;
   /** Own instance, per `maze-web/CLAUDE.md`'s feature-renderer ownership rule (GitHub issue #471). */
   private readonly markerIndex: VariantPool<MarkerIndexRenderer>;
+  private readonly navigation: NavigationRenderer;
   /** Marker index plates and elevator badges carried over a glued face (GitHub issue #981). */
   private readonly seamCopies: SeamCopyRenderer;
   private readonly floorLabel: FloorLabelRenderer;
@@ -450,6 +453,7 @@ export class VectorByWallsRenderer {
     this.verticalConnections = new VariantPool(() => new VerticalConnectionRenderer(this.verticalContainer));
     this.markers = new WaypointsRenderer(this.markersContainer);
     this.markerIndex = new VariantPool(() => new MarkerIndexRenderer(this.markerIndexGapContainer, this.markerIndexBodyContainer));
+    this.navigation = new NavigationRenderer(this.markerIndexBodyContainer);
     this.floorLabel = new FloorLabelRenderer(this.floorLabelContainer);
     this.warningHighlight = new ExportWarningHighlight(this.warningHighlightContainer);
     // Inside the warning highlight container (shown with the renderer): above the boundary highlight, below the connector shapes.
@@ -863,6 +867,15 @@ export class VectorByWallsRenderer {
     }
     this.markerIndex.drawAll(markerIndexData.length, (renderer, variant) => (variant === null ? renderer.clear() : renderer.render(markerIndexData[variant])));
 
+    // Navigation markers (GitHub issue #1137) share the marker index layers; they are global, never per zone.
+    const navigation = computeNavigationData({
+      nodes: state.nodes, edges: state.edges, floorNodeById: nodeById, cfg, settings: global,
+      start: rawEndpoints.start, finish: rawEndpoints.finish, floorStart: start, floorFinish: finish, floorEdges: edges,
+      activeFloorIndex, teleportEdges: layout.teleportEdges, verticalMarkers: layout.verticalMarkers, verticalStyle,
+    });
+    const navigationData: NavigationRenderData | null = navigation ? { labels: navigation.labels, style: global.navigation, floorColor: global.floorColor } : null;
+    this.navigation.render(navigationData ?? { labels: [], style: global.navigation, floorColor: global.floorColor });
+
     // A vertical connection belongs to the cell of its node.
     variants.partition(layout.verticalMarkers, (marker) => cellOfNode(marker.fromNode));
     const verticalData: VerticalConnectionRenderData[] = [];
@@ -884,7 +897,7 @@ export class VectorByWallsRenderer {
     this.seamCopies.render(
       cfg,
       this.mazeContent.mask
-        ? verticalData.flatMap((vertical, variant) => buildSeamCopySources({ markerIndex: markerIndexData[variant] ?? null, vertical, waypoints: variant === 0 ? waypointData : null }))
+        ? verticalData.flatMap((vertical, variant) => buildSeamCopySources({ markerIndex: markerIndexData[variant] ?? null, navigation: variant === 0 ? navigationData : null, vertical, waypoints: variant === 0 ? waypointData : null }))
         : [],
     );
 
@@ -964,6 +977,7 @@ export class VectorByWallsRenderer {
     this.verticalConnections.destroy();
     this.markers.destroy();
     this.markerIndex.destroy();
+    this.navigation.destroy();
     this.seamCopies.destroy();
     this.floorLabel.destroy();
     this.coordinateWarning.destroy();

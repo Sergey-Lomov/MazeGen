@@ -21,7 +21,8 @@ import type { VerticalConnectionStyle } from "../../domain/renderers/types";
 import { buildMarkerIndexLabels, markerIndexPlateFootprint } from "../../domain/selectors/mazeSelectors/markerIndex";
 import type { TeleportGroup } from "../../domain/selectors/teleportGroups";
 import { getProjectTeleportGroups } from "./projectTeleportGroups";
-import { buildColorVisibility, visibleColor, type ColorVisibilityContext, type ColorVisibilityMaze } from "./colorFieldRegistry";
+import { buildColorVisibility, visibleColor, unownedColor, type ColorVisibilityContext, type ColorVisibilityMaze } from "./colorFieldRegistry";
+import type { ColorFieldKey } from "../colorFieldKeys";
 import { withLazyResolvedGroupOverrides } from "../../store/teleportGroupLinks";
 import { computeTeleportConnectorCoversOneWayWarning } from "./teleportOneWayCoverage";
 import { computeTeleportConnectorWarnings } from "./teleportConnectorWarnings";
@@ -39,6 +40,8 @@ import {
 import { computeMarkerExtensionHitsCorridorWarning } from "./exportCorridorWarnings";
 import { markersLookAlikeWarningOf, projectMarkerLooks } from "./exportMarkerLookAlike";
 import type { ExportWarning, ExportWarningId, WarningFloor } from "./exportWarnings";
+import { computeNavigationData } from "../imageExport/navigationData";
+import { effectiveNavigation } from "../../domain/selectors/mazeSelectors/navigationMarkers";
 
 /** The export warnings of one render mode as independent groups (GitHub issue #928). A group is a pure
  *  function of one floor's maze data (`WarningFloorEnv`) and of the settings fields it reads; it owns a fixed
@@ -222,6 +225,52 @@ function computeMarkerIndexStopLineWarning(
   return { id: "marker_index_covers_stop_line", key: "marker_index_covers_stop_line", nodes: Array.from(new Set(flagged)), edges: [] };
 }
 
+/** Navigation markers (GitHub issue #1137) on the displayed floor: labels overlapping a marker of their own node (highlighted), a marking that
+ *  runs out of distinct colors or shapes, and the label colors against their plate and the surface. Built by the function the renderers use. */
+function computeNavigationWarnings(env: WarningFloorEnv, settings: AnySettings, verticalStyle: VerticalConnectionStyle): ExportWarning[] {
+  if (settings.navigation.mode === "none") return [];
+  const project = env.project;
+  const data = computeNavigationData({
+    nodes: project?.nodes ?? env.unscopedNodes, edges: project?.edges ?? env.unscopedEdges, floorNodeById: env.nodeById, cfg: env.cfg, settings,
+    start: project ? project.start : env.start, finish: project ? project.finish : env.finish, floorStart: env.start, floorFinish: env.finish,
+    floorEdges: env.edges, activeFloorIndex: env.activeFloorIndex, teleportEdges: env.teleportEdges, verticalStyle,
+    verticalMarkers: buildVerticalConnectionMarkers(
+      env.nodeById, env.edges, env.cfg, selectNodeLevelResolver(env.unscopedNodes), env.activeFloorIndex,
+      selectVerticalPassagePairSet(env.unscopedEdges), env.unscopedEdges, settings.replaceTwoFloorElevatorsWithStairs,
+    ),
+  });
+  if (!data || data.labels.length === 0) return [];
+  const out: ExportWarning[] = [];
+  const nodes = data.labels.map((label) => label.nodeId);
+  if (data.overlapNodes.length > 0) out.push({ id: "navigation_overlaps_markers", key: "navigation_overlaps_markers", nodes: data.overlapNodes, edges: [] });
+  if (data.outOfSymbols) out.push({ id: "navigation_not_enough_distinct", key: "navigation_not_enough_distinct", nodes, edges: [] });
+  const colors = env.colors(settings);
+  const color = (key: ColorFieldKey) => visibleColor(colors, key);
+  pushContrastWarningEntries(out, "navigation_text_low_contrast", [{ foreground: color("navigationText"), background: color("navigationFill"), nodes }]);
+  const surface = color(colors.mode === "walls" ? "tilesFloor" : "corridorFill");
+  if (effectiveNavigation(settings.navigation).marking === "color") {
+    // Every color of the marking, as drawn, against the surface (one warning per color, the nodes that carry it).
+    const byColor = new Map<number, number[]>();
+    for (const label of data.labels) if (label.color !== undefined) (byColor.get(label.color) ?? byColor.set(label.color, []).get(label.color)!).push(label.nodeId);
+    pushContrastWarningEntries(out, "navigation_symbol_low_contrast", [...byColor].map(([value, ids]) => ({ foreground: unownedColor(value), background: surface, nodes: ids })));
+  } else {
+    pushContrastWarningEntries(out, "navigation_symbol_low_contrast", [{ foreground: color("navigationSymbol"), background: surface, nodes }]);
+  }
+  return out;
+}
+
+const NAVIGATION_IDS: readonly ExportWarningId[] = ["navigation_overlaps_markers", "navigation_not_enough_distinct", "navigation_text_low_contrast", "navigation_symbol_low_contrast"];
+
+const wallsNavigation = group<VectorByWallsSettings>("navigation", NAVIGATION_IDS, (env, s) => {
+  const resolved = withLazyResolvedGroupOverrides(s);
+  return computeNavigationWarnings(env, resolved, buildVerticalConnectionStyle(resolved, resolved.floorColor, resolved));
+});
+
+const corridorsNavigation = group<VectorByCorridorsSettings>("navigation", NAVIGATION_IDS, (env, s) => {
+  const resolved = withLazyResolvedGroupOverrides(s);
+  return computeNavigationWarnings(env, resolved, buildVerticalConnectionStyle(resolved, resolved.color));
+});
+
 // --- Groups shared by both modes ---
 
 const teleportMarkerInvisible = group("teleportMarkerInvisible", ["teleport_marker_invisible"], (env, s) => (
@@ -298,7 +347,7 @@ export const TEXT_OVERFLOW_GROUP = "textOverflow";
 
 const textOverflow = group(
   TEXT_OVERFLOW_GROUP,
-  ["marker_text_overflow", "elevator_badge_text_overflow", "marker_index_text_overflow", "teleport_badge_text_overflow", "floor_label_text_overflow"],
+  ["marker_text_overflow", "elevator_badge_text_overflow", "marker_index_text_overflow", "teleport_badge_text_overflow", "floor_label_text_overflow", "navigation_text_overflow"],
   (env, s) => collect((out) => pushTextOverflowWarnings(out, collectTextFitEntries(
     env.nodeById, env.edges, env.cfg, env.teleportEdges, s, env.start, env.finish, env.resolveNodeLevel,
     env.activeFloorIndex, { nodes: env.unscopedNodes, edges: env.unscopedEdges }, env.floorTitle, env.projectTeleportGroups(s),
@@ -473,7 +522,7 @@ export const WALLS_WARNING_GROUPS: readonly WarningGroup<VectorByWallsSettings>[
   teleportMarkerInvisible, teleportMergedWithoutConnectors, teleportGroupAmbiguous, teleportWaypointOverlap, markersLookAlike, waypointInvisible, wallsWaypointOpening, wallsTeleportConnectors,
   ...contrastGroups,
   wallsTeleportConnectorContrast, wallsSplitContrast, wallsElevatorBadges,
-  textOverflow, wallsMarkerIndexStopLine, elevatorIndistinguishable,
+  textOverflow, wallsMarkerIndexStopLine, elevatorIndistinguishable, wallsNavigation,
 ];
 
 // --- "Vector by corridors" ---
@@ -578,5 +627,5 @@ export const CORRIDORS_WARNING_GROUPS: readonly WarningGroup<VectorByCorridorsSe
   ...contrastGroups,
   corridorsMarkerExtension, corridorsCorridorColors, corridorsTeleportConnectorContrast, corridorsSplitContrast, corridorsSplitGapMayShrink,
   corridorsOneWayOverflow,
-  textOverflow, corridorsMarkerIndexStopLine, elevatorIndistinguishable,
+  textOverflow, corridorsMarkerIndexStopLine, elevatorIndistinguishable, corridorsNavigation,
 ];

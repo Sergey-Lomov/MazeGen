@@ -3,7 +3,7 @@ import type { NodeDto, EdgeDto } from "../wasm/types";
 import type { FieldConfig } from "../fieldConfig";
 import type { VectorByWallsSettings, VectorByCorridorsSettings, MarkerSettings } from "../store/storeTypes";
 import { canvas } from "../domain/colorTokens";
-import { DEFAULT_SHARED_STYLE_SOURCE, DEFAULT_VERTICAL_SETTINGS, DEFAULT_VERTICAL_DECORATIVE_SETTINGS, DEFAULT_VERTICAL_SHARED_STYLE, DEFAULT_MARKER_INDEX_SETTINGS, DEFAULT_FLOOR_LABEL_SETTINGS } from "../store/slices/imageExportSlice";
+import { DEFAULT_SHARED_STYLE_SOURCE, DEFAULT_VERTICAL_SETTINGS, DEFAULT_VERTICAL_DECORATIVE_SETTINGS, DEFAULT_VERTICAL_SHARED_STYLE, DEFAULT_MARKER_INDEX_SETTINGS, DEFAULT_NAVIGATION_SETTINGS, DEFAULT_FLOOR_LABEL_SETTINGS } from "../store/slices/imageExportSlice";
 import { DEFAULT_VECTOR_BY_WALLS_LINKS, DEFAULT_VECTOR_BY_CORRIDORS_LINKS } from "../store/slices/parameterLinksDefaults";
 import { fieldOf } from "./fieldConfigFixtures";
 import { bridgeSplitNodes, bridgeSplitEdges } from "./splitTopologyFixtures";
@@ -42,6 +42,7 @@ export function wallsSettings(overrides: Partial<VectorByWallsSettings> = {}): V
     ...DEFAULT_SHARED_STYLE_SOURCE,
     links: DEFAULT_VECTOR_BY_WALLS_LINKS,
     markerIndex: DEFAULT_MARKER_INDEX_SETTINGS,
+    navigation: DEFAULT_NAVIGATION_SETTINGS,
     floorLabel: DEFAULT_FLOOR_LABEL_SETTINGS,
     ...overrides,
   };
@@ -65,6 +66,7 @@ export function corridorsSettings(overrides: Partial<VectorByCorridorsSettings> 
     ...DEFAULT_SHARED_STYLE_SOURCE,
     links: DEFAULT_VECTOR_BY_CORRIDORS_LINKS,
     markerIndex: DEFAULT_MARKER_INDEX_SETTINGS,
+    navigation: DEFAULT_NAVIGATION_SETTINGS,
     floorLabel: DEFAULT_FLOOR_LABEL_SETTINGS,
     ...overrides,
   };

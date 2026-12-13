@@ -14,6 +14,7 @@ import type {
   WaypointOpeningSettings,
   DirectionIndicatorGeometry,
   MarkerIndexSettings,
+  NavigationSettings,
   MarkerLayoutSettingsFields,
   FloorLabelSettings,
   FloorLabelMode,
@@ -287,6 +288,33 @@ export const DEFAULT_MARKER_INDEX_SETTINGS: MarkerIndexSettings = {
   },
 };
 
+/** "Navigation" defaults (GitHub issue #1137) — off by default. Text markings sit on a 18 x 16 px plate in the marker index's
+ * yellow accent with dark text; color and symbol markings are 14 px wide and framed like the plate. */
+export const DEFAULT_NAVIGATION_SETTINGS: NavigationSettings = {
+  mode: "none",
+  indexing: "minimal",
+  coverage: "forks",
+  positioning: "adaptive",
+  marking: "color",
+  offset: -17,
+  backgroundShape: "rectangle",
+  width: 18,
+  height: 10,
+  cornerRadius: 0.03 * TILE_SIZE,
+  skew: DEFAULT_PLATE_SKEW,
+  gap: 2,
+  borderWidth: 0,
+  fillColor: 0x474747,
+  borderColor: DEFAULT_MAZE_RENDER_STYLE.wall.color,
+  textColor: DEFAULT_MAZE_RENDER_STYLE.floorColor,
+  textFont: DEFAULT_LABEL_FONT,
+  textSize: 8,
+  textMargin: DEFAULT_TEXT_MARGIN,
+  shape: "circle",
+  size: 7,
+  symbolColor: canvas.vertical.default,
+};
+
 /** "Vector by walls"-only — see `VerticalDecorativeFields`'s own doc comment. `verticalStyle`
  * defaults to `"abstract"` (not `"decorative"`) — a plain opening marker is the one style that's
  * also correct for a physical single-sheet two-floor build, per the issue's own rationale;
@@ -378,6 +406,7 @@ export const DEFAULT_VECTOR_BY_WALLS_SETTINGS: VectorByWallsSettings = propagate
     verticalDecorativeArrowSize: DEFAULT_VERTICAL_DECORATIVE_SETTINGS.decorativeStairsArrowSize,
     links: DEFAULT_VECTOR_BY_WALLS_LINKS,
     markerIndex: DEFAULT_MARKER_INDEX_SETTINGS,
+    navigation: DEFAULT_NAVIGATION_SETTINGS,
     ...DEFAULT_MARKER_LAYOUT,
   } as unknown as Record<string, unknown>,
   DEFAULT_VECTOR_BY_WALLS_LINKS,
@@ -442,6 +471,7 @@ export const DEFAULT_VECTOR_BY_CORRIDORS_SETTINGS: VectorByCorridorsSettings = p
     ...DEFAULT_VERTICAL_SHARED_STYLE,
     links: DEFAULT_VECTOR_BY_CORRIDORS_LINKS,
     markerIndex: DEFAULT_MARKER_INDEX_SETTINGS,
+    navigation: DEFAULT_NAVIGATION_SETTINGS,
     ...DEFAULT_MARKER_LAYOUT,
   } as unknown as Record<string, unknown>,
   DEFAULT_VECTOR_BY_CORRIDORS_LINKS,

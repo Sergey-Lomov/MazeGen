@@ -56,6 +56,13 @@ export type ExportWarningId =
   /** Both vector modes (GitHub issue #744) — a marker-index plate (border included) overlaps the
    *  stop line (wall tick) of a one-way vertical passage marker, so that end may read as two-way. */
   | "marker_index_covers_stop_line"
+  /** Both vector modes (GitHub issue #1137), navigation markers: a label overlaps a marker of its own node; minimal indexing with color or
+   *  symbol marking needs more distinct colors or shapes than exist; label text / symbol too close to its plate / the surface. */
+  | "navigation_overlaps_markers"
+  | "navigation_text_overflow"
+  | "navigation_not_enough_distinct"
+  | "navigation_text_low_contrast"
+  | "navigation_symbol_low_contrast"
   | "teleport_badge_text_overflow"
   | "floor_label_text_overflow"
   /** "Vector by corridors" only (GitHub issue #312) — the one-way chevron row's own settings

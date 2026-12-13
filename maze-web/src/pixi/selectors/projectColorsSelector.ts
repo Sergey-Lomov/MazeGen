@@ -38,6 +38,7 @@ type SectionKey =
   | "elevator"
   | "splits"
   | "marker_index"
+  | "navigation"
   | "floors"
   | "vertical"
   | "shared_style";
@@ -68,6 +69,10 @@ type RoleKey =
   | "accent"
   | "line"
   | "text"
+  | "plate_fill"
+  | "plate_border"
+  | "symbol_fill"
+  | "symbol_border"
   | "split_node";
 
 const sectionLabel: Record<SectionKey, () => string> = {
@@ -84,6 +89,7 @@ const sectionLabel: Record<SectionKey, () => string> = {
   elevator: m["color_picker.entry.section.elevator"],
   splits: m["image_export.vector_by_walls.section_splits"],
   marker_index: m["color_picker.entry.section.marker_index"],
+  navigation: m["image_export.navigation.section"],
   floors: m["image_export.floors.section"],
   vertical: m["color_picker.entry.section.vertical_shared_style"],
   shared_style: m["color_picker.entry.section.shared_style"],
@@ -115,6 +121,10 @@ const roleLabel: Record<Exclude<RoleKey, "split_node">, () => string> = {
   accent: m["color_picker.entry.role.accent"],
   line: m["color_picker.entry.role.line"],
   text: m["color_picker.entry.role.text"],
+  plate_fill: m["color_picker.entry.role.plate_fill"],
+  plate_border: m["color_picker.entry.role.plate_border"],
+  symbol_fill: m["color_picker.entry.role.symbol_fill"],
+  symbol_border: m["color_picker.entry.role.symbol_border"],
 };
 
 /** Localized "Section: …: Role" name from raw section keys + a role key. */
@@ -229,6 +239,11 @@ const STATIC_FIELDS = defineFields({
   markerIndexFill: [["marker_index"], "fill"],
   markerIndexText: [["marker_index"], "text"],
   markerIndexBorder: [["marker_index"], "border"],
+  navigationFill: [["navigation"], "plate_fill"],
+  navigationText: [["navigation"], "text"],
+  navigationBorder: [["navigation"], "plate_border"],
+  navigationSymbol: [["navigation"], "symbol_fill"],
+  navigationSymbolBorder: [["navigation"], "symbol_border"],
   floorLabelFill: [["floors"], "fill"],
   floorLabelBorder: [["floors"], "border"],
   floorLabelText: [["floors"], "text"],

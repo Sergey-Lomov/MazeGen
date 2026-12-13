@@ -270,7 +270,7 @@ color when no `teleport` edge; connector color when `teleportConnectorStyle === 
 colors without a cross-floor teleport; split slot `i` when `i >= slotCount`; per-group teleport
 overrides unless `teleportGroupCustomization`; vertical colors per two-way/one-way/elevator presence
 and `verticalStyle`; start/finish text when `textEnabled === false`; elevator floor-badge colors
-unless `elevatorBadges.enabled`; the marker-index section when the maze has no teleport / vertical passage / elevator edge (`markerIndexAvailable`, GitHub issue #730 — independent of coverage) or the layer is off, its border when
+unless `elevatorBadges.enabled`; the navigation colors (`navigationFill`/`navigationText`/`navigationBorder` for text marking, `navigationSymbol` for symbol marking, GitHub issue #1137; none while `navigation.mode` is `none`); the marker-index section when the maze has no teleport / vertical passage / elevator edge (`markerIndexAvailable`, GitHub issue #730 — independent of coverage) or the layer is off, its border when
 `borderColorFromMarker` is on.
 
 **Every consumer goes through the registry, and bypassing it does not compile:**

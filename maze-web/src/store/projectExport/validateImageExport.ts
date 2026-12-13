@@ -1,5 +1,5 @@
 import {
-  type MarkerSettings, type WaypointOpeningSettings, DirectionIndicatorGeometry, type MarkerAppearance, type BadgeSettings, type DecorativeLineStyle, type ElevatorBadgeSettings, type ElevatorBadgeLabelType, type ElevatorBadgePlacement, type ElevatorBadgeBacking, type MarkerIndexSettings, type VectorByWallsSettings, type VectorByCorridorsSettings, type TeleportSettingsFields, type VerticalSettingsFields, type VerticalDecorativeFields, type MarkerWidenShape, type PngExportSettings, type CutExportSettings, type CutLineSetting, type CutLineStyleFields, type CreaseExportStyle, type GlueTabStyle, type EdgeMarkerStyle, type EdgeMarkerOverride,
+  type MarkerSettings, type WaypointOpeningSettings, DirectionIndicatorGeometry, type MarkerAppearance, type BadgeSettings, type DecorativeLineStyle, type ElevatorBadgeSettings, type ElevatorBadgeLabelType, type ElevatorBadgePlacement, type ElevatorBadgeBacking, type MarkerIndexSettings, type NavigationSettings, type VectorByWallsSettings, type VectorByCorridorsSettings, type TeleportSettingsFields, type VerticalSettingsFields, type VerticalDecorativeFields, type MarkerWidenShape, type PngExportSettings, type CutExportSettings, type CutLineSetting, type CutLineStyleFields, type CreaseExportStyle, type GlueTabStyle, type EdgeMarkerStyle, type EdgeMarkerOverride,
   type PngExportOutputMode, type PngCanvasMode, type PrintDensity, type PaperSize, type PaperOrientation, type PrintAnchor,
   type DigitalExportSettings, type PrintExportSettings, type FloorLabelSettings, type FloorLabelAnchor, type TextHorizontalAlignment, FLOOR_LABEL_ANCHORS,
 } from "../storeTypes";
@@ -18,6 +18,7 @@ import type { ParamLink, ParamModifier, ColorModifier, ColorModel, ColorChannel,
 import { validateLinkGraph, linksMatchDefaults } from "../slices/parameterLinksEngine";
 import { VECTOR_BY_WALLS_PARAM_REGISTRY, VECTOR_BY_CORRIDORS_PARAM_REGISTRY, type VectorByWallsParamPath, type VectorByCorridorsParamPath } from "../parameterLinksRegistry";
 import { WAYPOINT_OPENING_MODES, type WaypointOpeningMode } from "../../domain/waypointOpeningMode";
+import { NAVIGATION_MODES, NAVIGATION_INDEXINGS, NAVIGATION_COVERAGES, NAVIGATION_POSITIONINGS, NAVIGATION_MARKINGS } from "../../domain/navigationOptions";
 import { MARKER_LAYOUT_MODES, type MarkerLayoutMode } from "../../domain/selectors/mazeSelectors/markerLayout";
 import { assertObject, assertArray, assertBoolRecord, optBool, optNumber, optEnum } from "../../validation/validatePrimitives";
 
@@ -386,6 +387,44 @@ export function validateMarkerIndexSettings(v: unknown, path: string, fallback: 
     borderWidthFromMarker: optBool(obj, "borderWidthFromMarker", fallback.borderWidthFromMarker),
     borderWidth: optNumber(obj, "borderWidth", fallback.borderWidth),
     coverage: validateMarkerIndexCoverage(obj.coverage, `${path}.coverage`, fallback.coverage),
+  };
+}
+
+/** `NavigationSettings` validation (GitHub issue #1137) — same lenient-recovery convention as `validateMarkerIndexSettings`.
+ * Color and symbol marking need minimal indexing, so a saved project holding them with continuous indexing falls back to `decimal`. */
+export function validateNavigationSettings(v: unknown, path: string, fallback: NavigationSettings): NavigationSettings {
+  if (v == null) return fallback;
+  let obj: Record<string, unknown> | null;
+  try {
+    obj = assertObject(v, path);
+  } catch {
+    return fallback;
+  }
+  const indexing = optEnum(obj, "indexing", NAVIGATION_INDEXINGS, fallback.indexing);
+  const marking = optEnum(obj, "marking", NAVIGATION_MARKINGS, fallback.marking);
+  return {
+    mode: optEnum(obj, "mode", NAVIGATION_MODES, fallback.mode),
+    indexing,
+    coverage: optEnum(obj, "coverage", NAVIGATION_COVERAGES, fallback.coverage),
+    positioning: optEnum(obj, "positioning", NAVIGATION_POSITIONINGS, fallback.positioning),
+    marking: (marking === "color" || marking === "symbol") && indexing !== "minimal" ? "decimal" : marking,
+    offset: optNumber(obj, "offset", fallback.offset),
+    backgroundShape: optEnum(obj, "backgroundShape", TEXT_PLATE_SHAPES, fallback.backgroundShape),
+    width: Math.min(MARKER_INDEX_WIDTH_RANGE.max, Math.max(MARKER_INDEX_WIDTH_RANGE.min, optNumber(obj, "width", fallback.width))),
+    height: Math.max(MARKER_INDEX_MIN_HEIGHT, optNumber(obj, "height", fallback.height)),
+    cornerRadius: Math.max(0, optNumber(obj, "cornerRadius", fallback.cornerRadius)),
+    skew: Math.min(PLATE_SKEW_RANGE.max, Math.max(PLATE_SKEW_RANGE.min, optNumber(obj, "skew", fallback.skew))),
+    gap: Math.max(0, optNumber(obj, "gap", fallback.gap)),
+    borderWidth: Math.max(0, optNumber(obj, "borderWidth", fallback.borderWidth)),
+    fillColor: optNumber(obj, "fillColor", fallback.fillColor),
+    borderColor: optNumber(obj, "borderColor", fallback.borderColor),
+    textColor: optNumber(obj, "textColor", fallback.textColor),
+    textFont: optLabelFont(obj, "textFont", fallback.textFont),
+    textSize: clampTextSize(optNumber(obj, "textSize", fallback.textSize)),
+    textMargin: readTextMargin(obj, fallback.textMargin),
+    shape: optMarkerShape(obj, "shape", fallback.shape),
+    size: Math.max(1, optNumber(obj, "size", fallback.size)),
+    symbolColor: optNumber(obj, "symbolColor", fallback.symbolColor),
   };
 }
 
@@ -783,6 +822,7 @@ export function validateVectorByWallsSettings(v: unknown, path: string, links: P
     verticalDecorativeArrowSize: optNumber(obj, "verticalDecorativeArrowSize", d.verticalDecorativeArrowSize),
     links,
     markerIndex: validateMarkerIndexSettings(obj.markerIndex, `${path}.markerIndex`, d.markerIndex),
+    navigation: validateNavigationSettings(obj.navigation, `${path}.navigation`, d.navigation),
     markerLayout: optMarkerLayout(obj, "markerLayout", d.markerLayout),
     markerScale: optNumber(obj, "markerScale", d.markerScale),
   };
@@ -994,6 +1034,7 @@ export function validateVectorByCorridorsSettings(v: unknown, path: string, link
     verticalArrowCornerStyle: optCornerStyle(obj, "verticalArrowCornerStyle", d.verticalArrowCornerStyle),
     links,
     markerIndex: validateMarkerIndexSettings(obj?.markerIndex, `${path}.markerIndex`, d.markerIndex),
+    navigation: validateNavigationSettings(obj?.navigation, `${path}.navigation`, d.navigation),
     markerLayout: optMarkerLayout(obj, "markerLayout", d.markerLayout),
     markerScale: optNumber(obj, "markerScale", d.markerScale),
   };

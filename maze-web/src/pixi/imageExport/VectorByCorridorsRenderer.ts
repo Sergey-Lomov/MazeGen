@@ -10,6 +10,8 @@ import type { ElevatorBadgeObstacle } from "../renderers/elevatorBadgeLayout";
 import { hasAnyGlue } from "../selectors/colorFieldRegistry";
 import { buildSplitHostKeys, buildGroupBridgeMarkers, shiftMarkerIndexLabels } from "../../domain/selectors/mazeSelectors/markerLayout";
 import { MarkerIndexRenderer, type MarkerIndexRenderData } from "../renderers/MarkerIndexRenderer";
+import { NavigationRenderer, type NavigationRenderData } from "../renderers/NavigationRenderer";
+import { computeNavigationData, corridorLineAnchors } from "./navigationData";
 import { SeamCopyRenderer } from "../renderers/SeamCopyRenderer";
 import { buildSeamCopySources } from "./seamCopySources";
 import { drawTrimMask } from "./seamTrim";
@@ -33,7 +35,7 @@ import { computeTopologyWarnings } from "../selectors/topologyWarnings";
 import type { NodeDto, EdgeDto } from "../../wasm/types";
 import { isHiddenSpecialMirror, type MarkerData, type Viewport, type TeleportEdge, type SplitPassage, type SplitSpecialShape, type VerticalConnectionMarker } from "../../domain/renderers/types";
 import { buildTeleportWidenMarkers, buildVerticalWidenMarkers, clipStrokeToConvexPolygon, computeDiagonalGapPatchGeometry, drawDiagonalConnectorRibbon, selectInwardJunctionWedge, type JunctionRay } from "./vectorByCorridorsGeometry";
-import { buildCorridorContour, buildCorridorContourInstances, traceCorridorContour, type CorridorShapeCache } from "./vectorByCorridorsContour";
+import { buildCorridorContour, buildCorridorContourInstances, traceCorridorContour, type CorridorShapeCache, type CorridorTargetCache } from "./vectorByCorridorsContour";
 import { buildCorridorLineTiles, traceCorridorLineTile } from "./vectorByCorridorsLineTiles";
 import { CorridorTileLayer, type CorridorTileInstance } from "./corridorTileLayer";
 import type { VectorByCorridorsSettings } from "../../store/storeTypes";
@@ -128,6 +130,7 @@ export class VectorByCorridorsRenderer implements ModeRenderer {
   private readonly seamTrimMasks: readonly { mask: Graphics; target: Container }[];
   private seamTrimInputs: { nodes: NodeDto[]; floorId: string; cfg: FieldConfig; topology: unknown } | null = null;
   private readonly markerIndex: VariantPool<MarkerIndexRenderer>;
+  private readonly navigation: NavigationRenderer;
   private readonly floorLabelContainer: Container;
   private readonly floorLabel: FloorLabelRenderer;
   private readonly warningHighlightContainer: Container;
@@ -182,6 +185,21 @@ export class VectorByCorridorsRenderer implements ModeRenderer {
 
   /** Inputs `corridorTiles` was last built from — see `updateCorridorTiles`. */
   private corridorTileInputs: { segments: CorridorSegment[]; signature: string } | null = null;
+  /** The navigation line anchors of the last build: label settings (offset, marking, ...) re-render without touching the geometry. */
+  private lineAnchorCache: { segments: CorridorSegment[]; cfg: FieldConfig; width: number; radius: number | undefined; anchors: Map<number, { x: number; y: number }> } | null = null;
+  private readonly targetCache: CorridorTargetCache = new Map();
+
+  private lineAnchors(nodes: Map<number, NodeDto>, segments: CorridorSegment[], cfg: FieldConfig, settings: VectorByCorridorsSettings): Map<number, { x: number; y: number }> {
+    const width = this.contourWidth(settings);
+    const radius = settings.junctionRadius;
+    const cache = this.lineAnchorCache;
+    if (cache && cache.segments === segments && cache.cfg === cfg && cache.width === width && cache.radius === radius) return cache.anchors;
+    if (this.targetCache.size > 4096) this.targetCache.clear();
+    const anchors = corridorLineAnchors(nodes.values(), segments, cfg, width, radius, this.targetCache);
+    this.lineAnchorCache = { segments, cfg, width, radius, anchors };
+    return anchors;
+  }
+
   /** Contour tile shapes by key, kept across rebuilds so an edit only builds shapes it hasn't seen. */
   private readonly contourShapeCache: CorridorShapeCache = new Map();
 
@@ -228,6 +246,7 @@ export class VectorByCorridorsRenderer implements ModeRenderer {
     this.markerIndexBodyContainer = new Container();
     container.addChild(this.markerIndexBodyContainer);
     this.markerIndex = new VariantPool(() => new MarkerIndexRenderer(this.markerIndexGapContainer, this.markerIndexBodyContainer));
+    this.navigation = new NavigationRenderer(this.markerIndexBodyContainer);
     this.seamCopies = new SeamCopyRenderer(container);
     this.seamTrimMasks = [this.markerIndexGapContainer, this.verticalContainer, this.markersContainer, this.markerIndexBodyContainer].map((target) => {
       const mask = new Graphics();
@@ -670,6 +689,19 @@ export class VectorByCorridorsRenderer implements ModeRenderer {
     }
     this.markerIndex.drawAll(markerIndexData.length, (renderer, variant) => (variant === null ? renderer.clear() : renderer.render(markerIndexData[variant])));
 
+    // Navigation markers (GitHub issue #1137) share the marker index layers; they are global, never per zone.
+    const navigation = computeNavigationData({
+      nodes: state.nodes, edges: state.edges, floorNodeById: nodeById, cfg, settings: settings,
+      start: rawEndpoints.start, finish: rawEndpoints.finish, floorStart: effStart, floorFinish: effFinish, floorEdges: edges,
+      activeFloorIndex, teleportEdges: layout.teleportEdges, verticalMarkers: layout.verticalMarkers, verticalStyle,
+      // Contour corridors do not always run through the cell center; the miter join and the legacy lines start at it.
+      lineAnchors: settings.navigation.mode !== "none" && settings.renderStyle === "contour" && settings.join !== "miter"
+        ? this.lineAnchors(nodeById, this.geometryCache.segments, cfg, settings)
+        : undefined,
+    });
+    const navigationData: NavigationRenderData | null = navigation ? { labels: navigation.labels, style: settings.navigation, floorColor: settings.color } : null;
+    this.navigation.render(navigationData ?? { labels: [], style: settings.navigation, floorColor: settings.color });
+
     // A vertical connection belongs to the cell of its node.
     const verticalData = variants.list.map((style, variant) => ({
       markers: verticalOf(variant),
@@ -684,7 +716,7 @@ export class VectorByCorridorsRenderer implements ModeRenderer {
     this.verticalConnections.drawAll(verticalData.length, (renderer, variant) => renderer.render(variant === null ? { ...verticalData[0], markers: [] } : verticalData[variant]));
     // A glued face cuts the plates and badges; what they lose is drawn on the other side (GitHub issue #981).
     const glued = this.updateSeamTrim(state, nodes);
-    this.seamCopies.render(cfg, glued ? verticalData.flatMap((vertical, variant) => buildSeamCopySources({ markerIndex: markerIndexData[variant] ?? null, vertical, waypoints: variant === 0 ? waypointData : null })) : []);
+    this.seamCopies.render(cfg, glued ? verticalData.flatMap((vertical, variant) => buildSeamCopySources({ markerIndex: markerIndexData[variant] ?? null, navigation: variant === 0 ? navigationData : null, vertical, waypoints: variant === 0 ? waypointData : null })) : []);
 
     this.floorLabel.render(
       settings.floorLabel,
@@ -1551,6 +1583,7 @@ export class VectorByCorridorsRenderer implements ModeRenderer {
     this.verticalConnections.destroy();
     this.verticalContainer.destroy();
     this.markerIndex.destroy();
+    this.navigation.destroy();
     this.seamCopies.destroy();
     for (const { mask } of this.seamTrimMasks) mask.destroy();
     this.floorLabel.destroy();

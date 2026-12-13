@@ -148,9 +148,10 @@ describe("LayoutGate (GitHub issue #717)", () => {
 });
 
 describe("schema-derived color visibility (GitHub issue #965)", () => {
-  it("every static field is derived from a schema path, except the two grid colors that keep their own rule", () => {
+  it("every static field is derived from a schema path, except the grid colors and the two navigation border entries, which keep their own rule", () => {
     const own = STATIC_COLOR_FIELD_KEYS.filter((key) => STATIC_FIELD_DEFS[key].path === undefined);
-    expect(own.sort()).toEqual(["bgGrid", "innerGrid"]);
+    // The two navigation border entries list one setting (`navigation.borderColor`) under the name of the marking that shows it, so neither carries a schema path.
+    expect(own.sort()).toEqual(["bgGrid", "innerGrid", "navigationBorder", "navigationSymbolBorder"]);
   });
 
   it("hides a walls-only field in Vector by corridors, whatever the settings say", () => {

@@ -20,6 +20,13 @@ const oneWayPatternIs = (pattern: string): ActivityRule => (_, s) => (s.oneWayPa
 const openingPatternIs = (kind: "startOpening" | "finishOpening", pattern: string): ActivityRule => (_, s) =>
   (s[kind]?.mode === "pointer" || s[kind]?.mode === "both") && (s[kind]?.pattern ?? "triangle") === pattern;
 
+/** The navigation markers (GitHub issue #1137) draw a color or symbol marking instead of a caption (needs minimal indexing). */
+const navigationShapeMarking = (n: ParamActivitySettings["navigation"]): boolean =>
+  n?.indexing === "minimal" && (n.marking === "color" || n.marking === "symbol");
+/** The text marking's plate is drawn (`backgroundShape` is not `none`). */
+const navigationPlate = (n: ParamActivitySettings["navigation"]): boolean => navigationOn(n) && !navigationShapeMarking(n) && n?.backgroundShape !== "none";
+const navigationOn = (n: ParamActivitySettings["navigation"]): boolean => n !== undefined && n.mode !== "none";
+
 export const R = {
   /** Size adaptation is offered only on fields whose cells differ in area (GitHub issue #819). */
   areaSpread: (c) => c.hasAreaSpread,
@@ -71,6 +78,20 @@ export const R = {
   elevatorBadgesOn: (_, s) => s.elevatorBadges?.enabled !== false,
   markerIndexSource: (c) => c.hasMarkerIndexSource,
   markerIndexOn: (_, s) => s.markerIndex?.enabled !== false,
+  /** Navigation markers (GitHub issue #1137): the mode switch gates the whole section. */
+  navigationOn: (_, s) => navigationOn(s.navigation),
+  navigationPlate: (_, s) => navigationPlate(s.navigation),
+  navigationPlateRounded: (_, s) => navigationPlate(s.navigation) && s.navigation?.backgroundShape !== "capsule",
+  navigationPlateSlanted: (_, s) => navigationPlate(s.navigation) && s.navigation?.backgroundShape === "parallelogram",
+  /** The gap ring frames a plate and every shape. */
+  navigationGap: (_, s) => navigationPlate(s.navigation) || (navigationOn(s.navigation) && navigationShapeMarking(s.navigation)),
+  /** The border frames a plate and a symbol; a color marking has none, every shape carries its own color. */
+  navigationBorder: (_, s) => navigationPlate(s.navigation) || (navigationOn(s.navigation) && s.navigation?.indexing === "minimal" && s.navigation.marking === "symbol"),
+  navigationText: (_, s) => navigationOn(s.navigation) && !navigationShapeMarking(s.navigation),
+  navigationOffset: (_, s) => navigationOn(s.navigation) && s.navigation?.positioning !== "center",
+  navigationShapeMarking: (_, s) => navigationOn(s.navigation) && navigationShapeMarking(s.navigation),
+  navigationColorMarking: (_, s) => navigationOn(s.navigation) && s.navigation?.indexing === "minimal" && s.navigation.marking === "color",
+  navigationSymbolMarking: (_, s) => navigationOn(s.navigation) && s.navigation?.indexing === "minimal" && s.navigation.marking === "symbol",
   multipleFloors: (c) => c.hasMultipleFloors,
   floorLabelOn: (_, s) => s.floorLabel?.enabled !== false,
   floorLabelIndexMode: (_, s) => s.floorLabel?.labelMode === "index",
