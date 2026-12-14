@@ -89,4 +89,21 @@ describe("navigation color marking contrast", () => {
   it("is silent while navigation is off", () => {
     expect(run(baseSettings({ floorColor: 0xffffff, navigation: { ...colorMarking(0xffffff), mode: "none" } }))).toEqual([]);
   });
+
+  describe("edge mode", () => {
+    // A fork 0 with three sides: the three generated colors are what the surface is checked against.
+    const forkNodes = [n(0, 2, 2), n(1, 3, 2), n(2, 1, 2), n(3, 2, 3)];
+    const forkEdges = [1, 2, 3].flatMap((i) => [basic(0, i), basic(i, 0)]);
+    const forkContext = {
+      resolveNodeLevel: selectNodeLevelResolver(forkNodes), unscopedNodeById: new Map(forkNodes.map((x) => [x.id, x])),
+      unscopedEdges: forkEdges, activeFloorIndex: 0, floorCount: 1,
+    };
+    const runEdge = (settings: VectorByWallsSettings) => computeVectorByWallsWarnings(forkNodes, forkEdges, squareCfg, settings, null, null, forkNodes, forkContext).filter((w) => w.id === ID);
+    const edgeMarking = (symbolColor: number) => ({ ...colorMarking(symbolColor), mode: "edge" as const });
+
+    it("warns about side colors too close to the floor and stays quiet otherwise", () => {
+      expect(runEdge(baseSettings({ floorColor: 0xffffff, navigation: edgeMarking(0xffffff) })).length).toBeGreaterThan(0);
+      expect(runEdge(baseSettings({ floorColor: 0x000000, navigation: edgeMarking(0xffffff) }))).toEqual([]);
+    });
+  });
 });

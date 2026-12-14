@@ -470,8 +470,11 @@ export const LINK_SCHEMA = {
   })),
 
   // ---- navigation markers (GitHub issue #1137)
-  ...prefixed("navigation", section(BOTH, { group: G.navigation, active: R.navigationOffset, update: "navigation" }, {
-    offset: f("number", "image_export.navigation.offset"),
+  ...prefixed("navigation", section(BOTH, { group: G.navigation, active: R.navigationNodeOffset, update: "navigation" }, {
+    nodeOffset: f("number", "image_export.navigation.node_offset"),
+  })),
+  ...prefixed("navigation", section(BOTH, { group: G.navigation, active: R.navigationEdgeOffset, update: "navigation" }, {
+    edgeOffset: f("number", "image_export.navigation.edge_offset"),
   })),
   ...prefixed("navigation", section(BOTH, { group: G.navigationCaption, active: R.navigationText, update: "navigation" }, {
     textSize: f("number", `${VW}.marker_text_size`),

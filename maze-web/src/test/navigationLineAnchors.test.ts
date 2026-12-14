@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
 import { buildCorridorSegments } from "../domain/selectors/mazeSelectors";
-import { buildNavigationLabels } from "../domain/selectors/mazeSelectors/navigationMarkers";
+import { buildNavigationLabels, type NavigationHosts } from "../domain/selectors/mazeSelectors/navigationMarkers";
 import { corridorLineAnchors } from "../pixi/imageExport/navigationData";
 import { corridorTileTargets, type CorridorTargetCache } from "../pixi/imageExport/vectorByCorridorsContour";
 import { buildNodePositions } from "../domain/splitNodeGeometry";
@@ -38,12 +38,12 @@ describe("corridor line anchors", () => {
 
   it("a label sits on the line unless a marker is hosted or the mode is the cell center", () => {
     // Node 2 is a bend, so only a pinned endpoint keeps it a navigation node.
-    const at = (s: NavigationSettings, hosts?: Map<number, { radius: number; gap: number }[]>) =>
+    const at = (s: NavigationSettings, hosts?: NavigationHosts) =>
       buildNavigationLabels(nodes, edges, cfg, s, { pinned: [2], hosts, lineAnchors: anchors }).all.find((l) => l.nodeId === 2)!;
     const c = centerOf(nodes[2]);
-    expect(at(style({ offset: 0 })).pos).toEqual([anchors.get(2)!.x, anchors.get(2)!.y]);
-    expect(at(style({ offset: 0, positioning: "center" })).pos).toEqual([c.x, c.y]);
-    const hosted = at(style({ offset: 0 }), new Map([[2, [{ radius: 5, gap: 0 }]]]));
+    expect(at(style({ nodeOffset: 0 })).pos).toEqual([anchors.get(2)!.x, anchors.get(2)!.y]);
+    expect(at(style({ nodeOffset: 0, positioning: "center" })).pos).toEqual([c.x, c.y]);
+    const hosted = at(style({ nodeOffset: 0 }), new Map([[2, [{ radius: 5, gap: 0, kind: "marker" as const, partners: [] }]]]));
     expect(hosted.pos).toEqual([c.x, c.y]);
   });
 
@@ -51,7 +51,7 @@ describe("corridor line anchors", () => {
     const splitNodes = [...nodes, node(4, 3, 1)];
     const splitEdges = [...edges, ...both(4, 3)];
     const fake = new Map([[2, { x: 1, y: 2 }], [4, { x: 3, y: 4 }]]);
-    const set = buildNavigationLabels(splitNodes, splitEdges, cfg, style({ offset: 0 }), { pinned: [2, 4], lineAnchors: fake });
+    const set = buildNavigationLabels(splitNodes, splitEdges, cfg, style({ nodeOffset: 0 }), { pinned: [2, 4], lineAnchors: fake });
     const hub = buildNodePositions(splitNodes, cfg, splitEdges.map(({ from, to }) => ({ from, to })));
     for (const id of [2, 4]) {
       const label = set.all.find((l) => l.nodeId === id)!;
@@ -80,7 +80,7 @@ describe("navigation structure cache", () => {
   it("is rebuilt when coverage, pinned endpoints or the nodes change, and reused otherwise", () => {
     const shown = (s: NavigationSettings, pinned: (number | null)[] = [], ns = nodes) =>
       buildNavigationLabels(ns, edges, cfg, s, { pinned }).all.map((l) => l.nodeId);
-    expect(shown(style())).toEqual(shown(style({ offset: 7 })));
+    expect(shown(style())).toEqual(shown(style({ nodeOffset: 7 })));
     expect(shown(style({ coverage: "forks" }))).toEqual([]);
     expect(shown(style(), [2])).toContain(2);
     expect(shown(style())).not.toContain(2);

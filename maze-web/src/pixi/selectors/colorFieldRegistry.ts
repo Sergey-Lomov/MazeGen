@@ -1,6 +1,7 @@
 import type { MazeState } from "../../store/storeTypes";
 import { resolveGroupOverrides } from "../../store/teleportGroupLinks";
 import { lazyOverlay } from "../../store/lazyOverlay";
+import { isMinimalIndexing } from "../../domain/navigationOptions";
 import { withResolvedEdgeMarkerFloors } from "../../store/edgeMarkerLinks";
 import type { VectorByWallsSettings, VectorByCorridorsSettings } from "../../store/imageExportTypes";
 import { splitSlotColor } from "../../domain/colorUtils";
@@ -130,7 +131,7 @@ const schemaField = (path: LinkPath, def: Omit<ColorFieldDef, "visible" | "path"
 /** `navigation.borderColor` listed under the role of the marking that shows it: the plate's border, or (`symbol`) the symbol's. */
 const navigationBorderField = (symbol: boolean): ColorFieldDef => {
   const base = schemaField("navigation.borderColor", { get: (s) => s.navigation.borderColor, set: (s, v) => { s.navigation.borderColor = v; } });
-  const isSymbol = (c: ColorVisibilityContext) => c.settings.navigation.indexing === "minimal" && c.settings.navigation.marking === "symbol";
+  const isSymbol = (c: ColorVisibilityContext) => isMinimalIndexing(c.settings.navigation) && c.settings.navigation.marking === "symbol";
   // No `path`: two fields share the row, so the one-to-one panel consistency check does not apply.
   return { get: base.get, set: base.set, visible: (c) => base.visible(c) && isSymbol(c) === symbol };
 };

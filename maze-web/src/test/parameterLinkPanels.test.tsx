@@ -187,6 +187,7 @@ const SETTING_VALUES: { [K in keyof ParamActivitySettings]-?: NonNullable<ParamA
     { mode: "node", indexing: "continuous", marking: "decimal", positioning: "center", backgroundShape: "parallelogram" },
     { mode: "node", indexing: "continuous", marking: "decimal", positioning: "center", backgroundShape: "capsule" },
     { mode: "node", indexing: "continuous", marking: "decimal", positioning: "center", backgroundShape: "none" },
+    { mode: "edge", indexing: "continuous", marking: "decimal", positioning: "offset", backgroundShape: "rectangle" },
   ],
   teleportArrowMode: ["none", "center", "periodic"],
   splitSpecialShapes: [true, false],

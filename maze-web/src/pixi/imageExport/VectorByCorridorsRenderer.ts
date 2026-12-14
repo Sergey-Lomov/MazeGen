@@ -12,6 +12,7 @@ import { buildSplitHostKeys, buildGroupBridgeMarkers, shiftMarkerIndexLabels } f
 import { MarkerIndexRenderer, type MarkerIndexRenderData } from "../renderers/MarkerIndexRenderer";
 import { NavigationRenderer, type NavigationRenderData } from "../renderers/NavigationRenderer";
 import { computeNavigationData, corridorLineAnchors } from "./navigationData";
+import { corridorsOneWayObstacles, alignmentMarkObstacles } from "./navigationObstacles";
 import { SeamCopyRenderer } from "../renderers/SeamCopyRenderer";
 import { buildSeamCopySources } from "./seamCopySources";
 import { drawTrimMask } from "./seamTrim";
@@ -694,6 +695,10 @@ export class VectorByCorridorsRenderer implements ModeRenderer {
       nodes: state.nodes, edges: state.edges, floorNodeById: nodeById, cfg, settings: settings,
       start: rawEndpoints.start, finish: rawEndpoints.finish, floorStart: effStart, floorFinish: effFinish, floorEdges: edges,
       activeFloorIndex, teleportEdges: layout.teleportEdges, verticalMarkers: layout.verticalMarkers, verticalStyle,
+      connectorLeaves: settings.navigation.mode === "edge" ? this.teleports.renderers.flatMap((renderer) => renderer.getConnectorLeaves()) : undefined,
+      edgeObstacles: settings.navigation.mode === "edge" && settings.navigation.positioning === "adaptive"
+        ? [...corridorsOneWayObstacles(this.geometryCache.segments, settings), ...alignmentMarkObstacles(state, "vector_by_corridors"), ...this.teleports.renderers.flatMap((renderer) => renderer.getConnectorObstacles())]
+        : undefined,
       // Contour corridors do not always run through the cell center; the miter join and the legacy lines start at it.
       lineAnchors: settings.navigation.mode !== "none" && settings.renderStyle === "contour" && settings.join !== "miter"
         ? this.lineAnchors(nodeById, this.geometryCache.segments, cfg, settings)

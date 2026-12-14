@@ -3,23 +3,24 @@ import type { LinkPath } from "../../store/parameterLinkSchema";
 import type { ColorField, ProjectColorEntry } from "../../pixi/selectors/projectColorsSelector";
 import type { NavigationMarking, NavigationSettings } from "../../store/storeTypes";
 import { indent, spacing, typography } from "../../styles/theme";
-import { LinkedColorRow, LinkedSelectRow, LinkedSliderRow } from "./LinkedRows";
+import { LinkedColorRow, LinkedSelectRow, LinkedSliderRow, LinkedToggleRow } from "./LinkedRows";
 import { sharedStyles } from "../../styles/shared";
 import { useGate } from "./LinkContext";
 import { TILE_SIZE } from "../../domain/constants";
 import { MARKER_INDEX_MIN_HEIGHT, MARKER_INDEX_WIDTH_RANGE } from "../../domain/renderConstants";
-import { NAVIGATION_COVERAGES, NAVIGATION_INDEXINGS, NAVIGATION_MARKINGS, NAVIGATION_MODES, NAVIGATION_POSITIONINGS } from "../../domain/navigationOptions";
+import { isMinimalIndexing, NAVIGATION_COVERAGES, NAVIGATION_INDEXINGS, NAVIGATION_MARKINGS, NAVIGATION_MODES, NAVIGATION_POSITIONINGS } from "../../domain/navigationOptions";
 import { Modal } from "../Modal";
 import { TextStyleRows, markerShapeSelectOptions } from "./MarkerFieldRows";
 import { LINKED_ROWS, TextPlateRows } from "./TextSettingsRows";
 import * as m from "~/paraglide/messages";
 
 
-const MODE_LABEL = { none: m["image_export.navigation.mode_none"], node: m["image_export.navigation.mode_node"] } as const;
+const MODE_LABEL = { none: m["image_export.navigation.mode_none"], node: m["image_export.navigation.mode_node"], edge: m["image_export.navigation.mode_edge"] } as const;
 const INDEXING_LABEL = { continuous: m["image_export.navigation.indexing_continuous"], minimal: m["image_export.navigation.indexing_minimal"] } as const;
 const COVERAGE_LABEL = { all: m["image_export.navigation.coverage_all"], forks: m["image_export.navigation.coverage_forks"] } as const;
 const POSITIONING_LABEL = { center: m["image_export.navigation.positioning_center"], offset: m["image_export.navigation.positioning_offset"], adaptive: m["image_export.navigation.positioning_adaptive"] } as const;
 const POSITIONING_INFO = { center: m["image_export.navigation.info_positioning_center"], offset: m["image_export.navigation.info_positioning_offset"], adaptive: m["image_export.navigation.info_positioning_adaptive"] } as const;
+const POSITIONING_INFO_EDGE = { center: m["image_export.navigation.info_positioning_edge_center"], offset: m["image_export.navigation.info_positioning_edge_offset"], adaptive: m["image_export.navigation.info_positioning_edge_adaptive"] } as const;
 const MARKING_LABEL: Record<NavigationMarking, () => string> = {
   decimal: m["image_export.navigation.marking_decimal"],
   hex: m["image_export.navigation.marking_hex"],
@@ -53,13 +54,17 @@ export function NavigationSection<P extends LinkPath>({ settings, onChange, link
   symbolBorderColorField: ColorField;
 }) {
   const [positioningInfoOpen, setPositioningInfoOpen] = React.useState(false);
+  const [uniqueInfoOpen, setUniqueInfoOpen] = React.useState(false);
   const on = useGate("navigationOn");
-  const offsetShown = useGate("navigationOffset");
+  const nodeOffsetShown = useGate("navigationNodeOffset");
+  const edgeOffsetShown = useGate("navigationEdgeOffset");
+  const nodeMode = useGate("navigationNode");
+  const edgeMode = useGate("navigationEdge");
   const textMarking = useGate("navigationText");
   const shapeMarking = useGate("navigationShapeMarking");
   const colorMarking = useGate("navigationColorMarking");
   const symbolMarking = useGate("navigationSymbolMarking");
-  const markings = NAVIGATION_MARKINGS.filter((marking) => settings.indexing === "minimal" || marking !== "color" && marking !== "symbol");
+  const markings = NAVIGATION_MARKINGS.filter((marking) => isMinimalIndexing(settings) || marking !== "color" && marking !== "symbol");
 
   return (
     <div style={styles.block}>
@@ -72,20 +77,24 @@ export function NavigationSection<P extends LinkPath>({ settings, onChange, link
       />
       {on && (
         <>
-          <LinkedSelectRow
-            label={m["image_export.navigation.indexing"]()}
-            value={settings.indexing}
-            options={NAVIGATION_INDEXINGS.map((value) => ({ value, label: INDEXING_LABEL[value]() }))}
-            onChange={(indexing) => onChange({ indexing })}
-            linkTarget={linkTargets.indexing}
-          />
-          <LinkedSelectRow
-            label={m["image_export.navigation.coverage"]()}
-            value={settings.coverage}
-            options={NAVIGATION_COVERAGES.map((value) => ({ value, label: COVERAGE_LABEL[value]() }))}
-            onChange={(coverage) => onChange({ coverage })}
-            linkTarget={linkTargets.coverage}
-          />
+          {nodeMode && (
+            <>
+              <LinkedSelectRow
+                label={m["image_export.navigation.indexing"]()}
+                value={settings.indexing}
+                options={NAVIGATION_INDEXINGS.map((value) => ({ value, label: INDEXING_LABEL[value]() }))}
+                onChange={(indexing) => onChange({ indexing })}
+                linkTarget={linkTargets.indexing}
+              />
+              <LinkedSelectRow
+                label={m["image_export.navigation.coverage"]()}
+                value={settings.coverage}
+                options={NAVIGATION_COVERAGES.map((value) => ({ value, label: COVERAGE_LABEL[value]() }))}
+                onChange={(coverage) => onChange({ coverage })}
+                linkTarget={linkTargets.coverage}
+              />
+            </>
+          )}
           <LinkedSelectRow
             label={m["image_export.navigation.positioning"]()}
             value={settings.positioning}
@@ -94,14 +103,33 @@ export function NavigationSection<P extends LinkPath>({ settings, onChange, link
             info={() => setPositioningInfoOpen(true)}
             linkTarget={linkTargets.positioning}
           />
-          {offsetShown && (
+          {nodeOffsetShown && (
             <LinkedSliderRow
               label={m["image_export.navigation.offset"]()}
-              value={settings.offset}
-              onChange={(offset) => onChange({ offset })}
+              value={settings.nodeOffset}
+              onChange={(nodeOffset) => onChange({ nodeOffset })}
               min={-20} max={20} step={1} preciseMin={-TILE_SIZE}
               format={(v) => String(Math.round(v))}
-              linkTarget={linkTargets.offset}
+              linkTarget={linkTargets.nodeOffset}
+            />
+          )}
+          {edgeOffsetShown && (
+            <LinkedSliderRow
+              label={m["image_export.navigation.offset"]()}
+              value={settings.edgeOffset}
+              onChange={(edgeOffset) => onChange({ edgeOffset })}
+              min={-20} max={20} step={1} preciseMin={-TILE_SIZE}
+              format={(v) => String(Math.round(v))}
+              linkTarget={linkTargets.edgeOffset}
+            />
+          )}
+          {edgeMode && (
+            <LinkedToggleRow
+              label={m["image_export.navigation.unique_markers"]()}
+              checked={settings.uniqueMarkers}
+              onChange={(uniqueMarkers) => onChange({ uniqueMarkers })}
+              info={() => setUniqueInfoOpen(true)}
+              linkTarget={linkTargets.uniqueMarkers}
             />
           )}
           <LinkedSelectRow
@@ -220,14 +248,19 @@ export function NavigationSection<P extends LinkPath>({ settings, onChange, link
           )}
         </>
       )}
+      {uniqueInfoOpen && (
+        <Modal title={m["image_export.navigation.unique_markers"]()} onClose={() => setUniqueInfoOpen(false)}>
+          <div style={styles.infoText}>{m["image_export.navigation.info_unique_markers"]()}</div>
+        </Modal>
+      )}
       {positioningInfoOpen && (
         <Modal title={m["image_export.navigation.positioning"]()} onClose={() => setPositioningInfoOpen(false)}>
           <div style={styles.info}>
-            <div style={styles.infoText}>{m["image_export.navigation.info_positioning"]()}</div>
+            <div style={styles.infoText}>{(nodeMode ? m["image_export.navigation.info_positioning"] : m["image_export.navigation.info_positioning_edge"])()}</div>
             {NAVIGATION_POSITIONINGS.map((value) => (
               <div key={value} style={styles.infoItem}>
                 <div style={typography.body}>{POSITIONING_LABEL[value]()}</div>
-                <div style={styles.infoText}>{POSITIONING_INFO[value]()}</div>
+                <div style={styles.infoText}>{(nodeMode ? POSITIONING_INFO : POSITIONING_INFO_EDGE)[value]()}</div>
               </div>
             ))}
           </div>

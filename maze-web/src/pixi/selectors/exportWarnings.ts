@@ -59,6 +59,8 @@ export type ExportWarningId =
   /** Both vector modes (GitHub issue #1137), navigation markers: a label overlaps a marker of its own node; minimal indexing with color or
    *  symbol marking needs more distinct colors or shapes than exist; label text / symbol too close to its plate / the surface. */
   | "navigation_overlaps_markers"
+  /** Both vector modes (GitHub issue #1138), edge navigation: a label on a side overlaps an edge alignment mark (a topology warning: the marks come from the glue topology). Highlights the label cells. */
+  | "navigation_overlaps_edge_markers"
   | "navigation_text_overflow"
   | "navigation_not_enough_distinct"
   | "navigation_text_low_contrast"

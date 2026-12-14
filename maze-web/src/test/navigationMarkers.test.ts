@@ -17,7 +17,7 @@ const both = (a: number, b: number): EdgeDto[] => [
   { from: b, to: a, kind: "basic" } as EdgeDto,
 ];
 // The tests pin their own geometry so they do not follow the defaults.
-const BASE: Partial<NavigationSettings> = { positioning: "center", indexing: "continuous", marking: "decimal", offset: 18, width: 18, height: 16, gap: 2, borderWidth: 1, size: 14 };
+const BASE: Partial<NavigationSettings> = { positioning: "center", indexing: "continuous", marking: "decimal", nodeOffset: 18, width: 18, height: 16, gap: 2, borderWidth: 1, size: 14 };
 const style = (patch: Partial<NavigationSettings> = {}): NavigationSettings => ({ ...DEFAULT_NAVIGATION_SETTINGS, mode: "node", ...BASE, ...patch });
 
 // Star: hub 0 with leaves 2 and 3 and a corridor 0-1-4-5 (1 and 4 are passages).
@@ -143,8 +143,8 @@ describe("navigation labels", () => {
   });
 
   it("the shift is the offset itself for offset positioning, zero for center", () => {
-    expect(navigationLabelShift(style({ offset: 7 }))).toBe(7);
-    expect(navigationLabelShift(style({ offset: -3 }))).toBe(-3);
+    expect(navigationLabelShift(style({ nodeOffset: 7 }))).toBe(7);
+    expect(navigationLabelShift(style({ nodeOffset: -3 }))).toBe(-3);
   });
 });
 
@@ -160,8 +160,8 @@ describe("validateNavigationSettings", () => {
   });
 
   it("keeps a negative offset and validates the plate shape", () => {
-    const v = validateNavigationSettings({ offset: -3, backgroundShape: "parallelogram" }, "p", DEFAULT_NAVIGATION_SETTINGS);
-    expect(v.offset).toBe(-3);
+    const v = validateNavigationSettings({ nodeOffset: -3, backgroundShape: "parallelogram" }, "p", DEFAULT_NAVIGATION_SETTINGS);
+    expect(v.nodeOffset).toBe(-3);
     expect(v.backgroundShape).toBe("parallelogram");
     expect(validateNavigationSettings({ backgroundShape: "blob" }, "p", DEFAULT_NAVIGATION_SETTINGS).backgroundShape).toBe(DEFAULT_NAVIGATION_SETTINGS.backgroundShape);
   });
@@ -189,24 +189,24 @@ describe("navigation overlap with the gap", () => {
       return navigationOverlaps(buildNavigationLabels(starNodes, starEdges, cfg, st, { hosts }).all, st, hosts, layout);
     };
     // The label's near edge is at offset - 8; the marker reaches radius.
-    expect(flagged(10, { offset: 18 })).toEqual([]);
-    expect(flagged(11, { offset: 18 })).toEqual([0]);
-    expect(flagged(10, { offset: 17 })).toEqual([0]);
-    expect(flagged(10, { offset: 18, gap: 1 })).toEqual([0]);
+    expect(flagged(10, { nodeOffset: 18 })).toEqual([]);
+    expect(flagged(11, { nodeOffset: 18 })).toEqual([0]);
+    expect(flagged(10, { nodeOffset: 17 })).toEqual([0]);
+    expect(flagged(10, { nodeOffset: 18, gap: 1 })).toEqual([0]);
   });
 
   it("ignores the marker's own gap: only fill and border can be covered", () => {
     const layout = { markerLayout: "auto" as const, markerScale: 1 };
     const flagged = (gap: number) => {
       const hosts = groupNavigationHosts([{ nodeId: 0, radius: 10, gap }]);
-      const st = style({ positioning: "offset", gap: 0, borderWidth: 0, height: 16, offset: 18 });
+      const st = style({ positioning: "offset", gap: 0, borderWidth: 0, height: 16, nodeOffset: 18 });
       return navigationOverlaps(buildNavigationLabels(starNodes, starEdges, cfg, st, { hosts }).all, st, hosts, layout);
     };
     // The label's near edge is at 10: it touches a 10 px marker, so a gap inside those 10 px leaves the marker body clear.
     expect(flagged(0)).toEqual([]);
     expect(flagged(3)).toEqual([]);
     const hosts = groupNavigationHosts([{ nodeId: 0, radius: 12, gap: 3 }]);
-    const st = style({ positioning: "offset", gap: 0, borderWidth: 0, height: 16, offset: 18 });
+    const st = style({ positioning: "offset", gap: 0, borderWidth: 0, height: 16, nodeOffset: 18 });
     expect(navigationOverlaps(buildNavigationLabels(starNodes, starEdges, cfg, st, { hosts }).all, st, hosts, layout)).toEqual([]);
     const body = groupNavigationHosts([{ nodeId: 0, radius: 12, gap: 1 }]);
     expect(navigationOverlaps(buildNavigationLabels(starNodes, starEdges, cfg, st, { hosts: body }).all, st, body, layout)).toEqual([0]);

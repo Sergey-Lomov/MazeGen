@@ -27,6 +27,7 @@ import { buildSplitHostKeys, shiftMarkerIndexLabels } from "../../domain/selecto
 import { MarkerIndexRenderer, type MarkerIndexRenderData } from "../renderers/MarkerIndexRenderer";
 import { NavigationRenderer, type NavigationRenderData } from "../renderers/NavigationRenderer";
 import { computeNavigationData } from "./navigationData";
+import { wallsOneWayObstacles, alignmentMarkObstacles } from "./navigationObstacles";
 import { SeamCopyRenderer } from "../renderers/SeamCopyRenderer";
 import { buildSeamCopySources } from "./seamCopySources";
 import { FloorLabelRenderer, floorLabelPosition } from "../renderers/FloorLabelRenderer";
@@ -872,6 +873,10 @@ export class VectorByWallsRenderer {
       nodes: state.nodes, edges: state.edges, floorNodeById: nodeById, cfg, settings: global,
       start: rawEndpoints.start, finish: rawEndpoints.finish, floorStart: start, floorFinish: finish, floorEdges: edges,
       activeFloorIndex, teleportEdges: layout.teleportEdges, verticalMarkers: layout.verticalMarkers, verticalStyle,
+      connectorLeaves: global.navigation.mode === "edge" ? this.teleports.renderers.flatMap((renderer) => renderer.getConnectorLeaves()) : undefined,
+      edgeObstacles: global.navigation.mode === "edge" && global.navigation.positioning === "adaptive"
+        ? [...wallsOneWayObstacles(nodes, edges, cfg, global), ...alignmentMarkObstacles(state, "vector_by_walls"), ...this.teleports.renderers.flatMap((renderer) => renderer.getConnectorObstacles())]
+        : undefined,
     });
     const navigationData: NavigationRenderData | null = navigation ? { labels: navigation.labels, style: global.navigation, floorColor: global.floorColor } : null;
     this.navigation.render(navigationData ?? { labels: [], style: global.navigation, floorColor: global.floorColor });

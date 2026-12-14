@@ -801,8 +801,9 @@ export interface MarkerIndexCoverage {
   elevator: boolean;
 }
 
-/** `"none"`: no navigation markers. `"node"`: a label on every node of the navigation graph. */
-export type NavigationMode = "none" | "node";
+/** `"none"`: no navigation markers. `"node"`: a label on every node of the navigation graph. `"edge"`: a label on every side of a fork
+ *  (a navigation-graph edge with a fork at an end), so a route can be written down as a sequence of sides. */
+export type NavigationMode = "none" | "node" | "edge";
 /** `"continuous"`: every displayed node has its own index. `"minimal"`: only the neighbors of a node differ, indices repeat elsewhere. */
 export type NavigationIndexing = "continuous" | "minimal";
 /** Which navigation nodes get a label: all of them, or the forks (three or more neighbors) only. */
@@ -826,9 +827,14 @@ export interface NavigationSettings extends TextStyleFields, TextPlateStyle {
   coverage: NavigationCoverage;
   positioning: NavigationPositioning;
   marking: NavigationMarking;
-  /** Vertical shift (px, positive down, may be negative; the slider offers -20..20) of the label from the node's center for
+  /** Node mode: vertical shift (px, positive down, may be negative; the slider offers -20..20) of the label from the node's center for
    *  `offset`/`adaptive` positioning. The only shift: nothing is derived from the markers. */
-  offset: number;
+  nodeOffset: number;
+  /** Edge mode: shift (px, may be negative; the slider offers -20..20) of a label along the cell edge its side crosses (down for a horizontal
+   *  edge, right for a vertical one) for `offset`/`adaptive` positioning. */
+  edgeOffset: number;
+  /** Edge mode: label the hops of a marker that is the only one in its cell. Off by default: such a marker needs no navigation. */
+  uniqueMarkers: boolean;
   /** Shape of the color marking (it has no border: every shape carries its own color). */
   shape: MarkerShape;
   /** Width of a color or symbol marking. */

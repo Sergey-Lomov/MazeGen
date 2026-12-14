@@ -63,6 +63,30 @@ export class TeleportRenderer {
     container.addChild(this.overlayLayer);
   }
 
+  /** The drawn connectors of the most recent draw as footprints: each polyline (a seam connector's partner half too) with the reach of its line
+   *  and floor-colored gap, which hide what lies under them. Empty when the connectors are not drawn. */
+  getConnectorObstacles(): { points: readonly number[]; reach: number }[] {
+    const reach = this.selectionStyle.connectorWidth / 2 + this.selectionStyle.connectorGapWidth;
+    return this.selectionConnectors.flatMap(({ routed }) => [{ points: routed.points, reach }, ...(routed.partnerPoints ? [{ points: routed.partnerPoints, reach }] : [])]);
+  }
+
+  /** The drawn line of each connector from either of its ends outward: the end's node, the node at the other end and the points (`[x0, y0, x1, y1, ...]`) starting at that end.
+   *  Empty for connectors that are not drawn or have no node ids. */
+  getConnectorLeaves(): { node: number; partner: number; points: number[] }[] {
+    const reversed = (points: readonly number[]): number[] => {
+      const out: number[] = [];
+      for (let i = points.length - 2; i >= 0; i -= 2) out.push(points[i], points[i + 1]);
+      return out;
+    };
+    return this.selectionConnectors.flatMap(({ edge, routed }) => {
+      if (edge.fromNode === undefined || edge.toNode === undefined) return [];
+      return [
+        { node: edge.fromNode, partner: edge.toNode, points: [...routed.points] },
+        { node: edge.toNode, partner: edge.fromNode, points: reversed(routed.partnerPoints ?? routed.points) },
+      ];
+    });
+  }
+
   /** Exact polylines from the most recent draw, for the non-exported edit overlay. */
   getConnectorPaths(): readonly ConnectorEditPath[] {
     return this.selectionConnectors.map(({ edge, routed }) => ({ edge, points: routed.unfolded?.points ?? routed.points, seam: routed.unfolded }));

@@ -5,7 +5,9 @@ import type { MarkerShape } from "../../renderers/types";
 import { glueColor, AUTO_COLOR_COUNT } from "../../glueColor";
 import { toLetters } from "../../renderers/indexLabel";
 import { getCellCenter } from "../../tessellationGeometry";
+import { isMinimalIndexing } from "../../navigationOptions";
 import { buildNodePositions } from "../../splitNodeGeometry";
+import { edgeForks, navigationSides, assignSideIndices, sideExits, sidePieces, placeOnOrbits, type SidePiece, type OrbitMarker } from "./navigationEdges";
 import { computeLayoutOffsets, HOST_EXTENT_CELL, MARKER_LAYOUT_SPACING, MIN_LAYOUT_SCALE } from "./markerLayout";
 
 /** Navigation markers (GitHub issue #1137) — a label on every node of the navigation graph (or on the
@@ -31,6 +33,18 @@ export interface NavigationGraph {
   nodes: number[];
   /** Neighboring navigation nodes, undirected. */
   neighbors: Map<number, Set<number>>;
+  /** Every corridor between two navigation nodes, one entry each: parallel corridors between the same pair stay separate
+   *  (`neighbors` merges them). Edge navigation labels these. */
+  links: NavigationLink[];
+}
+
+/** One corridor of the navigation graph: `path` lists the maze nodes from `from` to `to` (the folded passage nodes between), `hop` marks a
+ *  teleport / elevator / vertical edge (its ends are not next to each other). */
+export interface NavigationLink {
+  from: number;
+  to: number;
+  path: number[];
+  hop: boolean;
 }
 
 export function buildNavigationGraph(nodes: readonly NodeDto[], edges: readonly EdgeDto[], pinned: readonly (number | null)[] = []): NavigationGraph {
@@ -71,19 +85,33 @@ export function buildNavigationGraph(nodes: readonly NodeDto[], edges: readonly 
     (neighbors.get(b) ?? neighbors.set(b, new Set()).get(b)!).add(a);
   };
   const walked = new Set<number>();
+  const links: NavigationLink[] = [];
+  const linkKeys = new Set<string>();
+  const addLink = (path: number[], hop: boolean) => {
+    const ordered = path[0] <= path[path.length - 1] ? path : [...path].reverse();
+    const key = `${hop ? "h" : "b"}:${ordered.join(",")}`;
+    if (linkKeys.has(key)) return;
+    linkKeys.add(key);
+    links.push({ from: ordered[0], to: ordered[ordered.length - 1], path: ordered, hop });
+  };
   for (const j of junctions) {
     neighbors.set(j, neighbors.get(j) ?? new Set());
-    for (const first of [...out.get(j)!, ...hops.get(j)!]) {
+    for (const [first, hop] of [...[...out.get(j)!].map((n) => [n, false] as const), ...[...hops.get(j)!].map((n) => [n, true] as const)]) {
       let prev = j;
       let cur = first;
+      const path = [j];
       for (let guard = 0; isPassage(cur) && guard <= ids.size; guard++) {
         walked.add(cur);
+        path.push(cur);
         const next = [...out.get(cur)!].find((n) => n !== prev);
         if (next === undefined) break;
         prev = cur;
         cur = next;
       }
-      if (!isPassage(cur)) link(j, cur);
+      if (!isPassage(cur)) {
+        link(j, cur);
+        if (cur !== j) addLink([...path, cur], hop);
+      }
     }
   }
   // A ring without a junction keeps one anchor (the lowest id) so it is still a node of the graph.
@@ -101,7 +129,7 @@ export function buildNavigationGraph(nodes: readonly NodeDto[], edges: readonly 
     }
     neighbors.set(id, new Set());
   }
-  return { nodes: [...junctions, ...anchors].sort((a, b) => a - b), neighbors };
+  return { nodes: [...junctions, ...anchors].sort((a, b) => a - b), neighbors, links };
 }
 
 /** A fork: a navigation node with three or more neighbors. */
@@ -170,7 +198,7 @@ export function navigationIndexText(index: number, marking: NavigationSettings["
 
 /** The settings as they act: color and symbol marking need minimal indexing, with continuous indexing the marking is `decimal`. */
 export function effectiveNavigation(style: NavigationSettings): NavigationSettings {
-  return (style.marking === "color" || style.marking === "symbol") && style.indexing !== "minimal" ? { ...style, marking: "decimal" } : style;
+  return (style.marking === "color" || style.marking === "symbol") && !isMinimalIndexing(style) ? { ...style, marking: "decimal" } : style;
 }
 
 /** One marker footprint hosted by a node: what a navigation label has to keep clear of. */
@@ -180,12 +208,28 @@ export interface NavigationHostMarker {
   radius: number;
   /** The marker's own gap ring (px, part of `radius`). It is empty space, so a label over it covers nothing: absent means none. */
   gap?: number;
+  /** Edge navigation: what the marker is, which decides how the labels of a fork's hops sit on its orbit. Absent: `marker` (start / finish). */
+  kind?: "marker" | "teleport" | "vertical";
+
+  partners?: readonly number[];
+  /** Elevator: one marker for a fan of hops to several floors, which edge navigation labels once. */
+  fan?: boolean;
+  /** Teleport: the line of the drawn connector to each partner node, from this marker outward (`[x0, y0, x1, y1, ...]`). A hop label sits where it crosses the orbit. */
+  partnerPaths?: ReadonlyMap<number, readonly number[]>;
+  /** Elevator: where its floor badges stand, as offsets from the marker's center for a marker of the given (laid-out) radius. Edge navigation keeps the labels of the marker clear of them. */
+  badgeSpots?: (markerRadius: number) => readonly [number, number][];
 }
 
 /** One marker a node hosts, as the label checks see it. */
 export interface NavigationHost {
   radius: number;
   gap: number;
+  kind: "marker" | "teleport" | "vertical";
+  partners: readonly number[];
+  fan?: boolean;
+  /** Teleport: the line of the drawn connector to each partner node, from this marker outward (`[x0, y0, x1, y1, ...]`). A hop label sits where it crosses the orbit. */
+  partnerPaths?: ReadonlyMap<number, readonly number[]>;
+  badgeSpots?: (markerRadius: number) => readonly [number, number][];
 }
 
 /** Marker footprints per node: a node hosting several markers arranges them with the marker layout. */
@@ -195,7 +239,7 @@ export function groupNavigationHosts(markers: readonly NavigationHostMarker[]): 
   const hosts: NavigationHosts = new Map();
   for (const m of markers) {
     if (m.radius <= 0) continue;
-    (hosts.get(m.nodeId) ?? hosts.set(m.nodeId, []).get(m.nodeId)!).push({ radius: m.radius, gap: Math.min(Math.max(0, m.gap ?? 0), m.radius) });
+    (hosts.get(m.nodeId) ?? hosts.set(m.nodeId, []).get(m.nodeId)!).push({ radius: m.radius, gap: Math.min(Math.max(0, m.gap ?? 0), m.radius), kind: m.kind ?? "marker", partners: m.partners ?? [], badgeSpots: m.badgeSpots, fan: m.fan, partnerPaths: m.partnerPaths });
   }
   return hosts;
 }
@@ -207,12 +251,12 @@ export interface NavigationLayoutInput {
 
 /** Centers and radii of the markers of one host after the marker layout (GitHub issue #735). The layout slots have the whole
  *  footprint, but `r` is what a label can cover: fill and border, without the marker's own gap. */
-export function laidOutHostMarkers(hosts: readonly NavigationHost[], layout: NavigationLayoutInput): { x: number; y: number; r: number }[] {
+export function laidOutHostMarkers(hosts: readonly NavigationHost[], layout: NavigationLayoutInput): { x: number; y: number; r: number; orbit: number }[] {
   if (hosts.length === 0) return [];
   const scale = Math.max(hosts.length > 1 ? layout.markerScale : 1, MIN_LAYOUT_SCALE);
   const base = hosts.map((h) => h.radius * scale);
   const offsets = computeLayoutOffsets(base, layout.markerLayout, MARKER_LAYOUT_SPACING, HOST_EXTENT_CELL);
-  return hosts.map((h, i) => ({ x: offsets[i][0], y: offsets[i][1], r: (h.radius - h.gap) * scale }));
+  return hosts.map((h, i) => ({ x: offsets[i][0], y: offsets[i][1], r: (h.radius - h.gap) * scale, orbit: (h.radius - h.gap) * scale }));
 }
 
 /** Width and height of one label: the plate of a text marking, the symbol of a color or symbol marking. */
@@ -227,8 +271,13 @@ export interface NavigationLabel {
   /** The node's anchor before the positioning shift: the cell center, the hub point on a split tile, or (a node without a marker, in
    *  "Vector by corridors" contour style) the point the drawn corridor passes through. */
   anchor: [number, number];
-  /** Where the label is drawn (its center): the anchor, moved by the positioning mode. */
+  /** Where the label is drawn (its center): the anchor, moved by the positioning mode (node mode) or along its side (edge mode). */
   pos: [number, number];
+  /** Edge mode: the nodes whose hosted markers the label has to keep clear of, with their points (the label sits on a side, not on a
+   *  node). Absent in node mode: the label's own node. */
+  hostNodes?: { nodeId: number; anchor: [number, number] }[];
+  /** Edge mode: the label is of a hop (teleport / elevator / vertical passage) and sits on its marker's orbit. */
+  hop?: boolean;
   index: number;
   /** Text of a text marking; empty for color and symbol markings. */
   text: string;
@@ -254,13 +303,13 @@ function shiftsOffCenter(style: NavigationSettings, hosted: boolean): boolean {
   return style.positioning === "offset" || (style.positioning === "adaptive" && hosted);
 }
 
-/** Vertical shift of a label (px, positive down): `style.offset`, the one and only shift. */
+/** Vertical shift of a label (px, positive down): `style.nodeOffset`, the one and only shift. */
 export function navigationLabelShift(style: NavigationSettings): number {
-  return style.offset;
+  return style.nodeOffset;
 }
 
 /** What the labels depend on besides the positioning and marking: the graph, which nodes show, their indices and anchors. It is the
- *  costly part and unchanged while only the label look (offset, marking, plate, ...) is edited, so the last one is kept. */
+ *  costly part and unchanged while only the label look (offsets, marking, plate, ...) is edited, so the last one is kept. */
 interface NavigationStructure {
   nodeById: Map<number, NodeDto>;
   displayed: number[];
@@ -272,6 +321,133 @@ interface NavigationStructure {
 }
 let lastStructure: { nodes: readonly NodeDto[]; edges: readonly EdgeDto[]; cfg: FieldConfig; coverage: string; indexing: string; pinned: string; value: NavigationStructure } | null = null;
 
+/** The point of every node on its floor: the cell center, or the hub point on a split tile. */
+function nodePositionsOf(nodes: readonly NodeDto[], edges: readonly EdgeDto[], cfg: FieldConfig): Map<number, { x: number; y: number }> {
+  const positions = new Map<number, { x: number; y: number }>();
+  for (const level of new Set(nodes.map((n) => n.level ?? 0))) {
+    const floorNodes = nodes.filter((n) => (n.level ?? 0) === level);
+    const floorPositions = buildNodePositions(floorNodes, cfg, edges.filter((e) => e.kind !== "teleport").map(({ from, to }) => ({ from, to })));
+    for (const [id, p] of floorPositions) positions.set(id, p);
+  }
+  return positions;
+}
+
+/** The edge mode's counterpart of `NavigationStructure`: the sides of the forks, their indices and where each is drawn. */
+interface EdgeStructure {
+  pieces: SidePiece[];
+  index: number[];
+  distinct: number;
+}
+let lastEdgeStructure: { nodes: readonly NodeDto[]; edges: readonly EdgeDto[]; cfg: FieldConfig; pinned: string; hostsKey: string; value: EdgeStructure } | null = null;
+
+/** `hidden`: forks whose hop gets no label (their only marker is a unique one). `fans`: forks with an elevator, whose hops to the other floors
+ *  share one label: the elevator is one marker, so one label names it. */
+function edgeStructure(nodes: readonly NodeDto[], edges: readonly EdgeDto[], cfg: FieldConfig, pinned: readonly (number | null)[], hidden: ReadonlySet<number>, fans: ReadonlySet<number>): EdgeStructure {
+  const key = [[...hidden], [...fans]].map((ids) => ids.sort((a, b) => a - b).join(",")).join("|");
+  const pinnedKey = pinned.join(",");
+  const last = lastEdgeStructure;
+  if (last && last.nodes === nodes && last.edges === edges && last.cfg === cfg && last.pinned === pinnedKey && last.hostsKey === key) return last.value;
+  const nodeById = new Map(nodes.map((n) => [n.id, n]));
+  const graph = buildNavigationGraph(nodes, edges, pinned);
+  const forks = edgeForks(graph);
+  const sides = navigationSides(graph, forks, (id) => nodeById.get(id)?.level ?? 0);
+  const exits = sideExits(sides, edges);
+  const labelled = new Set<number>();
+  sides.forEach((side, i) => {
+    if (!side.hop) return;
+    for (const [k, end] of [side.from, side.to].entries()) {
+      if (!exits[i][k]) continue;
+      if (hidden.has(end) || (fans.has(end) && labelled.has(end))) exits[i][k] = false;
+      else labelled.add(end);
+    }
+  });
+  const index = assignSideIndices(sides, forks, exits);
+  const pieces = sidePieces(sides, forks, nodeById, nodePositionsOf(nodes, edges, cfg), cfg, exits);
+  const value = { pieces, index, distinct: new Set(pieces.map((piece) => index[piece.side])).size };
+  lastEdgeStructure = { nodes, edges, cfg, pinned: pinnedKey, hostsKey: key, value };
+  return value;
+}
+
+/** Distance from the point to the segment. */
+function segmentDistance(px: number, py: number, ax: number, ay: number, bx: number, by: number): number {
+  const [dx, dy] = [bx - ax, by - ay];
+  const length2 = dx * dx + dy * dy;
+  const t = length2 === 0 ? 0 : Math.max(0, Math.min(1, ((px - ax) * dx + (py - ay) * dy) / length2));
+  return Math.hypot(px - (ax + t * dx), py - (ay + t * dy));
+}
+
+/** Whether the segment touches the axis-aligned rectangle within `reach`: it crosses the rectangle, or the closest of the corners / end points is near enough. */
+function segmentNearRect(ax: number, ay: number, bx: number, by: number, left: number, top: number, right: number, bottom: number, reach: number): boolean {
+  const inside = (x: number, y: number) => x >= left && x <= right && y >= top && y <= bottom;
+  if (inside(ax, ay) || inside(bx, by)) return true;
+  const corners: [number, number][] = [[left, top], [right, top], [right, bottom], [left, bottom]];
+  if (corners.some(([x, y], i) => {
+    const [nx, ny] = corners[(i + 1) % 4];
+    return segmentsCross(ax, ay, bx, by, x, y, nx, ny);
+  })) return true;
+  return corners.some(([x, y]) => segmentDistance(x, y, ax, ay, bx, by) < reach)
+    || [[ax, ay], [bx, by]].some(([x, y]) => Math.hypot(x - Math.max(left, Math.min(x, right)), y - Math.max(top, Math.min(y, bottom))) < reach);
+}
+
+function segmentsCross(ax: number, ay: number, bx: number, by: number, cx: number, cy: number, dx: number, dy: number): boolean {
+  const side = (px: number, py: number, qx: number, qy: number, rx: number, ry: number) => Math.sign((qx - px) * (ry - py) - (qy - py) * (rx - px));
+  return side(ax, ay, bx, by, cx, cy) !== side(ax, ay, bx, by, dx, dy) && side(cx, cy, dx, dy, ax, ay) !== side(cx, cy, dx, dy, bx, by);
+}
+
+/** Whether a label of the style's size centered at `at` covers an obstacle, gap included. */
+function coversObstacle(at: readonly [number, number], w: number, h: number, obstacles: readonly NavigationObstacle[]): boolean {
+  return obstacles.some((o) => {
+    if ("points" in o) {
+      const [left, top, right, bottom] = [at[0] - w / 2, at[1] - h / 2, at[0] + w / 2, at[1] + h / 2];
+      for (let i = 0; i + 3 < o.points.length; i += 2) {
+        if (segmentNearRect(o.points[i], o.points[i + 1], o.points[i + 2], o.points[i + 3], left, top, right, bottom, o.reach)) return true;
+      }
+      return false;
+    }
+    const nearestX = Math.max(at[0] - w / 2, Math.min(o.x, at[0] + w / 2));
+    const nearestY = Math.max(at[1] - h / 2, Math.min(o.y, at[1] + h / 2));
+    return Math.hypot(o.x - nearestX, o.y - nearestY) < o.r;
+  });
+}
+
+/** Where the edge labels are drawn. A label of a basic side starts at its anchor on the cell edge, and `positioning` decides the shift by
+ *  `edgeOffset` along the edge: `center` never, `offset` always, `adaptive` only where the unshifted label covers an obstacle (a one-way
+ *  indicator, an edge alignment mark). A label of a hop sits on the orbit of its marker (see `placeOnOrbits`) and is never shifted. */
+function edgeLabelPositions(style: NavigationSettings, structure: EdgeStructure, options: { hosts?: NavigationHosts; layout?: NavigationLayoutInput; obstacles?: readonly NavigationObstacle[] }): [number, number][] {
+  const { pieces } = structure;
+  const { w, h } = navigationLabelFootprint(style);
+  const shiftAt = (at: readonly [number, number]): number => {
+    if (style.positioning === "center") return 0;
+    if (style.positioning === "offset") return style.edgeOffset;
+    return coversObstacle(at, w, h, options.obstacles ?? []) ? style.edgeOffset : 0;
+  };
+  const positions = pieces.map((piece): [number, number] => {
+    const shift = shiftAt(piece.anchor);
+    return [piece.anchor[0] + piece.dir[0] * shift, piece.anchor[1] + piece.dir[1] * shift];
+  });
+  const { hosts, layout } = options;
+  if (!hosts || !layout) return positions;
+  const markersOf = (nodeId: number): OrbitMarker[] => {
+    const nodeHosts = hosts.get(nodeId) ?? [];
+    return laidOutHostMarkers(nodeHosts, layout).map((m, i) => ({ x: m.x, y: m.y, orbit: m.orbit, kind: nodeHosts[i].kind, partners: nodeHosts[i].partners, paths: nodeHosts[i].partnerPaths, badges: nodeHosts[i].badgeSpots?.(m.orbit) ?? [] }));
+  };
+  return placeOnOrbits(pieces, positions, markersOf);
+}
+
+/** The label of index `i` with the marking's own look: text, color or shape. */
+function markedLabel(style: NavigationSettings, base: Pick<NavigationLabel, "nodeId" | "level" | "anchor" | "pos" | "hostNodes" | "hop">, i: number): NavigationLabel {
+  const label: NavigationLabel = { ...base, index: i, text: "" };
+  if (style.marking === "color") {
+    label.color = navigationIndexColor(i, style.symbolColor);
+    label.shape = style.shape;
+  } else if (style.marking === "symbol") {
+    label.shape = NAVIGATION_SYMBOL_SHAPES[i % NAVIGATION_SYMBOL_SHAPES.length];
+  } else {
+    label.text = navigationIndexText(i, style.marking);
+  }
+  return label;
+}
+
 function navigationStructure(nodes: readonly NodeDto[], edges: readonly EdgeDto[], cfg: FieldConfig, style: NavigationSettings, pinned: readonly (number | null)[]): NavigationStructure {
   const pinnedKey = pinned.join(",");
   const last = lastStructure;
@@ -281,12 +457,7 @@ function navigationStructure(nodes: readonly NodeDto[], edges: readonly EdgeDto[
   const displayed = navigationDisplayedNodes(graph, style.coverage)
     .sort((a, b) => ((levelOf.get(a) ?? 0) - (levelOf.get(b) ?? 0)) || a - b);
   const index = assignNavigationIndices(displayed, displayedNeighbors(graph, displayed), style.indexing);
-  const positions = new Map<number, { x: number; y: number }>();
-  for (const level of new Set(levelOf.values())) {
-    const floorNodes = nodes.filter((n) => (n.level ?? 0) === level);
-    const floorPositions = buildNodePositions(floorNodes, cfg, edges.filter((e) => e.kind !== "teleport").map(({ from, to }) => ({ from, to })));
-    for (const [id, p] of floorPositions) positions.set(id, p);
-  }
+  const positions = nodePositionsOf(nodes, edges, cfg);
   const tileCount = new Map<string, number>();
   const tileKey = (n: NodeDto) => `${n.level ?? 0}:${n.x}:${n.y}`;
   for (const n of nodes) tileCount.set(tileKey(n), (tileCount.get(tileKey(n)) ?? 0) + 1);
@@ -303,11 +474,24 @@ export function buildNavigationLabels(
   edges: readonly EdgeDto[],
   cfg: FieldConfig,
   rawStyle: NavigationSettings,
-  options: { pinned?: readonly (number | null)[]; hosts?: NavigationHosts; lineAnchors?: ReadonlyMap<number, { x: number; y: number }> } = {},
+  options: { pinned?: readonly (number | null)[]; hosts?: NavigationHosts; lineAnchors?: ReadonlyMap<number, { x: number; y: number }>; layout?: NavigationLayoutInput; obstacles?: readonly NavigationObstacle[] } = {},
 ): NavigationLabelSet {
   const style = effectiveNavigation(rawStyle);
-  const { nodeById, displayed, index, distinct, positions, splitNodes } = navigationStructure(nodes, edges, cfg, style, options.pinned ?? []);
   const available = style.marking === "color" ? NAVIGATION_COLOR_COUNT : style.marking === "symbol" ? NAVIGATION_SYMBOL_SHAPES.length : null;
+  if (style.mode === "edge") {
+    const hostsOf = [...(options.hosts ?? [])];
+    // A teleport joined to several exits (merged teleports of one cell) is never hidden.
+    const lonely = style.uniqueMarkers ? [] : hostsOf.filter(([, nodeHosts]) => nodeHosts.length === 1 && nodeHosts[0].kind !== "marker" && !(nodeHosts[0].kind === "teleport" && nodeHosts[0].partners.length > 1)).map(([id]) => id);
+    const fans = hostsOf.filter(([, nodeHosts]) => nodeHosts.some((host) => host.fan)).map(([id]) => id);
+    const structure = edgeStructure(nodes, edges, cfg, options.pinned ?? [], new Set(lonely), new Set(fans));
+    const { pieces, index, distinct } = structure;
+    const positions = edgeLabelPositions(style, structure, options);
+    const all = pieces.map((piece, i) => markedLabel(style, {
+      nodeId: piece.nodeId, level: piece.level, anchor: piece.anchor, pos: positions[i], hostNodes: piece.ends, hop: piece.hopTo !== undefined,
+    }, index[piece.side]));
+    return { all, distinct, available, displayed: [...new Set(pieces.map((piece) => piece.nodeId))] };
+  }
+  const { nodeById, displayed, index, distinct, positions, splitNodes } = navigationStructure(nodes, edges, cfg, style, options.pinned ?? []);
   const all: NavigationLabel[] = [];
   for (const id of displayed) {
     const node = nodeById.get(id);
@@ -319,18 +503,7 @@ export function buildNavigationLabels(
     const onLine = !hosted && style.positioning !== "center" && !splitNodes.has(id) ? options.lineAnchors?.get(id) : undefined;
     const anchor = onLine ?? positions.get(id) ?? getCellCenter(node.x, node.y, cfg);
     const dy = shiftsOffCenter(style, hosted) ? navigationLabelShift(style) : 0;
-    const label: NavigationLabel = {
-      nodeId: id, level: node.level ?? 0, anchor: [anchor.x, anchor.y], pos: [anchor.x, anchor.y + dy], index: i, text: "",
-    };
-    if (style.marking === "color") {
-      label.color = navigationIndexColor(i, style.symbolColor);
-      label.shape = style.shape;
-    } else if (style.marking === "symbol") {
-      label.shape = NAVIGATION_SYMBOL_SHAPES[i % NAVIGATION_SYMBOL_SHAPES.length];
-    } else {
-      label.text = navigationIndexText(i, style.marking);
-    }
-    all.push(label);
+    all.push(markedLabel(style, { nodeId: id, level: node.level ?? 0, anchor: [anchor.x, anchor.y], pos: [anchor.x, anchor.y + dy] }, i));
   }
   return { all, distinct, available, displayed };
 }
@@ -355,16 +528,29 @@ export function navigationOverlaps(labels: readonly NavigationLabel[], style: Na
   const { w, h } = navigationLabelFootprint(style);
   const flagged: number[] = [];
   for (const label of labels) {
-    const radii = hosts.get(label.nodeId);
-    if (!radii || radii.length === 0) continue;
-    const dx = label.pos[0] - label.anchor[0];
-    const dy = label.pos[1] - label.anchor[1];
-    const hit = laidOutHostMarkers(radii, layout).some((m) => {
-      const nearestX = Math.max(dx - w / 2, Math.min(m.x, dx + w / 2));
-      const nearestY = Math.max(dy - h / 2, Math.min(m.y, dy + h / 2));
-      return Math.hypot(m.x - nearestX, m.y - nearestY) < m.r;
+    const hit = (label.hostNodes ?? [{ nodeId: label.nodeId, anchor: label.anchor }]).some((host) => {
+      const radii = hosts.get(host.nodeId);
+      if (!radii || radii.length === 0) return false;
+      const dx = label.pos[0] - host.anchor[0];
+      const dy = label.pos[1] - host.anchor[1];
+      return laidOutHostMarkers(radii, layout).some((m) => {
+        const nearestX = Math.max(dx - w / 2, Math.min(m.x, dx + w / 2));
+        const nearestY = Math.max(dy - h / 2, Math.min(m.y, dy + h / 2));
+        return Math.hypot(m.x - nearestX, m.y - nearestY) < m.r;
+      });
     });
     if (hit) flagged.push(label.nodeId);
   }
   return flagged;
+}
+
+/** A footprint on the sheet that an edge navigation label has to keep clear of: a round edge marker such as a one-way indicator, or a drawn
+ *  line (a teleport connector: its polyline `points` as x, y pairs, `reach` = half its width plus its gap). */
+export type NavigationObstacle = { x: number; y: number; r: number } | { points: readonly number[]; reach: number };
+
+/** Nodes whose label, gap included, overlaps an edge marker (`NavigationObstacle`). */
+export function navigationObstacleOverlaps(labels: readonly NavigationLabel[], style: NavigationSettings, obstacles: readonly NavigationObstacle[]): number[] {
+  if (obstacles.length === 0) return [];
+  const { w, h } = navigationLabelFootprint(style);
+  return labels.filter((label) => coversObstacle(label.pos, w, h, obstacles)).map((label) => label.nodeId);
 }

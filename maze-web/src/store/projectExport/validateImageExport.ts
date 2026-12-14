@@ -18,7 +18,7 @@ import type { ParamLink, ParamModifier, ColorModifier, ColorModel, ColorChannel,
 import { validateLinkGraph, linksMatchDefaults } from "../slices/parameterLinksEngine";
 import { VECTOR_BY_WALLS_PARAM_REGISTRY, VECTOR_BY_CORRIDORS_PARAM_REGISTRY, type VectorByWallsParamPath, type VectorByCorridorsParamPath } from "../parameterLinksRegistry";
 import { WAYPOINT_OPENING_MODES, type WaypointOpeningMode } from "../../domain/waypointOpeningMode";
-import { NAVIGATION_MODES, NAVIGATION_INDEXINGS, NAVIGATION_COVERAGES, NAVIGATION_POSITIONINGS, NAVIGATION_MARKINGS } from "../../domain/navigationOptions";
+import { isMinimalIndexing, NAVIGATION_MODES, NAVIGATION_INDEXINGS, NAVIGATION_COVERAGES, NAVIGATION_POSITIONINGS, NAVIGATION_MARKINGS } from "../../domain/navigationOptions";
 import { MARKER_LAYOUT_MODES, type MarkerLayoutMode } from "../../domain/selectors/mazeSelectors/markerLayout";
 import { assertObject, assertArray, assertBoolRecord, optBool, optNumber, optEnum } from "../../validation/validatePrimitives";
 
@@ -402,13 +402,16 @@ export function validateNavigationSettings(v: unknown, path: string, fallback: N
   }
   const indexing = optEnum(obj, "indexing", NAVIGATION_INDEXINGS, fallback.indexing);
   const marking = optEnum(obj, "marking", NAVIGATION_MARKINGS, fallback.marking);
+  const mode = optEnum(obj, "mode", NAVIGATION_MODES, fallback.mode);
   return {
-    mode: optEnum(obj, "mode", NAVIGATION_MODES, fallback.mode),
+    mode,
     indexing,
     coverage: optEnum(obj, "coverage", NAVIGATION_COVERAGES, fallback.coverage),
     positioning: optEnum(obj, "positioning", NAVIGATION_POSITIONINGS, fallback.positioning),
-    marking: (marking === "color" || marking === "symbol") && indexing !== "minimal" ? "decimal" : marking,
-    offset: optNumber(obj, "offset", fallback.offset),
+    marking: (marking === "color" || marking === "symbol") && !isMinimalIndexing({ mode, indexing }) ? "decimal" : marking,
+    nodeOffset: optNumber(obj, "nodeOffset", fallback.nodeOffset),
+    edgeOffset: optNumber(obj, "edgeOffset", fallback.edgeOffset),
+    uniqueMarkers: optBool(obj, "uniqueMarkers", fallback.uniqueMarkers),
     backgroundShape: optEnum(obj, "backgroundShape", TEXT_PLATE_SHAPES, fallback.backgroundShape),
     width: Math.min(MARKER_INDEX_WIDTH_RANGE.max, Math.max(MARKER_INDEX_WIDTH_RANGE.min, optNumber(obj, "width", fallback.width))),
     height: Math.max(MARKER_INDEX_MIN_HEIGHT, optNumber(obj, "height", fallback.height)),

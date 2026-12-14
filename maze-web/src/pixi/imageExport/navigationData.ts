@@ -6,9 +6,10 @@ import { buildMazeMarkers } from "../../domain/selectors/mazeSelectors";
 import { markerFootprint } from "../../domain/selectors/mazeSelectors/markerLayout";
 import {
   buildNavigationLabels, groupNavigationHosts, navigationOverlaps, navigationRunsOutOfSymbols, effectiveNavigation,
-  type NavigationHostMarker, type NavigationLabel,
+  type NavigationHostMarker, type NavigationLabel, type NavigationObstacle,
 } from "../../domain/selectors/mazeSelectors/navigationMarkers";
 import { verticalMarkerFootprint, verticalMarkerGap } from "../renderers/VerticalConnectionRenderer";
+import { computeElevatorBadgePositions } from "../renderers/elevatorBadgeLayout";
 import { buildMarkerStyle } from "./exportStyleBuilders";
 import { corridorCellId, corridorTileTargets, type CorridorSegmentInput, type CorridorTargetCache } from "./vectorByCorridorsContour";
 import { getCellCenter } from "../../domain/tessellationGeometry";
@@ -39,6 +40,10 @@ export interface NavigationInput {
   verticalStyle: VerticalConnectionStyle;
   /** Where the corridor line crosses a node's cell, for a node that hosts no marker (see `corridorLineAnchors`). */
   lineAnchors?: ReadonlyMap<number, { x: number; y: number }>;
+  /** Edge navigation, adaptive positioning: the one-way indicators and edge alignment marks of the displayed floor a label moves clear of. */
+  edgeObstacles?: readonly NavigationObstacle[];
+  /** Edge navigation: the line of each drawn teleport connector from the marker of `node` toward `partner`; the label of that hop sits where the line crosses the marker's orbit. */
+  connectorLeaves?: readonly { node: number; partner: number; points: readonly number[] }[];
 }
 
 /** The point of each node's cell the drawn corridor passes through, for "Vector by corridors" in contour style: its lines are not
@@ -58,8 +63,21 @@ export interface NavigationData {
   labels: NavigationLabel[];
   /** Distinct colors or symbols are needed beyond what the marking offers. */
   outOfSymbols: boolean;
-  /** Nodes of the displayed floor whose label overlaps a marker hosted by the same node. */
+  /** Nodes of the displayed floor whose label overlaps a marker hosted by its node (edge mode: by an end of its side) or an edge marker. */
   overlapNodes: number[];
+}
+
+/** The offsets of an elevator's floor badges from its center for a marker laid out at `markerRadius`, where `baseRadius` is its size at the style:
+ *  the badges follow the marker's scale like in the renderer. */
+function elevatorBadgeSpots(style: VerticalConnectionStyle, marker: VerticalConnectionMarker, baseRadius: number): ((markerRadius: number) => [number, number][]) | undefined {
+  const badges = style.elevatorBadges;
+  const count = marker.targetFloorIndices?.length ?? 0;
+  if (!badges.enabled || marker.kind !== "elevator" || count === 0 || baseRadius <= 0) return undefined;
+  return (markerRadius) => {
+    const factor = markerRadius / baseRadius;
+    const badgeRadius = (badges.size / 2 + badges.borderWidth) * factor;
+    return computeElevatorBadgePositions(0, 0, markerRadius, count, badgeRadius, badges.distance * factor, badges.gap * factor, badges.placement, badges.evenDistribution, undefined, badges.startAngle).map((p): [number, number] => [p.x, p.y]);
+  };
 }
 
 /** Footprints of the markers a node hosts on the displayed floor (start/finish, teleport ends, vertical passages and elevators),
@@ -80,15 +98,31 @@ function hostMarkers(input: NavigationInput): NavigationHostMarker[] {
 
   const tm = settings.teleportMarker;
   const teleportRadius = tm.size / 2 + (tm.borderWidth ?? 0) + (tm.gapWidth ?? 0);
-  const seen = new Set<number>();
+  const teleports = new Map<number, NavigationHostMarker & { partners: number[]; partnerPaths: Map<number, readonly number[]> }>();
+  const pathOf = new Map((input.connectorLeaves ?? []).map((c) => [`${c.node}>${c.partner}`, c.points]));
   for (const edge of input.teleportEdges) {
-    for (const node of [edge.fromNode, edge.toNode]) {
-      if (node === undefined || (settings.teleportMergeMode && seen.has(node))) continue;
-      seen.add(node);
-      hosts.push({ nodeId: node, radius: teleportRadius, gap: tm.gapWidth ?? 0 });
+    for (const [node, partner] of [[edge.fromNode, edge.toNode], [edge.toNode, edge.fromNode]] as const) {
+      if (node === undefined) continue;
+      const merged = settings.teleportMergeMode ? teleports.get(node) : undefined;
+      if (merged) {
+        if (partner !== undefined) {
+          merged.partners.push(partner);
+          const path = pathOf.get(`${node}>${partner}`);
+          if (path) merged.partnerPaths.set(partner, path);
+        }
+        continue;
+      }
+      const path = partner === undefined ? undefined : pathOf.get(`${node}>${partner}`);
+      const host = { nodeId: node, radius: teleportRadius, gap: tm.gapWidth ?? 0, kind: "teleport" as const, partners: partner === undefined ? [] : [partner], partnerPaths: new Map<number, readonly number[]>(partner !== undefined && path ? [[partner, path]] : []) };
+      if (settings.teleportMergeMode) teleports.set(node, host);
+      hosts.push(host);
     }
   }
-  for (const marker of input.verticalMarkers) hosts.push({ nodeId: marker.fromNode, radius: verticalMarkerFootprint(input.verticalStyle, marker), gap: verticalMarkerGap(input.verticalStyle, marker) });
+  for (const marker of input.verticalMarkers) {
+    const radius = verticalMarkerFootprint(input.verticalStyle, marker);
+    const gap = verticalMarkerGap(input.verticalStyle, marker);
+    hosts.push({ nodeId: marker.fromNode, radius, gap, kind: "vertical", fan: marker.kind === "elevator", badgeSpots: elevatorBadgeSpots(input.verticalStyle, marker, radius - gap) });
+  }
   return hosts;
 }
 
@@ -99,11 +133,12 @@ export function computeNavigationData(input: NavigationInput): NavigationData | 
   if (style.mode === "none") return null;
   const layout = { markerLayout: input.settings.markerLayout, markerScale: input.settings.markerScale };
   const hosts = groupNavigationHosts(hostMarkers(input));
-  const set = buildNavigationLabels(input.nodes, input.edges, input.cfg, style, { pinned: [input.start, input.finish], hosts, lineAnchors: input.lineAnchors });
+  const set = buildNavigationLabels(input.nodes, input.edges, input.cfg, style, { pinned: [input.start, input.finish], hosts, lineAnchors: input.lineAnchors, layout, obstacles: input.edgeObstacles });
   const labels = set.all.filter((label) => label.level === input.activeFloorIndex);
   return {
     labels,
     outOfSymbols: navigationRunsOutOfSymbols(set),
-    overlapNodes: navigationOverlaps(labels, effectiveNavigation(style), hosts, layout),
+    // Edge labels of hops sit on their marker's orbit by design, and nothing else of theirs is checked against markers.
+    overlapNodes: style.mode === "edge" ? [] : navigationOverlaps(labels, effectiveNavigation(style), hosts, layout),
   };
 }

@@ -28,10 +28,10 @@ beforeEach(() => {
 afterAll(() => setTrackedMemoParanoid(false));
 
 describe("topology warning groups", () => {
-  it("declare disjoint ids, in the order glue tabs, edge marks, seam ambiguity", () => {
+  it("declare disjoint ids, in the order glue tabs, edge marks, navigation vs edge marks, seam ambiguity", () => {
     const ids = TOPOLOGY_WARNING_GROUPS.flatMap((group) => group.ids);
     expect(new Set(ids).size).toBe(ids.length);
-    expect(TOPOLOGY_WARNING_GROUPS.map((group) => group.name)).toEqual(["glueTabs", "edgeMarkers", "seamAmbiguity"]);
+    expect(TOPOLOGY_WARNING_GROUPS.map((group) => group.name)).toEqual(["glueTabs", "edgeMarkers", "navigationEdgeMarkers", "seamAmbiguity"]);
   });
 
   it("every emitted warning is declared by a group", () => {

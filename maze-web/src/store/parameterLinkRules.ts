@@ -1,5 +1,6 @@
 import type { ParamActivityContext, ParamActivitySettings } from "./parameterLinksActivity";
 import type { LinkMode } from "./parameterLinkSchema";
+import { isMinimalIndexing } from "../domain/navigationOptions";
 
 /** The activity rules of the linkable parameters (GitHub issue #927): when a field's control is shown in
  *  the settings panel, given the maze-derived flags and the panel's toggle/enum settings (GitHub issue
@@ -22,7 +23,7 @@ const openingPatternIs = (kind: "startOpening" | "finishOpening", pattern: strin
 
 /** The navigation markers (GitHub issue #1137) draw a color or symbol marking instead of a caption (needs minimal indexing). */
 const navigationShapeMarking = (n: ParamActivitySettings["navigation"]): boolean =>
-  n?.indexing === "minimal" && (n.marking === "color" || n.marking === "symbol");
+  n !== undefined && isMinimalIndexing(n) && (n.marking === "color" || n.marking === "symbol");
 /** The text marking's plate is drawn (`backgroundShape` is not `none`). */
 const navigationPlate = (n: ParamActivitySettings["navigation"]): boolean => navigationOn(n) && !navigationShapeMarking(n) && n?.backgroundShape !== "none";
 const navigationOn = (n: ParamActivitySettings["navigation"]): boolean => n !== undefined && n.mode !== "none";
@@ -86,13 +87,17 @@ export const R = {
   /** The gap ring frames a plate and every shape. */
   navigationGap: (_, s) => navigationPlate(s.navigation) || (navigationOn(s.navigation) && navigationShapeMarking(s.navigation)),
   /** The border frames a plate and a symbol; a color marking has none, every shape carries its own color. */
-  navigationBorder: (_, s) => navigationPlate(s.navigation) || (navigationOn(s.navigation) && s.navigation?.indexing === "minimal" && s.navigation.marking === "symbol"),
+  navigationBorder: (_, s) => navigationPlate(s.navigation) || (navigationOn(s.navigation) && navigationShapeMarking(s.navigation) && s.navigation?.marking === "symbol"),
   navigationText: (_, s) => navigationOn(s.navigation) && !navigationShapeMarking(s.navigation),
-  navigationOffset: (_, s) => navigationOn(s.navigation) && s.navigation?.positioning !== "center",
+  navigationNodeOffset: (_, s) => s.navigation?.mode === "node" && s.navigation.positioning !== "center",
+  navigationEdgeOffset: (_, s) => s.navigation?.mode === "edge" && s.navigation.positioning !== "center",
+  /** Node mode only: coverage and indexing are node settings. */
+  navigationNode: (_, s) => s.navigation?.mode === "node",
+  /** Edge mode only: the unique-markers switch. */
+  navigationEdge: (_, s) => s.navigation?.mode === "edge",
   navigationShapeMarking: (_, s) => navigationOn(s.navigation) && navigationShapeMarking(s.navigation),
-  navigationColorMarking: (_, s) => navigationOn(s.navigation) && s.navigation?.indexing === "minimal" && s.navigation.marking === "color",
-  navigationSymbolMarking: (_, s) => navigationOn(s.navigation) && s.navigation?.indexing === "minimal" && s.navigation.marking === "symbol",
-  multipleFloors: (c) => c.hasMultipleFloors,
+  navigationColorMarking: (_, s) => navigationOn(s.navigation) && navigationShapeMarking(s.navigation) && s.navigation?.marking === "color",
+  navigationSymbolMarking: (_, s) => navigationOn(s.navigation) && navigationShapeMarking(s.navigation) && s.navigation?.marking === "symbol",  multipleFloors: (c) => c.hasMultipleFloors,
   floorLabelOn: (_, s) => s.floorLabel?.enabled !== false,
   floorLabelIndexMode: (_, s) => s.floorLabel?.labelMode === "index",
   floorLabelBackground: (_, s) => s.floorLabel?.backgroundShape !== "none",
