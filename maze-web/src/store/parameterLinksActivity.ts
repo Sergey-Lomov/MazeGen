@@ -51,7 +51,7 @@ export interface ParamActivitySettings {
   edgeMarkers?: { mode: string };
   elevatorBadges?: { enabled: boolean; placement?: string; evenDistribution?: boolean };
   markerIndex?: { enabled: boolean; borderWidthFromMarker?: boolean; borderColorFromMarker?: boolean };
-  navigation?: { mode: string; indexing: string; marking: string; positioning: string; backgroundShape: TextPlateShape };
+  navigation?: { mode: string; indexing: string; marking: string; positioning: string; backgroundShape: TextPlateShape; paletteMode?: string; shapeLayout?: string };
   teleportArrowMode?: string;
   splitSpecialShapes?: boolean;
   startMarker?: { markerEnabled?: boolean; textEnabled?: boolean };

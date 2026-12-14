@@ -434,14 +434,24 @@ function edgeLabelPositions(style: NavigationSettings, structure: EdgeStructure,
   return placeOnOrbits(pieces, positions, markersOf);
 }
 
+/** The color of index `i` of the color marking: the user's pick in the manual palette, else the automatic one. */
+export function navigationColorOf(style: Pick<NavigationSettings, "paletteMode" | "manualColors" | "symbolColor">, i: number): number {
+  return (style.paletteMode === "manual" ? style.manualColors[i] : undefined) ?? navigationIndexColor(i, style.symbolColor);
+}
+
+/** The shape of index `i` of the symbol marking: the user's pick in the manual layout, else the automatic one. */
+export function navigationShapeOf(style: Pick<NavigationSettings, "shapeLayout" | "manualShapes">, i: number): MarkerShape {
+  return (style.shapeLayout === "manual" ? style.manualShapes[i] : undefined) ?? NAVIGATION_SYMBOL_SHAPES[i % NAVIGATION_SYMBOL_SHAPES.length];
+}
+
 /** The label of index `i` with the marking's own look: text, color or shape. */
 function markedLabel(style: NavigationSettings, base: Pick<NavigationLabel, "nodeId" | "level" | "anchor" | "pos" | "hostNodes" | "hop">, i: number): NavigationLabel {
   const label: NavigationLabel = { ...base, index: i, text: "" };
   if (style.marking === "color") {
-    label.color = navigationIndexColor(i, style.symbolColor);
+    label.color = navigationColorOf(style, i);
     label.shape = style.shape;
   } else if (style.marking === "symbol") {
-    label.shape = NAVIGATION_SYMBOL_SHAPES[i % NAVIGATION_SYMBOL_SHAPES.length];
+    label.shape = navigationShapeOf(style, i);
   } else {
     label.text = navigationIndexText(i, style.marking);
   }
@@ -477,11 +487,12 @@ export function buildNavigationLabels(
   options: { pinned?: readonly (number | null)[]; hosts?: NavigationHosts; lineAnchors?: ReadonlyMap<number, { x: number; y: number }>; layout?: NavigationLayoutInput; obstacles?: readonly NavigationObstacle[] } = {},
 ): NavigationLabelSet {
   const style = effectiveNavigation(rawStyle);
-  const available = style.marking === "color" ? NAVIGATION_COLOR_COUNT : style.marking === "symbol" ? NAVIGATION_SYMBOL_SHAPES.length : null;
+  // A manual palette or layout has a slot per index in use, so it never runs out; clashes between the picks are warned about separately.
+  const available = style.marking === "color" ? (style.paletteMode === "manual" ? null : NAVIGATION_COLOR_COUNT) : style.marking === "symbol" ? (style.shapeLayout === "manual" ? null : NAVIGATION_SYMBOL_SHAPES.length) : null;
   if (style.mode === "edge") {
     const hostsOf = [...(options.hosts ?? [])];
     // A teleport joined to several exits (merged teleports of one cell) is never hidden.
-    const lonely = style.uniqueMarkers ? [] : hostsOf.filter(([, nodeHosts]) => nodeHosts.length === 1 && nodeHosts[0].kind !== "marker" && !(nodeHosts[0].kind === "teleport" && nodeHosts[0].partners.length > 1)).map(([id]) => id);
+    const lonely = style.ignoreUniqueMarkers ? hostsOf.filter(([, nodeHosts]) => nodeHosts.length === 1 && nodeHosts[0].kind !== "marker" && !(nodeHosts[0].kind === "teleport" && nodeHosts[0].partners.length > 1)).map(([id]) => id) : [];
     const fans = hostsOf.filter(([, nodeHosts]) => nodeHosts.some((host) => host.fan)).map(([id]) => id);
     const structure = edgeStructure(nodes, edges, cfg, options.pinned ?? [], new Set(lonely), new Set(fans));
     const { pieces, index, distinct } = structure;

@@ -40,8 +40,10 @@ import {
 import { computeMarkerExtensionHitsCorridorWarning } from "./exportCorridorWarnings";
 import { markersLookAlikeWarningOf, projectMarkerLooks } from "./exportMarkerLookAlike";
 import type { ExportWarning, ExportWarningId, WarningFloor } from "./exportWarnings";
-import { computeNavigationData } from "../imageExport/navigationData";
-import { effectiveNavigation } from "../../domain/selectors/mazeSelectors/navigationMarkers";
+import { computeNavigationData, type NavigationData } from "../imageExport/navigationData";
+import { effectiveNavigation, navigationColorOf, navigationShapeOf } from "../../domain/selectors/mazeSelectors/navigationMarkers";
+import { hasLowContrast } from "../colorContrast";
+import { navigationManualKey } from "../colorFieldKeys";
 
 /** The export warnings of one render mode as independent groups (GitHub issue #928). A group is a pure
  *  function of one floor's maze data (`WarningFloorEnv`) and of the settings fields it reads; it owns a fixed
@@ -228,22 +230,13 @@ function computeMarkerIndexStopLineWarning(
 /** Navigation markers (GitHub issue #1137) on the displayed floor: labels overlapping a marker of their own node (highlighted), a marking that
  *  runs out of distinct colors or shapes, and the label colors against their plate and the surface. Built by the function the renderers use. */
 function computeNavigationWarnings(env: WarningFloorEnv, settings: AnySettings, verticalStyle: VerticalConnectionStyle): ExportWarning[] {
-  if (settings.navigation.mode === "none") return [];
-  const project = env.project;
-  const data = computeNavigationData({
-    nodes: project?.nodes ?? env.unscopedNodes, edges: project?.edges ?? env.unscopedEdges, floorNodeById: env.nodeById, cfg: env.cfg, settings,
-    start: project ? project.start : env.start, finish: project ? project.finish : env.finish, floorStart: env.start, floorFinish: env.finish,
-    floorEdges: env.edges, activeFloorIndex: env.activeFloorIndex, teleportEdges: env.teleportEdges, verticalStyle,
-    verticalMarkers: buildVerticalConnectionMarkers(
-      env.nodeById, env.edges, env.cfg, selectNodeLevelResolver(env.unscopedNodes), env.activeFloorIndex,
-      selectVerticalPassagePairSet(env.unscopedEdges), env.unscopedEdges, settings.replaceTwoFloorElevatorsWithStairs,
-    ),
-  });
+  const data = navigationDataOf(env, settings, verticalStyle);
   if (!data || data.labels.length === 0) return [];
   const out: ExportWarning[] = [];
   const nodes = data.labels.map((label) => label.nodeId);
   if (data.overlapNodes.length > 0) out.push({ id: "navigation_overlaps_markers", key: "navigation_overlaps_markers", nodes: data.overlapNodes, edges: [] });
   if (data.outOfSymbols) out.push({ id: "navigation_not_enough_distinct", key: "navigation_not_enough_distinct", nodes, edges: [] });
+  pushManualPaletteWarnings(out, effectiveNavigation(settings.navigation), data);
   const colors = env.colors(settings);
   const color = (key: ColorFieldKey) => visibleColor(colors, key);
   pushContrastWarningEntries(out, "navigation_text_low_contrast", [{ foreground: color("navigationText"), background: color("navigationFill"), nodes }]);
@@ -259,7 +252,66 @@ function computeNavigationWarnings(env: WarningFloorEnv, settings: AnySettings, 
   return out;
 }
 
-const NAVIGATION_IDS: readonly ExportWarningId[] = ["navigation_overlaps_markers", "navigation_not_enough_distinct", "navigation_text_low_contrast", "navigation_symbol_low_contrast"];
+/** Manual palette (GitHub issue #1139): the picked colors of the indices in use must differ (`hasLowContrast`, the shared color
+ *  similarity check) and the picked shapes must be pairwise different. Each warning highlights the nodes whose index clashes. */
+function pushManualPaletteWarnings(out: ExportWarning[], style: ReturnType<typeof effectiveNavigation>, data: NavigationData): void {
+  if (!(style.marking === "color" ? style.paletteMode === "manual" : style.marking === "symbol" && style.shapeLayout === "manual")) return;
+  const used = [...new Set(data.labels.map((label) => label.index))].sort((a, b) => a - b);
+  const clashing = new Set<number>();
+  let first: [number, number] | undefined;
+  const value = (index: number) => (style.marking === "color" ? navigationColorOf(style, index) : navigationShapeOf(style, index));
+  for (let a = 0; a < used.length; a++) {
+    for (let b = a + 1; b < used.length; b++) {
+      const same = style.marking === "color"
+        ? hasLowContrast(value(used[a]) as number, value(used[b]) as number)
+        : value(used[a]) === value(used[b]);
+      if (same) { clashing.add(used[a]); clashing.add(used[b]); first ??= [used[a], used[b]]; }
+    }
+  }
+  if (!first) return;
+  const nodes = data.labels.filter((label) => clashing.has(label.index)).map((label) => label.nodeId);
+  if (style.marking !== "color") {
+    out.push({ id: "navigation_manual_shapes_equal", key: "navigation_manual_shapes_equal", nodes, edges: [] });
+    return;
+  }
+  // One warning for the palette; each clashing slot's picker shows it, like the split colors against each other.
+  out.push({
+    id: "navigation_manual_colors_low_contrast", key: "navigation_manual_colors_low_contrast", nodes, edges: [],
+    colorValues: [value(first[0]) as number, value(first[1]) as number],
+    colorFields: [navigationManualKey(first[0]), navigationManualKey(first[1])],
+    fields: [...clashing].map(navigationManualKey),
+  });
+}
+
+/** The navigation labels of the displayed floor, as the renderers build them; `null` while navigation is off. */
+function navigationDataOf(env: WarningFloorEnv, settings: AnySettings, verticalStyle: VerticalConnectionStyle): NavigationData | null {
+  if (settings.navigation.mode === "none") return null;
+  const project = env.project;
+  return computeNavigationData({
+    nodes: project?.nodes ?? env.unscopedNodes, edges: project?.edges ?? env.unscopedEdges, floorNodeById: env.nodeById, cfg: env.cfg, settings,
+    start: project ? project.start : env.start, finish: project ? project.finish : env.finish, floorStart: env.start, floorFinish: env.finish,
+    floorEdges: env.edges, activeFloorIndex: env.activeFloorIndex, teleportEdges: env.teleportEdges, verticalStyle,
+    verticalMarkers: buildVerticalConnectionMarkers(
+      env.nodeById, env.edges, env.cfg, selectNodeLevelResolver(env.unscopedNodes), env.activeFloorIndex,
+      selectVerticalPassagePairSet(env.unscopedEdges), env.unscopedEdges, settings.replaceTwoFloorElevatorsWithStairs,
+    ),
+  });
+}
+
+/** How many distinct indices the navigation of this floor's pass uses: the number of slots a manual palette shows (GitHub issue #1139). */
+export function computeNavigationDistinct(env: WarningFloorEnv, settings: AnySettings): number {
+  if (env.mode === "walls") {
+    const resolved = withLazyResolvedGroupOverrides(settings as VectorByWallsSettings);
+    return navigationDataOf(env, resolved, buildVerticalConnectionStyle(resolved, resolved.floorColor, resolved))?.distinct ?? 0;
+  }
+  const resolved = withLazyResolvedGroupOverrides(settings as VectorByCorridorsSettings);
+  return navigationDataOf(env, resolved, buildVerticalConnectionStyle(resolved, resolved.color))?.distinct ?? 0;
+}
+
+const NAVIGATION_IDS: readonly ExportWarningId[] = [
+  "navigation_overlaps_markers", "navigation_not_enough_distinct", "navigation_manual_colors_low_contrast", "navigation_manual_shapes_equal",
+  "navigation_text_low_contrast", "navigation_symbol_low_contrast",
+];
 
 const wallsNavigation = group<VectorByWallsSettings>("navigation", NAVIGATION_IDS, (env, s) => {
   const resolved = withLazyResolvedGroupOverrides(s);

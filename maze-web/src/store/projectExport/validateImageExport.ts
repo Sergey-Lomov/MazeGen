@@ -18,7 +18,7 @@ import type { ParamLink, ParamModifier, ColorModifier, ColorModel, ColorChannel,
 import { validateLinkGraph, linksMatchDefaults } from "../slices/parameterLinksEngine";
 import { VECTOR_BY_WALLS_PARAM_REGISTRY, VECTOR_BY_CORRIDORS_PARAM_REGISTRY, type VectorByWallsParamPath, type VectorByCorridorsParamPath } from "../parameterLinksRegistry";
 import { WAYPOINT_OPENING_MODES, type WaypointOpeningMode } from "../../domain/waypointOpeningMode";
-import { isMinimalIndexing, NAVIGATION_MODES, NAVIGATION_INDEXINGS, NAVIGATION_COVERAGES, NAVIGATION_POSITIONINGS, NAVIGATION_MARKINGS } from "../../domain/navigationOptions";
+import { isMinimalIndexing, NAVIGATION_MODES, NAVIGATION_INDEXINGS, NAVIGATION_COVERAGES, NAVIGATION_POSITIONINGS, NAVIGATION_MARKINGS, NAVIGATION_PALETTE_MODES, NAVIGATION_SHAPE_LAYOUTS } from "../../domain/navigationOptions";
 import { MARKER_LAYOUT_MODES, type MarkerLayoutMode } from "../../domain/selectors/mazeSelectors/markerLayout";
 import { assertObject, assertArray, assertBoolRecord, optBool, optNumber, optEnum } from "../../validation/validatePrimitives";
 
@@ -411,7 +411,8 @@ export function validateNavigationSettings(v: unknown, path: string, fallback: N
     marking: (marking === "color" || marking === "symbol") && !isMinimalIndexing({ mode, indexing }) ? "decimal" : marking,
     nodeOffset: optNumber(obj, "nodeOffset", fallback.nodeOffset),
     edgeOffset: optNumber(obj, "edgeOffset", fallback.edgeOffset),
-    uniqueMarkers: optBool(obj, "uniqueMarkers", fallback.uniqueMarkers),
+    // Saved before the switch was inverted (#1139): `uniqueMarkers: true` labelled them, i.e. ignoring is off.
+    ignoreUniqueMarkers: typeof obj.uniqueMarkers === "boolean" && obj.ignoreUniqueMarkers === undefined ? !obj.uniqueMarkers : optBool(obj, "ignoreUniqueMarkers", fallback.ignoreUniqueMarkers),
     backgroundShape: optEnum(obj, "backgroundShape", TEXT_PLATE_SHAPES, fallback.backgroundShape),
     width: Math.min(MARKER_INDEX_WIDTH_RANGE.max, Math.max(MARKER_INDEX_WIDTH_RANGE.min, optNumber(obj, "width", fallback.width))),
     height: Math.max(MARKER_INDEX_MIN_HEIGHT, optNumber(obj, "height", fallback.height)),
@@ -428,6 +429,11 @@ export function validateNavigationSettings(v: unknown, path: string, fallback: N
     shape: optMarkerShape(obj, "shape", fallback.shape),
     size: Math.max(1, optNumber(obj, "size", fallback.size)),
     symbolColor: optNumber(obj, "symbolColor", fallback.symbolColor),
+    cornerStyle: optCornerStyle(obj, "cornerStyle", fallback.cornerStyle),
+    paletteMode: optEnum(obj, "paletteMode", NAVIGATION_PALETTE_MODES, fallback.paletteMode),
+    shapeLayout: optEnum(obj, "shapeLayout", NAVIGATION_SHAPE_LAYOUTS, fallback.shapeLayout),
+    manualColors: Array.isArray(obj.manualColors) ? obj.manualColors.filter((n): n is number => typeof n === "number" && Number.isFinite(n)) : fallback.manualColors,
+    manualShapes: Array.isArray(obj.manualShapes) ? obj.manualShapes.filter((s): s is MarkerShape => typeof s === "string" && (MARKER_SHAPES as readonly string[]).includes(s)) : fallback.manualShapes,
   };
 }
 

@@ -8,7 +8,9 @@ import { sharedStyles } from "../../styles/shared";
 import { useGate } from "./LinkContext";
 import { TILE_SIZE } from "../../domain/constants";
 import { MARKER_INDEX_MIN_HEIGHT, MARKER_INDEX_WIDTH_RANGE } from "../../domain/renderConstants";
-import { isMinimalIndexing, NAVIGATION_COVERAGES, NAVIGATION_INDEXINGS, NAVIGATION_MARKINGS, NAVIGATION_MODES, NAVIGATION_POSITIONINGS } from "../../domain/navigationOptions";
+import { isMinimalIndexing, NAVIGATION_COVERAGES, NAVIGATION_INDEXINGS, NAVIGATION_MARKINGS, NAVIGATION_MODES, NAVIGATION_PALETTE_MODES, NAVIGATION_POSITIONINGS, NAVIGATION_SHAPE_LAYOUTS } from "../../domain/navigationOptions";
+import { navigationColorOf, navigationIndexColor, navigationShapeOf, NAVIGATION_SYMBOL_SHAPES } from "../../domain/selectors/mazeSelectors/navigationMarkers";
+import { PC } from "../../pixi/selectors/projectColorsSelector";
 import { Modal } from "../Modal";
 import { TextStyleRows, markerShapeSelectOptions } from "./MarkerFieldRows";
 import { LINKED_ROWS, TextPlateRows } from "./TextSettingsRows";
@@ -21,6 +23,16 @@ const COVERAGE_LABEL = { all: m["image_export.navigation.coverage_all"], forks: 
 const POSITIONING_LABEL = { center: m["image_export.navigation.positioning_center"], offset: m["image_export.navigation.positioning_offset"], adaptive: m["image_export.navigation.positioning_adaptive"] } as const;
 const POSITIONING_INFO = { center: m["image_export.navigation.info_positioning_center"], offset: m["image_export.navigation.info_positioning_offset"], adaptive: m["image_export.navigation.info_positioning_adaptive"] } as const;
 const POSITIONING_INFO_EDGE = { center: m["image_export.navigation.info_positioning_edge_center"], offset: m["image_export.navigation.info_positioning_edge_offset"], adaptive: m["image_export.navigation.info_positioning_edge_adaptive"] } as const;
+const PALETTE_LABEL = { auto: m["image_export.navigation.palette_auto"], manual: m["image_export.navigation.palette_manual"] } as const;
+const LAYOUT_LABEL = { auto: m["image_export.navigation.layout_auto"], manual: m["image_export.navigation.layout_manual"] } as const;
+
+/** `list` with slot `index` set to `value`; slots before it that were never picked take their automatic value (`auto`), so the list stays dense. */
+function withSlot<T>(list: readonly T[], index: number, value: T, auto: (index: number) => T): T[] {
+  const next = list.slice();
+  for (let j = next.length; j < index; j++) next[j] = auto(j);
+  next[index] = value;
+  return next;
+}
 const MARKING_LABEL: Record<NavigationMarking, () => string> = {
   decimal: m["image_export.navigation.marking_decimal"],
   hex: m["image_export.navigation.marking_hex"],
@@ -33,11 +45,13 @@ const MARKING_LABEL: Record<NavigationMarking, () => string> = {
  *  export renderers. Only the mode switch sits at the top; the rest is one flat list that shows once a mode is chosen and
  *  follows the marking: text styling and plate for a text marking, size/shape/color for a color or symbol marking (a color
  *  marking has no border: every shape carries its own color). All geometric fields are in px. */
-export function NavigationSection<P extends LinkPath>({ settings, onChange, linkTargets, fillColorPriority, textColorPriority, borderColorPriority, symbolColorPriority, symbolBorderColorPriority, fillColorDefault, textColorDefault, borderColorDefault, symbolColorDefault, fillColorField, textColorField, borderColorField, symbolColorField, symbolBorderColorField }: {
+export function NavigationSection<P extends LinkPath>({ settings, slots, onChange, linkTargets, fillColorPriority, textColorPriority, borderColorPriority, symbolColorPriority, symbolBorderColorPriority, fillColorDefault, textColorDefault, borderColorDefault, symbolColorDefault, fillColorField, textColorField, borderColorField, symbolColorField, symbolBorderColorField }: {
   settings: NavigationSettings;
+  /** How many distinct colors or shapes the navigation uses now (`useNavigationSlots`): the slots of the manual palette. */
+  slots: number;
   onChange: (patch: Partial<NavigationSettings>) => void;
-  /** Per-field link paths for every `Linked*Row` in this section. */
-  linkTargets: { [K in Exclude<keyof NavigationSettings, "textAlignment">]: P | null };
+  /** Per-field link paths for every `Linked*Row` in this section. The manual palette lists are state, not parameters: they have none. */
+  linkTargets: { [K in Exclude<keyof NavigationSettings, "textAlignment" | "manualColors" | "manualShapes">]: P | null };
   fillColorPriority?: ProjectColorEntry[];
   textColorPriority?: ProjectColorEntry[];
   borderColorPriority?: ProjectColorEntry[];
@@ -65,6 +79,9 @@ export function NavigationSection<P extends LinkPath>({ settings, onChange, link
   const colorMarking = useGate("navigationColorMarking");
   const symbolMarking = useGate("navigationSymbolMarking");
   const markings = NAVIGATION_MARKINGS.filter((marking) => isMinimalIndexing(settings) || marking !== "color" && marking !== "symbol");
+  const manualColors = useGate("navigationManualColors");
+  const manualShapes = useGate("navigationManualShapes");
+  const baseColor = useGate("navigationBaseColor");
 
   return (
     <div style={styles.block}>
@@ -125,11 +142,11 @@ export function NavigationSection<P extends LinkPath>({ settings, onChange, link
           )}
           {edgeMode && (
             <LinkedToggleRow
-              label={m["image_export.navigation.unique_markers"]()}
-              checked={settings.uniqueMarkers}
-              onChange={(uniqueMarkers) => onChange({ uniqueMarkers })}
+              label={m["image_export.navigation.ignore_unique_markers"]()}
+              checked={settings.ignoreUniqueMarkers}
+              onChange={(ignoreUniqueMarkers) => onChange({ ignoreUniqueMarkers })}
               info={() => setUniqueInfoOpen(true)}
-              linkTarget={linkTargets.uniqueMarkers}
+              linkTarget={linkTargets.ignoreUniqueMarkers}
             />
           )}
           <LinkedSelectRow
@@ -205,6 +222,52 @@ export function NavigationSection<P extends LinkPath>({ settings, onChange, link
             />
           )}
           {shapeMarking && (
+            <LinkedSliderRow
+              label={m["image_export.vector_by_walls.marker_index_gap"]()}
+              value={settings.gap}
+              onChange={(gap) => onChange({ gap: Math.round(gap) })}
+              min={0} max={10} step={1}
+              format={(v) => String(Math.round(v))}
+              linkTarget={linkTargets.gap}
+            />
+          )}
+          {shapeMarking && (
+            <LinkedSelectRow
+              label={m["image_export.vector_by_walls.marker_corner_style"]()}
+              value={settings.cornerStyle}
+              options={[
+                { value: "miter", label: m["image_export.vector_by_walls.corner_style_sharp"]() },
+                { value: "round", label: m["image_export.vector_by_walls.corner_style_round"]() },
+              ]}
+              onChange={(cornerStyle) => onChange({ cornerStyle })}
+              linkTarget={linkTargets.cornerStyle}
+            />
+          )}
+          {colorMarking && (
+            <LinkedSelectRow
+              label={m["image_export.navigation.palette"]()}
+              value={settings.paletteMode}
+              options={NAVIGATION_PALETTE_MODES.map((value) => ({ value, label: PALETTE_LABEL[value]() }))}
+              onChange={(paletteMode) => onChange({ paletteMode })}
+              linkTarget={linkTargets.paletteMode}
+            />
+          )}
+          {manualColors && Array.from({ length: slots }, (_, i) => {
+            const colorAt = (j: number) => navigationColorOf(settings, j);
+            return (
+              <LinkedColorRow
+                key={i}
+                label={m["image_export.navigation.manual_color"]({ index: String(i + 1) })}
+                color={colorAt(i)}
+                onChange={(color) => onChange({ manualColors: withSlot(settings.manualColors, i, color, (j) => navigationIndexColor(j, settings.symbolColor)) })}
+                field={PC.navigationManual(i)}
+                defaultColor={navigationIndexColor(i, settings.symbolColor)}
+                priorityColors={symbolColorPriority}
+                linkTarget={null}
+              />
+            );
+          })}
+          {baseColor && (
             <LinkedColorRow
               label={colorMarking ? m["image_export.navigation.base_color"]() : m["image_export.navigation.symbol_color"]()}
               color={settings.symbolColor}
@@ -213,16 +276,6 @@ export function NavigationSection<P extends LinkPath>({ settings, onChange, link
               defaultColor={symbolColorDefault}
               field={symbolColorField}
               linkTarget={linkTargets.symbolColor}
-            />
-          )}
-          {shapeMarking && (
-            <LinkedSliderRow
-              label={m["image_export.vector_by_walls.marker_index_gap"]()}
-              value={settings.gap}
-              onChange={(gap) => onChange({ gap: Math.round(gap) })}
-              min={0} max={10} step={1}
-              format={(v) => String(Math.round(v))}
-              linkTarget={linkTargets.gap}
             />
           )}
           {symbolMarking && (
@@ -246,11 +299,30 @@ export function NavigationSection<P extends LinkPath>({ settings, onChange, link
               />
             </>
           )}
+          {symbolMarking && (
+            <LinkedSelectRow
+              label={m["image_export.navigation.layout"]()}
+              value={settings.shapeLayout}
+              options={NAVIGATION_SHAPE_LAYOUTS.map((value) => ({ value, label: LAYOUT_LABEL[value]() }))}
+              onChange={(shapeLayout) => onChange({ shapeLayout })}
+              linkTarget={linkTargets.shapeLayout}
+            />
+          )}
+          {manualShapes && Array.from({ length: slots }, (_, i) => (
+            <LinkedSelectRow
+              key={i}
+              label={m["image_export.navigation.manual_shape"]({ index: String(i + 1) })}
+              value={navigationShapeOf(settings, i)}
+              options={markerShapeSelectOptions()}
+              onChange={(shape) => onChange({ manualShapes: withSlot(settings.manualShapes, i, shape, (j) => NAVIGATION_SYMBOL_SHAPES[j % NAVIGATION_SYMBOL_SHAPES.length]) })}
+              linkTarget={null}
+            />
+          ))}
         </>
       )}
       {uniqueInfoOpen && (
-        <Modal title={m["image_export.navigation.unique_markers"]()} onClose={() => setUniqueInfoOpen(false)}>
-          <div style={styles.infoText}>{m["image_export.navigation.info_unique_markers"]()}</div>
+        <Modal title={m["image_export.navigation.ignore_unique_markers"]()} onClose={() => setUniqueInfoOpen(false)}>
+          <div style={styles.infoText}>{m["image_export.navigation.info_ignore_unique_markers"]()}</div>
         </Modal>
       )}
       {positioningInfoOpen && (

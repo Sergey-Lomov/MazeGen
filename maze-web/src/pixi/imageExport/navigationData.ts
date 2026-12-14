@@ -63,6 +63,8 @@ export interface NavigationData {
   labels: NavigationLabel[];
   /** Distinct colors or symbols are needed beyond what the marking offers. */
   outOfSymbols: boolean;
+  /** How many distinct indices the navigation uses (across floors): the slots of a manual palette. */
+  distinct: number;
   /** Nodes of the displayed floor whose label overlaps a marker hosted by its node (edge mode: by an end of its side) or an edge marker. */
   overlapNodes: number[];
 }
@@ -138,6 +140,7 @@ export function computeNavigationData(input: NavigationInput): NavigationData | 
   return {
     labels,
     outOfSymbols: navigationRunsOutOfSymbols(set),
+    distinct: set.distinct,
     // Edge labels of hops sit on their marker's orbit by design, and nothing else of theirs is checked against markers.
     overlapNodes: style.mode === "edge" ? [] : navigationOverlaps(labels, effectiveNavigation(style), hosts, layout),
   };

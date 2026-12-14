@@ -97,7 +97,12 @@ export const R = {
   navigationEdge: (_, s) => s.navigation?.mode === "edge",
   navigationShapeMarking: (_, s) => navigationOn(s.navigation) && navigationShapeMarking(s.navigation),
   navigationColorMarking: (_, s) => navigationOn(s.navigation) && navigationShapeMarking(s.navigation) && s.navigation?.marking === "color",
-  navigationSymbolMarking: (_, s) => navigationOn(s.navigation) && navigationShapeMarking(s.navigation) && s.navigation?.marking === "symbol",  multipleFloors: (c) => c.hasMultipleFloors,
+  navigationSymbolMarking: (_, s) => navigationOn(s.navigation) && navigationShapeMarking(s.navigation) && s.navigation?.marking === "symbol",
+  /** The manual palette (GitHub issue #1139) shows a slot per color / shape; the base color row is shown unless the manual colors replace it. */
+  navigationManualColors: (_, s) => navigationOn(s.navigation) && navigationShapeMarking(s.navigation) && s.navigation?.marking === "color" && s.navigation?.paletteMode === "manual",
+  navigationManualShapes: (_, s) => navigationOn(s.navigation) && navigationShapeMarking(s.navigation) && s.navigation?.marking === "symbol" && s.navigation?.shapeLayout === "manual",
+  navigationBaseColor: (_, s) => navigationOn(s.navigation) && navigationShapeMarking(s.navigation) && !(s.navigation?.marking === "color" && s.navigation?.paletteMode === "manual"),
+  multipleFloors: (c) => c.hasMultipleFloors,
   floorLabelOn: (_, s) => s.floorLabel?.enabled !== false,
   floorLabelIndexMode: (_, s) => s.floorLabel?.labelMode === "index",
   floorLabelBackground: (_, s) => s.floorLabel?.backgroundShape !== "none",

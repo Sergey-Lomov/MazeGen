@@ -22,6 +22,7 @@ export const DEFAULT_VECTOR_BY_WALLS_LINKS: ParamLink<VectorByWallsParamPath>[] 
   link("cornerStyle", "finishMarker.cornerStyle"),
   link("cornerStyle", "teleportMarker.cornerStyle"),
   link("cornerStyle", "teleportConnectorCornerStyle"),
+  link("cornerStyle", "navigation.cornerStyle"),
   link("cornerStyle", "verticalCornerStyle", false),
   link("cornerStyle", "elevatorBadges.cornerStyle", false),
 
@@ -175,6 +176,7 @@ export const DEFAULT_VECTOR_BY_CORRIDORS_LINKS: ParamLink<VectorByCorridorsParam
   link("cornerStyle", "finishMarker.cornerStyle"),
   link("cornerStyle", "teleportMarker.cornerStyle"),
   link("cornerStyle", "teleportConnectorCornerStyle"),
+  link("cornerStyle", "navigation.cornerStyle"),
   link("cornerStyle", "verticalCornerStyle", false),
   link("cornerStyle", "elevatorBadges.cornerStyle", false),
 

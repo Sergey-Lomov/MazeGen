@@ -505,6 +505,7 @@ export const LINK_SCHEMA = {
   })),
   ...prefixed("navigation", section(BOTH, { group: G.navigationSymbol, active: R.navigationShapeMarking, update: "navigation" }, {
     size: f("number", `${VW}.marker_size`),
+    cornerStyle: f("cornerStyle", `${VW}.marker_corner_style`),
     symbolColor: f("color", "image_export.navigation.symbol_color"),
   })),
   ...prefixed("navigation", section(BOTH, { group: G.navigationSymbol, active: R.navigationColorMarking, update: "navigation" }, {

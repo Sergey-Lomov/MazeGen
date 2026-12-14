@@ -62,8 +62,12 @@ const NOT_LINKABLE: Record<string, string> = {
   "navigation.indexing": "navigation indexing: an enum that switches the other navigation fields, so it is not linkable (GitHub issue #1137)",
   "navigation.coverage": "navigation coverage: an enum that switches the other navigation fields, so it is not linkable (GitHub issue #1137)",
   "navigation.positioning": "navigation positioning: an enum that switches the other navigation fields, so it is not linkable (GitHub issue #1137)",
-  "navigation.uniqueMarkers": "unique-markers switch: a plain on/off toggle with no value to tune across links (GitHub issue #1138)",
-  "navigation.marking": "navigation marking: an enum that switches the other navigation fields, so it is not linkable (GitHub issue #1137)",
+  "navigation.ignoreUniqueMarkers": "ignore-unique-markers switch: a plain on/off toggle with no value to tune across links (GitHub issue #1138)",
+  "navigation.manualColors": "manual palette colors, a per-index table, not a scalar parameter (GitHub issue #1139)",
+  "navigation.manualShapes": "manual palette shapes, a per-index table, not a scalar parameter (GitHub issue #1139)",
+  "navigation.paletteMode":"navigation palette mode: an enum that switches the manual color slots, so it is not linkable (GitHub issue #1139)",
+  "navigation.shapeLayout":"navigation shape layout: an enum that switches the manual shape slots, so it is not linkable (GitHub issue #1139)",
+  "navigation.marking":"navigation marking: an enum that switches the other navigation fields, so it is not linkable (GitHub issue #1137)",
 };
 
 /** Dot-paths of every scalar leaf of `value` (arrays and `links` are state, not parameters). A label

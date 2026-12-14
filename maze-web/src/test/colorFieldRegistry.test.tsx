@@ -3,6 +3,7 @@ import { render, screen } from "@testing-library/react";
 import {
   STATIC_FIELD_DEFS, STATIC_FIELD_ORDER, buildColorVisibility, visibleColor, unownedColor, writeColorField, isLayoutGateOpen,
 } from "../pixi/selectors/colorFieldRegistry";
+import type { NavigationSettings } from "../store/imageExportTypes";
 import type { TeleportGroupOverride } from "../domain/renderers/types";
 import { STATIC_COLOR_FIELD_KEYS, parseColorFieldKey } from "../pixi/colorFieldKeys";
 import { PC } from "../pixi/selectors/projectColorsSelector";
@@ -215,6 +216,23 @@ describe("dynamic color field keys (GitHub issue #717)", () => {
     expect(parseColorFieldKey("splitNode:3")).toEqual({ kind: "split", index: 3 });
     expect(parseColorFieldKey("teleportGroup:1:border")).toEqual({ kind: "teleportGroup", index: 1, role: "border" });
     expect(parseColorFieldKey("bgFill")).toEqual({ kind: "static", key: "bgFill" });
+  });
+
+  it("navigationManual slots (GitHub issue #1139): visible only for the manual color palette, written with the earlier gaps filled", () => {
+    const manual = (patch: Partial<NavigationSettings>) => structuredClone({
+      ...DEFAULT_VECTOR_BY_WALLS_SETTINGS,
+      navigation: { ...DEFAULT_VECTOR_BY_WALLS_SETTINGS.navigation, mode: "node" as const, indexing: "minimal" as const, marking: "color" as const, paletteMode: "manual" as const, ...patch },
+    });
+    expect(parseColorFieldKey("navigationManual:2")).toEqual({ kind: "navigationManual", index: 2 });
+    const s = manual({});
+    const ctx = buildColorVisibility(emptyMaze, s);
+    expect(visibleColor(ctx, "navigationManual:1")?.field).toBe("navigationManual:1");
+    expect(visibleColor(buildColorVisibility(emptyMaze, manual({ paletteMode: "auto" })), "navigationManual:1")).toBeNull();
+    expect(visibleColor(buildColorVisibility(emptyMaze, manual({ marking: "symbol" })), "navigationManual:1")).toBeNull();
+    expect(writeColorField(ctx, s, "navigationManual:2", 0xabcdef)).toBe(true);
+    expect(s.navigation.manualColors).toHaveLength(3);
+    expect(s.navigation.manualColors[2]).toBe(0xabcdef);
+    expect(s.navigation.manualColors.every((c) => typeof c === "number")).toBe(true);
   });
 
   it("writes through to the override at the sorted group index and reports unknown keys", () => {

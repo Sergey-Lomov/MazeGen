@@ -1,11 +1,12 @@
 import type { MazeState } from "../../store/storeTypes";
 import { resolveGroupOverrides } from "../../store/teleportGroupLinks";
 import { lazyOverlay } from "../../store/lazyOverlay";
-import { isMinimalIndexing } from "../../domain/navigationOptions";
+import { isMinimalIndexing, manualPaletteShown } from "../../domain/navigationOptions";
 import { withResolvedEdgeMarkerFloors } from "../../store/edgeMarkerLinks";
 import type { VectorByWallsSettings, VectorByCorridorsSettings } from "../../store/imageExportTypes";
 import { splitSlotColor } from "../../domain/colorUtils";
 import { canvas } from "../../domain/colorTokens";
+import { navigationIndexColor } from "../../domain/selectors/mazeSelectors/navigationMarkers";
 import { parseColorFieldKey, type ColorFieldKey, type StaticColorFieldKey } from "../colorFieldKeys";
 import { maxSplitNodeCount } from "../../domain/selectors/mazeSelectors";
 import { buildProjectActivity, memoized, type ProjectMaze } from "./projectActivity";
@@ -342,6 +343,7 @@ function rawValue(ctx: ColorVisibilityContext, key: ColorFieldKey): number | und
   switch (parsed.kind) {
     // Split colors are sparse overrides; an untouched slot falls back to the canvas palette.
     case "split": return s.splitNodeColors[parsed.index] ?? splitSlotColor(parsed.index, canvas.node.splitSlots);
+    case "navigationManual": return s.navigation.manualColors[parsed.index] ?? navigationIndexColor(parsed.index, s.navigation.symbolColor);
     case "teleportGroup": {
       const override = s.teleportGroupOverrides[sortedGroupKeys(ctx)[parsed.index]];
       return parsed.role === "fill" ? override?.fillColor : override?.borderColor;
@@ -356,6 +358,7 @@ export function isColorFieldVisible(key: ColorFieldKey, ctx: ColorVisibilityCont
   const parsed = parseColorFieldKey(key);
   switch (parsed.kind) {
     case "split": return parsed.index < ctx.slotCount;
+    case "navigationManual": return manualPaletteShown(ctx.settings.navigation);
     case "teleportGroup": return ctx.activity.hasTeleports && ctx.teleportGroupOverrides;
     case "edgeMarker": return ctx.edgeMarkers && ctx.activity.hasGlues;
     case "static": {
@@ -390,6 +393,13 @@ export function writeColorField(ctx: ColorVisibilityContext, settings: ExportSet
       }
       settings.splitNodeColors[parsed.index] = color;
       return true;
+    case "navigationManual": {
+      // Fill untouched earlier slots with their automatic color — a sparse array would serialize holes as null.
+      const nav = settings.navigation;
+      for (let i = nav.manualColors.length; i < parsed.index; i++) nav.manualColors[i] = navigationIndexColor(i, nav.symbolColor);
+      nav.manualColors[parsed.index] = color;
+      return true;
+    }
     case "teleportGroup": {
       const override = settings.teleportGroupOverrides[sortedGroupKeys(ctx)[parsed.index]];
       if (!override) return false;

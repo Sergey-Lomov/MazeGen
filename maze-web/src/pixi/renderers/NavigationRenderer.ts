@@ -37,6 +37,7 @@ export class NavigationRenderer {
     // A color marking has no border: every shape carries its own color.
     const border = style.marking === "color" ? 0 : Math.max(0, style.borderWidth);
     const { w } = navigationLabelSize(style);
+    const rounded = style.cornerStyle === "round";
 
     // Shape markings share one Graphics: ring, border and fill are drawn in order, so each label still covers the ones before it.
     const shapes = asShape ? new Graphics() : null;
@@ -47,10 +48,10 @@ export class NavigationRenderer {
       if (shapes) {
         // The gap ring is drawn with the body, above the markers, so it clears the markers under the label.
         if (gap > 0) {
-          drawMarkerShape(shapes, label.shape ?? "circle", cx, cy, w / 2 + gap + border);
+          drawMarkerShape(shapes, label.shape ?? "circle", cx, cy, w / 2 + gap + border, rounded);
           shapes.fill(data.floorColor);
         }
-        drawMarkerWithBorder(shapes, label.shape ?? "circle", cx, cy, w / 2, false, label.color ?? style.symbolColor, style.borderColor, border);
+        drawMarkerWithBorder(shapes, label.shape ?? "circle", cx, cy, w / 2, rounded, label.color ?? style.symbolColor, style.borderColor, border);
         continue;
       }
       const plate = drawTextPlate(style, { x: cx, y: cy }, data.floorColor);

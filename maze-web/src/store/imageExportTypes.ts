@@ -812,6 +812,12 @@ export type NavigationCoverage = "all" | "forks";
 export type NavigationPositioning = "center" | "offset" | "adaptive";
 /** `"decimal"`/`"hex"`/`"alpha"`: a number or letters on a plate. `"color"`/`"symbol"` (minimal indexing only): one shape in different colors / different shapes in one color. */
 export type NavigationMarking = "decimal" | "hex" | "alpha" | "color" | "symbol";
+/** Where the colors of the color marking come from: `"auto"` the fixed automatic sequence, `"manual"` the user's own pick per
+ *  index (`NavigationSettings.manualColors`, GitHub issue #1139). */
+export type NavigationPaletteMode = "auto" | "manual";
+/** Where the shapes of the symbol marking come from: `"auto"` the fixed automatic sequence, `"manual"` the user's own pick per
+ *  index (`NavigationSettings.manualShapes`, GitHub issue #1139). A parameter of its own, not a second name of the palette. */
+export type NavigationShapeLayout = "auto" | "manual";
 
 /** "Navigation" settings (GitHub issue #1137) — labels on the nodes of the navigation graph, drawn only in the two vector
  *  export modes. See `Specs/navigation-markers.md`. Geometric fields are px, like `MarkerIndexSettings`.
@@ -833,14 +839,24 @@ export interface NavigationSettings extends TextStyleFields, TextPlateStyle {
   /** Edge mode: shift (px, may be negative; the slider offers -20..20) of a label along the cell edge its side crosses (down for a horizontal
    *  edge, right for a vertical one) for `offset`/`adaptive` positioning. */
   edgeOffset: number;
-  /** Edge mode: label the hops of a marker that is the only one in its cell. Off by default: such a marker needs no navigation. */
-  uniqueMarkers: boolean;
+  /** Edge mode: leave the hops of a marker that is the only one in its cell unlabelled (a single teleport, elevator or vertical passage needs no navigation). On by default; a node hosting several markers is always labelled. */
+  ignoreUniqueMarkers: boolean;
   /** Shape of the color marking (it has no border: every shape carries its own color). */
   shape: MarkerShape;
   /** Width of a color or symbol marking. */
   size: number;
   /** Color of the symbol marking. */
   symbolColor: number;
+  /** Color and symbol marking: how the corners of the shapes look (`"round"` rounds every corner of a polygon; a circle has none). "Shared style"-linked. */
+  cornerStyle: CornerStyle;
+  /** Color marking: `"auto"` takes the colors from the fixed sequence, `"manual"` from `manualColors` (GitHub issue #1139). */
+  paletteMode: NavigationPaletteMode;
+  /** Symbol marking: `"auto"` takes the shapes from the fixed sequence, `"manual"` from `manualShapes` (GitHub issue #1139). */
+  shapeLayout: NavigationShapeLayout;
+  /** Manual color marking: the color of index `i`. An index past the end (or a project saved before the setting) keeps its automatic color. */
+  manualColors: number[];
+  /** Manual symbol marking: the shape of index `i`. An index past the end keeps its automatic shape. */
+  manualShapes: MarkerShape[];
 }
 
 /** "Vector by walls" mode's own settings (GitHub issue #289, floor color added in #290) —

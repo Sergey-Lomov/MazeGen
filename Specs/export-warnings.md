@@ -207,7 +207,7 @@ drawn over the floor and the floor remains the relevant base surface even when a
   design); the cells are highlighted. Edge alignment marks are not an input of the cached mode warnings; see
   `navigation_overlaps_edge_markers` below. Details recommend minimal indexing
   with color or symbol marking (smaller than a text plate). `navigation_not_enough_distinct`: color/symbol marking
-  needs more distinct colors/shapes than exist (edge mode: among the sides of one fork). `navigation_text_low_contrast` / `navigation_symbol_low_contrast`:
+  needs more distinct colors/shapes than exist (edge mode: among the sides of one fork; automatic palette / layout only). `navigation_manual_colors_low_contrast` / `navigation_manual_shapes_equal` (GitHub issue #1139): manual palette (color marking), two picked colors too close (shared OKLab threshold; shown in the picker of every clashing slot via the `navigationManual:<i>` fields, hidden by the color-warnings toggle) / manual layout (symbol marking), two picked shapes equal, among the indices used on the floor; highlights the nodes of those indices. `navigation_text_low_contrast` / `navigation_symbol_low_contrast`:
   label text against its plate, symbol against the surface. All come from `computeNavigationData`, the function the
   renderers use. See `navigation-markers.md`.
 - `navigation_overlaps_edge_markers` (GitHub issue #1138) — edge navigation only: a label on a side overlaps an edge alignment
@@ -416,7 +416,7 @@ While a start/finish marker is off (`markerEnabled === false`) its `startFill`/`
 - `elevator_indistinguishable`;
 - `marker_index_covers_stop_line`;
 - the navigation marker warnings (`navigation_overlaps_markers`, `navigation_not_enough_distinct`,
-  `navigation_text_low_contrast`, `navigation_symbol_low_contrast`; GitHub issue #1137, `navigation-markers.md`).
+  `navigation_manual_colors_low_contrast`, `navigation_manual_shapes_equal`, `navigation_text_low_contrast`, `navigation_symbol_low_contrast`; GitHub issues #1137, #1139, `navigation-markers.md`).
 
 `elevator_badges_overlap` and `elevator_badges_too_many` remain Vector-by-walls-only because the
 corridor renderer does not use the corresponding elevator badge layout warning path today.

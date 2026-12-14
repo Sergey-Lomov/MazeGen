@@ -10,7 +10,7 @@ export type { TextFitKind } from "./exportTextFit";
 import { type ColorFieldKey } from "../colorFieldKeys";
 import { trackedMemo, inputMemo } from "./trackedMemo";
 import {
-  WarningFloorEnv, TELEPORT_CONNECTORS_GROUP, TEXT_OVERFLOW_GROUP, WALLS_WARNING_GROUPS, CORRIDORS_WARNING_GROUPS,
+  WarningFloorEnv, TELEPORT_CONNECTORS_GROUP, TEXT_OVERFLOW_GROUP, WALLS_WARNING_GROUPS, CORRIDORS_WARNING_GROUPS, computeNavigationDistinct,
   type AnySettings, type WarningGroup, type WarningMode,
 } from "./exportWarningGroups";
 
@@ -63,6 +63,9 @@ export type ExportWarningId =
   | "navigation_overlaps_edge_markers"
   | "navigation_text_overflow"
   | "navigation_not_enough_distinct"
+  /** Manual palette (GitHub issue #1139): two picked colors of the color marking are too close (`hasLowContrast`) / two picked shapes of the symbol marking are the same. */
+  | "navigation_manual_colors_low_contrast"
+  | "navigation_manual_shapes_equal"
   | "navigation_text_low_contrast"
   | "navigation_symbol_low_contrast"
   | "teleport_badge_text_overflow"
@@ -313,20 +316,15 @@ function buildFloorContext(nodes: NodeDto[], edges: EdgeDto[], floors: WarningFl
 /** Floors with an export cut line (GitHub issue #859), by id: the argument of the `*AcrossFloors` passes. */
 const NO_CUT_FLOORS: ReadonlySet<string> = new Set();
 
-/** Runs every group on every floor, each (mode, group, floor) cached under its own tracked slot (GitHub issue #928): a
- *  settings change recomputes only the groups whose recorded reads it touched, a maze change (new `nodes`/`edges`/
- *  `floors`/`cfg`) all of them. Warnings are listed group by group, floors in order within a group. */
-function computeGroupsAcrossFloors<S extends AnySettings>(
-  mode: WarningMode, groups: readonly WarningGroup<S>[],
+/** One `WarningFloorEnv` per floor of the project. */
+function floorEnvs(
+  mode: WarningMode,
   nodes: NodeDto[], edges: EdgeDto[], floors: WarningFloor[], cfg: FieldConfig,
-  settings: S, start: number | null, finish: number | null, cutFloorIds: ReadonlySet<string>, hasGlues: boolean,
+  start: number | null, finish: number | null, cutFloorIds: ReadonlySet<string>, hasGlues: boolean,
   corridorFaceLimit?: () => number,
-): ExportWarning[] {
-  const mergeSlot = `merge:${mode}:${groups.map((group) => group.name).join(",")}`;
+): { floor: WarningFloor; env: WarningFloorEnv }[] {
   const project = { nodes, edges, floors, start, finish };
-  // Scoping and teleport context read floor ids and their order only; a floor's title is a hidden input of the groups that show it.
-  const floorsKey = floors.map((floor) => floor.id).join("\u0000");
-  const envs = floors.map((floor) => {
+  return floors.map((floor) => {
     const highlightSeamMirrors = !cutFloorIds.has(floor.id);
     const env = new WarningFloorEnv(mode, () => {
       const scoped = selectFloorScopedMaze(nodes, edges, floors, floor.id, start, finish);
@@ -337,6 +335,32 @@ function computeGroupsAcrossFloors<S extends AnySettings>(
     }, { cfg, hasGlues, highlightSeamMirrors, floorTitle: floor.title, corridorFaceLimit, project });
     return { floor, env };
   });
+}
+
+/** How many distinct indices the navigation uses, the most over the floors: the slots a manual palette offers (GitHub issue #1139).
+ *  Uncached; the panel calls it only while the manual palette shows. */
+export function computeNavigationSlots(
+  mode: WarningMode,
+  nodes: NodeDto[], edges: EdgeDto[], floors: WarningFloor[], cfg: FieldConfig,
+  settings: VectorByWallsSettings | VectorByCorridorsSettings, start: number | null, finish: number | null,
+  hasGlues = true,
+): number {
+  return Math.max(0, ...floorEnvs(mode, nodes, edges, floors, cfg, start, finish, NO_CUT_FLOORS, hasGlues).map(({ env }) => computeNavigationDistinct(env, settings)));
+}
+
+/** Runs every group on every floor, each (mode, group, floor) cached under its own tracked slot (GitHub issue #928): a
+ *  settings change recomputes only the groups whose recorded reads it touched, a maze change (new `nodes`/`edges`/
+ *  `floors`/`cfg`) all of them. Warnings are listed group by group, floors in order within a group. */
+function computeGroupsAcrossFloors<S extends AnySettings>(
+  mode: WarningMode, groups: readonly WarningGroup<S>[],
+  nodes: NodeDto[], edges: EdgeDto[], floors: WarningFloor[], cfg: FieldConfig,
+  settings: S, start: number | null, finish: number | null, cutFloorIds: ReadonlySet<string>, hasGlues: boolean,
+  corridorFaceLimit?: () => number,
+): ExportWarning[] {
+  const mergeSlot = `merge:${mode}:${groups.map((group) => group.name).join(",")}`;
+  // Scoping and teleport context read floor ids and their order only; a floor's title is a hidden input of the groups that show it.
+  const floorsKey = floors.map((floor) => floor.id).join("\u0000");
+  const envs = floorEnvs(mode, nodes, edges, floors, cfg, start, finish, cutFloorIds, hasGlues, corridorFaceLimit);
   const warningLists: ExportWarning[][] = [];
   for (const group of groups) {
     for (const { floor, env } of envs) {

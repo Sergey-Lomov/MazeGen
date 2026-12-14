@@ -17,7 +17,8 @@ import { MarkerIndexSection } from "./MarkerIndexSection";
 import { NavigationSection } from "./NavigationSection";
 import { FloorLabelSection } from "./FloorLabelSection";
 import { TeleportSettingsSection } from "./TeleportSettingsSection";
-import { useExportPanelModel } from "./useExportPanelModel";
+import { useExportPanelModel, useNavigationSlots } from "./useExportPanelModel";
+import { manualSlotsShown } from "../../domain/navigationOptions";
 import { SharedStyleSection, RendererSettingsDialog } from "./SharedStyleSection";
 import type { RenderModeSettingsPanelProps } from "./imageExportRegistry";
 import { TopologySettingsSection } from "./TopologySettingsSection";
@@ -161,6 +162,7 @@ export function VectorByCorridorsSettingsPanel({ settingsOpen = false, onSetting
     floors, activeFloorId, textFit, teleportGroups, teleportCollisionKeys, maxSplit,
     colorVisibility, gate, activePaths, globalActivePaths,
   } = useExportPanelModel(settings, VECTOR_BY_CORRIDORS_PARAM_REGISTRY, "corridors", computeVectorByCorridorsWarningsAcrossFloors, globalSettings);
+  const navigationSlots = useNavigationSlots("corridors", settings, manualSlotsShown(settings.navigation));
 
   return (
     <LinkContextProvider value={{ links: settings.links, registry: VECTOR_BY_CORRIDORS_PARAM_REGISTRY, onSetLinkEnabled: setLinkEnabled, onAddLink: addLink, activePaths, gate, zone, otherOverrides } as unknown as LinkContextValue<string>}>
@@ -1175,6 +1177,7 @@ export function VectorByCorridorsSettingsPanel({ settingsOpen = false, onSetting
       {isExpanded("navigation") && (
         <NavigationSection
           settings={settings.navigation}
+          slots={navigationSlots}
           onChange={patchNavigation}
           linkTargets={{
                 mode: null,
@@ -1184,7 +1187,10 @@ export function VectorByCorridorsSettingsPanel({ settingsOpen = false, onSetting
                 marking: null,
                 nodeOffset: "navigation.nodeOffset",
                 edgeOffset: "navigation.edgeOffset",
-                uniqueMarkers: null,
+                ignoreUniqueMarkers: null,
+                paletteMode: null,
+                shapeLayout: null,
+                cornerStyle: "navigation.cornerStyle",
                 backgroundShape: "navigation.backgroundShape",
                 skew: "navigation.skew",
                 width: "navigation.width",

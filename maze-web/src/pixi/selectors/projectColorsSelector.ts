@@ -1,6 +1,6 @@
 import type { MazeState } from "../../store/storeTypes";
 import {
-  edgeMarkerKey, splitNodeKey, teleportGroupKey,
+  edgeMarkerKey, navigationManualKey, splitNodeKey, teleportGroupKey,
   type ColorFieldKey, type StaticColorFieldKey, type TeleportGroupColorRole,
 } from "../colorFieldKeys";
 import {
@@ -265,6 +265,15 @@ export const PC = {
     );
   },
 
+  /** A manual navigation palette color, named by the 1-based slot index ("Navigation: Color 2"). */
+  navigationManual(index: number): ColorField {
+    return makeField(
+      navigationManualKey(index),
+      () => `${m["image_export.navigation.section"]()}: ${m["image_export.navigation.manual_color"]({ index: String(index + 1) })}`,
+      (c) => isColorFieldVisible(navigationManualKey(index), c),
+    );
+  },
+
   /** A per-teleport-group override color, named by the group's 1-based display order (its raw key
    *  is an internal coordinate pair, not a human-facing name) — same dynamic-slot convention as
    *  {@link splitNode}. */
@@ -290,6 +299,8 @@ export function resolveColorField(key: string): ColorField | null {
   if (fixed) return fixed;
   const split = /^splitNode:(\d+)$/.exec(key);
   if (split) return PC.splitNode(Number(split[1]));
+  const manual = /^navigationManual:(\d+)$/.exec(key);
+  if (manual) return PC.navigationManual(Number(manual[1]));
   const group = /^teleportGroup:(\d+):(fill|border)$/.exec(key);
   if (group) return PC.teleportGroup(Number(group[1]), group[2] as TeleportGroupColorRole);
   return null;

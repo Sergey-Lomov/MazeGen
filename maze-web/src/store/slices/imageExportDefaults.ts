@@ -298,7 +298,7 @@ export const DEFAULT_NAVIGATION_SETTINGS: NavigationSettings = {
   marking: "color",
   nodeOffset: -17,
   edgeOffset: -10,
-  uniqueMarkers: false,
+  ignoreUniqueMarkers: true,
   backgroundShape: "rectangle",
   width: 18,
   height: 10,
@@ -315,6 +315,11 @@ export const DEFAULT_NAVIGATION_SETTINGS: NavigationSettings = {
   shape: "circle",
   size: 7,
   symbolColor: canvas.vertical.default,
+  cornerStyle: DEFAULT_MAZE_RENDER_STYLE.startMarker.cornerStyle,
+  paletteMode: "auto",
+  shapeLayout: "auto",
+  manualColors: [],
+  manualShapes: [],
 };
 
 /** "Vector by walls"-only — see `VerticalDecorativeFields`'s own doc comment. `verticalStyle`

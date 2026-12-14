@@ -1,10 +1,10 @@
 import { DEFAULT_CREASE_STYLE, DEFAULT_GLUE_TAB_STYLE, DEFAULT_EDGE_MARKER_STYLE } from "../store/slices/imageExportDefaults";
 import { describe, it, expect, vi } from "vitest";
-import { computeVectorByWallsWarnings } from "../pixi/selectors/exportWarnings";
+import { computeVectorByWallsWarnings, computeNavigationSlots } from "../pixi/selectors/exportWarnings";
 import { selectNodeLevelResolver } from "../domain/selectors/mazeSelectors/state";
 import type { NodeDto, EdgeDto } from "../wasm/types";
 import type { FieldConfig } from "../fieldConfig";
-import type { VectorByWallsSettings, MarkerSettings } from "../store/storeTypes";
+import type { VectorByWallsSettings, MarkerSettings, NavigationSettings } from "../store/storeTypes";
 import { canvas } from "../domain/colorTokens";
 import { DEFAULT_SHARED_STYLE_SOURCE, DEFAULT_VERTICAL_SETTINGS, DEFAULT_VERTICAL_DECORATIVE_SETTINGS, DEFAULT_VERTICAL_SHARED_STYLE, DEFAULT_MARKER_INDEX_SETTINGS, DEFAULT_NAVIGATION_SETTINGS, DEFAULT_FLOOR_LABEL_SETTINGS } from "../store/slices/imageExportSlice";
 import { DEFAULT_VECTOR_BY_WALLS_LINKS } from "../store/slices/parameterLinksDefaults";
@@ -105,5 +105,35 @@ describe("navigation color marking contrast", () => {
       expect(runEdge(baseSettings({ floorColor: 0xffffff, navigation: edgeMarking(0xffffff) })).length).toBeGreaterThan(0);
       expect(runEdge(baseSettings({ floorColor: 0x000000, navigation: edgeMarking(0xffffff) }))).toEqual([]);
     });
+  });
+});
+
+// GitHub issue #1139 — manual palette: picked colors must differ, picked shapes must be pairwise different.
+describe("navigation manual palette", () => {
+  const runIds = (settings: VectorByWallsSettings) => computeVectorByWallsWarnings(pathNodes, pathEdges, squareCfg, settings, null, null, pathNodes, context).map((w) => w.id);
+  const manualColor = (manualColors: number[]) => baseSettings({ floorColor: 0x000000, navigation: { ...colorMarking(0xffffff), paletteMode: "manual", manualColors } });
+  const manualSymbol = (manualShapes: NavigationSettings["manualShapes"]) => baseSettings({ floorColor: 0x000000, navigation: { ...colorMarking(0xffffff), marking: "symbol", shapeLayout: "manual", manualShapes } });
+
+  it("warns about picked colors that are too similar and stays quiet for distinct ones", () => {
+    const similar = computeVectorByWallsWarnings(pathNodes, pathEdges, squareCfg, manualColor([0xff0000, 0xff0101]), null, null, pathNodes, context).filter((w) => w.id === "navigation_manual_colors_low_contrast");
+    expect(similar).toHaveLength(1);
+    expect(new Set(similar[0].nodes)).toEqual(new Set([0, 4]));
+    // Shown in the picker of every clashing slot, and counted as a color warning (the "Color problems" toggle).
+    expect(new Set(similar[0].fields)).toEqual(new Set(["navigationManual:0", "navigationManual:1"]));
+    expect(runIds(manualColor([0xff0000, 0x00ff00]))).not.toContain("navigation_manual_colors_low_contrast");
+  });
+
+  it("warns about a repeated picked shape and stays quiet for different ones", () => {
+    expect(runIds(manualSymbol(["star", "star"]))).toContain("navigation_manual_shapes_equal");
+    expect(runIds(manualSymbol(["star", "circle"]))).not.toContain("navigation_manual_shapes_equal");
+  });
+
+  it("raises no manual warning in automatic mode", () => {
+    const auto = baseSettings({ floorColor: 0x000000, navigation: { ...colorMarking(0xffffff), manualColors: [0xff0000, 0xff0000] } });
+    expect(runIds(auto)).not.toContain("navigation_manual_colors_low_contrast");
+  });
+
+  it("reports the number of slots in use", () => {
+    expect(computeNavigationSlots("walls", pathNodes, pathEdges, [{ id: "f", title: "" }], squareCfg, manualColor([]), null, null)).toBe(2);
   });
 });

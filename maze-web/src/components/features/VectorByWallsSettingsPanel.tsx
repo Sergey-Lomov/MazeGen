@@ -21,7 +21,8 @@ import { MarkerIndexSection } from "./MarkerIndexSection";
 import { NavigationSection } from "./NavigationSection";
 import { FloorLabelSection } from "./FloorLabelSection";
 import { TeleportSettingsSection } from "./TeleportSettingsSection";
-import { useExportPanelModel } from "./useExportPanelModel";
+import { useExportPanelModel, useNavigationSlots } from "./useExportPanelModel";
+import { manualSlotsShown } from "../../domain/navigationOptions";
 import { SharedStyleSection, RendererSettingsDialog } from "./SharedStyleSection";
 import type { RenderModeSettingsPanelProps } from "./imageExportRegistry";
 import { TopologySettingsSection } from "./TopologySettingsSection";
@@ -113,6 +114,7 @@ export function VectorByWallsSettingsPanel({ settingsOpen = false, onSettingsClo
     floors, activeFloorId, textFit, teleportGroups, teleportCollisionKeys, maxSplit,
     colorVisibility, gate, activePaths, globalActivePaths,
   } = useExportPanelModel(settings, VECTOR_BY_WALLS_PARAM_REGISTRY, "walls", computeVectorByWallsWarningsAcrossFloors, globalSettings);
+  const navigationSlots = useNavigationSlots("walls", settings, manualSlotsShown(settings.navigation));
 
   const sectionsExpanded = useMazeStore((s) => s.vectorByWallsSectionsExpanded);
   const setSectionExpanded = useMazeStore((s) => s.setVectorByWallsSectionExpanded);
@@ -1363,16 +1365,20 @@ export function VectorByWallsSettingsPanel({ settingsOpen = false, onSettingsClo
       {isExpanded("navigation") && (
         <NavigationSection
           settings={settings.navigation}
+          slots={navigationSlots}
           onChange={patchNavigation}
           linkTargets={{
                 mode: null,
+                paletteMode: null,
+                shapeLayout: null,
+                cornerStyle: "navigation.cornerStyle",
                 indexing: null,
                 coverage: null,
                 positioning: null,
                 marking: null,
                 nodeOffset: "navigation.nodeOffset",
                 edgeOffset: "navigation.edgeOffset",
-                uniqueMarkers: null,
+                ignoreUniqueMarkers: null,
                 backgroundShape: "navigation.backgroundShape",
                 skew: "navigation.skew",
                 width: "navigation.width",

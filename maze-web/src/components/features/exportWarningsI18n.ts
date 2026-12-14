@@ -95,6 +95,8 @@ const WARNING_MESSAGES: Partial<Record<ExportWarningId, () => string>> = {
   navigation_overlaps_edge_markers: m["image_export.warning.navigation_overlaps_edge_markers"],
   navigation_text_overflow: m["image_export.warning.navigation_text_overflow"],
   navigation_not_enough_distinct: m["image_export.warning.navigation_not_enough_distinct"],
+  navigation_manual_colors_low_contrast: m["image_export.warning.navigation_manual_colors_low_contrast"],
+  navigation_manual_shapes_equal: m["image_export.warning.navigation_manual_shapes_equal"],
   navigation_text_low_contrast: m["image_export.warning.navigation_text_low_contrast"],
   navigation_symbol_low_contrast: m["image_export.warning.navigation_symbol_low_contrast"],
 };
@@ -187,6 +189,8 @@ const WARNING_DESCRIPTIONS: Partial<Record<ExportWarningId, () => string>> = {
   navigation_overlaps_edge_markers: m["image_export.warning.navigation_overlaps_edge_markers_description"],
   navigation_text_overflow: m["image_export.warning.navigation_text_overflow_description"],
   navigation_not_enough_distinct: m["image_export.warning.navigation_not_enough_distinct_description"],
+  navigation_manual_colors_low_contrast: m["image_export.warning.navigation_manual_colors_low_contrast_description"],
+  navigation_manual_shapes_equal: m["image_export.warning.navigation_manual_shapes_equal_description"],
   navigation_text_low_contrast: m["image_export.warning.navigation_text_low_contrast_description"],
   navigation_symbol_low_contrast: m["image_export.warning.navigation_symbol_low_contrast_description"],
 };

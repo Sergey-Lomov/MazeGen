@@ -8,6 +8,8 @@ import { computeNavigationEdgeMarkerWarnings } from "../pixi/selectors/navigatio
 import type { TopologyWarningState } from "../pixi/selectors/topologyWarnings";
 import type { NavigationSettings } from "../store/imageExportTypes";
 import { validateNavigationSettings } from "../store/projectExport/validateImageExport";
+import { navigationColorOf, navigationIndexColor, navigationShapeOf, NAVIGATION_SYMBOL_SHAPES } from "../domain/selectors/mazeSelectors/navigationMarkers";
+import { DEFAULT_VECTOR_BY_WALLS_LINKS, DEFAULT_VECTOR_BY_CORRIDORS_LINKS } from "../store/slices/parameterLinksDefaults";
 import type { NodeDto, EdgeDto } from "../wasm/types";
 import { getCellCenter } from "../domain/tessellationGeometry";
 import { fieldOf } from "./fieldConfigFixtures";
@@ -103,7 +105,7 @@ describe("edge navigation labels", () => {
     const nodes = [node(0, 2, 2), node(1, 3, 2), node(2, 2, 3), node(3, 1, 2), node(4, 6, 6), node(5, 6, 2)];
     const layout = { markerLayout: "auto" as const, markerScale: 1 };
     const hopLabels = (hostList: Parameters<typeof groupNavigationHosts>[0], edges: EdgeDto[], patch: Partial<NavigationSettings> = {}) =>
-      buildNavigationLabels(nodes, edges, cfg, style({ uniqueMarkers: true, ...patch }), { hosts: groupNavigationHosts(hostList), layout }).all.filter((l) => l.hop);
+      buildNavigationLabels(nodes, edges, cfg, style({ ignoreUniqueMarkers: false, ...patch }), { hosts: groupNavigationHosts(hostList), layout }).all.filter((l) => l.hop);
     const a = center(nodes[0]);
     const polar = (pos: [number, number]) => ({ r: Math.hypot(pos[0] - a.x, pos[1] - a.y), angle: Math.atan2(pos[1] - a.y, pos[0] - a.x) });
 
@@ -133,22 +135,22 @@ describe("edge navigation labels", () => {
     it("a fork whose only marker is a unique one gets no hop labels while unique markers are off", () => {
       const edges = [...both(0, 1), ...both(0, 2), ...both(0, 3), ...hop(0, 4)];
       const hosts = [{ nodeId: 0, radius: 24, kind: "vertical" as const }];
-      expect(hopLabels(hosts, edges, { uniqueMarkers: false })).toHaveLength(0);
+      expect(hopLabels(hosts, edges, { ignoreUniqueMarkers: true })).toHaveLength(0);
       expect(hopLabels(hosts, edges)).toHaveLength(1);
-      expect(hopLabels([...hosts, { nodeId: 0, radius: 24, kind: "vertical" as const }], edges, { uniqueMarkers: false })).toHaveLength(1);
+      expect(hopLabels([...hosts, { nodeId: 0, radius: 24, kind: "vertical" as const }], edges, { ignoreUniqueMarkers: true })).toHaveLength(1);
     });
 
     it("a lone teleport joined to several exits is labelled by each connector even while unique markers are off", () => {
       const edges = [...both(0, 1), ...both(0, 2), ...both(0, 3), ...hop(0, 4), ...hop(0, 5)];
-      expect(hopLabels([{ nodeId: 0, radius: 24, kind: "teleport", partners: [4, 5] }], edges, { uniqueMarkers: false })).toHaveLength(2);
-      expect(hopLabels([{ nodeId: 0, radius: 24, kind: "teleport", partners: [4] }], [...both(0, 1), ...both(0, 2), ...both(0, 3), ...hop(0, 4)], { uniqueMarkers: false })).toHaveLength(0);
+      expect(hopLabels([{ nodeId: 0, radius: 24, kind: "teleport", partners: [4, 5] }], edges, { ignoreUniqueMarkers: true })).toHaveLength(2);
+      expect(hopLabels([{ nodeId: 0, radius: 24, kind: "teleport", partners: [4] }], [...both(0, 1), ...both(0, 2), ...both(0, 3), ...hop(0, 4)], { ignoreUniqueMarkers: true })).toHaveLength(0);
     });
 
     it("an elevator gets one label for all its floors, a lone one is hidden while unique markers are off", () => {
       const edges = [...both(0, 1), ...both(0, 2), ...both(0, 3), ...hop(0, 4), ...hop(0, 5)];
       const elevator = [{ nodeId: 0, radius: 24, kind: "vertical" as const, fan: true }];
       expect(hopLabels(elevator, edges)).toHaveLength(1);
-      expect(hopLabels(elevator, edges, { uniqueMarkers: false })).toHaveLength(0);
+      expect(hopLabels(elevator, edges, { ignoreUniqueMarkers: true })).toHaveLength(0);
       expect(hopLabels([{ nodeId: 0, radius: 24, kind: "vertical" as const }], edges)).toHaveLength(2);
     });
 
@@ -184,7 +186,7 @@ describe("edge navigation labels", () => {
 
     it("an elevator's one label takes the lowest free index: the floors it reaches do not use up indices", () => {
       const edges = [...both(0, 1), ...both(0, 2), ...both(0, 3), ...hop(0, 4), ...hop(0, 5)];
-      const set = buildNavigationLabels(nodes, edges, cfg, style({ uniqueMarkers: true }), { hosts: groupNavigationHosts([{ nodeId: 0, radius: 24, kind: "vertical", fan: true }]), layout });
+      const set = buildNavigationLabels(nodes, edges, cfg, style({ ignoreUniqueMarkers: false }), { hosts: groupNavigationHosts([{ nodeId: 0, radius: 24, kind: "vertical", fan: true }]), layout });
       expect(set.distinct).toBe(4);
       expect(set.all.filter((l) => l.hop).map((l) => l.index)).toEqual([3]);
     });
@@ -317,9 +319,39 @@ describe("edge navigation against edge alignment marks", () => {
 });
 
 describe("navigation settings validation", () => {
-  it("reads uniqueMarkers and falls back to the default (off) when absent", () => {
+  it("reads ignoreUniqueMarkers, migrates the old uniqueMarkers and falls back to the default (on) when absent", () => {
     const fallback = { ...DEFAULT_NAVIGATION_SETTINGS };
-    expect(validateNavigationSettings({ uniqueMarkers: true }, "navigation", fallback).uniqueMarkers).toBe(true);
-    expect(validateNavigationSettings({}, "navigation", fallback).uniqueMarkers).toBe(false);
+    expect(validateNavigationSettings({ ignoreUniqueMarkers: false }, "navigation", fallback).ignoreUniqueMarkers).toBe(false);
+    expect(validateNavigationSettings({ uniqueMarkers: true }, "navigation", fallback).ignoreUniqueMarkers).toBe(false);
+    expect(validateNavigationSettings({ uniqueMarkers: false }, "navigation", fallback).ignoreUniqueMarkers).toBe(true);
+    expect(validateNavigationSettings({}, "navigation", fallback).ignoreUniqueMarkers).toBe(true);
+  });
+
+  it("reads the shape layout and corner style, rejecting unknown values (GitHub issue #1139)", () => {
+    const fallback = { ...DEFAULT_NAVIGATION_SETTINGS };
+    expect(validateNavigationSettings({ shapeLayout: "manual", cornerStyle: "miter" }, "navigation", fallback)).toMatchObject({ shapeLayout: "manual", cornerStyle: "miter" });
+    expect(validateNavigationSettings({ shapeLayout: "nope", cornerStyle: 3 }, "navigation", fallback)).toMatchObject({ shapeLayout: fallback.shapeLayout, cornerStyle: fallback.cornerStyle });
+  });
+});
+
+describe("manual navigation palette and layout (GitHub issue #1139)", () => {
+  const base = DEFAULT_NAVIGATION_SETTINGS;
+
+  it("takes a picked color only in the manual palette, an unpicked index keeps its automatic color", () => {
+    expect(navigationColorOf({ ...base, paletteMode: "manual", manualColors: [0x123456] }, 0)).toBe(0x123456);
+    expect(navigationColorOf({ ...base, paletteMode: "manual", manualColors: [0x123456] }, 1)).toBe(navigationIndexColor(1, base.symbolColor));
+    expect(navigationColorOf({ ...base, paletteMode: "auto", manualColors: [0x123456] }, 0)).toBe(navigationIndexColor(0, base.symbolColor));
+  });
+
+  it("takes a picked shape only in the manual layout, an unpicked index keeps its automatic shape", () => {
+    expect(navigationShapeOf({ ...base, shapeLayout: "manual", manualShapes: ["star"] }, 0)).toBe("star");
+    expect(navigationShapeOf({ ...base, shapeLayout: "manual", manualShapes: ["star"] }, 1)).toBe(NAVIGATION_SYMBOL_SHAPES[1]);
+    expect(navigationShapeOf({ ...base, shapeLayout: "auto", manualShapes: ["star"] }, 0)).toBe(NAVIGATION_SYMBOL_SHAPES[0]);
+  });
+
+  it("links the corner style to the shared one by default in both modes", () => {
+    for (const links of [DEFAULT_VECTOR_BY_WALLS_LINKS, DEFAULT_VECTOR_BY_CORRIDORS_LINKS]) {
+      expect(links.find((l) => l.target === "navigation.cornerStyle")).toMatchObject({ source: "cornerStyle", enabled: true });
+    }
   });
 });
