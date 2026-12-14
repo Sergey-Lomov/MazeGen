@@ -66,8 +66,9 @@ export const verticalConnectionRendererMock = () => ({
 });
 
 export const gridRendererMock = () => ({
-  GridRenderer: vi.fn().mockImplementation(function (this: { render: () => void; destroy: () => void }) {
+  GridRenderer: vi.fn().mockImplementation(function (this: { render: () => void; destroy: () => void; setDeferRebuilds: () => void }) {
     this.render = vi.fn();
+    this.setDeferRebuilds = vi.fn();
     this.destroy = vi.fn();
   }),
 });

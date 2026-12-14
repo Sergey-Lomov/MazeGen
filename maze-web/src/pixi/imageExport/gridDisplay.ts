@@ -16,6 +16,10 @@ class GridDisplay extends Container implements CompositionDisplay {
     this.position.set(data.offset.x, data.offset.y);
   }
 
+  prepareForExport(): void {
+    this.backdrop.drawImmediately();
+  }
+
   /** The layer is moved to the offset, so the viewport the renderer sees is shifted the other way, as a maze area's is. */
   onViewportChanged(x: number, y: number, w: number, h: number, scale: number): void {
     const mode = useMazeStore.getState().activeRenderMode;

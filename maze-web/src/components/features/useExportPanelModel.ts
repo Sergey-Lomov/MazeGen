@@ -7,7 +7,8 @@ import type { ParamDescriptor } from "../../store/parameterLinks";
 import { isGateOpen, type GateName } from "../../store/parameterLinkRules";
 import type { LinkMode } from "../../store/parameterLinkSchema";
 import { computeActivePaths, type ParamActivityContext } from "../../store/parameterLinksActivity";
-import { computeVectorByCorridorsWarningsAcrossFloors, computeVectorByWallsWarningsAcrossFloors, type ExportWarning } from "../../pixi/selectors/exportWarnings";
+import { computeNavigationSlots, computeVectorByCorridorsWarningsAcrossFloors, computeVectorByWallsWarningsAcrossFloors, type ExportWarning } from "../../pixi/selectors/exportWarnings";
+import type { VectorByCorridorsSettings, VectorByWallsSettings } from "../../store/storeTypes";
 import { resolveEffectiveEndpoints } from "../../pixi/imageExport/exportStyleBuilders";
 import { requiredTextPlateDimensions } from "../../pixi/textFit";
 import { computeTextFitGroups, fitAcrossGroups } from "./textFitScopes";
@@ -73,6 +74,17 @@ export function useModeWarnings<S extends ExportSettings>(settings: S, computeWa
     [rawNodes, rawEdges, floors, cfg, settings, rawEffectiveEndpoints, cutFloorIds, hasGlues, metricsKey],
   );
   return { modeWarnings, rawEffectiveEndpoints };
+}
+
+/** How many distinct indices the navigation uses (GitHub issue #1139): the slots of the manual palette. Computed only while `enabled`
+ *  (the manual palette is shown), 0 otherwise. */
+export function useNavigationSlots(mode: "walls" | "corridors", settings: ExportSettings, enabled: boolean): number {
+  const { rawNodes, rawEdges, floors, cfg, rawEffectiveEndpoints, hasGlues } = useWarningInputs();
+  return useMemo(
+    () => (enabled ? computeNavigationSlots(mode, rawNodes, rawEdges, floors, cfg, settings as VectorByWallsSettings | VectorByCorridorsSettings, rawEffectiveEndpoints.start, rawEffectiveEndpoints.finish, hasGlues) : 0),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [enabled, mode, settings, rawNodes, rawEdges, floors, cfg, rawEffectiveEndpoints, hasGlues],
+  );
 }
 
 /** The mode warnings of every zone override of `mode` (GitHub issue #1040): the whole project judged with the global

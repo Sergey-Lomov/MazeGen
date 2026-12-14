@@ -41,6 +41,7 @@ export function buildCompositionExportScene(
       const frame = rotationFrame(element, state, margin);
       turnHolderBy(holder, frame);
       parent.addChild(holder);
+      display.prepareForExport?.();
       display.onViewportChanged?.(...turnedViewport(viewport, frame));
     }
   });

@@ -801,6 +801,64 @@ export interface MarkerIndexCoverage {
   elevator: boolean;
 }
 
+/** `"none"`: no navigation markers. `"node"`: a label on every node of the navigation graph. `"edge"`: a label on every side of a fork
+ *  (a navigation-graph edge with a fork at an end), so a route can be written down as a sequence of sides. */
+export type NavigationMode = "none" | "node" | "edge";
+/** `"continuous"`: every displayed node has its own index. `"minimal"`: only the neighbors of a node differ, indices repeat elsewhere. */
+export type NavigationIndexing = "continuous" | "minimal";
+/** Which navigation nodes get a label: all of them, or the forks (three or more neighbors) only. */
+export type NavigationCoverage = "all" | "forks";
+/** `"center"`: on the cell center. `"offset"`: shifted up or down toward the side with more free room. `"adaptive"`: the center, the offset where the node hosts a marker. */
+export type NavigationPositioning = "center" | "offset" | "adaptive";
+/** `"decimal"`/`"hex"`/`"alpha"`: a number or letters on a plate. `"color"`/`"symbol"` (minimal indexing only): one shape in different colors / different shapes in one color. */
+export type NavigationMarking = "decimal" | "hex" | "alpha" | "color" | "symbol";
+/** Where the colors of the color marking come from: `"auto"` the fixed automatic sequence, `"manual"` the user's own pick per
+ *  index (`NavigationSettings.manualColors`, GitHub issue #1139). */
+export type NavigationPaletteMode = "auto" | "manual";
+/** Where the shapes of the symbol marking come from: `"auto"` the fixed automatic sequence, `"manual"` the user's own pick per
+ *  index (`NavigationSettings.manualShapes`, GitHub issue #1139). A parameter of its own, not a second name of the palette. */
+export type NavigationShapeLayout = "auto" | "manual";
+
+/** "Navigation" settings (GitHub issue #1137) — labels on the nodes of the navigation graph, drawn only in the two vector
+ *  export modes. See `Specs/navigation-markers.md`. Geometric fields are px, like `MarkerIndexSettings`.
+ *
+ *  Text markings (`decimal`/`hex`/`alpha`) draw `textFont`/`textSize`/`textMargin`/`textColor` on the `TextPlateStyle` plate
+ *  (shape, size, gap ring, border, fill; the gap ring draws above the markers). Color marking draws `shape` in a palette color
+ *  without a border; symbol marking draws a different shape per index in `symbolColor`, bordered with `borderWidth`/`borderColor`;
+ *  both are `size` px wide and keep the plate's `gap`. */
+export interface NavigationSettings extends TextStyleFields, TextPlateStyle {
+  /** `"none"` by default. */
+  mode: NavigationMode;
+  indexing: NavigationIndexing;
+  coverage: NavigationCoverage;
+  positioning: NavigationPositioning;
+  marking: NavigationMarking;
+  /** Node mode: vertical shift (px, positive down, may be negative; the slider offers -20..20) of the label from the node's center for
+   *  `offset`/`adaptive` positioning. The only shift: nothing is derived from the markers. */
+  nodeOffset: number;
+  /** Edge mode: shift (px, may be negative; the slider offers -20..20) of a label along the cell edge its side crosses (down for a horizontal
+   *  edge, right for a vertical one) for `offset`/`adaptive` positioning. */
+  edgeOffset: number;
+  /** Edge mode: leave the hops of a marker that is the only one in its cell unlabelled (a single teleport, elevator or vertical passage needs no navigation). On by default; a node hosting several markers is always labelled. */
+  ignoreUniqueMarkers: boolean;
+  /** Shape of the color marking (it has no border: every shape carries its own color). */
+  shape: MarkerShape;
+  /** Width of a color or symbol marking. */
+  size: number;
+  /** Color of the symbol marking. */
+  symbolColor: number;
+  /** Color and symbol marking: how the corners of the shapes look (`"round"` rounds every corner of a polygon; a circle has none). "Shared style"-linked. */
+  cornerStyle: CornerStyle;
+  /** Color marking: `"auto"` takes the colors from the fixed sequence, `"manual"` from `manualColors` (GitHub issue #1139). */
+  paletteMode: NavigationPaletteMode;
+  /** Symbol marking: `"auto"` takes the shapes from the fixed sequence, `"manual"` from `manualShapes` (GitHub issue #1139). */
+  shapeLayout: NavigationShapeLayout;
+  /** Manual color marking: the color of index `i`. An index past the end (or a project saved before the setting) keeps its automatic color. */
+  manualColors: number[];
+  /** Manual symbol marking: the shape of index `i`. An index past the end keeps its automatic shape. */
+  manualShapes: MarkerShape[];
+}
+
 /** "Vector by walls" mode's own settings (GitHub issue #289, floor color added in #290) —
  * background appearance and floor appearance ("general settings" and "floor" sections of #288's
  * panel). Defaults match the editor's normal grid/floor appearance (`canvas.stage.background`,
@@ -900,6 +958,8 @@ export interface VectorByWallsSettings extends CutLineStyleFields, CreaseStyleFi
   /** "Marker indices" (GitHub issue #471) — see `MarkerIndexSettings`'s own doc comment.
    *  Independent layer, not part of "Shared style". */
   markerIndex: MarkerIndexSettings;
+  /** "Navigation" (GitHub issue #1137) — see `NavigationSettings`. */
+  navigation: NavigationSettings;
 }
 
 /** One-way passage indicator settings (GitHub issue #312) — a row of chevrons ("`>`" shapes with
@@ -1025,6 +1085,8 @@ export interface VectorByCorridorsSettings extends CutLineStyleFields, CreaseSty
   /** "Marker indices" (GitHub issue #471) — see `MarkerIndexSettings`'s own doc comment.
    *  Independent layer, not part of "Shared style". */
   markerIndex: MarkerIndexSettings;
+  /** "Navigation" (GitHub issue #1137) — see `NavigationSettings`. */
+  navigation: NavigationSettings;
 }
 
 /** See `VectorByCorridorsSettings.markerWidenShape`'s own doc comment. */
@@ -1223,6 +1285,7 @@ export interface ImageExportActions {
   /** Patches "Marker indices" settings (GitHub issue #471) — single-patch-call convention, no
    *  "Shared style" override to track. */
   patchVectorByCorridorsMarkerIndexSettings: (patch: Partial<MarkerIndexSettings>) => void;
+  patchVectorByCorridorsNavigationSettings: (patch: Partial<NavigationSettings>) => void;
   patchVectorByCorridorsFloorLabelSettings: (patch: Partial<FloorLabelSettings>) => void;
   /** Sets the shared corner style and re-applies it to every non-overridden dependent field
    *  (`join`, `oneWayJoin`, `startMarker`/`finishMarker.cornerStyle`, `teleportMarker.cornerStyle`). */
@@ -1330,6 +1393,7 @@ export interface ImageExportActions {
   /** Patches "Marker indices" settings (GitHub issue #471) — single-patch-call convention, no
    *  "Shared style" override to track. */
   patchVectorByWallsMarkerIndexSettings: (patch: Partial<MarkerIndexSettings>) => void;
+  patchVectorByWallsNavigationSettings: (patch: Partial<NavigationSettings>) => void;
   patchVectorByWallsFloorLabelSettings: (patch: Partial<FloorLabelSettings>) => void;
   patchVectorByWallsTeleportSettings: (patch: Partial<TeleportSettingsFields>) => void;
   setVectorByWallsTeleportGroupOverride: (groupKey: string, patch: TeleportGroupOverride | null) => void;

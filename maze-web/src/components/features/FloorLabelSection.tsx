@@ -148,7 +148,7 @@ export function FloorLabelSection<P extends LinkPath>({ renderMode, settings, on
               plate={settings}
               onChange={onChange}
               details={hasBackground}
-              links={{ cornerRadius: "floorLabel.cornerRadius", skew: "floorLabel.skew", gap: "floorLabel.gap", borderWidth: "floorLabel.borderWidth", fillColor: "floorLabel.fillColor", borderColor: "floorLabel.borderColor" }}
+              links={{ backgroundShape: "floorLabel.backgroundShape", cornerRadius: "floorLabel.cornerRadius", skew: "floorLabel.skew", gap: "floorLabel.gap", borderWidth: "floorLabel.borderWidth", fillColor: "floorLabel.fillColor", borderColor: "floorLabel.borderColor" }}
               fill={{ field: fields.fill, defaultColor: defaults.fill, priorityColors: priorities.fill }}
               border={{ field: fields.border, defaultColor: defaults.border, priorityColors: priorities.border }}
               sizeRows={<>

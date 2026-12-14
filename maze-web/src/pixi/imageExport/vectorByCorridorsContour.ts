@@ -947,6 +947,30 @@ export type CorridorContourInstance = { cellId: CorridorCellId; key: string; sha
  *  one across calls: keys include the effective half-width and junction radius. */
 export type CorridorShapeCache = Map<string, ContourPath | null>;
 
+/** The tile moved to the origin: tiles of the same local shape build the same geometry. */
+function localTileOf(tile: Tile): Tile {
+  const toLocal = (point: Pt): Pt => sub(point, tile.centre);
+  const origin = { x: 0, y: 0 };
+  return {
+    id: tile.id,
+    centre: origin,
+    ports: tile.ports.map((port) => ({
+      centre: origin,
+      mid: toLocal(port.mid),
+      out: port.out,
+      ends: port.ends && { left: toLocal(port.ends.left), right: toLocal(port.ends.right) },
+    })),
+    boundary: tile.boundary.map(toLocal),
+  };
+}
+
+/** Key of a tile's local shape (cell polygon + port set relative to the tile centre). */
+function localTileKey(tile: Tile): string {
+  const toLocal = (point: Pt): Pt => sub(point, tile.centre);
+  const portKeys = tile.ports.map((port) => keyPoint(toLocal(port.mid)) + ";" + keyPoint(port.out) + (port.ends ? ";" + keyPoint(toLocal(port.ends.left)) + ";" + keyPoint(toLocal(port.ends.right)) : "")).sort();
+  return tile.boundary.map((point) => keyPoint(toLocal(point))).join("|") + "#" + portKeys.join("|");
+}
+
 /** `buildCorridorGeometry` without the final translation, in tile order: every tile of the same
  *  local shape (cell polygon + port set relative to the tile centre, half-width, junction radius)
  *  shares one shape built around the origin. Port order is not part of the shape key: the builder
@@ -964,24 +988,10 @@ export function buildCorridorGeometryInstances(
   const keyPrefix = "contour/" + halfWidth + "/" + (junctionRadius ?? "default") + "@";
   const instances: CorridorContourInstance[] = [];
   for (const tile of buildTilesFromCells(cells, ports, halfWidth)) {
-    const toLocal = (point: Pt): Pt => sub(point, tile.centre);
-    const portKeys = tile.ports.map((port) => keyPoint(toLocal(port.mid)) + ";" + keyPoint(port.out) + (port.ends ? ";" + keyPoint(toLocal(port.ends.left)) + ";" + keyPoint(toLocal(port.ends.right)) : "")).sort();
-    const key = keyPrefix + tile.boundary.map((point) => keyPoint(toLocal(point))).join("|") + "#" + portKeys.join("|");
+    const key = keyPrefix + localTileKey(tile);
     let shape = shapeCache.get(key);
     if (shape === undefined) {
-      const origin = { x: 0, y: 0 };
-      const localTile: Tile = {
-        id: tile.id,
-        centre: origin,
-        ports: tile.ports.map((port) => ({
-          centre: origin,
-          mid: toLocal(port.mid),
-          out: port.out,
-          ends: port.ends && { left: toLocal(port.ends.left), right: toLocal(port.ends.right) },
-        })),
-        boundary: tile.boundary.map(toLocal),
-      };
-      const path = buildTileGeometry(localTile, halfWidth, junctionRadius, false).contour[0];
+      const path = buildTileGeometry(localTileOf(tile), halfWidth, junctionRadius, false).contour[0];
       shape = path !== undefined && path.cmds.length >= 2 ? path : null;
       shapeCache.set(key, shape);
     }
@@ -1041,6 +1051,11 @@ function curvedFaceNormal(curve: readonly Pt[] | undefined, midpoint: Pt, sideHi
   return dot(normal, sideHint) >= 0 ? normal : mul(normal, -1);
 }
 
+/** The id `corridorSegmentsToGeometryInput` gives the cell centred at `centre`. */
+export function corridorCellId(centre: Pt): string {
+  return String(Math.round(centre.x * 1e6)) + "," + String(Math.round(centre.y * 1e6));
+}
+
 /** Adapts the selector's centre-to-centre corridor segments to the engine's cells and face ports.
  *  A segment with `v1TouchesSplit` contributes only its `v0` port. A cell without a known polygon
  *  gets a square of half-side `thickness` around its centre. Cell ids are the rounded centres. */
@@ -1048,7 +1063,7 @@ export function corridorSegmentsToGeometryInput(segments: readonly CorridorSegme
   const cells = new Map<string, CorridorCell>();
   const ports: CorridorPort[] = [];
   const addCell = (centre: Pt, polygon?: readonly Pt[]): string => {
-    const id = String(Math.round(centre.x * 1e6)) + "," + String(Math.round(centre.y * 1e6));
+    const id = corridorCellId(centre);
     const current = cells.get(id);
     if (!current) cells.set(id, { id, center: centre, polygon: polygon ?? [] });
     else if (polygon && polygon.length >= 3 && current.polygon.length < 3) cells.set(id, { ...current, polygon });
@@ -1082,6 +1097,31 @@ export function corridorSegmentsToGeometryInput(segments: readonly CorridorSegme
     })),
     ports,
   };
+}
+
+/** Local tile targets by key (relative to the tile centre); `null` marks a tile that is only a cap. */
+export type CorridorTargetCache = Map<string, Pt | null>;
+
+/** Where the corridor's centre line crosses each tile (by `corridorCellId`): the point every port's centre curve runs to, which
+ *  is not the cell centre when the pass through the tile is off-centre or the tile is a dead end. A tile that is only a cap has none. */
+export function corridorTileTargets(segments: readonly CorridorSegmentInput[], thickness: number, junctionRadius?: number, targetCache: CorridorTargetCache = new Map()): Map<CorridorCellId, Pt> {
+  const { cells, ports } = corridorSegmentsToGeometryInput(segments, thickness);
+  const targets = new Map<CorridorCellId, Pt>();
+  if (thickness <= 0 || cells.length === 0 || ports.length === 0) return targets;
+  const halfWidth = halfWidthForPorts(ports, thickness / 2);
+  const keyPrefix = "target/" + halfWidth + "/" + (junctionRadius ?? "default") + "@";
+  for (const tile of buildTilesFromCells(cells, ports, halfWidth)) {
+    // Tiles of one local shape (a grid has a handful) share one target, relative to the tile centre.
+    const key = keyPrefix + localTileKey(tile);
+    let local = targetCache.get(key);
+    if (local === undefined) {
+      const geometry = buildTileGeometry(localTileOf(tile), halfWidth, junctionRadius, false);
+      local = geometry.centerCurves.length > 0 ? geometry.target : null;
+      targetCache.set(key, local);
+    }
+    if (local) targets.set(tile.id, add(local, tile.centre));
+  }
+  return targets;
 }
 
 /** `corridorSegmentsToGeometryInput` followed by `buildCorridorGeometryInstances`. */

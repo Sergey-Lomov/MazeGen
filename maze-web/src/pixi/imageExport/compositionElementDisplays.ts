@@ -30,7 +30,12 @@ const DEFAULT_SURFACE = 0xffffff;
 
 /** The Pixi object of one composition element. One that draws the maze follows the canvas viewport (culling, pixel-sized
  *  strokes) through `onViewportChanged`, which `CompositionLayer` calls with the viewport in world units. */
-export type CompositionDisplay = Container & { onViewportChanged?(x: number, y: number, w: number, h: number, scale: number): void };
+export type CompositionDisplay = Container & {
+  onViewportChanged?(x: number, y: number, w: number, h: number, scale: number): void;
+  /** Called before the first viewport of a display that is rendered once, right after it is built (the export): what it draws
+   *  from the viewport must then be ready at once, not after the delay a live canvas allows while panning. */
+  prepareForExport?(): void;
+};
 
 /** Builds the Pixi object of one composition element from its type's `data`, positioned in the canvas's world units. */
 export type CompositionElementDisplay = (data: unknown) => CompositionDisplay;

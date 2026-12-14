@@ -110,6 +110,10 @@ export class MazeAreaDisplay extends Container implements CompositionDisplay {
     return { x: x + this.data.offset.x * scale, y: y + this.data.offset.y * scale, w, h, scale };
   }
 
+  prepareForExport(): void {
+    this.backdropLayer.drawImmediately();
+  }
+
   onViewportChanged(x: number, y: number, w: number, h: number, scale: number): void {
     this.viewport = { x, y, w, h, scale };
     const local = this.localViewport();

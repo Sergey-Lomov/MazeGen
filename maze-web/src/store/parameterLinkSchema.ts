@@ -20,7 +20,7 @@ export type LinkMode = "walls" | "corridors";
  *    only its dependents are refreshed (`propagateLinkedSources`);
  *  - a `PatchGroup`: the field is written through a multi-field `patch*` action that detaches the
  *    incoming link of every field present in the patch (`applyLinkedPatch`). */
-export type PatchGroup = "teleport" | "elevatorBadges" | "markerIndex" | "floorLabel" | "glueTabs" | "edgeMarkers" | "verticalSettings" | "oneWay" | "decorativeLine";
+export type PatchGroup = "teleport" | "elevatorBadges" | "markerIndex" | "floorLabel" | "glueTabs" | "edgeMarkers" | "verticalSettings" | "oneWay" | "decorativeLine" | "navigation";
 export type LinkUpdate = "param" | "source" | PatchGroup;
 
 type MsgKey = Extract<keyof typeof m, string>;
@@ -128,6 +128,10 @@ const G = {
   markerIndexCoverage: g("image_export.vector_by_walls.section_marker_index", "image_export.vector_by_walls.marker_index_subsection_coverage"),
   markerIndexCaption: g("image_export.vector_by_walls.section_marker_index", "image_export.vector_by_walls.marker_index_subsection_caption"),
   markerIndexBackplate: g("image_export.vector_by_walls.section_marker_index", "image_export.vector_by_walls.marker_index_subsection_backplate"),
+  navigation: g("image_export.navigation.section"),
+  navigationCaption: g("image_export.navigation.section", "image_export.vector_by_walls.marker_index_subsection_caption"),
+  navigationBackplate: g("image_export.navigation.section", "image_export.vector_by_walls.marker_index_subsection_backplate"),
+  navigationSymbol: g("image_export.navigation.section", "image_export.navigation.subsection_symbol"),
   topology: g("topology.title"),
   cutLines: g("topology.title", "image_export.topology.cut_lines"),
   creases: g("topology.title", "image_export.creases.title"),
@@ -373,6 +377,9 @@ export const LINK_SCHEMA = {
     textMargin: f("number", "image_export.floors.padding"),
     textColor: f("color", "image_export.floors.text_color"),
   })),
+  ...prefixed("floorLabel", section(BOTH, { group: G.floorsBackground, active: and(R.multipleFloors, R.floorLabelOn), update: "floorLabel" }, {
+    backgroundShape: f("plateShape", "image_export.floors.shape"),
+  })),
   ...prefixed("floorLabel", section(BOTH, { group: G.floorsBackground, active: and(R.multipleFloors, R.floorLabelOn, R.floorLabelBackground), update: "floorLabel" }, {
     width: f("number", "image_export.floors.width"),
     height: f("number", "image_export.floors.height"),
@@ -460,6 +467,49 @@ export const LINK_SCHEMA = {
     crossFloorTeleport: f("boolean", `${VW}.marker_index_coverage_cross_floor_teleport`),
     verticalPassage: f("boolean", `${VW}.marker_index_coverage_vertical_passage`),
     elevator: f("boolean", `${VW}.marker_index_coverage_elevator`),
+  })),
+
+  // ---- navigation markers (GitHub issue #1137)
+  ...prefixed("navigation", section(BOTH, { group: G.navigation, active: R.navigationNodeOffset, update: "navigation" }, {
+    nodeOffset: f("number", "image_export.navigation.node_offset"),
+  })),
+  ...prefixed("navigation", section(BOTH, { group: G.navigation, active: R.navigationEdgeOffset, update: "navigation" }, {
+    edgeOffset: f("number", "image_export.navigation.edge_offset"),
+  })),
+  ...prefixed("navigation", section(BOTH, { group: G.navigationCaption, active: R.navigationText, update: "navigation" }, {
+    textSize: f("number", `${VW}.marker_text_size`),
+    textMargin: f("number", `${VW}.marker_text_margin`),
+    textFont: f("labelFont", "image_export.label_font_family"),
+    textColor: f("color", `${VW}.marker_text_color`),
+  })),
+  ...prefixed("navigation", section(BOTH, { group: G.navigationBackplate, active: R.navigationText, update: "navigation" }, {
+    backgroundShape: f("plateShape", "image_export.floors.shape"),
+  })),
+  ...prefixed("navigation", section(BOTH, { group: G.navigationBackplate, active: R.navigationPlate, update: "navigation" }, {
+    width: f("number", `${VW}.marker_index_width`),
+    height: f("number", `${VW}.marker_index_height`),
+    fillColor: f("color", `${VW}.marker_index_fill_color`),
+  })),
+  ...prefixed("navigation", section(BOTH, { group: G.navigationBackplate, active: R.navigationPlateRounded, update: "navigation" }, {
+    cornerRadius: f("number", `${VW}.marker_index_corner_radius`),
+  })),
+  ...prefixed("navigation", section(BOTH, { group: G.navigationBackplate, active: R.navigationPlateSlanted, update: "navigation" }, {
+    skew: f("number", "image_export.floors.skew"),
+  })),
+  ...prefixed("navigation", section(BOTH, { group: G.navigationBackplate, active: R.navigationGap, update: "navigation" }, {
+    gap: f("number", `${VW}.marker_index_gap`),
+  })),
+  ...prefixed("navigation", section(BOTH, { group: G.navigationBackplate, active: R.navigationBorder, update: "navigation" }, {
+    borderWidth: f("number", `${VW}.marker_index_border_width`),
+    borderColor: f("color", `${VW}.marker_index_border_color`),
+  })),
+  ...prefixed("navigation", section(BOTH, { group: G.navigationSymbol, active: R.navigationShapeMarking, update: "navigation" }, {
+    size: f("number", `${VW}.marker_size`),
+    cornerStyle: f("cornerStyle", `${VW}.marker_corner_style`),
+    symbolColor: f("color", "image_export.navigation.symbol_color"),
+  })),
+  ...prefixed("navigation", section(BOTH, { group: G.navigationSymbol, active: R.navigationColorMarking, update: "navigation" }, {
+    shape: f("markerShape", `${VW}.marker_shape`),
   })),
 
   // ---- background, grid, topology

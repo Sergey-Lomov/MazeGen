@@ -10,13 +10,13 @@ import { emptyParamTargets, overrideProblem, overrideZoneIds, zoneCellSets, zone
  *  meaningful zone: it belongs to the whole picture (background, outer grid, cut lines, glue tabs, creases, floor label,
  *  trimming at glued faces), changes the drawn geometry or its layout as a whole (marker layout and scale, how teleports
  *  merge, route and cross seams, how split points are drawn, which markers get an index) or is not a single value
- *  (links, split colours). A mode missing here has no zone context at all. */
+ *  (links, split colours) or draws one layer over the whole maze with indices that depend on every node (navigation markers). A mode missing here has no zone context at all. */
 const GLOBAL_ONLY: Partial<Record<ExportOverrideMode, readonly string[]>> = {
   walls: [
     "background", "showGrid", "gridColor", "showInnerGrid", "showCutLines", "cutLinesGlueColor", "cutLinesColor",
     "creases.", "glueTabs.", "edgeMarkers.", "trimWallsAtFaceBoundaries", "floorLabel.", "floorLabelType", "labelFont.",
     "markerLayout", "markerScale", "teleportMergeMode", "teleportAvoidFieldExit", "teleportThroughSeams", "teleportGroupCustomization",
-    "teleportGroupOverrides", "manualTeleportConnectorPaths", "splitSpecialShapes", "splitNodeColors", "markerIndex.coverage.", "links",
+    "teleportGroupOverrides", "manualTeleportConnectorPaths", "splitSpecialShapes", "splitNodeColors", "markerIndex.coverage.", "navigation.", "links",
   ],
   // Width, corner shape, junction rounding and look can differ per zone; the corridors then step at the zone's border.
   // The split points' identity colours and special shapes stay global, as in the walls mode.
@@ -25,7 +25,7 @@ const GLOBAL_ONLY: Partial<Record<ExportOverrideMode, readonly string[]>> = {
     "creases.", "glueTabs.", "edgeMarkers.", "trimWallsAtFaceBoundaries", "floorLabel.", "floorLabelType", "labelFont.",
     "markerLayout", "markerScale", "teleportMergeMode", "teleportAvoidFieldExit", "teleportThroughSeams", "teleportGroupCustomization",
     "teleportGroupOverrides", "manualTeleportConnectorPaths", "splitSpecialShapes", "splitNodeColors",
-    "markerIndex.coverage.", "links",
+    "markerIndex.coverage.", "navigation.", "links",
   ],
 };
 

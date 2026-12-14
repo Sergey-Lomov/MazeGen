@@ -7,7 +7,7 @@ import { canvas } from "../domain/colorTokens";
 import type { VectorByWallsSettings } from "../store/storeTypes";
 import { buildTeleportEdges } from "../domain/selectors/mazeSelectors";
 import { DEFAULT_VECTOR_BY_WALLS_LINKS } from "../store/slices/parameterLinksDefaults";
-import { DEFAULT_FLOOR_LABEL_SETTINGS } from "../store/slices/imageExportDefaults";
+import { DEFAULT_FLOOR_LABEL_SETTINGS, DEFAULT_NAVIGATION_SETTINGS } from "../store/slices/imageExportDefaults";
 import { fieldOf } from "./fieldConfigFixtures";
 
 // Minimal stand-in for Pixi v8's `Bounds` (`getRequiredExportMargin`'s pixel-accurate path only
@@ -97,8 +97,9 @@ vi.mock("../pixi/renderers/WaypointsRenderer", () => ({
 }));
 
 vi.mock("../pixi/renderers/GridRenderer", () => ({
-  GridRenderer: vi.fn().mockImplementation(function (this: { render: () => void; destroy: () => void }) {
+  GridRenderer: vi.fn().mockImplementation(function (this: { render: () => void; destroy: () => void; setDeferRebuilds: () => void }) {
     this.render = vi.fn();
+    this.setDeferRebuilds = vi.fn();
     this.destroy = vi.fn();
   }),
 }));
@@ -219,6 +220,7 @@ function baseSettings(overrides: Partial<VectorByWallsSettings> = {}): VectorByW
     elevatorBadges: { enabled: false, labelType: "arabic", size: 0.5, placement: "left_right", distance: 4, gap: 1, gapWidth: 0, cornerStyle: "round", evenDistribution: true, shape: "circle", fillColor: 0x555555, borderColor: 0x555555, borderWidth: 0, textColor: 0x666666, textFont: { family: "", weight: 700 }, textSize: 16.66, textMargin: 1 },
     splitNodeColors: [],
     splitSpecialShapes: false,
+    navigation: DEFAULT_NAVIGATION_SETTINGS,
     markerIndex: { enabled: false, labelStyle: "roman", height: 14, offset: 0, cornerRadius: 1.2, width: 16, textSize: 10, textMargin: 1, gap: 0, fillColor: 0xf0c900, textColor: 0x333333, borderColor: 0x444444, borderColorFromMarker: false, borderWidthFromMarker: false, borderWidth: 0, textFont: { family: "", weight: 700 }, coverage: { singleFloorTeleport: true, crossFloorTeleport: true, verticalPassage: true, elevator: true } },
     cornerStyle: "round",
     markerSize: 0.16,
@@ -523,6 +525,15 @@ describe("VectorByWallsRenderer", () => {
       stableCfg,
       [[0, 0], [2, -1]],
     );
+  });
+
+  it("prepareForExport makes the background grid draw every viewport change at once", () => {
+    currentState = baseState();
+    const renderer = new VectorByWallsRenderer({ addChild: vi.fn() } as never);
+    const grid = (renderer as unknown as { backgroundGrid: { grid: { setDeferRebuilds: ReturnType<typeof vi.fn> } } }).backgroundGrid.grid;
+    expect(grid.setDeferRebuilds).not.toHaveBeenCalled();
+    renderer.prepareForExport();
+    expect(grid.setDeferRebuilds).toHaveBeenCalledWith(false);
   });
 
   it("getRequiredExportMargin returns zero margin when this maze has no nodes (nothing drawn)", () => {

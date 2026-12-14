@@ -20,16 +20,20 @@ export const STATIC_COLOR_FIELD_KEYS = [
   "elevatorFill", "elevatorBorder", "elevatorArrow",
   "elevatorBadgeFill", "elevatorBadgeBorder", "elevatorBadgeText",
   "markerIndexFill", "markerIndexText", "markerIndexBorder",
+  "navigationFill", "navigationText", "navigationBorder", "navigationSymbol", "navigationSymbolBorder",
   "floorLabelFill", "floorLabelBorder", "floorLabelText",
 ] as const;
 
 export type StaticColorFieldKey = (typeof STATIC_COLOR_FIELD_KEYS)[number];
 export type TeleportGroupColorRole = "fill" | "border";
 export type SplitNodeColorFieldKey = `splitNode:${number}`;
+/** A manual navigation palette color (GitHub issue #1139): the pick for index `i` of the color marking. */
+export type NavigationManualColorFieldKey = `navigationManual:${number}`;
 export type TeleportGroupColorFieldKey = `teleportGroup:${number}:${TeleportGroupColorRole}`;
 export type EdgeMarkerColorFieldKey = `edgeMarker:${string}|${string}`;
-export type ColorFieldKey = StaticColorFieldKey | SplitNodeColorFieldKey | TeleportGroupColorFieldKey | EdgeMarkerColorFieldKey;
+export type ColorFieldKey = StaticColorFieldKey | SplitNodeColorFieldKey | NavigationManualColorFieldKey | TeleportGroupColorFieldKey | EdgeMarkerColorFieldKey;
 
+export const navigationManualKey = (index: number): NavigationManualColorFieldKey => `navigationManual:${index}`;
 export const splitNodeKey = (index: number): SplitNodeColorFieldKey => `splitNode:${index}`;
 /** An edge marker's own colour (GitHub issue #902): the floor it lies on and the marker's key there. */
 export const edgeMarkerKey = (floorId: string, markerKey: string): EdgeMarkerColorFieldKey => `edgeMarker:${floorId}|${markerKey}`;
@@ -40,6 +44,7 @@ export const teleportGroupKey = (index: number, role: TeleportGroupColorRole): T
  *  else is a static key. The single place the key syntax is decoded. */
 export type ParsedColorFieldKey =
   | { kind: "split"; index: number }
+  | { kind: "navigationManual"; index: number }
   | { kind: "teleportGroup"; index: number; role: TeleportGroupColorRole }
   | { kind: "edgeMarker"; floorId: string; markerKey: string }
   | { kind: "static"; key: StaticColorFieldKey };
@@ -47,6 +52,8 @@ export type ParsedColorFieldKey =
 export function parseColorFieldKey(key: string): ParsedColorFieldKey {
   const split = /^splitNode:(\d+)$/.exec(key);
   if (split) return { kind: "split", index: Number(split[1]) };
+  const manual = /^navigationManual:(\d+)$/.exec(key);
+  if (manual) return { kind: "navigationManual", index: Number(manual[1]) };
   const group = /^teleportGroup:(\d+):(fill|border)$/.exec(key);
   if (group) return { kind: "teleportGroup", index: Number(group[1]), role: group[2] as TeleportGroupColorRole };
   const marker = /^edgeMarker:([^|]+)\|(.+)$/.exec(key);

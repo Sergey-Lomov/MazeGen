@@ -19,6 +19,7 @@ interface FakeNode {
 const textures: { width: number; height: number }[] = [];
 const rendered: { container: FakeNode; clearColor: unknown }[] = [];
 const viewports: number[][] = [];
+const displayCalls: string[] = [];
 
 vi.mock("pixi.js", () => {
   const point = () => ({ x: 0, y: 0, set(x: number, y: number) { this.x = x; this.y = y; } });
@@ -58,7 +59,10 @@ vi.mock("../pixi/imageExport/modeRendererFactory", () => ({
 
 vi.mock("../pixi/imageExport/compositionElementDisplays", async () => {
   const { Container } = await import("pixi.js");
-  const display = () => Object.assign(new Container(), { onViewportChanged: (...v: number[]) => { viewports.push(v); } });
+  const display = () => Object.assign(new Container(), {
+    prepareForExport: () => { displayCalls.push("prepareForExport"); },
+    onViewportChanged: (...v: number[]) => { displayCalls.push("onViewportChanged"); viewports.push(v); },
+  });
   return { COMPOSITION_ELEMENT_DISPLAYS: { rectangle: display, circle: display } };
 });
 
@@ -104,6 +108,7 @@ beforeEach(() => {
   textures.length = 0;
   rendered.length = 0;
   viewports.length = 0;
+  displayCalls.length = 0;
   app.renderer.render.mockClear();
 });
 
@@ -123,6 +128,12 @@ describe("PngExporter composition", () => {
     expect(rendered[0].container.children).toHaveLength(2);
     const screen = [expected.x, expected.y, expected.width, expected.height, expected.scale];
     expect(viewports).toEqual([screen, screen]);
+  });
+
+  it("prepares every element for the export before it gets the viewport", async () => {
+    setState([element("a"), element("b")]);
+    await new PngExporter(app as never).export(DEFAULT_PNG_EXPORT_SETTINGS);
+    expect(displayCalls).toEqual(["prepareForExport", "onViewportChanged", "prepareForExport", "onViewportChanged"]);
   });
 
   it("turns a rotated element about the centre of its box, as the canvas does", async () => {

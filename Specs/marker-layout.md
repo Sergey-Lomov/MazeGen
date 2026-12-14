@@ -27,6 +27,7 @@ shown in each panel's "Shared style" section, sub-section "Marker merging" (`Mar
   inside a holder `Container` scaled about the marker position), teleport point border/gap
   (`TeleportEdge.fromScale`/`toScale`). Scaled radii feed the corridor widen patches and the
   `teleport_waypoint_overlap` warning. Marker index plates shrink with their marker too (`MarkerIndexLabel.scale`: plate size, offset, border, gap, corner radius and text).
+Navigation labels (GitHub issue #1137, `navigation-markers.md`) read the laid-out host markers of their node (`laidOutHostMarkers`) to move clear of them.
 The gap between neighboring markers is fixed (`MARKER_LAYOUT_SPACING` = 2 px) — not a setting.
 
 ## Arrangements (`computeLayoutOffsets`)

@@ -1,3 +1,4 @@
+import { effectiveNavigation } from "../../domain/selectors/mazeSelectors/navigationMarkers";
 import type { StateCreator } from "zustand";
 import type {
   MazeStore,
@@ -29,6 +30,7 @@ export {
   DEFAULT_VERTICAL_SETTINGS,
   DEFAULT_VERTICAL_DECORATIVE_SETTINGS,
   DEFAULT_MARKER_INDEX_SETTINGS,
+  DEFAULT_NAVIGATION_SETTINGS,
   DEFAULT_FLOOR_LABEL_SETTINGS,
   DEFAULT_ONE_WAY_SETTINGS,
   DEFAULT_SHARED_STYLE_SOURCE,
@@ -445,6 +447,8 @@ const buildImageExportSlice = (set: GuardedSet): ImageExportState & ImageExportA
     set(corridorsPatch({ elevatorBadges: patch }, corridorsPatchPaths("elevatorBadges"), (c) => ({ ...c, elevatorBadges: { ...c.elevatorBadges, ...patch } }))),
   patchVectorByCorridorsMarkerIndexSettings: (patch) =>
     set(corridorsPatch({ markerIndex: patch }, corridorsPatchPaths("markerIndex"), (c) => ({ ...c, markerIndex: { ...c.markerIndex, ...patch } }))),
+  patchVectorByCorridorsNavigationSettings: (patch) =>
+    set(corridorsPatch({ navigation: patch }, corridorsPatchPaths("navigation"), (c) => ({ ...c, navigation: effectiveNavigation({ ...c.navigation, ...patch }) }))),
   patchVectorByCorridorsFloorLabelSettings: (patch) =>
     set(corridorsPatch({ floorLabel: patch }, corridorsPatchPaths("floorLabel"), (c) => ({ ...c, floorLabel: { ...c.floorLabel, ...patch } }))),
   setVectorByCorridorsElevatorBadgesCornerStyle: (style) => set(corridorsParam("elevatorBadges.cornerStyle", style)),
@@ -525,6 +529,8 @@ const buildImageExportSlice = (set: GuardedSet): ImageExportState & ImageExportA
     set(wallsPatch({ elevatorBadges: patch }, wallsPatchPaths("elevatorBadges"), (c) => ({ ...c, elevatorBadges: { ...c.elevatorBadges, ...patch } }))),
   patchVectorByWallsMarkerIndexSettings: (patch) =>
     set(wallsPatch({ markerIndex: patch }, wallsPatchPaths("markerIndex"), (c) => ({ ...c, markerIndex: { ...c.markerIndex, ...patch } }))),
+  patchVectorByWallsNavigationSettings: (patch) =>
+    set(wallsPatch({ navigation: patch }, wallsPatchPaths("navigation"), (c) => ({ ...c, navigation: effectiveNavigation({ ...c.navigation, ...patch }) }))),
   patchVectorByWallsFloorLabelSettings: (patch) =>
     set(wallsPatch({ floorLabel: patch }, wallsPatchPaths("floorLabel"), (c) => ({ ...c, floorLabel: { ...c.floorLabel, ...patch } }))),
   setVectorByWallsElevatorBadgesCornerStyle: (style) => set(wallsParam("elevatorBadges.cornerStyle", style)),

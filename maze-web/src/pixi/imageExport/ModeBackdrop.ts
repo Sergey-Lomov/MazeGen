@@ -11,6 +11,7 @@ interface BackdropViewport { x: number; y: number; w: number; h: number; scale: 
 export class ModeBackdrop {
   private renderer: ModeRenderer | null = null;
   private mode: RenderModeId | null = null;
+  private immediate = false;
 
   constructor(private readonly container: Container, private readonly source?: StateSource) {}
 
@@ -20,8 +21,16 @@ export class ModeBackdrop {
     this.clear();
     this.renderer = createModeRenderer(mode, this.container, this.source);
     this.renderer.setRenderPass("backdrop");
+    if (this.immediate) this.renderer.prepareForExport();
     this.mode = mode;
     this.onViewportChanged(viewport);
+  }
+
+  /** For a backdrop rendered right after its viewport is set (the export): its grid is drawn at once on every viewport change,
+   *  not after the idle delay of a live canvas, which a one-off render would never wait for (GitHub issue #1132). */
+  drawImmediately(): void {
+    this.immediate = true;
+    this.renderer?.prepareForExport();
   }
 
   onViewportChanged({ x, y, w, h, scale }: BackdropViewport): void {

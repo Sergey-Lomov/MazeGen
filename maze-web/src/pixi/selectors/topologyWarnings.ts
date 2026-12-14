@@ -1,4 +1,4 @@
-import type { EdgeMarkerStyle, GlueTabStyle } from "../../store/imageExportTypes";
+import type { EdgeMarkerStyle, GlueTabStyle, NavigationSettings } from "../../store/imageExportTypes";
 import type { ParamLink } from "../../store/parameterLinks";
 import type { MazeState } from "../../store/storeTypes";
 import { computeEdgeMarkerWarningsOf, computeSeamSectionAmbiguityWarning } from "./edgeMarkerWarnings";
@@ -6,6 +6,7 @@ import { stateMarkerLooks } from "./exportMarkerLookAlike";
 import type { AnySettings } from "./exportWarningGroups";
 import type { ExportWarning, ExportWarningId } from "./exportWarnings";
 import { computeGlueTabWarnings } from "./glueTabWarnings";
+import { computeNavigationEdgeMarkerWarnings } from "./navigationEdgeMarkerWarnings";
 import { inputMemo, trackedMemo } from "./trackedMemo";
 
 /// The warnings about the topology's own elements in the export: glue tabs (GitHub issue #913) and edge alignment marks
@@ -19,6 +20,8 @@ export type TopologyWarningState = Pick<MazeState, "activeFloorId" | "activeFiel
 export interface TopologyWarningSettings<P extends string> {
   glueTabs: GlueTabStyle;
   edgeMarkers: EdgeMarkerStyle;
+  /** Edge navigation (GitHub issue #1138) is checked against the marks; absent in a minimal settings object. */
+  navigation?: NavigationSettings;
   links: ParamLink<P>[];
   background: number;
 }
@@ -45,6 +48,7 @@ export const TOPOLOGY_WARNING_GROUPS: readonly TopologyWarningGroup[] = [
     // The settings are the whole render mode's (see above); the marks are compared with the mode's other markers, read through the same tracked object.
     computeEdgeMarkerWarningsOf(state, settings, stateMarkerLooks(state, settings as unknown as AnySettings, endpoints))
   ) },
+  { name: "navigationEdgeMarkers", card: "rendering", ids: ["navigation_overlaps_edge_markers"], run: (state, settings, endpoints) => computeNavigationEdgeMarkerWarnings(state, settings, endpoints) },
   { name: "seamAmbiguity", card: "rendering", ids: ["seam_matching_ambiguous_without_markers"], run: (state, settings) => computeSeamSectionAmbiguityWarning(state, settings.edgeMarkers) },
 ];
 

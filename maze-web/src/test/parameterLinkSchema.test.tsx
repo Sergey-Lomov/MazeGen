@@ -57,8 +57,17 @@ const NOT_LINKABLE: Record<string, string> = {
   "floorLabel.labelMode": "enum without a `ParamType`; it gates the other floor-label fields",
   "floorLabel.prefix": "free text",
   "floorLabel.textAlignment": "enum without a `ParamType`",
-  "floorLabel.backgroundShape": "enum without a `ParamType`; it gates the other floor-label fields",
   markerLayout: "marker layout mode, not a numeric/enum link parameter",
+  "navigation.mode": "navigation mode: an enum that switches the other navigation fields, so it is not linkable (GitHub issue #1137)",
+  "navigation.indexing": "navigation indexing: an enum that switches the other navigation fields, so it is not linkable (GitHub issue #1137)",
+  "navigation.coverage": "navigation coverage: an enum that switches the other navigation fields, so it is not linkable (GitHub issue #1137)",
+  "navigation.positioning": "navigation positioning: an enum that switches the other navigation fields, so it is not linkable (GitHub issue #1137)",
+  "navigation.ignoreUniqueMarkers": "ignore-unique-markers switch: a plain on/off toggle with no value to tune across links (GitHub issue #1138)",
+  "navigation.manualColors": "manual palette colors, a per-index table, not a scalar parameter (GitHub issue #1139)",
+  "navigation.manualShapes": "manual palette shapes, a per-index table, not a scalar parameter (GitHub issue #1139)",
+  "navigation.paletteMode":"navigation palette mode: an enum that switches the manual color slots, so it is not linkable (GitHub issue #1139)",
+  "navigation.shapeLayout":"navigation shape layout: an enum that switches the manual shape slots, so it is not linkable (GitHub issue #1139)",
+  "navigation.marking":"navigation marking: an enum that switches the other navigation fields, so it is not linkable (GitHub issue #1137)",
 };
 
 /** Dot-paths of every scalar leaf of `value` (arrays and `links` are state, not parameters). A label
@@ -224,7 +233,7 @@ describe("activity rules", () => {
     hasSplits: false, hasGlues: false, hasCreases: false,
   };
   const floorLabel = { enabled: true, labelMode: "index", backgroundShape: "rectangle" } as const;
-  const toggles = { startOpening: { mode: "both" }, finishOpening: { mode: "both" }, teleportArrowMode: "periodic", splitSpecialShapes: true, join: "round", renderStyle: "contour", teleportGroupCustomization: true, showCutLines: true, cutLinesGlueColor: false, edgeMarkers: { mode: "all" }, glueTabs: { showTabs: true, lineWidth: 1 }, creases: { showCreases: true, mode: "lines" } } as const;
+  const toggles = { startOpening: { mode: "both" }, finishOpening: { mode: "both" }, teleportArrowMode: "periodic", splitSpecialShapes: true, join: "round", renderStyle: "contour", teleportGroupCustomization: true, showCutLines: true, cutLinesGlueColor: false, edgeMarkers: { mode: "all" }, glueTabs: { showTabs: true, lineWidth: 1 }, creases: { showCreases: true, mode: "lines" }, navigation: { mode: "node", indexing: "minimal", marking: "decimal", positioning: "offset", backgroundShape: "rectangle" } } as const;
   const SETTINGS: Record<string, ParamActivitySettings> = {
     abstract: { ...toggles, verticalStyle: "abstract", teleportConnectorStyle: "orthogonal", floorLabel },
     decorative: { ...toggles, verticalStyle: "decorative", teleportConnectorStyle: "curved", floorLabel },
@@ -247,7 +256,7 @@ describe("activity rules", () => {
     const marks = { ...SETTINGS.abstract, creases: { showCreases: true, mode: "marks" } } as ParamActivitySettings;
     const circle = { elevatorBadges: { enabled: true, placement: "full_circle" } } as const;
     const patternOf = (pattern: string): ParamActivitySettings => ({ ...SETTINGS.abstract, oneWayPattern: pattern, startOpening: { mode: "both", pattern }, finishOpening: { mode: "both", pattern } });
-    const combos: [LinkMode, ParamActivitySettings][] = [["walls", patternOf("chevron")], ["walls", patternOf("arrow")], ["walls", SETTINGS.abstract], ["walls", { ...SETTINGS.abstract, floorLabel: { ...floorLabel, backgroundShape: "parallelogram" } }], ["walls", { ...SETTINGS.abstract, ...circle }], ["walls", marks], ["walls", SETTINGS.decorative], ["corridors", SETTINGS.corridors], ["corridors", { ...SETTINGS.corridors, floorLabel: { ...floorLabel, backgroundShape: "parallelogram" } }], ["corridors", { ...SETTINGS.corridors, ...circle }], ["corridors", { ...SETTINGS.corridors, teleportConnectorStyle: "curved" }], ["corridors", { ...SETTINGS.corridors, creases: { showCreases: true, mode: "marks" } }]];
+    const combos: [LinkMode, ParamActivitySettings][] = [["walls", patternOf("chevron")], ["walls", patternOf("arrow")], ["walls", SETTINGS.abstract], ["walls", { ...SETTINGS.abstract, floorLabel: { ...floorLabel, backgroundShape: "parallelogram" } }], ["walls", { ...SETTINGS.abstract, ...circle }], ["walls", marks], ["walls", { ...SETTINGS.abstract, navigation: { mode: "node", indexing: "minimal", marking: "decimal", positioning: "center", backgroundShape: "parallelogram" } }], ["walls", { ...SETTINGS.abstract, navigation: { mode: "node", indexing: "minimal", marking: "color", positioning: "center", backgroundShape: "rectangle" } }], ["walls", { ...SETTINGS.abstract, navigation: { mode: "node", indexing: "minimal", marking: "symbol", positioning: "center", backgroundShape: "rectangle" } }], ["walls", { ...SETTINGS.abstract, navigation: { mode: "edge", indexing: "minimal", marking: "decimal", positioning: "offset", backgroundShape: "rectangle" } }], ["walls", SETTINGS.decorative], ["corridors", SETTINGS.corridors], ["corridors", { ...SETTINGS.corridors, navigation: { mode: "edge", indexing: "minimal", marking: "decimal", positioning: "offset", backgroundShape: "rectangle" } }], ["corridors", { ...SETTINGS.corridors, navigation: { mode: "node", indexing: "minimal", marking: "decimal", positioning: "center", backgroundShape: "parallelogram" } }], ["corridors", { ...SETTINGS.corridors, floorLabel: { ...floorLabel, backgroundShape: "parallelogram" } }], ["corridors", { ...SETTINGS.corridors, ...circle }], ["corridors", { ...SETTINGS.corridors, teleportConnectorStyle: "curved" }], ["corridors", { ...SETTINGS.corridors, navigation: { mode: "node", indexing: "minimal", marking: "color", positioning: "center", backgroundShape: "rectangle" } }], ["corridors", { ...SETTINGS.corridors, navigation: { mode: "node", indexing: "minimal", marking: "symbol", positioning: "center", backgroundShape: "rectangle" } }], ["corridors", { ...SETTINGS.corridors, creases: { showCreases: true, mode: "marks" } }]];
     for (const mode of MODES) {
       const reachable = new Set<string>();
       for (const [m, settings] of combos) {

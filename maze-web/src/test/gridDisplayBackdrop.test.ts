@@ -19,6 +19,7 @@ vi.mock("../pixi/imageExport/modeRendererFactory", () => ({
     log.push(`create:${mode}`);
     return {
       setRenderPass: (pass: string) => { log.push(`pass:${pass}`); },
+      prepareForExport: () => { log.push("prepareForExport"); },
       onViewportChanged: (...v: number[]) => { viewports.push(v); },
       destroy: () => { log.push("destroy"); },
     };
@@ -34,6 +35,26 @@ beforeEach(() => {
 });
 
 describe("grid element backdrop", () => {
+  it("makes the mode's renderer draw at once only when prepared for the export, also when it is built later", () => {
+    useMazeStore.setState({ activeRenderMode: "vector_by_walls" } as never);
+    const live = gridDisplay({ offset: { x: 0, y: 0 } } as never);
+    live.onViewportChanged!(0, 0, 400, 300, 1);
+    expect(log).not.toContain("prepareForExport");
+
+    log.length = 0;
+    const exported = gridDisplay({ offset: { x: 0, y: 0 } } as never);
+    exported.prepareForExport!();
+    exported.onViewportChanged!(0, 0, 400, 300, 1);
+    expect(log).toEqual(["create:vector_by_walls", "pass:backdrop", "prepareForExport"]);
+
+    // A renderer that already exists is switched too.
+    log.length = 0;
+    const late = gridDisplay({ offset: { x: 0, y: 0 } } as never);
+    late.onViewportChanged!(0, 0, 400, 300, 1);
+    late.prepareForExport!();
+    expect(log).toEqual(["create:vector_by_walls", "pass:backdrop", "prepareForExport"]);
+  });
+
   it("draws the mode's backdrop pass, once per mode, under the viewport shifted by its offset", () => {
     useMazeStore.setState({ activeRenderMode: "vector_by_walls" } as never);
     const display = gridDisplay({ offset: { x: 10, y: 20 } } as never);
