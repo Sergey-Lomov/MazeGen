@@ -19,6 +19,10 @@ export function imageProblemMessage(url: string): string | null {
 export function walkthroughProblemMessage(problem: WalkthroughProblem | null): string | null {
   switch (problem) {
     case "no_route": return m["composition.walkthrough.problem.no_route"]();
+    case "same_endpoints": return m["composition.walkthrough.problem.same_endpoints"]();
+    case "text_overflow": return m["composition.walkthrough.problem.text_overflow"]();
+    case "no_marks": return m["composition.walkthrough.problem.no_marks"]();
+    case "no_mark_steps": return m["composition.walkthrough.problem.no_mark_steps"]();
     case "letters_not_square": return m["composition.walkthrough.problem.letters_not_square"]();
     case "overflow": return m["composition.walkthrough.problem.overflow"]();
     case "absolute_with_gluings": return m["composition.walkthrough.problem.absolute_with_gluings"]();

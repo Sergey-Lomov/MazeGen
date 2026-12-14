@@ -1,12 +1,16 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { useMazeStore } from "../store/mazeStore";
 import { createLinkIconBuilder } from "../pixi/imageExport/walkthroughLinkIcon";
 import { kindFieldConfig } from "../fieldConfig";
 import { TESSELLATION_UI } from "../domain/geometry/tessellationUi";
 import { walkthroughSteps, type WalkthroughNode } from "../composition/walkthroughSteps";
-import { ambiguousSteps, walkthroughProblem } from "../composition/walkthroughRoute";
+import { ambiguousSteps, projectWalkthroughSteps, walkthroughProblem } from "../composition/walkthroughRoute";
+// Measuring a string needs a canvas: a fixed advance per character stands in for it.
+vi.mock("../pixi/imageExport/textMeasure", () => ({ makeTextMeasure: () => (text: string) => text.length * 8, capHeightRatio: () => 0.7 }));
+import { edgeMarkSteps, nodeMarkSteps, projectWalkthroughMarks, walkthroughMarksText, walkthroughRepresentation } from "../composition/walkthroughMarks";
+import type { NavigationLabel } from "../domain/selectors/mazeSelectors/navigationMarkers";
 import type { WalkthroughMode, WalkthroughOrientation } from "../composition/walkthroughData";
-import { WALKTHROUGH_TYPE_ID, defaultWalkthroughData, validateWalkthroughData, walkthroughLayout } from "../composition/walkthroughData";
+import { WALKTHROUGH_TYPE_ID, defaultWalkthroughData, validateWalkthroughData, walkthroughLayout, walkthroughUsesFont } from "../composition/walkthroughData";
 import { DEFAULT_MAZE_RENDER_STYLE } from "../domain/defaultMazeRenderStyle";
 import { resolveElementType } from "../composition/elementTypes";
 import { shapeScales, type TileView } from "../pixi/imageExport/walkthroughDisplay";
@@ -282,6 +286,43 @@ describe("walkthroughSteps across a topology seam", () => {
   });
 });
 
+describe("walkthrough marks steps (GitHub issue #1141)", () => {
+  const label = (nodeId: number, extra: Partial<NavigationLabel> = {}): NavigationLabel => ({ nodeId, level: 0, anchor: [0, 0], pos: [0, 0], index: nodeId, text: String(nodeId), ...extra });
+  const side = (fork: number, next: number): NavigationLabel => label(fork, { hostNodes: [{ nodeId: fork, anchor: [0, 0] }, { nodeId: next, anchor: [0, 0] }], index: next });
+
+  it("node navigation: the marks of the nodes the route moves to, the start left out, unmarked nodes skipped", () => {
+    expect(nodeMarkSteps([0, 1, 2, 3], [label(0), label(2), label(3)]).map((l) => l.nodeId)).toEqual([2, 3]);
+  });
+
+  it("edge navigation: the side taken at each fork, a hop by the node it leads to", () => {
+    const labels = [side(1, 2), side(1, 5), label(2, { hop: true, hopTo: 7 }), label(2, { hop: true, hopTo: 8 })];
+    expect(edgeMarkSteps([0, 1, 2, 8], labels).map((l) => [l.nodeId, l.hopTo ?? l.hostNodes?.[1]?.nodeId])).toEqual([[1, 2], [2, 8]]);
+  });
+
+  it("edge navigation: a one-label elevator hop serves every floor it leads to", () => {
+    expect(edgeMarkSteps([0, 4], [label(0, { hop: true, hopTo: 3 })]).map((l) => l.nodeId)).toEqual([0]);
+  });
+
+  it("saves and reads the marks navigation, the font size and the separator", () => {
+    expect(validateWalkthroughData({ orientation: "marks" }, "p").orientation).toBe("marks");
+    expect(defaultWalkthroughData(1).separator).toBe(" - ");
+    expect(validateWalkthroughData({ separator: " / ", fontSize: 999 }, "p")).toMatchObject({ separator: " / ", fontSize: 60 });
+    expect(validateWalkthroughData({ separator: 5 }, "p").separator).toBe(" - ");
+  });
+
+  it("writes the texts of the marks as one string", () => {
+    expect(walkthroughMarksText({ steps: [label(1, { text: "a" }), label(2, { text: "b" }), label(3, { text: "c" })] }, { separator: " - " })).toBe("a - b - c");
+    expect(walkthroughRepresentation({ orientation: "absolute" }, { representation: "text" })).toBe("symbols");
+    expect(walkthroughRepresentation({ orientation: "marks" }, { representation: "text" })).toBe("text");
+  });
+
+  it("keeps the font ready for letters and for the whole marks navigation only", () => {
+    expect(walkthroughUsesFont({ orientation: "absolute", style: "arrows" })).toBe(false);
+    expect(walkthroughUsesFont({ orientation: "absolute", style: "letters" })).toBe(true);
+    expect(walkthroughUsesFont({ orientation: "marks", style: "arrows" })).toBe(true);
+  });
+});
+
 describe("walkthroughProblem, orientation warnings (GitHub issue #1135)", () => {
   const route = (path: number[], nodes: [number, number][], edges: [number, number][]) => {
     useMazeStore.setState({
@@ -293,6 +334,22 @@ describe("walkthroughProblem, orientation warnings (GitHub issue #1135)", () => 
   };
   const data = (orientation: "absolute" | "relative") => ({ ...defaultWalkthroughData(1), orientation, width: 400, height: 400 });
 
+  it("tells a missing route from a start that is the finish", () => {
+    route([], [[0, 1], [1, 1]], [[0, 1]]);
+    useMazeStore.setState({ start: 0, finish: 1, postEditMeta: null });
+    expect(walkthroughProblem(useMazeStore.getState(), data("absolute"))).toBe("no_route");
+    route([0], [[0, 1], [1, 1]], [[0, 1]]);
+    useMazeStore.setState({ start: 0, finish: 0, postEditMeta: null });
+    expect(walkthroughProblem(useMazeStore.getState(), data("absolute"))).toBe("same_endpoints");
+    useMazeStore.setState({ start: null, finish: null });
+    expect(walkthroughProblem(useMazeStore.getState(), data("absolute"))).toBe("no_route");
+  });
+
+  it("answers an unreachable finish with one stable empty array (a store selector must not see a new one each time)", () => {
+    useMazeStore.setState({ routeInfo: null, postEditAnalytics: null });
+    expect(projectWalkthroughSteps(useMazeStore.getState(), "full")).toBe(projectWalkthroughSteps(useMazeStore.getState(), "full"));
+  });
+
   it("flags a relative walkthrough that starts at a fork, not one that starts in a dead end", () => {
     route([0, 1, 2], [[0, 1], [1, 1], [2, 1], [0, 2]], [[0, 1], [0, 3], [1, 2]]);
     expect(walkthroughProblem(useMazeStore.getState(), data("relative"))).toBe("relative_ambiguous");
@@ -300,6 +357,47 @@ describe("walkthroughProblem, orientation warnings (GitHub issue #1135)", () => 
     route([0, 1, 2], [[0, 1], [1, 1], [2, 1]], [[0, 1], [1, 2]]);
     expect(walkthroughProblem(useMazeStore.getState(), data("relative"))).toBeNull();
     expect(ambiguousSteps(useMazeStore.getState(), data("absolute"))).toEqual([]);
+  });
+
+  it("navigation by marks: warns while the renderer has no marks, then reads the marks of the route (GitHub issue #1141)", () => {
+    route([0, 1, 2], [[0, 1], [1, 1], [2, 1], [1, 2]], [[0, 1], [1, 0], [1, 2], [2, 1], [1, 3], [3, 1]]);
+    useMazeStore.setState({ start: 0, finish: 2, postEditMeta: null });
+    const marks = { ...defaultWalkthroughData(1), orientation: "marks" as const, width: 400, height: 400 };
+    const navigation = (mode: "none" | "node" | "edge") => {
+      const settings = useMazeStore.getState().vectorByWallsSettings;
+      useMazeStore.setState({ activeRenderMode: "vector_by_walls", vectorByWallsSettings: { ...settings, navigation: { ...settings.navigation, mode, marking: "decimal" } } });
+    };
+    navigation("none");
+    expect(walkthroughProblem(useMazeStore.getState(), marks)).toBe("no_marks");
+    expect(projectWalkthroughMarks(useMazeStore.getState())?.steps).toEqual([]);
+    navigation("node");
+    // A text marking: the walkthrough is a string, which has no table to overflow.
+    expect(projectWalkthroughMarks(useMazeStore.getState())?.representation).toBe("text");
+    expect(walkthroughProblem(useMazeStore.getState(), marks)).toBeNull();
+    expect(walkthroughProblem(useMazeStore.getState(), { ...marks, width: 4, height: 4 })).toBe("text_overflow");
+    // The start is left, not entered, and the default coverage marks forks only: the one step is the fork 1.
+    expect(projectWalkthroughMarks(useMazeStore.getState())?.steps.map((s) => s.nodeId)).toEqual([1]);
+    navigation("edge");
+    // At the fork 1 the route leaves through the side towards node 2.
+    const edge = projectWalkthroughMarks(useMazeStore.getState());
+    expect(edge?.navigation).toBe("edge");
+    expect(edge?.steps.map((s) => [s.nodeId, s.hostNodes?.[1]?.nodeId])).toEqual([[1, 2]]);
+    // A color marking is drawn as symbols in the table.
+    const settings = useMazeStore.getState().vectorByWallsSettings;
+    useMazeStore.setState({ vectorByWallsSettings: { ...settings, navigation: { ...settings.navigation, mode: "edge", marking: "color" } } });
+    expect(projectWalkthroughMarks(useMazeStore.getState())?.representation).toBe("symbols");
+    expect(walkthroughProblem(useMazeStore.getState(), { ...marks, width: 20, height: 20, cellSize: 40 })).toBe("overflow");
+  });
+
+  it("flags navigation by marks that leaves nothing on the route", () => {
+    // A straight route with no fork: the default coverage marks forks only.
+    route([0, 1, 2], [[0, 1], [1, 1], [2, 1]], [[0, 1], [1, 0], [1, 2], [2, 1]]);
+    useMazeStore.setState({ start: 0, finish: 2, postEditMeta: null, activeRenderMode: "vector_by_walls" });
+    const settings = useMazeStore.getState().vectorByWallsSettings;
+    useMazeStore.setState({ vectorByWallsSettings: { ...settings, navigation: { ...settings.navigation, mode: "node", marking: "decimal" } } });
+    const marks = { ...defaultWalkthroughData(1), orientation: "marks" as const, width: 400, height: 400 };
+    expect(projectWalkthroughMarks(useMazeStore.getState())?.steps).toEqual([]);
+    expect(walkthroughProblem(useMazeStore.getState(), marks)).toBe("no_mark_steps");
   });
 
   it("flags absolute orientation over topological gluings only", () => {

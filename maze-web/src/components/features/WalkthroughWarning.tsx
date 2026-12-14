@@ -3,7 +3,7 @@ import { WarningBubble } from "../WarningBubble";
 import { Modal } from "../Modal";
 import { useMazeStore } from "../../store/mazeStore";
 import { walkthroughProblemMessage } from "../../composition/elementProblems";
-import { projectWalkthroughSteps, walkthroughProblem } from "../../composition/walkthroughRoute";
+import { NO_STEPS, projectWalkthroughSteps, walkthroughProblem } from "../../composition/walkthroughRoute";
 import type { WalkthroughData } from "../../composition/walkthroughData";
 import { presetEndpoint } from "../../domain/presetEndpoint";
 import { uniqueCoordinateTargets, type CoordinateWarning } from "../../domain/coordinateWarning";
@@ -19,8 +19,9 @@ export function WalkthroughWarning({ data, name }: { data: WalkthroughData; name
   const [infoOpen, setInfoOpen] = useState(false);
   const problem = useMazeStore((s) => walkthroughProblem(s, data));
   const message = walkthroughProblemMessage(problem);
-  // The memoized steps are a stable selector result; filtering them in the selector would return a new array every time.
-  const steps = useMazeStore((s) => projectWalkthroughSteps(s, data.mode, data.orientation));
+  // The memoized steps are a stable selector result; filtering them in the selector would return a new array every time. Only the
+  // relative orientation has ambiguous steps to light up, so the other orientations (marks included) do not build steps here.
+  const steps = useMazeStore((s) => (data.orientation === "relative" ? projectWalkthroughSteps(s, data.mode, "relative") : NO_STEPS));
   const warning = useMemo<CoordinateWarning>(() => ({
     severity: "warning",
     targets: problem === "relative_ambiguous"

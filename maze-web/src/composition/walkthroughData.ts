@@ -15,12 +15,20 @@ export const WALKTHROUGH_MODES = ["full", "compact", "minimal"] as const;
 export type WalkthroughMode = (typeof WALKTHROUGH_MODES)[number];
 
 /** What the directions of the steps are measured from: `absolute` is the canvas (up is up on the screen), `relative` is the player's
- *  own heading (up is straight ahead, right is a turn to the player's right), which is the only meaningful reading on a polyhedron. */
-export const WALKTHROUGH_ORIENTATIONS = ["absolute", "relative"] as const;
+ *  own heading (up is straight ahead, right is a turn to the player's right), which is the only meaningful reading on a polyhedron.
+ *  `marks` writes the route down in the navigation marks of the active render mode instead of directions (GitHub issue #1141). The
+ *  UI calls the parameter "Navigation"; the saved key stays `orientation`. */
+export const WALKTHROUGH_ORIENTATIONS = ["absolute", "relative", "marks"] as const;
 export type WalkthroughOrientation = (typeof WALKTHROUGH_ORIENTATIONS)[number];
 
 /** The symbol sizes the edit panel offers (world units, the side of one symbol's square). */
 export const WALKTHROUGH_SYMBOL_SIZE_RANGE = { min: 6, max: 60 } as const;
+
+/** The font sizes the edit panel offers for the walkthrough written as a string (world units). */
+export const WALKTHROUGH_FONT_SIZE_RANGE = { min: 6, max: 60 } as const;
+
+/** The most characters a separator holds. */
+export const WALKTHROUGH_SEPARATOR_MAX = 16;
 
 /** The grid sizes the edit panel offers (world units, the side of one grid cell). */
 export const WALKTHROUGH_CELL_SIZE_RANGE = { min: 6, max: 60 } as const;
@@ -39,7 +47,7 @@ export interface WalkthroughData {
   style: WalkthroughStyle;
   /** What the sequence holds. */
   mode: WalkthroughMode;
-  /** Whether directions are absolute (canvas) or relative to the player's heading (GitHub issue #1135). */
+  /** Whether directions are absolute (canvas), relative to the player's heading (GitHub issue #1135) or replaced by marks (#1141). */
   orientation: WalkthroughOrientation;
   /** The side of a symbol's square. */
   symbolSize: number;
@@ -55,8 +63,12 @@ export interface WalkthroughData {
   otherColorAlpha?: number;
   /** The icons style's line width (world units). */
   lineWidth: number;
-  /** The letters' font. */
+  /** The font of the letters and of the string (`WalkthroughRepresentation` text). */
   font: LabelFont;
+  /** The string representation (text navigation marks, GitHub issue #1141): the font size. */
+  fontSize: number;
+  /** The string representation: what is put between two marks. */
+  separator: string;
 }
 
 const COLOR_PATTERN = /^#[0-9a-fA-F]{6}$/;
@@ -81,6 +93,8 @@ export function defaultWalkthroughData(ordinal: number): WalkthroughData {
     otherColor: hex6(DEFAULT_MAZE_RENDER_STYLE.grid.color),
     lineWidth: 3,
     font: { ...DEFAULT_LABEL_FONT },
+    fontSize: 16,
+    separator: " - ",
   };
 }
 
@@ -121,7 +135,15 @@ export function validateWalkthroughData(raw: unknown, path: string): Walkthrough
     lineWidth: Math.min(WALKTHROUGH_LINE_WIDTH_RANGE.max, Math.max(WALKTHROUGH_LINE_WIDTH_RANGE.min, positive(obj, "lineWidth", d.lineWidth))),
     ...readAlphas(obj, ["colorAlpha", "otherColorAlpha"]),
     font: readFont(obj.font, d.font),
+    fontSize: Math.min(WALKTHROUGH_FONT_SIZE_RANGE.max, Math.max(WALKTHROUGH_FONT_SIZE_RANGE.min, positive(obj, "fontSize", d.fontSize))),
+    separator: typeof obj.separator === "string" ? Array.from(obj.separator).slice(0, WALKTHROUGH_SEPARATOR_MAX).join("") : d.separator,
   };
+}
+
+/** Whether the walkthrough may draw text in its font: letters, or navigation by marks (its text marks are written as a string, and
+ *  whether they are text depends on the renderer, so the font is kept ready for the whole mode). */
+export function walkthroughUsesFont(d: Pick<WalkthroughData, "orientation" | "style">): boolean {
+  return d.orientation === "marks" || d.style === "letters";
 }
 
 /** The table the symbols form in a frame: how many grid cells fit as columns and rows, and the top-left corner of the grid cell of

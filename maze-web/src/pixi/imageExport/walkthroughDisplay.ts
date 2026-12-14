@@ -11,6 +11,12 @@ import { lettersSupported, projectWalkthroughSteps } from "../../composition/wal
 import type { WalkthroughDirection, WalkthroughStep } from "../../composition/walkthroughSteps";
 import { createLinkIconBuilder } from "./walkthroughLinkIcon";
 import { makeCenteredLabel } from "../renderers/msdfFont";
+import { NavigationRenderer } from "../renderers/NavigationRenderer";
+import { navigationLabelFootprint } from "../../domain/selectors/mazeSelectors/navigationMarkers";
+import { projectWalkthroughMarks, walkthroughMarksText } from "../../composition/walkthroughMarks";
+import { layoutText } from "./textLayout";
+import { makeTextMeasure } from "./textMeasure";
+import { addTextLines } from "./textLines";
 
 /** The arrow's stroke width as a share of the symbol's side. */
 const ARROW_WIDTH_RATIO = 0.1;
@@ -158,6 +164,49 @@ function ellipsisSymbol(size: number, color: number, alpha: number): Graphics {
   return g;
 }
 
+/** The walkthrough as a string (GitHub issue #1141): the marks' texts with a separator between, wrapped and cut to the frame like the text
+ *  element's text (`layoutText`), from its top-left corner, in the element's font, size and color. The lines are placed by the same
+ *  rule as the text element's: a fixed ink correction from a reference glyph, so no line moves with its letters. */
+function textDisplay(d: WalkthroughData, text: string): Container {
+  const root = new Container();
+  root.position.set(d.x + d.width / 2, d.y + d.height / 2);
+  const color = Number.parseInt(d.color.slice(1), 16);
+  const measure = makeTextMeasure(d.font, d.fontSize);
+  const lines = layoutText({ text, width: d.width, height: d.height, fontSize: d.fontSize, align: "top_left" }, measure);
+  addTextLines(root, lines, d.font, d.fontSize, color, alphaOf(d.colorAlpha));
+  return root;
+}
+
+/** The walkthrough by marks (GitHub issue #1141): each step is the renderer's own navigation mark, drawn by `NavigationRenderer` in the
+ *  look the renderer's settings give it and scaled so that the mark with its border and gap fits the symbol size. */
+function marksDisplay(d: WalkthroughData, state: MazeStore): Container {
+  const root = new Container();
+  const marks = projectWalkthroughMarks(state);
+  if (!marks || marks.navigation === "none" || marks.steps.length === 0) return root;
+  if (marks.representation === "text") return textDisplay(d, walkthroughMarksText(marks, d));
+  root.position.set(d.x, d.y);
+  const layout = walkthroughLayout(d, marks.steps.length);
+  const overflow = !layout.fits;
+  // The walkthrough's marks have no gap ring: they are table symbols, not markers over a maze.
+  const style = { ...marks.style, gap: 0 };
+  const { w, h } = navigationLabelFootprint(style);
+  const scale = d.symbolSize / Math.max(w, h, 1e-6);
+  const half = d.cellSize / 2;
+  marks.steps.slice(0, layout.capacity).forEach((label, i) => {
+    const { x, y } = layout.position(i);
+    const symbol = new Container();
+    if (overflow && i === layout.capacity - 1) {
+      symbol.addChild(ellipsisSymbol(d.symbolSize, marks.style.textColor, 1));
+    } else {
+      new NavigationRenderer(symbol).render({ labels: [{ ...label, pos: [0, 0] }], style, floorColor: marks.floorColor });
+      symbol.scale.set(scale);
+    }
+    symbol.position.set(x + half, y + half);
+    root.addChild(symbol);
+  });
+  return root;
+}
+
 /** The solution walkthrough as a table of symbols, one per step, filling the frame left to right and top to bottom (GitHub issue
  *  #1103). Symbols that do not fit are not drawn and the last cell holds an ellipsis instead of its step, so it is clear that
  *  not everything fits; the layer also reports that as a warning (`walkthroughProblem`). A letters walkthrough
@@ -166,6 +215,7 @@ function ellipsisSymbol(size: number, color: number, alpha: number): Graphics {
 export function walkthroughDisplay(d: WalkthroughData): Container {
   const root = new Container();
   const state = useMazeStore.getState();
+  if (d.orientation === "marks") return marksDisplay(d, state);
   const icons = createLinkIconBuilder(state);
   const steps = projectWalkthroughSteps(state, d.mode, d.orientation);
   const relative = d.orientation === "relative";
