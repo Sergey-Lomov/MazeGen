@@ -29,6 +29,13 @@ const LETTER_KEYS: Record<WalkthroughDirection, () => string> = {
   left: () => m["composition.walkthrough.letter.left"](),
 };
 
+/** The letters of the relative orientation: ahead and back instead of up and down. */
+const RELATIVE_LETTER_KEYS: Record<WalkthroughDirection, () => string> = {
+  ...LETTER_KEYS,
+  up: () => m["composition.walkthrough.letter.forward"](),
+  down: () => m["composition.walkthrough.letter.back"](),
+};
+
 /** Builds the icon of a jump's connection, or `null` when it has none to draw. */
 type LinkIcons = (step: WalkthroughStep) => Container | null;
 
@@ -73,11 +80,25 @@ export interface TileView {
   shape: string;
 }
 
-function tileView(step: WalkthroughStep, state: MazeStore): TileView | null {
+/** The tile turned by `rotation` radians around its centre (the origin of the diagram). */
+function rotatedDiagram(diagram: TileView["diagram"], rotation: number): TileView["diagram"] {
+  if (rotation === 0) return diagram;
+  const cos = Math.cos(rotation);
+  const sin = Math.sin(rotation);
+  const turn = (p: { x: number; y: number }) => ({ x: p.x * cos - p.y * sin, y: p.x * sin + p.y * cos });
+  return {
+    vertices: diagram.vertices.map(turn),
+    sides: diagram.sides.map((side) => ({ ...side, v0: turn(side.v0), v1: turn(side.v1), contact: turn(side.contact), polyline: side.polyline.map(turn) })),
+  };
+}
+
+/** The step's cell as a tile. `rotation` turns it around its centre: in the relative orientation the player's heading points up. */
+function tileView(step: WalkthroughStep, state: MazeStore, rotation: number): TileView | null {
   const floor = state.floors[step.cell.level];
   const cfg = floor ? floorView(state, floor.id)?.activeFieldConfig : undefined;
-  const diagram = cfg ? getTileDiagram(step.cell.x, step.cell.y, cfg) : null;
-  if (!diagram || diagram.vertices.length === 0) return null;
+  const raw = cfg ? getTileDiagram(step.cell.x, step.cell.y, cfg) : null;
+  if (!raw || raw.vertices.length === 0) return null;
+  const diagram = rotatedDiagram(raw, rotation);
   const xs = diagram.vertices.map((v) => v.x);
   const ys = diagram.vertices.map((v) => v.y);
   const sides = diagram.vertices.map((v, i) => {
@@ -146,7 +167,8 @@ export function walkthroughDisplay(d: WalkthroughData): Container {
   const root = new Container();
   const state = useMazeStore.getState();
   const icons = createLinkIconBuilder(state);
-  const steps = projectWalkthroughSteps(state, d.mode);
+  const steps = projectWalkthroughSteps(state, d.mode, d.orientation);
+  const relative = d.orientation === "relative";
   if (steps.length === 0 || (d.style === "letters" && !lettersSupported(steps))) return root;
   root.position.set(d.x, d.y);
   const color = Number.parseInt(d.color.slice(1), 16);
@@ -157,7 +179,7 @@ export function walkthroughDisplay(d: WalkthroughData): Container {
   const half = d.cellSize / 2;
   const overflow = !layout.fits;
   const shown = steps.slice(0, layout.capacity);
-  const tiles = d.style === "icons" ? shown.map((step, i) => (step.face === null || (overflow && i === layout.capacity - 1) ? null : tileView(step, state))) : [];
+  const tiles = d.style === "icons" ? shown.map((step, i) => (step.face === null || (overflow && i === layout.capacity - 1) ? null : tileView(step, state, relative ? -Math.PI / 2 - step.heading : 0))) : [];
   const scales = shapeScales(tiles, d.symbolSize);
   shown.forEach((step, i) => {
     const { x, y } = layout.position(i);
@@ -167,7 +189,7 @@ export function walkthroughDisplay(d: WalkthroughData): Container {
     } else if (d.style === "letters" && step.angle === null) {
       symbol = linkSymbol(step, d.symbolSize, color, alpha, icons);
     } else if (d.style === "letters") {
-      const letter = step.direction ? LETTER_KEYS[step.direction]() : m["composition.walkthrough.letter.jump"]();
+      const letter = step.direction ? (relative ? RELATIVE_LETTER_KEYS : LETTER_KEYS)[step.direction]() : m["composition.walkthrough.letter.jump"]();
       const label = makeCenteredLabel(letter, d.font, d.symbolSize, color);
       label.anchor.set(0.5, 0.5);
       label.alpha = alpha;

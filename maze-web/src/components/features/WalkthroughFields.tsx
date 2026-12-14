@@ -10,7 +10,7 @@ import { FontRow } from "../FontRow";
 import { UnregisteredColorRow } from "../ColorRow";
 import { alphaOf } from "../../composition/colorAlpha";
 import { weightsOf } from "../FontPickerPanel";
-import { WALKTHROUGH_CELL_SIZE_RANGE, WALKTHROUGH_LINE_WIDTH_RANGE, WALKTHROUGH_MODES, WALKTHROUGH_STYLES, WALKTHROUGH_SYMBOL_SIZE_RANGE, type WalkthroughData } from "../../composition/walkthroughData";
+import { WALKTHROUGH_CELL_SIZE_RANGE, WALKTHROUGH_LINE_WIDTH_RANGE, WALKTHROUGH_MODES, WALKTHROUGH_ORIENTATIONS, WALKTHROUGH_STYLES, WALKTHROUGH_SYMBOL_SIZE_RANGE, type WalkthroughData } from "../../composition/walkthroughData";
 import { convertsToMsdf, isMsdfFamilyLoaded, labelFontEquals, withMsdfConversion, type LabelFont } from "../../domain/renderers/fontChoice";
 import { noteFontSelected } from "../../pixi/renderers/canvasLabelResolution";
 import { isLabelFontLoaded, loadLabelFont } from "../../pixi/renderers/labelFont";
@@ -25,6 +25,7 @@ const numberToHex = (n: number) => `#${n.toString(16).padStart(6, "0")}`;
 export function WalkthroughFields({ data, onChange }: { data: WalkthroughData; onChange: (data: WalkthroughData) => void }) {
   const font = data.font;
   const [modeInfoOpen, setModeInfoOpen] = useState(false);
+  const [orientationInfoOpen, setOrientationInfoOpen] = useState(false);
   // Letters read as up/right/down/left: offered only when every floor's cells lie along the screen axes.
   const lettersOffered = useMazeStore((s) => s.floors.every((f) => {
     const kind = floorView(s, f.id)?.activeFieldConfig.tessellation.kind;
@@ -65,6 +66,14 @@ export function WalkthroughFields({ data, onChange }: { data: WalkthroughData; o
         testId="composition-walkthrough-mode"
       />
       <SelectRow
+        label={m["composition.walkthrough.orientation"]()}
+        value={data.orientation}
+        options={WALKTHROUGH_ORIENTATIONS.map((orientation) => ({ value: orientation, label: m[`composition.walkthrough.orientation.${orientation}`]() }))}
+        onChange={(orientation) => onChange({ ...data, orientation })}
+        info={() => setOrientationInfoOpen(true)}
+        testId="composition-walkthrough-orientation"
+      />
+      <SelectRow
         label={m["composition.walkthrough.style"]()}
         value={data.style}
         options={styles.map((style) => ({ value: style, label: m[`composition.walkthrough.style.${style}`]() }))}
@@ -79,6 +88,19 @@ export function WalkthroughFields({ data, onChange }: { data: WalkthroughData; o
               <div key={mode} style={infoStyles.item}>
                 <div style={infoStyles.label}>{m[`composition.walkthrough.mode.${mode}`]()}</div>
                 <div style={infoStyles.text}>{m[`composition.walkthrough.mode_info.${mode}`]()}</div>
+              </div>
+            ))}
+          </div>
+        </Modal>
+      )}
+      {orientationInfoOpen && (
+        <Modal title={m["composition.walkthrough.orientation_info.title"]()} onClose={() => setOrientationInfoOpen(false)}>
+          <div style={infoStyles.list}>
+            <div style={infoStyles.text}>{m["composition.walkthrough.orientation_info.intro"]()}</div>
+            {WALKTHROUGH_ORIENTATIONS.map((orientation) => (
+              <div key={orientation} style={infoStyles.item}>
+                <div style={infoStyles.label}>{m[`composition.walkthrough.orientation.${orientation}`]()}</div>
+                <div style={infoStyles.text}>{m[`composition.walkthrough.orientation_info.${orientation}`]()}</div>
               </div>
             ))}
           </div>

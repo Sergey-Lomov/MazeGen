@@ -4,7 +4,8 @@ import { createLinkIconBuilder } from "../pixi/imageExport/walkthroughLinkIcon";
 import { kindFieldConfig } from "../fieldConfig";
 import { TESSELLATION_UI } from "../domain/geometry/tessellationUi";
 import { walkthroughSteps, type WalkthroughNode } from "../composition/walkthroughSteps";
-import type { WalkthroughMode } from "../composition/walkthroughData";
+import { ambiguousSteps, walkthroughProblem } from "../composition/walkthroughRoute";
+import type { WalkthroughMode, WalkthroughOrientation } from "../composition/walkthroughData";
 import { WALKTHROUGH_TYPE_ID, defaultWalkthroughData, validateWalkthroughData, walkthroughLayout } from "../composition/walkthroughData";
 import { DEFAULT_MAZE_RENDER_STYLE } from "../domain/defaultMazeRenderStyle";
 import { resolveElementType } from "../composition/elementTypes";
@@ -16,7 +17,7 @@ import type { WireTopology } from "../wasm/types";
 
 const cfg = kindFieldConfig("square");
 
-function run(cells: [number, number][], choices: Record<number, number> = {}, mode?: WalkthroughMode) {
+function run(cells: [number, number][], choices: Record<number, number> = {}, mode?: WalkthroughMode, orientation?: WalkthroughOrientation) {
   const nodes = new Map<number, WalkthroughNode>(cells.map(([x, y], id) => [id, { id, x, y, level: 0 }]));
   return walkthroughSteps({
     path: cells.map((_, id) => id),
@@ -24,8 +25,40 @@ function run(cells: [number, number][], choices: Record<number, number> = {}, mo
     cfgOf: () => cfg,
     forwardChoices: (id) => choices[id] ?? 1,
     mode,
+    orientation,
   });
 }
+
+describe("walkthroughSteps, relative orientation (GitHub issue #1135)", () => {
+  it("measures turns from the player's heading, the start heading being canvas up", () => {
+    // Core is Y-up: (0,0) to (1,0) is canvas right, then (1,0) to (1,1) is canvas up, a left turn for a player heading right.
+    const steps = run([[0, 0], [1, 0], [1, 1], [1, 2]], { 0: 2, 1: 2 }, "full", "relative");
+    expect(steps.map((s) => s.direction)).toEqual(["right", "left", "up"]);
+  });
+
+  it("reads a turn back as down and a right turn as right", () => {
+    // Heading right, then canvas down (core y-1) is a right turn for the player.
+    const steps = run([[0, 1], [1, 1], [1, 0]], {}, "full", "relative");
+    expect(steps.map((s) => s.direction)).toEqual(["right", "right"]);
+    const back = run([[0, 0], [1, 0], [0, 0]], {}, "full", "relative");
+    expect(back.map((s) => s.direction)).toEqual(["right", "down"]);
+  });
+
+  it("marks the start and a jump's landing as ambiguous only when they lead on in more than one way", () => {
+    const fork = run([[0, 0], [1, 0], [2, 0]], { 0: 2 }, "compact", "relative");
+    expect(fork.map((s) => s.ambiguous)).toEqual([true]);
+    const deadEnd = run([[0, 0], [1, 0], [2, 0]], {}, "compact", "relative");
+    expect(deadEnd.map((s) => s.ambiguous)).toEqual([false]);
+    // The jump's entrance at a fork is no problem: the heading there is known. Its exit at a fork is.
+    const jump = run([[0, 0], [1, 0], [5, 5], [6, 5]], { 1: 2, 2: 2 }, "compact", "relative");
+    expect(jump.map((s) => [s.nodeId, s.ambiguous])).toEqual([[0, false], [1, false], [2, true]]);
+  });
+
+  it("leaves absolute directions as they were", () => {
+    const steps = run([[0, 0], [1, 0], [1, 1]], {}, "full", "absolute");
+    expect(steps.map((s) => s.direction)).toEqual(["right", "up"]);
+  });
+});
 
 describe("walkthroughSteps", () => {
   it("makes a step at the start only: a bend of a corridor is no step", () => {
@@ -135,6 +168,8 @@ describe("walkthrough data", () => {
     const d = validateWalkthroughData({ style: "bogus", symbolSize: 9999, cellSize: 1, width: -1, color: "red" }, "p");
     expect(d.style).toBe("arrows");
     expect(d.mode).toBe("compact");
+    expect(d.orientation).toBe("absolute");
+    expect(validateWalkthroughData({ orientation: "relative" }, "p").orientation).toBe("relative");
     expect(d.symbolSize).toBe(60);
     expect(d.cellSize).toBe(6);
     expect(d.width).toBe(defaultWalkthroughData(1).width);
@@ -160,7 +195,7 @@ describe("walkthrough link icons", () => {
     const nodes = [{ id: 0, x: 0, y: 0, level: 0 }, { id: 1, x: 3, y: 3, level: 0 }] as never[];
     const edges = [{ from: 0, to: 1, kind: "teleport" }, ...(oneWay ? [] : [{ from: 1, to: 0, kind: "teleport" }])] as never[];
     useMazeStore.setState({ nodes, edges });
-    return { nodeId: 0, angle: null, direction: null, cell: { x: 0, y: 0, level: 0 }, face: null, link: oneWay ? "teleport_one_way" : "teleport_two_way", toNode: 1 } as const;
+    return { nodeId: 0, angle: null, direction: null, heading: -Math.PI / 2, ambiguous: false, cell: { x: 0, y: 0, level: 0 }, face: null, link: oneWay ? "teleport_one_way" : "teleport_two_way", toNode: 1 } as const;
   };
 
   it("draws the entry end of a teleport with the maze's own renderer", () => {
@@ -232,5 +267,48 @@ describe("walkthroughSteps across a topology seam", () => {
     });
     expect(compact.map((s) => s.nodeId)).toEqual([0]);
     warmCartesianCache(field, null);
+  });
+
+  it("keeps the heading across a glued face: going straight through the seam stays straight ahead", () => {
+    warmCartesianCache(field, cylinder);
+    const route: [number, number][] = [[columns - 2, 1], [columns - 1, 1], [0, 1], [1, 1], [2, 1]];
+    const nodes = new Map<number, WalkthroughNode>(route.map(([x, y], id) => [id, { id, x, y, level: 0 }]));
+    const steps = walkthroughSteps({
+      path: [0, 1, 2, 3, 4], node: (id) => nodes.get(id), cfgOf: () => field, forwardChoices: () => 1, mode: "full", orientation: "relative",
+    });
+    // The start has no heading (canvas up), so its move right is a right turn; every later move goes straight on, through the seam too.
+    expect(steps.map((s) => s.direction)).toEqual(["right", "up", "up", "up"]);
+    warmCartesianCache(field, null);
+  });
+});
+
+describe("walkthroughProblem, orientation warnings (GitHub issue #1135)", () => {
+  const route = (path: number[], nodes: [number, number][], edges: [number, number][]) => {
+    useMazeStore.setState({
+      routeInfo: { path } as never,
+      postEditAnalytics: null,
+      nodes: nodes.map(([x, y], id) => ({ id, x, y, level: 0 })) as never[],
+      edges: edges.map(([from, to]) => ({ from, to, kind: "basic" })) as never[],
+    });
+  };
+  const data = (orientation: "absolute" | "relative") => ({ ...defaultWalkthroughData(1), orientation, width: 400, height: 400 });
+
+  it("flags a relative walkthrough that starts at a fork, not one that starts in a dead end", () => {
+    route([0, 1, 2], [[0, 1], [1, 1], [2, 1], [0, 2]], [[0, 1], [0, 3], [1, 2]]);
+    expect(walkthroughProblem(useMazeStore.getState(), data("relative"))).toBe("relative_ambiguous");
+    expect(ambiguousSteps(useMazeStore.getState(), data("relative")).map((s) => s.nodeId)).toEqual([0]);
+    route([0, 1, 2], [[0, 1], [1, 1], [2, 1]], [[0, 1], [1, 2]]);
+    expect(walkthroughProblem(useMazeStore.getState(), data("relative"))).toBeNull();
+    expect(ambiguousSteps(useMazeStore.getState(), data("absolute"))).toEqual([]);
+  });
+
+  it("flags absolute orientation over topological gluings only", () => {
+    route([0, 1, 2], [[0, 1], [1, 1], [2, 1]], [[0, 1], [1, 2]]);
+    const floorId = useMazeStore.getState().activeFloorId;
+    useMazeStore.setState({ floorTopology: { [floorId]: { groups: [{ id: 0, folds: [0] }], folds: [] } } as never });
+    expect(walkthroughProblem(useMazeStore.getState(), data("absolute"))).toBe("absolute_with_gluings");
+    expect(walkthroughProblem(useMazeStore.getState(), data("relative"))).toBeNull();
+    useMazeStore.setState({ floorTopology: {} });
+    expect(walkthroughProblem(useMazeStore.getState(), data("absolute"))).toBeNull();
   });
 });

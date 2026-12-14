@@ -14,6 +14,11 @@ export type WalkthroughStyle = (typeof WALKTHROUGH_STYLES)[number];
 export const WALKTHROUGH_MODES = ["full", "compact", "minimal"] as const;
 export type WalkthroughMode = (typeof WALKTHROUGH_MODES)[number];
 
+/** What the directions of the steps are measured from: `absolute` is the canvas (up is up on the screen), `relative` is the player's
+ *  own heading (up is straight ahead, right is a turn to the player's right), which is the only meaningful reading on a polyhedron. */
+export const WALKTHROUGH_ORIENTATIONS = ["absolute", "relative"] as const;
+export type WalkthroughOrientation = (typeof WALKTHROUGH_ORIENTATIONS)[number];
+
 /** The symbol sizes the edit panel offers (world units, the side of one symbol's square). */
 export const WALKTHROUGH_SYMBOL_SIZE_RANGE = { min: 6, max: 60 } as const;
 
@@ -34,6 +39,8 @@ export interface WalkthroughData {
   style: WalkthroughStyle;
   /** What the sequence holds. */
   mode: WalkthroughMode;
+  /** Whether directions are absolute (canvas) or relative to the player's heading (GitHub issue #1135). */
+  orientation: WalkthroughOrientation;
   /** The side of a symbol's square. */
   symbolSize: number;
   /** The side of a grid cell: the table's pitch. A symbol is drawn at its own size in the centre of its cell, so the two sizes
@@ -66,6 +73,7 @@ export function defaultWalkthroughData(ordinal: number): WalkthroughData {
     ...DEFAULT_WALKTHROUGH_FRAME,
     style: "arrows",
     mode: "compact",
+    orientation: "absolute",
     symbolSize: 32,
     cellSize: 40,
     color: hex6(DEFAULT_MAZE_RENDER_STYLE.wall.color),
@@ -105,6 +113,7 @@ export function validateWalkthroughData(raw: unknown, path: string): Walkthrough
     height: positive(obj, "height", d.height),
     style: optEnum(obj, "style", WALKTHROUGH_STYLES, d.style),
     mode: optEnum(obj, "mode", WALKTHROUGH_MODES, d.mode),
+    orientation: optEnum(obj, "orientation", WALKTHROUGH_ORIENTATIONS, d.orientation),
     symbolSize: Math.min(WALKTHROUGH_SYMBOL_SIZE_RANGE.max, Math.max(WALKTHROUGH_SYMBOL_SIZE_RANGE.min, positive(obj, "symbolSize", d.symbolSize))),
     cellSize: Math.min(WALKTHROUGH_CELL_SIZE_RANGE.max, Math.max(WALKTHROUGH_CELL_SIZE_RANGE.min, positive(obj, "cellSize", d.cellSize))),
     color: typeof obj.color === "string" && COLOR_PATTERN.test(obj.color) ? obj.color : d.color,

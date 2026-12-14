@@ -2,25 +2,26 @@ import type { MazeStore } from "../store/storeTypes";
 import type { RouteInfoDto } from "../wasm/types";
 import { floorView } from "../pixi/floorView";
 import { walkthroughSteps, type WalkthroughLink, type WalkthroughNode, type WalkthroughStep } from "./walkthroughSteps";
-import { walkthroughLayout, type WalkthroughData, type WalkthroughMode } from "./walkthroughData";
+import { walkthroughLayout, type WalkthroughData, type WalkthroughMode, type WalkthroughOrientation } from "./walkthroughData";
 
 /** The route the Analytics card shows: the post-edit one while a post-edit snapshot exists, else the generated one. */
 export function currentRouteInfo(state: Pick<MazeStore, "postEditAnalytics" | "routeInfo">): RouteInfoDto | null {
   return state.postEditAnalytics != null ? state.postEditAnalytics.routeInfo : state.routeInfo;
 }
 
-const cache = new WeakMap<object, WeakMap<object, Partial<Record<WalkthroughMode, WalkthroughStep[]>>>>();
+const cache = new WeakMap<object, WeakMap<object, Partial<Record<`${WalkthroughMode}:${WalkthroughOrientation}`, WalkthroughStep[]>>>>();
 
-/** The steps of the project's solution (start to finish) in a mode: empty while there is no route, and for a route with nothing to
- *  write down in that mode. Memoized per route, node list and mode; the store replaces the first two on every change. */
-export function projectWalkthroughSteps(state: MazeStore, mode: WalkthroughMode): WalkthroughStep[] {
+/** The steps of the project's solution (start to finish) in a mode and orientation: empty while there is no route, and for a route with nothing to
+ *  write down in that mode. Memoized per route, node list, mode and orientation; the store replaces the first two on every change. */
+export function projectWalkthroughSteps(state: MazeStore, mode: WalkthroughMode, orientation: WalkthroughOrientation = "absolute"): WalkthroughStep[] {
   const route = currentRouteInfo(state);
   if (!route) return [];
   let byNodes = cache.get(route);
   if (!byNodes) cache.set(route, (byNodes = new WeakMap()));
   let byMode = byNodes.get(state.nodes);
   if (!byMode) byNodes.set(state.nodes, (byMode = {}));
-  const hit = byMode[mode];
+  const key = `${mode}:${orientation}` as const;
+  const hit = byMode[key];
   if (hit) return hit;
   const nodes = new Map<number, WalkthroughNode>(state.nodes.map((n) => [n.id, n]));
   const outgoing = new Map<number, number[]>();
@@ -70,8 +71,9 @@ export function projectWalkthroughSteps(state: MazeStore, mode: WalkthroughMode)
     forwardChoices,
     linkOf,
     mode,
+    orientation,
   });
-  byMode[mode] = steps;
+  byMode[key] = steps;
   return steps;
 }
 
@@ -80,16 +82,29 @@ export function lettersSupported(steps: readonly WalkthroughStep[]): boolean {
   return steps.every((s) => s.angle === null || s.direction !== null);
 }
 
-export type WalkthroughProblem = "no_route" | "letters_not_square" | "overflow" | "symbols_touch";
+export type WalkthroughProblem = "no_route" | "letters_not_square" | "overflow" | "absolute_with_gluings" | "relative_ambiguous" | "symbols_touch";
+
+const NO_STEPS: WalkthroughStep[] = [];
+
+/** The steps whose relative direction is not unique (GitHub issue #1135): the start and the landing of a jump that lead on in more than
+ *  one way. Empty in the absolute orientation. A new array on every call: not for a store selector (select the memoized steps and filter them in a `useMemo`). */
+export function ambiguousSteps(state: MazeStore, data: Pick<WalkthroughData, "mode" | "orientation">): WalkthroughStep[] {
+  if (data.orientation !== "relative") return NO_STEPS;
+  return projectWalkthroughSteps(state, data.mode, "relative").filter((s) => s.ambiguous);
+}
 
 /** Why the walkthrough is not (fully) drawn, `null` when it is. `no_route`: no start/finish or no route between them;
  *  `letters_not_square`: letters on a field that is not square; `overflow`: the steps do not fit the frame;
+ *  `relative_ambiguous`: relative orientation where a step's direction is not unique (`ambiguousSteps`);
+ *  `absolute_with_gluings`: the maze has topological gluings, where there is no common "up", yet directions are absolute (GitHub issue #1135);
  *  `symbols_touch`: cell icons whose line width and size reach the grid pitch, so neighbours may merge. */
 export function walkthroughProblem(state: MazeStore, data: WalkthroughData): WalkthroughProblem | null {
   // A route of one node (start is the finish) has nothing to walk; a route with no decision in `minimal` mode is an empty sequence, not a missing route.
   if ((currentRouteInfo(state)?.path.length ?? 0) < 2) return "no_route";
-  const steps = projectWalkthroughSteps(state, data.mode);
+  const steps = projectWalkthroughSteps(state, data.mode, data.orientation);
   if (data.style === "letters" && !lettersSupported(steps)) return "letters_not_square";
   if (!walkthroughLayout(data, steps.length).fits) return "overflow";
+  if (data.orientation === "absolute" && Object.values(state.floorTopology).some((topology) => topology.groups.length > 0)) return "absolute_with_gluings";
+  if (ambiguousSteps(state, data).length > 0) return "relative_ambiguous";
   return data.style === "icons" && data.lineWidth + data.symbolSize >= data.cellSize ? "symbols_touch" : null;
 }

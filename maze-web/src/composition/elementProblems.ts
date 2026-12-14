@@ -4,7 +4,7 @@ import type { CompositionElement } from "./compositionModel";
 import { IMAGE_TYPE_ID, type ImageData } from "./imageData";
 import { imageStatus, isLocalImageUrl } from "./imageSource";
 import { WALKTHROUGH_TYPE_ID, type WalkthroughData } from "./walkthroughData";
-import { walkthroughProblem } from "./walkthroughRoute";
+import { walkthroughProblem, type WalkthroughProblem } from "./walkthroughRoute";
 import { mazeAreaProblem } from "./mazeArea";
 import { MAZE_AREA_TYPE_ID, type MazeAreaData } from "./mazeAreaData";
 
@@ -15,20 +15,25 @@ export function imageProblemMessage(url: string): string | null {
   return isLocalImageUrl(url) ? m["composition.image.problem.local"]() : m["composition.image.problem.url"]();
 }
 
+/** The message of a walkthrough's problem, `null` for none. */
+export function walkthroughProblemMessage(problem: WalkthroughProblem | null): string | null {
+  switch (problem) {
+    case "no_route": return m["composition.walkthrough.problem.no_route"]();
+    case "letters_not_square": return m["composition.walkthrough.problem.letters_not_square"]();
+    case "overflow": return m["composition.walkthrough.problem.overflow"]();
+    case "absolute_with_gluings": return m["composition.walkthrough.problem.absolute_with_gluings"]();
+    case "relative_ambiguous": return m["composition.walkthrough.problem.relative_ambiguous"]();
+    case "symbols_touch": return m["composition.walkthrough.problem.symbols_touch"]();
+    case null: return null;
+  }
+}
+
 /** The reason an element cannot be drawn right now, shown as a warning in the list; `null` while it is fine. Elements
  *  whose data depends on the project (a maze area on its floor and part) can turn invalid after edits or regeneration:
  *  they stay in the list, marked, and are not rendered (GitHub issue #1100). */
 export function elementProblem(element: CompositionElement, state: MazeStore): string | null {
   if (element.type === IMAGE_TYPE_ID) return imageProblemMessage((element.data as ImageData).url);
-  if (element.type === WALKTHROUGH_TYPE_ID) {
-    switch (walkthroughProblem(state, element.data as WalkthroughData)) {
-      case "no_route": return m["composition.walkthrough.problem.no_route"]();
-      case "letters_not_square": return m["composition.walkthrough.problem.letters_not_square"]();
-      case "overflow": return m["composition.walkthrough.problem.overflow"]();
-      case "symbols_touch": return m["composition.walkthrough.problem.symbols_touch"]();
-      case null: return null;
-    }
-  }
+  if (element.type === WALKTHROUGH_TYPE_ID) return walkthroughProblemMessage(walkthroughProblem(state, element.data as WalkthroughData));
   if (element.type !== MAZE_AREA_TYPE_ID) return null;
   switch (mazeAreaProblem(state, element.data as MazeAreaData)) {
     case "floor_missing": return m["composition.area.problem.floor_missing"]();
