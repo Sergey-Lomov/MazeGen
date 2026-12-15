@@ -40,7 +40,8 @@ import { buildExportZoneValues } from "../../store/exportZoneOverrides";
 import { VariantPool, ZoneVariants } from "./zoneVariants";
 import type { FieldConfig } from "../../fieldConfig";
 import { resolveBackgroundColor, measureContentMargin, type ExportMargin } from "../../domain/imageExport/exportMargins";
-import type { ModeRenderer, RenderPass } from "./modeRendererFactory";
+import { ExportMarginMemo } from "./exportMarginMemo";
+import type { ModeRenderer, ModeRendererOptions, RenderPass } from "./modeRendererFactory";
 import { exactCellBounds } from "../../domain/tessellationGeometry";
 import { drawTrimMask } from "./seamTrim";
 import { canvas } from "../../domain/colorTokens";
@@ -375,13 +376,23 @@ export class VectorByWallsRenderer {
   private readonly warningHighlight: ExportWarningHighlight<ReturnType<typeof useMazeStore.getState>["vectorByWallsSettings"]>;
 
   private renderPass: RenderPass = "full";
+  private readonly marginMemo = new ExportMarginMemo();
+  /** What the content was last drawn from: a card that shows again is not drawn anew when nothing changed meanwhile (GitHub issue #1130). */
+  private renderedInputs: readonly unknown[] | null = null;
+  /** Draws the backdrop pass only (`ModeBackdrop`): the floor's content is never built (GitHub issue #1130). */
+  private readonly backdropOnly: boolean;
   private viewport: Viewport = { x: 0, y: 0, w: 0, h: 0, scale: 1 };
   private unsubscribe: (() => void) | null = null;
   private readonly rerenderLoadedFont = () => {
+    this.marginMemo.clear();
+    this.renderedInputs = null;
     const state = this.source();
     if (modeRendererCardOpen(state.openCard, this.card)) this.renderAll(state);
   };
 
+  /** The geometry last built for each floor of a node list, shared by every instance drawing it (GitHub issue #1130): a composition builds one renderer per
+   *  maze area of the floor, and each would otherwise compute the same walls, passages and markers again. */
+  private static readonly sharedGeometry = new WeakMap<object, Map<string, NonNullable<VectorByWallsRenderer["geometryCache"]>>>();
   private geometryCache: {
     // Tracks the *unscoped* `state.nodes`/`state.edges`/`activeFloorId` identities (GitHub issue
     // #347), not the freshly-filtered floor-scoped arrays `selectFloorScopedMaze` returns each
@@ -405,7 +416,8 @@ export class VectorByWallsRenderer {
     verticalConnectionMarkers: VerticalConnectionMarker[];
   } | null = null;
 
-  constructor(root: Container, private readonly source: StateSource = liveState, private readonly card: ModeRendererCard = "image_export") {
+  constructor(root: Container, private readonly source: StateSource = liveState, private readonly card: ModeRendererCard = "image_export", options: ModeRendererOptions = {}) {
+    this.backdropOnly = options.backdropOnly === true;
     window.addEventListener(LABEL_FONT_LOADED_EVENT, this.rerenderLoadedFont);
     this.backgroundGrid = new BackgroundGridLayer(root);
     const container = this.backgroundGrid.content;
@@ -517,7 +529,14 @@ export class VectorByWallsRenderer {
     this.seamCopies.container.visible = visible;
     this.floorLabelContainer.visible = visible;
     this.warningHighlightContainer.visible = visible;
-    if (visible) this.renderAll(state);
+    if (!visible) return;
+    if (!this.renderedFrom(state)) {
+      this.renderAll(state);
+      return;
+    }
+    // Nothing to redraw, but the viewport and the hover highlight moved on while the card was hidden.
+    this.onViewportChanged(this.viewport.x, this.viewport.y, this.viewport.w, this.viewport.h, this.viewport.scale);
+    this.renderWarningHighlight(state);
   }
 
   onViewportChanged(x: number, y: number, w: number, h: number, scale: number): void {
@@ -560,16 +579,34 @@ export class VectorByWallsRenderer {
   getRequiredExportMargin(): ExportMargin {
     const state = this.source();
     if (state.nodes.length === 0) return { left: 0, right: 0, top: 0, bottom: 0 };
-    this.renderAll(state);
+    const inputs = this.marginInputs(state);
+    const known = this.marginMemo.get(inputs);
+    if (known) return known;
+    if (!this.renderedFrom(state)) this.renderAll(state);
 
     // Floor-scoped (GitHub issue #347), same reason `renderAll` scopes its own `nodes` — the
     // *drawn* content is only ever one floor's worth, so the bounds basis must match.
     const floorNodes = selectFloorScopedMaze(state.nodes, state.edges, state.floors, state.activeFloorId).nodes;
     const cellBounds = exactCellBounds(floorNodes, state.activeFieldConfig);
-    return measureContentMargin(
+    return this.marginMemo.set(inputs, measureContentMargin(
       [this.backgroundGrid.glueTabs, this.floorContainer, this.closedCellsContainer, this.wallsContainer, this.openingsContainer, this.splitJunctionContainer, this.teleportContainer, this.verticalContainer, this.markersContainer, this.markerIndexGapContainer, this.markerIndexBodyContainer, this.floorLabelContainer],
       cellBounds,
-    );
+    ));
+  }
+
+  private renderedFrom(state: ReturnType<typeof useMazeStore.getState>): boolean {
+    const drawn = this.renderedInputs;
+    const now = this.marginInputs(state);
+    return drawn !== null && drawn.length === now.length && drawn.every((ref, i) => Object.is(ref, now[i]));
+  }
+
+  /** What the drawn content is a function of: the margin measured from the same references is the same (`ExportMarginMemo`). */
+  private marginInputs(state: ReturnType<typeof useMazeStore.getState>): readonly unknown[] {
+    return [
+      state.nodes, state.edges, state.start, state.finish, state.postEditMeta, state.postEditDraftSplitPoints, state.activeFieldConfig,
+      state.activeFloorId, state.floors, state.floorFields, state.floorTopology, state.smoothPrimitives, state.pngExportSettings?.cuts,
+      state.exportZoneOverrides, state.zones, state.zoneGroups, state.vectorByWallsSettings,
+    ];
   }
 
   /** Everything is content; the overlay stays empty. */
@@ -580,6 +617,7 @@ export class VectorByWallsRenderer {
   }
 
   setRenderPass(pass: RenderPass): void {
+    this.marginMemo.clear();
     this.renderPass = pass;
     this.backgroundGrid.setPass(pass);
   }
@@ -608,6 +646,15 @@ export class VectorByWallsRenderer {
   }
 
   private renderAll(state: ReturnType<typeof useMazeStore.getState>): void {
+    this.renderAllInner(state);
+    this.renderedInputs = this.marginInputs(state);
+  }
+
+  private renderAllInner(state: ReturnType<typeof useMazeStore.getState>): void {
+    if (this.backdropOnly) {
+      this.backgroundGrid.render(state.vectorByWallsSettings, state.activeFieldConfig);
+      return;
+    }
     const cfg = state.activeFieldConfig;
 
     // Scoped to `activeFloorId` (GitHub issue #347) — `state.nodes`/`state.edges` can span every
@@ -662,6 +709,14 @@ export class VectorByWallsRenderer {
     this.floor.drawAll(Math.max(floorParts.length, 1), (renderer, variant) => renderer.render({ cells: variant === null ? [] : floorParts[variant] ?? [], color: variants.list[variant ?? 0].floorColor, alpha: 1 }, cfg));
 
     const splitNodeColors = state.vectorByWallsSettings.splitNodeColors;
+    const shared = VectorByWallsRenderer.sharedGeometry.get(state.nodes)?.get(state.activeFloorId);
+    if (
+      shared && shared !== this.geometryCache &&
+      shared.rawNodes === state.nodes && shared.rawEdges === state.edges && shared.cfg === cfg &&
+      shared.start === start && shared.finish === finish && shared.splitNodeColors === splitNodeColors &&
+      shared.replaceTwoFloorElevatorsWithStairs === state.vectorByWallsSettings.replaceTwoFloorElevatorsWithStairs &&
+      shared.teleportAvoidFieldExit === state.vectorByWallsSettings.teleportAvoidFieldExit
+    ) this.geometryCache = shared;
     if (
       !this.geometryCache ||
       this.geometryCache.rawNodes !== state.nodes ||
@@ -715,6 +770,9 @@ export class VectorByWallsRenderer {
         replaceTwoFloorElevatorsWithStairs: state.vectorByWallsSettings.replaceTwoFloorElevatorsWithStairs,
         verticalConnectionMarkers: buildVerticalConnectionMarkers(nodeById, edges, cfg, resolveNodeLevel, activeFloorIndex, verticalPairs, state.edges, state.vectorByWallsSettings.replaceTwoFloorElevatorsWithStairs),
       };
+      let byFloor = VectorByWallsRenderer.sharedGeometry.get(state.nodes);
+      if (!byFloor) VectorByWallsRenderer.sharedGeometry.set(state.nodes, (byFloor = new Map()));
+      byFloor.set(state.activeFloorId, this.geometryCache);
     }
     const global = state.vectorByWallsSettings;
     const cache = this.geometryCache;

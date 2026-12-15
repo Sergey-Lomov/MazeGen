@@ -3,8 +3,9 @@ import { useMazeStore } from "../../store/mazeStore";
 import type { MazeStore } from "../../store/storeTypes";
 import type { ViewportListener } from "../sceneTypes";
 import { watchStoreInputs } from "../storeWatch";
-import { creaseStyleOf, drawExportCreases, selectExportCreases, shiftCreases } from "./creaseExport";
-import { drawExportEdgeMarkers, edgeMarkerStyleOf, selectExportEdgeMarkers, shiftEdgeMarkers } from "./edgeMarkerExport";
+import { creaseStyleOf, drawExportCreases, selectExportCreases, shiftCreases, type ExportCrease } from "./creaseExport";
+import { drawExportEdgeMarkers, edgeMarkerStyleOf, selectExportEdgeMarkers, shiftEdgeMarkers, type EdgeMarker } from "./edgeMarkerExport";
+import type { CreaseExportStyle, FloorEdgeMarkerStyle, RenderModeId } from "../../store/imageExportTypes";
 import { resolveActiveCutPlan } from "./exportContent";
 import type { ExportMargin } from "../../domain/imageExport/exportMargins";
 import { liveView, type StateView } from "../floorView";
@@ -19,6 +20,31 @@ function creaseOverlayInputs(st: MazeStore): readonly unknown[] {
     // The mode's margin, which the cut region keeps around the field, follows its settings.
     st.vectorByWallsSettings, st.vectorByCorridorsSettings,
   ];
+}
+
+interface DrawnOverlay {
+  style: CreaseExportStyle;
+  creases: ExportCrease[];
+  markerStyle: FloorEdgeMarkerStyle;
+  markers: EdgeMarker[];
+}
+
+const drawnCache = new WeakMap<MazeStore, Map<string, DrawnOverlay>>();
+
+/// What the overlay draws from a state, worked out once per state and mode: every maze area of a floor draws the same creases and
+/// marks, and a card switch redraws all of them at once (GitHub issue #1130). A state is never mutated, so it keys the cache.
+function drawnOverlay(st: MazeStore, mode: RenderModeId, onRendering: boolean): DrawnOverlay {
+  let byKey = drawnCache.get(st);
+  if (!byKey) drawnCache.set(st, (byKey = new Map()));
+  const key = `${mode}:${onRendering}`;
+  let drawn = byKey.get(key);
+  if (!drawn) {
+    const style = creaseStyleOf(st, mode);
+    const markerStyle = edgeMarkerStyleOf(st, mode);
+    drawn = { style, creases: onRendering ? [] : selectExportCreases(st, style), markerStyle, markers: selectExportEdgeMarkers(st, markerStyle) };
+    byKey.set(key, drawn);
+  }
+  return drawn;
 }
 
 /// Draws the crease lines of the active floor on the canvas while the Image Export card is open (GitHub issue #900), and its
@@ -51,11 +77,8 @@ export class CreaseExportOverlay implements ViewportListener {
     const mode = st.activeRenderMode;
     const onRendering = st.openCard === "rendering";
     if (!mode || !(exportPictureCard(st.openCard) || onRendering) || st.nodes.length === 0) return;
-    const style = creaseStyleOf(st, mode);
     // The Rendering card shows the maze with its edge alignment marks, not the export's crease lines nor its cut sheet.
-    const creases = onRendering ? [] : selectExportCreases(st, style);
-    const markerStyle = edgeMarkerStyleOf(st, mode);
-    const markers = selectExportEdgeMarkers(st, markerStyle);
+    const { style, creases, markerStyle, markers } = drawnOverlay(st, mode, onRendering);
     if (creases.length === 0 && markers.length === 0) return;
     const plan = onRendering ? null : resolveActiveCutPlan(st, this.getMargin);
     if (!plan) {

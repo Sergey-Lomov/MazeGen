@@ -11,6 +11,14 @@ import { NO_MARGIN, resolveCutPlan, resolveExportContent } from "../../pixi/imag
 import { compositionBounds } from "../../pixi/imageExport/compositionBounds";
 import { resolveEffectiveEndpoints } from "../../pixi/imageExport/VectorByWallsRenderer";
 import { createModeRenderer } from "../../pixi/imageExport/modeRendererFactory";
+import { ExportMarginMemo } from "../../pixi/imageExport/exportMarginMemo";
+import { LABEL_FONT_LOADED_EVENT } from "../../domain/renderers/fontChoice";
+
+/** The last measured margin, shared by every consumer of the hook (GitHub issue #1130): the export panels and the Export card each mount the hook,
+ *  and each remount would otherwise build and draw a throwaway renderer again for the same inputs. A loaded font changes the drawn bounds without
+ *  changing any input, so it drops the memo. */
+const marginMemo = new ExportMarginMemo();
+if (typeof window !== "undefined") window.addEventListener(LABEL_FONT_LOADED_EVENT, () => marginMemo.clear());
 
 /** How the active floor's image fits the PNG output (GitHub issue #1121: shared by the export settings panels, which show the
  *  result, and the Export card, which warns about it). */
@@ -48,10 +56,13 @@ export function usePngExportFit() {
   // work — nothing is ever drawn to a screen or texture here).
   const margin = useMemo(() => {
     if (!activeRenderMode || nodes.length === 0) return { left: 0, right: 0, top: 0, bottom: 0 };
+    const inputs = [activeRenderMode, vectorByWallsSettings, vectorByCorridorsSettings, cfg, nodes, edges, effStart, effFinish];
+    const known = marginMemo.get(inputs);
+    if (known) return known;
     const container = new Container();
     const renderer = createModeRenderer(activeRenderMode, container);
     try {
-      return renderer.getRequiredExportMargin();
+      return marginMemo.set(inputs, renderer.getRequiredExportMargin());
     } finally {
       renderer.destroy();
       container.destroy();
