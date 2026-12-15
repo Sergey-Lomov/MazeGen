@@ -7,6 +7,7 @@ import { canvas } from "../domain/colorTokens";
 import type { VectorByWallsSettings } from "../store/storeTypes";
 import { buildTeleportEdges } from "../domain/selectors/mazeSelectors";
 import { DEFAULT_VECTOR_BY_WALLS_LINKS } from "../store/slices/parameterLinksDefaults";
+import { useMazeStore } from "../store/mazeStore";
 import { DEFAULT_FLOOR_LABEL_SETTINGS, DEFAULT_NAVIGATION_SETTINGS } from "../store/slices/imageExportDefaults";
 import { fieldOf } from "./fieldConfigFixtures";
 
@@ -637,6 +638,32 @@ describe("VectorByWallsRenderer", () => {
       expect.any(Object),
       expect.objectContaining({ allowOutOfField: true }),
     );
+  });
+
+  it("redraws only the navigation layer for a dragged navigation size and restores the committed one afterwards (GitHub issue #1140)", () => {
+    currentState = baseState({ navigationSizeDraft: null, pngExportSettings: { cuts: [] } });
+    const renderer = new VectorByWallsRenderer({ addChild: vi.fn() } as never);
+    const emit = vi.mocked(useMazeStore.subscribe).mock.calls.at(-1)![0] as (state: unknown) => void;
+    const internals = renderer as unknown as { navigation: { render: (data: { style: { size: number } }) => void }; floor: { renderers: { render: ReturnType<typeof vi.fn> }[] } };
+    const navigationRender = vi.spyOn(internals.navigation, "render");
+    const floorRender = internals.floor.renderers[0].render;
+    floorRender.mockClear();
+
+    currentState = { ...currentState, navigationSizeDraft: { mode: "vector_by_corridors", size: 9 } } as typeof currentState;
+    emit(currentState);
+    expect(navigationRender).not.toHaveBeenCalled();
+
+    currentState = { ...currentState, navigationSizeDraft: { mode: "vector_by_walls", size: 21 } } as typeof currentState;
+    emit(currentState);
+    expect(navigationRender).toHaveBeenCalledTimes(1);
+    expect(navigationRender.mock.calls[0][0].style.size).toBe(21);
+    expect(floorRender).not.toHaveBeenCalled();
+
+    currentState = { ...currentState, navigationSizeDraft: null } as typeof currentState;
+    emit(currentState);
+    expect(navigationRender).toHaveBeenCalledTimes(2);
+    expect(navigationRender.mock.calls[1][0].style.size).toBe(DEFAULT_NAVIGATION_SETTINGS.size);
+    expect(floorRender).not.toHaveBeenCalled();
   });
 
   it("wires cross-floor teleport badges and vertical-passage markers as always-on click-to-switch-floor (GitHub issue #478)", () => {

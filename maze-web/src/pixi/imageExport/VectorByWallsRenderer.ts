@@ -26,7 +26,8 @@ import { hasAnyGlue } from "../selectors/colorFieldRegistry";
 import { buildSplitHostKeys, shiftMarkerIndexLabels } from "../../domain/selectors/mazeSelectors/markerLayout";
 import { MarkerIndexRenderer, type MarkerIndexRenderData } from "../renderers/MarkerIndexRenderer";
 import { NavigationRenderer, type NavigationRenderData } from "../renderers/NavigationRenderer";
-import { computeNavigationData } from "./navigationData";
+import { computeNavigationData, type NavigationInput } from "./navigationData";
+import type { NavigationSettings, NavigationSizeDraft } from "../../store/storeTypes";
 import { wallsOneWayObstacles, alignmentMarkObstacles } from "./navigationObstacles";
 import { SeamCopyRenderer } from "../renderers/SeamCopyRenderer";
 import { buildSeamCopySources } from "./seamCopySources";
@@ -383,6 +384,11 @@ export class VectorByWallsRenderer {
   private readonly backdropOnly: boolean;
   private viewport: Viewport = { x: 0, y: 0, w: 0, h: 0, scale: 1 };
   private unsubscribe: (() => void) | null = null;
+  /** Redraws only the navigation layer (and the seam copies that carry it) with other navigation settings, on the inputs of the
+   *  last full render (GitHub issue #1140): what the labels avoid does not depend on their own size. Replaced by every full render. */
+  private navigationPreview: ((navigation: NavigationSettings) => void) | null = null;
+  /** The navigation layer currently shows a previewed value, so the committed one must be drawn again once the preview ends. */
+  private navigationPreviewed = false;
   private readonly rerenderLoadedFont = () => {
     this.marginMemo.clear();
     this.renderedInputs = null;
@@ -504,12 +510,22 @@ export class VectorByWallsRenderer {
       const settingsChanged = state.vectorByWallsSettings !== prev.vectorByWallsSettings;
       if ((dataChanged || settingsChanged) && modeRendererCardOpen(state.openCard, this.card)) {
         this.renderAll(state);
+      } else if (this.source === liveState && state.navigationSizeDraft !== prev.navigationSizeDraft && modeRendererCardOpen(state.openCard, this.card)) {
+        this.previewNavigation(state.navigationSizeDraft, state.vectorByWallsSettings.navigation);
       } else if ((state.hoveredExportWarningKey !== prev.hoveredExportWarningKey || state.hoveredTeleportNodeIds !== prev.hoveredTeleportNodeIds || state.hoveredTeleportCells !== prev.hoveredTeleportCells) && modeRendererCardOpen(state.openCard, this.card)) {
         this.renderWarningHighlight(state);
       }
 
       prev = state;
     });
+  }
+
+  /** Live preview of a dragged navigation setting (GitHub issue #1140): the navigation layer alone, no full render. */
+  private previewNavigation(draft: NavigationSizeDraft | null, committed: NavigationSettings): void {
+    const size = draft?.mode === "vector_by_walls" ? draft.size : null;
+    if (!this.navigationPreview || (size === null && !this.navigationPreviewed)) return;
+    this.navigationPreviewed = size !== null;
+    this.navigationPreview(size === null ? committed : { ...committed, size });
   }
 
   private syncVisibility(state: ReturnType<typeof useMazeStore.getState>): void {
@@ -927,17 +943,22 @@ export class VectorByWallsRenderer {
     this.markerIndex.drawAll(markerIndexData.length, (renderer, variant) => (variant === null ? renderer.clear() : renderer.render(markerIndexData[variant])));
 
     // Navigation markers (GitHub issue #1137) share the marker index layers; they are global, never per zone.
-    const navigation = computeNavigationData({
-      nodes: state.nodes, edges: state.edges, floorNodeById: nodeById, cfg, settings: global,
+    const navigationInput: Omit<NavigationInput, "settings"> = {
+      nodes: state.nodes, edges: state.edges, floorNodeById: nodeById, cfg,
       start: rawEndpoints.start, finish: rawEndpoints.finish, floorStart: start, floorFinish: finish, floorEdges: edges,
       activeFloorIndex, teleportEdges: layout.teleportEdges, verticalMarkers: layout.verticalMarkers, verticalStyle,
       connectorLeaves: global.navigation.mode === "edge" ? this.teleports.renderers.flatMap((renderer) => renderer.getConnectorLeaves()) : undefined,
       edgeObstacles: global.navigation.mode === "edge" && global.navigation.positioning === "adaptive"
-        ? [...wallsOneWayObstacles(nodes, edges, cfg, global), ...alignmentMarkObstacles(state, "vector_by_walls"), ...this.teleports.renderers.flatMap((renderer) => renderer.getConnectorObstacles())]
+        ? [...wallsOneWayObstacles(cache.wallEdges, cfg, global), ...alignmentMarkObstacles(state, "vector_by_walls"), ...this.teleports.renderers.flatMap((renderer) => renderer.getConnectorObstacles())]
         : undefined,
-    });
-    const navigationData: NavigationRenderData | null = navigation ? { labels: navigation.labels, style: global.navigation, floorColor: global.floorColor } : null;
-    this.navigation.render(navigationData ?? { labels: [], style: global.navigation, floorColor: global.floorColor });
+    };
+    const drawNavigation = (navigationSettings: NavigationSettings): NavigationRenderData | null => {
+      const navigation = computeNavigationData({ ...navigationInput, settings: { ...global, navigation: navigationSettings } });
+      const data: NavigationRenderData | null = navigation ? { labels: navigation.labels, style: navigationSettings, floorColor: global.floorColor } : null;
+      this.navigation.render(data ?? { labels: [], style: navigationSettings, floorColor: global.floorColor });
+      return data;
+    };
+    const navigationData = drawNavigation(global.navigation);
 
     // A vertical connection belongs to the cell of its node.
     variants.partition(layout.verticalMarkers, (marker) => cellOfNode(marker.fromNode));
@@ -957,12 +978,15 @@ export class VectorByWallsRenderer {
     }
     this.verticalConnections.drawAll(verticalData.length, (renderer, variant) => renderer.render(variant === null ? { ...verticalData[0], markers: [] } : verticalData[variant]));
     // The trim mask cuts the plates and badges at a glued face; what they lose is drawn on the other side (GitHub issue #981).
-    this.seamCopies.render(
+    const renderSeamCopies = (navigation: NavigationRenderData | null): void => this.seamCopies.render(
       cfg,
       this.mazeContent.mask
-        ? verticalData.flatMap((vertical, variant) => buildSeamCopySources({ markerIndex: markerIndexData[variant] ?? null, navigation: variant === 0 ? navigationData : null, vertical, waypoints: variant === 0 ? waypointData : null }))
+        ? verticalData.flatMap((vertical, variant) => buildSeamCopySources({ markerIndex: markerIndexData[variant] ?? null, navigation: variant === 0 ? navigation : null, vertical, waypoints: variant === 0 ? waypointData : null }))
         : [],
     );
+    renderSeamCopies(navigationData);
+    this.navigationPreviewed = false;
+    this.navigationPreview = (navigationSettings) => renderSeamCopies(drawNavigation(navigationSettings));
 
     this.floorLabel.render(
       state.vectorByWallsSettings.floorLabel,
@@ -1040,6 +1064,7 @@ export class VectorByWallsRenderer {
     this.verticalConnections.destroy();
     this.markers.destroy();
     this.markerIndex.destroy();
+    this.navigationPreview = null;
     this.navigation.destroy();
     this.seamCopies.destroy();
     this.floorLabel.destroy();

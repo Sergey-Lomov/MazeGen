@@ -23,9 +23,9 @@ import { cancelPendingPointerAction, isPointerModalOpen, resetPointerHover } fro
 import {
   notifyEditRefusal, SPLIT_CONNECTION_RESET, UNCONFIRMED_SPLIT_NODE,
 } from "../notifications/editRefusalNotifications";
-import { blurActiveElement, postEditToolForShortcut } from "./toolShortcuts";
-import { isTypingTarget } from "./domUtils";
+import { postEditToolForShortcut } from "./toolShortcuts";
 import { claimEscape, escapePriority } from "../keyboard/escapeResponder";
+import { claimHotkeys } from "../keyboard/hotkeyClaims";
 import { openAsChild } from "../store/sidePanelMode";
 
 const DRAG_EDGE_TOOLS = new Set(["wall", "passage"]);
@@ -60,6 +60,7 @@ function isPostEditModalOpen(state: ReturnType<typeof useMazeStore.getState>): b
 
 export class PostEditController extends BaseController {
   private releaseEscape: () => void = () => {};
+  private releaseHotkeys: () => void = () => {};
   private renderer: PostEditRenderer;
 
   private confirmDebounceTimer: ReturnType<typeof setTimeout> | null = null;
@@ -112,17 +113,13 @@ export class PostEditController extends BaseController {
   private unsubscribeFloor: () => void;
   private settingsHoverCache: { state: State; key: string; configurable: boolean } | null = null;
 
-  private onKeyDown = (e: KeyboardEvent) => {
+  private onKeyDown = (e: KeyboardEvent): boolean => {
     const state = useMazeStore.getState();
-    if (!isTypingTarget(e.target) && state.openCard === "post_edit" && !isPostEditModalOpen(state)) {
-      const tool = postEditToolForShortcut(e, state.floors.length > 1);
-      if (tool) {
-        e.preventDefault();
-        blurActiveElement();
-        state.setPostEditTool(tool);
-        return;
-      }
-    }
+    if (state.openCard !== "post_edit" || isPostEditModalOpen(state)) return false;
+    const tool = postEditToolForShortcut(e, state.floors.length > 1);
+    if (!tool) return false;
+    state.setPostEditTool(tool);
+    return true;
   };
 
   private onEscape = () => {
@@ -152,7 +149,7 @@ export class PostEditController extends BaseController {
   ) {
     super(getViewport, onViewportPan);
     this.renderer = renderer;
-    window.addEventListener("keydown", this.onKeyDown);
+    this.releaseHotkeys = claimHotkeys({ onDown: this.onKeyDown });
     this.releaseEscape = claimEscape(this.onEscape, escapePriority.transient);
     // A carried or dragged element belongs to the floor it was picked up on (GitHub issue #748):
     // switching floors cancels the gesture instead of dropping it on another floor's coordinates.
@@ -1186,7 +1183,7 @@ export class PostEditController extends BaseController {
   }
 
   destroy(): void {
-    window.removeEventListener("keydown", this.onKeyDown);
+    this.releaseHotkeys();
     this.releaseEscape();
     this.unsubscribeFloor();
     if (this.confirmDebounceTimer !== null) {

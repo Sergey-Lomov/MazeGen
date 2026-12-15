@@ -327,13 +327,15 @@ function floorEnvs(
   const project = { nodes, edges, floors, start, finish };
   return floors.map((floor) => {
     const highlightSeamMirrors = !cutFloorIds.has(floor.id);
-    const env = new WarningFloorEnv(mode, () => {
+    // The scoping depends on the maze alone, so it outlives the envs: a settings change that reruns one group
+    // (a navigation size, GitHub issue #1140) doesn't scope every floor again.
+    const env = new WarningFloorEnv(mode, () => inputMemo(`scoped:${floor.id}`, [nodes, edges, floors, start, finish], () => {
       const scoped = selectFloorScopedMaze(nodes, edges, floors, floor.id, start, finish);
       return {
         nodes: scoped.nodes, edges: scoped.edges, start: scoped.start, finish: scoped.finish, unscopedNodes: nodes,
         floorContext: buildFloorContext(nodes, edges, floors, floor),
       };
-    }, { cfg, hasGlues, highlightSeamMirrors, floorTitle: floor.title, corridorFaceLimit, project });
+    }), { cfg, hasGlues, highlightSeamMirrors, floorTitle: floor.title, corridorFaceLimit, project });
     return { floor, env };
   });
 }

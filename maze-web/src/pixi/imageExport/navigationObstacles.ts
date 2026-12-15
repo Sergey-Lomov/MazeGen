@@ -1,8 +1,8 @@
-import type { NodeDto, EdgeDto } from "../../wasm/types";
 import type { FieldConfig } from "../../fieldConfig";
 import type { VectorByCorridorsSettings, VectorByWallsSettings } from "../../store/imageExportTypes";
 import type { CorridorSegment } from "../../domain/selectors/mazeSelectors/corridors";
-import { buildMazeWalls, buildOneWayWallIndicatorPositions } from "../../domain/selectors/mazeSelectors/walls";
+import { buildOneWayWallIndicatorPositions } from "../../domain/selectors/mazeSelectors/walls";
+import type { WallEdge } from "../../domain/renderers/types";
 import type { NavigationObstacle } from "../../domain/selectors/mazeSelectors/navigationMarkers";
 import { chevronRowStep, oneWayIndicatorSpan } from "../renderers/wallUtils";
 import { buildOneWayStyle } from "./exportStyleBuilders";
@@ -18,9 +18,9 @@ export function alignmentMarkObstacles(state: Parameters<typeof selectExportEdge
 }
 
 /** "Vector by walls": every one-way wall indicator of the floor, centered on its wall segment. */
-export function wallsOneWayObstacles(nodes: readonly NodeDto[], edges: readonly EdgeDto[], cfg: FieldConfig, settings: VectorByWallsSettings): NavigationObstacle[] {
+export function wallsOneWayObstacles(wallEdges: WallEdge[], cfg: FieldConfig, settings: VectorByWallsSettings): NavigationObstacle[] {
   const radius = oneWayIndicatorSpan(buildOneWayStyle(settings)) / 2;
-  return buildOneWayWallIndicatorPositions(buildMazeWalls([...nodes], [...edges], cfg), cfg).map(([x, y]) => ({ x, y, r: radius }));
+  return buildOneWayWallIndicatorPositions(wallEdges, cfg).map(([x, y]) => ({ x, y, r: radius }));
 }
 
 /** "Vector by corridors": every one-way chevron row of the floor, centered on its corridor segment. The row is a round footprint of its

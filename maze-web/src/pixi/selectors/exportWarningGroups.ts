@@ -98,6 +98,20 @@ function projectGroupsForMarkerIndex(project: NonNullable<WarningEnvOptions["pro
   });
 }
 
+/** Values derived from a floor's scoped maze alone, kept while that scoped maze lives: an env is built per call, so without this a
+ *  settings change that reruns one group (a navigation size, GitHub issue #1140) derives them again on every floor. */
+const derivedByScoped = new WeakMap<ScopedFloor, Map<string, { inputs: readonly unknown[]; value: unknown }>>();
+
+function derivedOf<T>(scoped: ScopedFloor, key: string, inputs: readonly unknown[], compute: () => T): T {
+  let entries = derivedByScoped.get(scoped);
+  if (!entries) derivedByScoped.set(scoped, entries = new Map());
+  const cached = entries.get(key);
+  if (cached && cached.inputs.length === inputs.length && cached.inputs.every((input, i) => Object.is(input, inputs[i]))) return cached.value as T;
+  const value = compute();
+  entries.set(key, { inputs, value });
+  return value;
+}
+
 /** Everything a warning group needs about one floor that no settings field feeds. Cheap to create: the
  *  floor's scoped maze and every derived structure are computed on first read, so a floor whose groups
  *  all hit the cache costs nothing. */
@@ -134,7 +148,14 @@ export class WarningFloorEnv {
     return this.once("resolveNodeLevel", () => this.scoped.floorContext?.resolveNodeLevel ?? selectNodeLevelResolver(this.unscopedNodes));
   }
   get teleportEdges(): TeleportEdge[] {
-    return this.once("teleportEdges", () => buildTeleportEdges(this.nodeById, this.edges, this.cfg, this.scoped.floorContext));
+    return this.once("teleportEdges", () => derivedOf(this.scoped, "teleportEdges", [this.cfg], () => buildTeleportEdges(this.nodeById, this.edges, this.cfg, this.scoped.floorContext)));
+  }
+  /** The vertical passage markers of this floor, the ones the renderers draw. */
+  verticalMarkers(replaceTwoFloorElevatorsWithStairs: boolean): ReturnType<typeof buildVerticalConnectionMarkers> {
+    return derivedOf(this.scoped, "verticalMarkers", [this.cfg, replaceTwoFloorElevatorsWithStairs], () => buildVerticalConnectionMarkers(
+      this.nodeById, this.edges, this.cfg, selectNodeLevelResolver(this.unscopedNodes), this.activeFloorIndex,
+      selectVerticalPassagePairSet(this.unscopedEdges), this.unscopedEdges, replaceTwoFloorElevatorsWithStairs,
+    ));
   }
   get corridorSegments(): ReturnType<typeof buildCorridorSegments> {
     return this.once("corridorSegments", () => buildCorridorSegments(this.nodes, this.edges, this.cfg));
@@ -208,11 +229,7 @@ function computeMarkerIndexStopLineWarning(
 ): ExportWarning | null {
   const index = settings.markerIndex;
   if (!index.enabled) return null;
-  const { edges, cfg, activeFloorIndex: displayFloorIndex } = env;
-  const markers = buildVerticalConnectionMarkers(
-    env.nodeById, edges, cfg, selectNodeLevelResolver(env.unscopedNodes), displayFloorIndex,
-    selectVerticalPassagePairSet(env.unscopedEdges), env.unscopedEdges, settings.replaceTwoFloorElevatorsWithStairs,
-  );
+  const markers = env.verticalMarkers(settings.replaceTwoFloorElevatorsWithStairs);
   const stopLines = markers.flatMap((marker) => {
     const shape = oneWayStopLineShape(marker, verticalStyle);
     return shape ? [{ node: marker.fromNode, shape }] : [];
@@ -291,10 +308,7 @@ function navigationDataOf(env: WarningFloorEnv, settings: AnySettings, verticalS
     nodes: project?.nodes ?? env.unscopedNodes, edges: project?.edges ?? env.unscopedEdges, floorNodeById: env.nodeById, cfg: env.cfg, settings,
     start: project ? project.start : env.start, finish: project ? project.finish : env.finish, floorStart: env.start, floorFinish: env.finish,
     floorEdges: env.edges, activeFloorIndex: env.activeFloorIndex, teleportEdges: env.teleportEdges, verticalStyle,
-    verticalMarkers: buildVerticalConnectionMarkers(
-      env.nodeById, env.edges, env.cfg, selectNodeLevelResolver(env.unscopedNodes), env.activeFloorIndex,
-      selectVerticalPassagePairSet(env.unscopedEdges), env.unscopedEdges, settings.replaceTwoFloorElevatorsWithStairs,
-    ),
+    verticalMarkers: env.verticalMarkers(settings.replaceTwoFloorElevatorsWithStairs),
   });
 }
 

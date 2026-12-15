@@ -192,6 +192,7 @@ export const imageExportTransientUi = {
   hoveredTeleportNodeIds: null,
   hoveredTeleportCells: null,
   hoveredExportWarningKey: null,
+  navigationSizeDraft: null,
   openExportModeSettings: null,
   exportModeSettingsCovered: false,
   exportTopologyOpen: false,
@@ -602,6 +603,7 @@ const buildImageExportSlice = (set: GuardedSet): ImageExportState & ImageExportA
       return { vectorByWallsSettings: markLinked({ ...settings, links }) };
     }),
   setHoveredExportWarningKey: (key) => set({ hoveredExportWarningKey: key }),
+  setNavigationSizeDraft: (draft) => set({ navigationSizeDraft: draft }),
 });
 
 export const createImageExportSlice: StateCreator<MazeStore, [], [], ImageExportState & ImageExportActions> = (set) => buildImageExportSlice(zoneAwareSet(set));
