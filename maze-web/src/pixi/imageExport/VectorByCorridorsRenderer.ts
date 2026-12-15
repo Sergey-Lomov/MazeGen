@@ -11,7 +11,7 @@ import { hasAnyGlue } from "../selectors/colorFieldRegistry";
 import { buildSplitHostKeys, buildGroupBridgeMarkers, shiftMarkerIndexLabels } from "../../domain/selectors/mazeSelectors/markerLayout";
 import { MarkerIndexRenderer, type MarkerIndexRenderData } from "../renderers/MarkerIndexRenderer";
 import { NavigationRenderer, type NavigationRenderData } from "../renderers/NavigationRenderer";
-import { computeNavigationData, corridorLineAnchors } from "./navigationData";
+import { computeNavigationData, corridorLineAnchors, type NavigationInput } from "./navigationData";
 import { corridorsOneWayObstacles, alignmentMarkObstacles } from "./navigationObstacles";
 import { SeamCopyRenderer } from "../renderers/SeamCopyRenderer";
 import { buildSeamCopySources } from "./seamCopySources";
@@ -39,7 +39,7 @@ import { buildTeleportWidenMarkers, buildVerticalWidenMarkers, clipStrokeToConve
 import { buildCorridorContour, buildCorridorContourInstances, traceCorridorContour, type CorridorShapeCache, type CorridorTargetCache } from "./vectorByCorridorsContour";
 import { buildCorridorLineTiles, traceCorridorLineTile } from "./vectorByCorridorsLineTiles";
 import { CorridorTileLayer, type CorridorTileInstance } from "./corridorTileLayer";
-import type { VectorByCorridorsSettings } from "../../store/storeTypes";
+import type { NavigationSettings, NavigationSizeDraft, VectorByCorridorsSettings } from "../../store/storeTypes";
 import type { FieldConfig } from "../../fieldConfig";
 import { TILE_SIZE } from "../../domain/constants";
 import { disabledOfNumber } from "../../styles/palette";
@@ -145,6 +145,11 @@ export class VectorByCorridorsRenderer implements ModeRenderer {
 
   private viewport: Viewport = { x: 0, y: 0, w: 0, h: 0, scale: 1 };
   private unsubscribe: (() => void) | null = null;
+  /** Redraws only the navigation layer (and the seam copies that carry it) with other navigation settings, on the inputs of the
+   *  last full render (GitHub issue #1140): what the labels avoid does not depend on their own size. Replaced by every full render. */
+  private navigationPreview: ((navigation: NavigationSettings) => void) | null = null;
+  /** The navigation layer currently shows a previewed value, so the committed one must be drawn again once the preview ends. */
+  private navigationPreviewed = false;
   private readonly rerenderLoadedFont = () => {
     const state = this.source();
     if (modeRendererCardOpen(state.openCard, this.card)) this.renderAll(state);
@@ -297,12 +302,22 @@ export class VectorByCorridorsRenderer implements ModeRenderer {
         state.zoneGroups !== prev.zoneGroups;
       if ((dataChanged || settingsChanged) && modeRendererCardOpen(state.openCard, this.card)) {
         this.renderAll(state);
+      } else if (this.source === liveState && state.navigationSizeDraft !== prev.navigationSizeDraft && modeRendererCardOpen(state.openCard, this.card)) {
+        this.previewNavigation(state.navigationSizeDraft, state.vectorByCorridorsSettings.navigation);
       } else if ((state.hoveredExportWarningKey !== prev.hoveredExportWarningKey || state.hoveredTeleportNodeIds !== prev.hoveredTeleportNodeIds || state.hoveredTeleportCells !== prev.hoveredTeleportCells) && modeRendererCardOpen(state.openCard, this.card)) {
         this.renderWarningHighlight(state);
       }
 
       prev = state;
     });
+  }
+
+  /** Live preview of a dragged navigation setting (GitHub issue #1140): the navigation layer alone, no full render. */
+  private previewNavigation(draft: NavigationSizeDraft | null, committed: NavigationSettings): void {
+    const size = draft?.mode === "vector_by_corridors" ? draft.size : null;
+    if (!this.navigationPreview || (size === null && !this.navigationPreviewed)) return;
+    this.navigationPreviewed = size !== null;
+    this.navigationPreview(size === null ? committed : { ...committed, size });
   }
 
   private syncVisibility(state: ReturnType<typeof useMazeStore.getState>): void {
@@ -691,8 +706,8 @@ export class VectorByCorridorsRenderer implements ModeRenderer {
     this.markerIndex.drawAll(markerIndexData.length, (renderer, variant) => (variant === null ? renderer.clear() : renderer.render(markerIndexData[variant])));
 
     // Navigation markers (GitHub issue #1137) share the marker index layers; they are global, never per zone.
-    const navigation = computeNavigationData({
-      nodes: state.nodes, edges: state.edges, floorNodeById: nodeById, cfg, settings: settings,
+    const navigationInput: Omit<NavigationInput, "settings"> = {
+      nodes: state.nodes, edges: state.edges, floorNodeById: nodeById, cfg,
       start: rawEndpoints.start, finish: rawEndpoints.finish, floorStart: effStart, floorFinish: effFinish, floorEdges: edges,
       activeFloorIndex, teleportEdges: layout.teleportEdges, verticalMarkers: layout.verticalMarkers, verticalStyle,
       connectorLeaves: settings.navigation.mode === "edge" ? this.teleports.renderers.flatMap((renderer) => renderer.getConnectorLeaves()) : undefined,
@@ -703,9 +718,14 @@ export class VectorByCorridorsRenderer implements ModeRenderer {
       lineAnchors: settings.navigation.mode !== "none" && settings.renderStyle === "contour" && settings.join !== "miter"
         ? this.lineAnchors(nodeById, this.geometryCache.segments, cfg, settings)
         : undefined,
-    });
-    const navigationData: NavigationRenderData | null = navigation ? { labels: navigation.labels, style: settings.navigation, floorColor: settings.color } : null;
-    this.navigation.render(navigationData ?? { labels: [], style: settings.navigation, floorColor: settings.color });
+    };
+    const drawNavigation = (navigationSettings: NavigationSettings): NavigationRenderData | null => {
+      const navigation = computeNavigationData({ ...navigationInput, settings: { ...settings, navigation: navigationSettings } });
+      const data: NavigationRenderData | null = navigation ? { labels: navigation.labels, style: navigationSettings, floorColor: settings.color } : null;
+      this.navigation.render(data ?? { labels: [], style: navigationSettings, floorColor: settings.color });
+      return data;
+    };
+    const navigationData = drawNavigation(settings.navigation);
 
     // A vertical connection belongs to the cell of its node.
     const verticalData = variants.list.map((style, variant) => ({
@@ -721,7 +741,10 @@ export class VectorByCorridorsRenderer implements ModeRenderer {
     this.verticalConnections.drawAll(verticalData.length, (renderer, variant) => renderer.render(variant === null ? { ...verticalData[0], markers: [] } : verticalData[variant]));
     // A glued face cuts the plates and badges; what they lose is drawn on the other side (GitHub issue #981).
     const glued = this.updateSeamTrim(state, nodes);
-    this.seamCopies.render(cfg, glued ? verticalData.flatMap((vertical, variant) => buildSeamCopySources({ markerIndex: markerIndexData[variant] ?? null, navigation: variant === 0 ? navigationData : null, vertical, waypoints: variant === 0 ? waypointData : null })) : []);
+    const renderSeamCopies = (navigation: NavigationRenderData | null): void => this.seamCopies.render(cfg, glued ? verticalData.flatMap((vertical, variant) => buildSeamCopySources({ markerIndex: markerIndexData[variant] ?? null, navigation: variant === 0 ? navigation : null, vertical, waypoints: variant === 0 ? waypointData : null })) : []);
+    renderSeamCopies(navigationData);
+    this.navigationPreviewed = false;
+    this.navigationPreview = (navigationSettings) => renderSeamCopies(drawNavigation(navigationSettings));
 
     this.floorLabel.render(
       settings.floorLabel,
@@ -1588,6 +1611,7 @@ export class VectorByCorridorsRenderer implements ModeRenderer {
     this.verticalConnections.destroy();
     this.verticalContainer.destroy();
     this.markerIndex.destroy();
+    this.navigationPreview = null;
     this.navigation.destroy();
     this.seamCopies.destroy();
     for (const { mask } of this.seamTrimMasks) mask.destroy();

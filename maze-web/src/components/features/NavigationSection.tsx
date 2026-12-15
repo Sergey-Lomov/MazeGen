@@ -45,7 +45,9 @@ const MARKING_LABEL: Record<NavigationMarking, () => string> = {
  *  export renderers. Only the mode switch sits at the top; the rest is one flat list that shows once a mode is chosen and
  *  follows the marking: text styling and plate for a text marking, size/shape/color for a color or symbol marking (a color
  *  marking has no border: every shape carries its own color). All geometric fields are in px. */
-export function NavigationSection<P extends LinkPath>({ settings, slots, onChange, linkTargets, fillColorPriority, textColorPriority, borderColorPriority, symbolColorPriority, symbolBorderColorPriority, fillColorDefault, textColorDefault, borderColorDefault, symbolColorDefault, fillColorField, textColorField, borderColorField, symbolColorField, symbolBorderColorField }: {
+export function NavigationSection<P extends LinkPath>({ onSizeDraft, settings, slots, onChange, linkTargets, fillColorPriority, textColorPriority, borderColorPriority, symbolColorPriority, symbolBorderColorPriority, fillColorDefault, textColorDefault, borderColorDefault, symbolColorDefault, fillColorField, textColorField, borderColorField, symbolColorField, symbolBorderColorField }: {
+  /** Reports the marker size while its slider is dragged (previewed live, before it is committed through `onChange`), `null` once the drag is settled. */
+  onSizeDraft: (size: number | null) => void;
   settings: NavigationSettings;
   /** How many distinct colors or shapes the navigation uses now (`useNavigationSlots`): the slots of the manual palette. */
   slots: number;
@@ -206,7 +208,8 @@ export function NavigationSection<P extends LinkPath>({ settings, slots, onChang
             <LinkedSliderRow
               label={m["image_export.vector_by_walls.marker_size"]()}
               value={settings.size}
-              onChange={(size) => onChange({ size: Math.round(size) })}
+              onPreview={(size) => onSizeDraft(Math.round(size))}
+              onChange={(size) => { onChange({ size: Math.round(size) }); onSizeDraft(null); }}
               min={4} max={0.5 * TILE_SIZE} step={1}
               format={(v) => String(Math.round(v))}
               linkTarget={linkTargets.size}

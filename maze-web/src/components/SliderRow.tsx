@@ -1,5 +1,6 @@
 import React, { useState } from "react";
 import { NumberInput } from "./NumberInput";
+import { useThrottledChange } from "./useThrottledChange";
 import { Tooltip } from "./Tooltip";
 import { sharedStyles } from "../styles/shared";
 import { controlRowHeight, typography, spacing } from "../styles/theme";
@@ -10,6 +11,9 @@ interface Props {
   label: string;
   value: number;
   onChange: (v: number) => void;
+  /** Called with every value while the slider is scrubbed. `onChange` then settles once the scrubbing stops, so a cheap
+   *  preview can run live while the settings (and everything that follows them) change once (GitHub issue #1140). */
+  onPreview?: (v: number) => void;
   description?: string;
   min?: number;
   max?: number;
@@ -41,10 +45,12 @@ interface Props {
   trailingAction?: React.ReactNode;
 }
 
-export function SliderRow({ label, value, onChange, description, min = 0, max = 1, step = 0.01, percent, format, valueWidth, preciseAriaLabel, preciseWidth, preciseMax, preciseMin, disabled, resetButton, trailingAction, onPointerDown, onPointerUp, onPointerCancel, onBlur }: Props) {
+export function SliderRow({ label, value, onChange, onPreview, description, min = 0, max = 1, step = 0.01, percent, format, valueWidth, preciseAriaLabel, preciseWidth, preciseMax, preciseMin, disabled, resetButton, trailingAction, onPointerDown, onPointerUp, onPointerCancel, onBlur }: Props) {
   const [editingValue, setEditingValue] = useState(false);
+  // Scrubbing forwards at most one value per interval: each one can trigger a full export preview re-render (GitHub issue #1140).
+  const { shown, change, flush } = useThrottledChange(value, onChange, { onPreview });
   const factor = percent ? 100 : 1;
-  const displayedValue = percent ? `${(value * factor).toFixed(1)}%` : format ? format(value) : value.toFixed(2);
+  const displayedValue = percent ? `${(shown * factor).toFixed(1)}%` : format ? format(shown) : shown.toFixed(2);
   const valueStyle = valueWidth === undefined
     ? percent ? { ...sharedStyles.sliderRowValue, width: 48 } : sharedStyles.sliderRowValue
     : { ...sharedStyles.sliderRowValue, width: valueWidth, whiteSpace: "nowrap" as const };
@@ -61,13 +67,14 @@ export function SliderRow({ label, value, onChange, description, min = 0, max = 
           min={min * factor}
           max={max * factor}
           step={percent ? 0.1 : step}
-          value={value * factor}
+          value={shown * factor}
           disabled={disabled}
-          onChange={(e) => onChange(Number(e.target.value) / factor)}
+          onChange={(e) => change(Number(e.target.value) / factor)}
           onPointerDown={onPointerDown}
-          onPointerUp={onPointerUp}
-          onPointerCancel={onPointerCancel}
-          onBlur={onBlur}
+          onPointerUp={(e) => { flush(); onPointerUp?.(e); }}
+          onPointerCancel={(e) => { flush(); onPointerCancel?.(e); }}
+          onKeyUp={flush}
+          onBlur={(e) => { flush(); onBlur?.(e); }}
         />
         {editingValue && !disabled ? (
           <NumberInput

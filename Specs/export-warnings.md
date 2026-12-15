@@ -60,6 +60,9 @@ that and that every emitted id is declared.
   an edit to a field it does not read cannot recompute it — e.g. dragging a teleport connector control point
   (`manualTeleportConnectorPaths`) recomputes only the `teleportConnectors` group. Settings are immutable (replaced, never mutated, like the store's state); a
   group must keep no settings sub-object in its result (the tracker throws) and must not call `trackedMemo` itself (`inputMemo` is allowed).
+- **Maze-derived floor data outlives the groups** (GitHub issue #1140). The envs are built per call, so what depends on the maze alone is kept apart: a
+  floor's scoped maze (`inputMemo`, `scoped:<floor id>`), and its teleport edges and vertical markers (`WarningFloorEnv.verticalMarkers`, kept per scoped
+  floor). A settings edit that reruns one group (a navigation size) therefore does not derive them again on every floor.
 - **Other inputs.** The cache key of every group is the maze (`nodes`, `edges`, `cfg`, effective `start`/`finish`), the floor ids in order
   (titles excluded), `hasGlues` and the group's own `hiddenInputs`: the text-overflow group adds the floor title and the loaded
   label-font state (`textMetricsKey()`, MSDF atlases and browser TTF/OTF fonts), the split color groups add whether a cut line separates seam mirrors on the floor. A group that

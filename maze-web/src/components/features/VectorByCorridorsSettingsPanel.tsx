@@ -92,6 +92,7 @@ export function VectorByCorridorsSettingsPanel({ settingsOpen = false, onSetting
   const patchElevatorBadges = useMazeStore((s) => s.patchVectorByCorridorsElevatorBadges);
   const patchMarkerIndex = useMazeStore((s) => s.patchVectorByCorridorsMarkerIndexSettings);
   const patchNavigation = useMazeStore((s) => s.patchVectorByCorridorsNavigationSettings);
+  const setNavigationSizeDraft = useMazeStore((s) => s.setNavigationSizeDraft);
   const patchFloorLabel = useMazeStore((s) => s.patchVectorByCorridorsFloorLabelSettings);
   const setElevatorBadgesCornerStyle = useMazeStore((s) => s.setVectorByCorridorsElevatorBadgesCornerStyle);
   const patchTeleportSettings = useMazeStore((s) => s.patchVectorByCorridorsTeleportSettings);
@@ -1176,6 +1177,7 @@ export function VectorByCorridorsSettingsPanel({ settingsOpen = false, onSetting
       />
       {isExpanded("navigation") && (
         <NavigationSection
+          onSizeDraft={(size) => setNavigationSizeDraft(size === null ? null : { mode: "vector_by_corridors", size })}
           settings={settings.navigation}
           slots={navigationSlots}
           onChange={patchNavigation}

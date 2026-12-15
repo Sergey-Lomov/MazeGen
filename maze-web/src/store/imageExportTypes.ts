@@ -12,6 +12,9 @@ import type { VectorByWallsParamPath, VectorByCorridorsParamPath } from "./param
  * `imageExportRegistry.ts`) — one entry per switcher item in the Image Export feature card. */
 export type RenderModeId = "vector_by_walls" | "vector_by_corridors";
 
+/** A navigation marker size being dragged in the settings of `mode` (GitHub issue #1140). */
+export interface NavigationSizeDraft { mode: RenderModeId; size: number }
+
 /** Visibility policy for the per-field `LinkStatusIcon` (GitHub issue #652 follow-up) — see
  * `ImageExportState.linkIconVisibility`'s own doc comment. */
 export type LinkIconVisibility = "always" | "linked" | "never";
@@ -1152,6 +1155,10 @@ export interface ImageExportState {
    *  edges/nodes directly, since the highlighted geometry is recomputed from
    *  `computeVectorByWallsWarnings`'s own result rather than duplicated into the store. */
   hoveredExportWarningKey: string | null;
+  /** Navigation marker size while its slider is dragged (GitHub issue #1140): the renderers of that mode redraw only the navigation
+   *  layer with it, nothing else reads it, so a drag does not re-render the settings or the rest of the picture. The committed
+   *  `navigation.size` follows once the drag settles; `null` when no drag is previewed. */
+  navigationSizeDraft: NavigationSizeDraft | null;
   /** Which export mode's settings panel is open as a `SidePanel`, or `null` if none — mirrors
    * `openRenderModeSettings`'s role for the render-mode switcher, but for the output modes of the Export card
    * (`ImageExportFeature.tsx`). Independent state: opening one closes the other, since both share the same
@@ -1428,4 +1435,5 @@ export interface ImageExportActions {
   /** Same role as `removeVectorByCorridorsLink`, over `VectorByWallsParamPath`. */
   removeVectorByWallsLink: (target: VectorByWallsParamPath) => void;
   setHoveredExportWarningKey: (key: string | null) => void;
+  setNavigationSizeDraft: (draft: NavigationSizeDraft | null) => void;
 }
