@@ -9,10 +9,10 @@ import { backgroundImageEditMode, isCompositionPickActive, isFloorLabelDragActiv
 import type { PointerHandler } from "./sceneTypes";
 import type { HoverInfo, HoverProvider } from "./hoverTypes";
 import { canvas } from "../domain/colorTokens";
-import { isTypingTarget } from "./domUtils";
 import { activeSelectedElementId } from "../composition/compositionSelection";
 import { compositionEditing } from "../composition/elementTypes";
 import { claimEscape, escapePriority } from "../keyboard/escapeResponder";
+import { claimHotkeys } from "../keyboard/hotkeyClaims";
 
 interface SceneInteractionDeps {
   app: Application;
@@ -50,43 +50,34 @@ export class SceneInteraction {
   private canvasOnlyNavigation = false;
   private pendingClick: { x: number; y: number; apply: () => void } | null = null;
   private releaseEscape: () => void = () => {};
-  private onKeyDown = (e: KeyboardEvent) => {
-    if (isTypingTarget(e.target)) return;
+  private releaseHotkeys: () => void = () => {};
+  /** Every hotkey of the scene is claimed in the capture phase (see `claimHotkeys`), so a focused slider, switch or button never
+   *  sees it: it neither reacts nor shows a focus ring (the hold-to-preview key hides the controls, so no ring may appear). */
+  private onKeyDown = (e: KeyboardEvent): boolean => {
     const state = useMazeStore.getState();
-    if (isTeleportConnectorEditActive(state) && e.code === CONNECTOR_PREVIEW_CODE && !e.ctrlKey && !e.metaKey && !e.altKey && !e.shiftKey) {
-      e.preventDefault();
-      this.setConnectorPreview(true);
-      return;
-    }
-    if (e.code === CONNECTOR_PREVIEW_CODE && !e.ctrlKey && !e.metaKey && !e.altKey && !e.shiftKey && (activeSelectedElementId(state) !== null || (state.compositionControlGrid && compositionEditing(state)) || compositionPaperLayoutOn(state))) {
-      e.preventDefault();
-      state.setCompositionEditPreview(true);
-      return;
-    }
+    if (this.onPreviewKeyDown(e, state)) return true;
     if (isTeleportConnectorEditActive(state) && e.code === "Delete") {
-      e.preventDefault();
       const controller = this.deps.getController(state) as { escape?: () => void; deleteSelected?: () => void } | null;
       controller?.deleteSelected?.();
-      return;
+      return true;
     }
     if (isFloorLabelDragActive(state)
       && (e.code === "Enter" || e.code === "Space")) {
-      e.preventDefault();
       state.finishFloorLabelDrag();
       this.deps.getController(state)?.cancelPointerGesture();
-      return;
+      return true;
     }
     if (backgroundImageEditMode(state) !== null
       && (e.code === "Enter" || e.code === "Space")) {
-      e.preventDefault();
       exitBackgroundImageMode(state);
       this.deps.getController(state)?.cancelPointerGesture();
-      return;
+      return true;
     }
     if (e.shiftKey && e.code === "Digit1" && !e.ctrlKey && !e.metaKey && !e.altKey) {
-      e.preventDefault();
       this.deps.onResetZoom();
+      return true;
     }
+    return false;
   };
 
   private onEscape = () => {
@@ -108,11 +99,23 @@ export class SceneInteraction {
     return false;
   };
 
-  private onKeyUp = (e: KeyboardEvent) => {
-    if (e.code === CONNECTOR_PREVIEW_CODE) {
-      this.setConnectorPreview(false);
-      useMazeStore.getState().setCompositionEditPreview(false);
+  private onPreviewKeyDown(e: KeyboardEvent, state: ReturnType<typeof useMazeStore.getState>): boolean {
+    if (e.code !== CONNECTOR_PREVIEW_CODE || e.ctrlKey || e.metaKey || e.altKey || e.shiftKey) return false;
+    if (isTeleportConnectorEditActive(state)) {
+      this.setConnectorPreview(true);
+      return true;
     }
+    if (activeSelectedElementId(state) !== null || (state.compositionControlGrid && compositionEditing(state)) || compositionPaperLayoutOn(state)) {
+      state.setCompositionEditPreview(true);
+      return true;
+    }
+    return false;
+  }
+
+  private onKeyUp = (code: string) => {
+    if (code !== CONNECTOR_PREVIEW_CODE) return;
+    this.setConnectorPreview(false);
+    useMazeStore.getState().setCompositionEditPreview(false);
   };
 
   private setConnectorPreview(on: boolean): void {
@@ -320,9 +323,8 @@ export class SceneInteraction {
     });
 
     window.addEventListener("blur", this.onBlur);
-    window.addEventListener("keydown", this.onKeyDown);
     this.releaseEscape = claimEscape(this.onEscape, escapePriority.transient);
-    window.addEventListener("keyup", this.onKeyUp);
+    this.releaseHotkeys = claimHotkeys({ onDown: this.onKeyDown, onUp: this.onKeyUp });
     window.addEventListener("pointerdown", this.onWindowPointerDown, true);
     app.canvas.addEventListener("pointerleave", this.onPointerLeave);
 
@@ -344,9 +346,8 @@ export class SceneInteraction {
 
   destroy(): void {
     window.removeEventListener("blur", this.onBlur);
-    window.removeEventListener("keydown", this.onKeyDown);
     this.releaseEscape();
-    window.removeEventListener("keyup", this.onKeyUp);
+    this.releaseHotkeys();
     window.removeEventListener("pointerdown", this.onWindowPointerDown, true);
     this.deps.app.canvas.removeEventListener("pointerleave", this.onPointerLeave);
     this.deps.app.canvas.removeEventListener("wheel", this.onWheel);

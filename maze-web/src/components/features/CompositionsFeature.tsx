@@ -7,8 +7,8 @@ import { ConfirmModal } from "../ConfirmModal";
 import { Stack } from "../Layout";
 import { ToolIconButton } from "../ToolIconButton";
 import { hasOpenModal } from "../Modal";
-import { isTypingTarget } from "../../pixi/domUtils";
 import { claimEscape, escapePriority } from "../../keyboard/escapeResponder";
+import { claimHotkeys } from "../../keyboard/hotkeyClaims";
 import { placeCompositionElement } from "../../pixi/imageExport/compositionPlacement";
 import { AutoCompositionsInfoModal } from "./CompositionModals";
 import { CompositionPanel } from "./CompositionPanel";
@@ -133,32 +133,32 @@ export function CompositionsFeature() {
   // already picked. Not while a text field or a dialog has focus, with a modifier held, or while a placement awaits its dialog.
   useEffect(() => {
     if (autoCompositions) return;
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (e.ctrlKey || e.metaKey || e.altKey || e.shiftKey || e.repeat || isTypingTarget(e.target) || hasOpenModal()) return;
-      const typeId = elementForShortcut(e.code);
-      const state = useMazeStore.getState();
-      if (typeId === undefined || state.compositionPlacement !== null) return;
-      e.preventDefault();
-      setTool(state.compositionTool === typeId ? null : typeId);
-    };
-    window.addEventListener("keydown", onKeyDown);
-    return () => window.removeEventListener("keydown", onKeyDown);
+    return claimHotkeys({
+      onDown: (e) => {
+        if (e.ctrlKey || e.metaKey || e.altKey || e.shiftKey || e.repeat || hasOpenModal()) return false;
+        const typeId = elementForShortcut(e.code);
+        const state = useMazeStore.getState();
+        if (typeId === undefined || state.compositionPlacement !== null) return false;
+        setTool(state.compositionTool === typeId ? null : typeId);
+        return true;
+      },
+    });
   }, [autoCompositions, setTool]);
 
   // Delete asks to remove the selected element (not while a text field or a dialog has focus), whether or not the element list is open.
   const selectedId = useMazeStore((s) => s.selectedCompositionElementId);
   useEffect(() => {
     if (selectedId === null || tool !== null) return;
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (e.code !== "Delete" || e.ctrlKey || e.metaKey || e.altKey || e.shiftKey || isTypingTarget(e.target) || hasOpenModal()) return;
-      const state = useMazeStore.getState();
-      const element = state.compositions.find((c) => c.id === state.activeCompositionId)?.elements.find((x) => x.id === selectedId);
-      if (!element || element.locked || state.editingCompositionElementId !== null) return;
-      e.preventDefault();
-      setPendingRemoveId(selectedId);
-    };
-    window.addEventListener("keydown", onKeyDown);
-    return () => window.removeEventListener("keydown", onKeyDown);
+    return claimHotkeys({
+      onDown: (e) => {
+        if (e.code !== "Delete" || e.ctrlKey || e.metaKey || e.altKey || e.shiftKey || hasOpenModal()) return false;
+        const state = useMazeStore.getState();
+        const element = state.compositions.find((c) => c.id === state.activeCompositionId)?.elements.find((x) => x.id === selectedId);
+        if (!element || element.locked || state.editingCompositionElementId !== null) return false;
+        setPendingRemoveId(selectedId);
+        return true;
+      },
+    });
   }, [selectedId, tool]);
 
   // Turning auto compositions on replaces the compositions: the user is asked first unless they already are the floors' ones.

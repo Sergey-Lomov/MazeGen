@@ -48,8 +48,10 @@ describe("CompositionsFeature (GitHub issue #1120)", () => {
     render(<CompositionsFeature />);
     fireEvent.keyDown(window, { code: "Digit4" });
     expect(tool()).toBe("circle");
+    fireEvent.keyUp(window, { code: "Digit4" });
     fireEvent.keyDown(window, { code: "Digit4" });
     expect(tool()).toBeNull();
+    fireEvent.keyUp(window, { code: "Digit4" });
     fireEvent.keyDown(window, { code: "KeyA" });
     expect(tool()).toBe("maze_area");
     fireEvent.keyDown(window, { code: "Digit1", ctrlKey: true });

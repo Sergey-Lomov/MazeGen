@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import { Button } from "../Button";
 import { hasOpenModal } from "../Modal";
-import { isTypingTarget } from "../../pixi/domUtils";
+import { claimHotkeys } from "../../keyboard/hotkeyClaims";
 import { ConfirmModal } from "../ConfirmModal";
 import { useMazeStore } from "../../store/mazeStore";
 import { SidePanel } from "../SidePanel";
@@ -67,15 +67,15 @@ export function CompositionElementEditPanel({ elementId, onClose }: { elementId:
   // Delete asks to remove the element, like in the list. It does not work while another panel is on top of this one, while typing in
   // a field, on a focused button or select, or while a dialog is open.
   useEffect(() => {
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (e.code !== "Delete" || e.ctrlKey || e.metaKey || e.altKey || e.shiftKey || isTypingTarget(e.target) || hasOpenModal()) return;
-      if (e.target instanceof HTMLElement && (e.target.tagName === "BUTTON" || e.target.tagName === "SELECT")) return;
-      if (!useMazeStore.getState().compositionEditOnTop) return;
-      e.preventDefault();
-      setAskRemove(true);
-    };
-    window.addEventListener("keydown", onKeyDown);
-    return () => window.removeEventListener("keydown", onKeyDown);
+    return claimHotkeys({
+      onDown: (e) => {
+        if (e.code !== "Delete" || e.ctrlKey || e.metaKey || e.altKey || e.shiftKey || hasOpenModal()) return false;
+        if (e.target instanceof HTMLElement && (e.target.tagName === "BUTTON" || e.target.tagName === "SELECT")) return false;
+        if (!useMazeStore.getState().compositionEditOnTop) return false;
+        setAskRemove(true);
+        return true;
+      },
+    });
   }, []);
   if (!element || !editable) return null;
   return (
