@@ -2510,7 +2510,7 @@
   "composition.image.dialog_title": "Image source",
   "composition.image.url": "URL",
   "composition.image.pick_file": "Choose file...",
-  "composition.image.local_note": "A chosen file is kept as a local link: the image works only on this computer.",
+  "composition.image.local_note": "A chosen file is embedded in the project, so it stays after a reload and in saved project files.",
   "composition.image.replace": "Replace image",
   "composition.image.fit": "Fit",
   "composition.image.fit.stretch": "Stretch to frame",

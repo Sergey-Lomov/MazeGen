@@ -2500,7 +2500,7 @@
   "composition.image.dialog_title": "Источник изображения",
   "composition.image.url": "URL",
   "composition.image.pick_file": "Выбрать файл...",
-  "composition.image.local_note": "Выбранный файл хранится как локальная ссылка: изображение работает только на этом компьютере.",
+  "composition.image.local_note": "Выбранный файл встраивается в проект, поэтому остаётся после перезагрузки и в сохранённых файлах проекта.",
   "composition.image.replace": "Заменить изображение",
   "composition.image.fit": "Вписывание",
   "composition.image.fit.stretch": "Растянуть по рамке",
