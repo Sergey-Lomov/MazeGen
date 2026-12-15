@@ -278,6 +278,8 @@ export interface NavigationLabel {
   hostNodes?: { nodeId: number; anchor: [number, number] }[];
   /** Edge mode: the label is of a hop (teleport / elevator / vertical passage) and sits on its marker's orbit. */
   hop?: boolean;
+  /** Edge mode, a hop label: the node at the other end of the hop. */
+  hopTo?: number;
   index: number;
   /** Text of a text marking; empty for color and symbol markings. */
   text: string;
@@ -445,7 +447,7 @@ export function navigationShapeOf(style: Pick<NavigationSettings, "shapeLayout" 
 }
 
 /** The label of index `i` with the marking's own look: text, color or shape. */
-function markedLabel(style: NavigationSettings, base: Pick<NavigationLabel, "nodeId" | "level" | "anchor" | "pos" | "hostNodes" | "hop">, i: number): NavigationLabel {
+function markedLabel(style: NavigationSettings, base: Pick<NavigationLabel, "nodeId" | "level" | "anchor" | "pos" | "hostNodes" | "hop" | "hopTo">, i: number): NavigationLabel {
   const label: NavigationLabel = { ...base, index: i, text: "" };
   if (style.marking === "color") {
     label.color = navigationColorOf(style, i);
@@ -498,7 +500,7 @@ export function buildNavigationLabels(
     const { pieces, index, distinct } = structure;
     const positions = edgeLabelPositions(style, structure, options);
     const all = pieces.map((piece, i) => markedLabel(style, {
-      nodeId: piece.nodeId, level: piece.level, anchor: piece.anchor, pos: positions[i], hostNodes: piece.ends, hop: piece.hopTo !== undefined,
+      nodeId: piece.nodeId, level: piece.level, anchor: piece.anchor, pos: positions[i], hostNodes: piece.ends, hop: piece.hopTo !== undefined, hopTo: piece.hopTo,
     }, index[piece.side]));
     return { all, distinct, available, displayed: [...new Set(pieces.map((piece) => piece.nodeId))] };
   }

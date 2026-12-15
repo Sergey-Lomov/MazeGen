@@ -3,6 +3,8 @@ import { useShallow } from "zustand/react/shallow";
 import { useMazeStore } from "../../store/mazeStore";
 import { SectionHeader } from "../SectionHeader";
 import { WarningBubble } from "../WarningBubble";
+import { WalkthroughWarning } from "./WalkthroughWarning";
+import { WALKTHROUGH_TYPE_ID, type WalkthroughData } from "../../composition/walkthroughData";
 import { compositionWarnings } from "../../composition/elementProblems";
 import { mazeAreaOverlapWarnings } from "../../pixi/imageExport/mazeAreaOverlap";
 import { imageStatusVersion, subscribeImageStatus } from "../../composition/imageSource";
@@ -23,6 +25,7 @@ export function useCompositionWarnings() {
  *  element. Collapsed until opened. */
 export function CompositionWarningsCardSection() {
   const warnings = useCompositionWarnings();
+  const elements = useMazeStore((s) => s.compositions.find((c) => c.id === s.activeCompositionId)?.elements);
   const [expanded, setExpanded] = useState(false);
   const count = warnings.length;
   return (
@@ -34,7 +37,12 @@ export function CompositionWarningsCardSection() {
       />
       {expanded && count > 0 && (
         <div style={styles.list}>
-          {warnings.map((warning) => <WarningBubble key={`${warning.elementId}:${warning.message}`} message={`${warning.name}: ${warning.message}`} />)}
+          {warnings.map((warning) => {
+            const element = elements?.find((e) => e.id === warning.elementId);
+            return element?.type === WALKTHROUGH_TYPE_ID
+              ? <WalkthroughWarning key={`${warning.elementId}:${warning.message}`} data={element.data as WalkthroughData} name={warning.name} />
+              : <WarningBubble key={`${warning.elementId}:${warning.message}`} message={`${warning.name}: ${warning.message}`} />;
+          })}
         </div>
       )}
       <div style={styles.divider} />

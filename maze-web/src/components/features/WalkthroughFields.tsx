@@ -6,11 +6,13 @@ import { TESSELLATION_UI } from "../../domain/geometry/tessellationUi";
 import { Modal } from "../Modal";
 import { typography, spacing } from "../../styles/theme";
 import { SliderRow } from "../SliderRow";
+import { TextFieldRow } from "../TextFieldRow";
+import { projectWalkthroughMarks, walkthroughRepresentation } from "../../composition/walkthroughMarks";
 import { FontRow } from "../FontRow";
 import { UnregisteredColorRow } from "../ColorRow";
 import { alphaOf } from "../../composition/colorAlpha";
 import { weightsOf } from "../FontPickerPanel";
-import { WALKTHROUGH_CELL_SIZE_RANGE, WALKTHROUGH_LINE_WIDTH_RANGE, WALKTHROUGH_MODES, WALKTHROUGH_STYLES, WALKTHROUGH_SYMBOL_SIZE_RANGE, type WalkthroughData } from "../../composition/walkthroughData";
+import { WALKTHROUGH_CELL_SIZE_RANGE, WALKTHROUGH_FONT_SIZE_RANGE, WALKTHROUGH_LINE_WIDTH_RANGE, WALKTHROUGH_SEPARATOR_MAX, WALKTHROUGH_MODES, WALKTHROUGH_ORIENTATIONS, WALKTHROUGH_STYLES, WALKTHROUGH_SYMBOL_SIZE_RANGE, type WalkthroughData } from "../../composition/walkthroughData";
 import { convertsToMsdf, isMsdfFamilyLoaded, labelFontEquals, withMsdfConversion, type LabelFont } from "../../domain/renderers/fontChoice";
 import { noteFontSelected } from "../../pixi/renderers/canvasLabelResolution";
 import { isLabelFontLoaded, loadLabelFont } from "../../pixi/renderers/labelFont";
@@ -25,6 +27,7 @@ const numberToHex = (n: number) => `#${n.toString(16).padStart(6, "0")}`;
 export function WalkthroughFields({ data, onChange }: { data: WalkthroughData; onChange: (data: WalkthroughData) => void }) {
   const font = data.font;
   const [modeInfoOpen, setModeInfoOpen] = useState(false);
+  const [orientationInfoOpen, setOrientationInfoOpen] = useState(false);
   // Letters read as up/right/down/left: offered only when every floor's cells lie along the screen axes.
   const lettersOffered = useMazeStore((s) => s.floors.every((f) => {
     const kind = floorView(s, f.id)?.activeFieldConfig.tessellation.kind;
@@ -54,23 +57,40 @@ export function WalkthroughFields({ data, onChange }: { data: WalkthroughData; o
     return all.map((weight) => ({ value: String(weight), label: fontWeightName(weight) }));
   }, [font.family, font.weight]);
 
+  // By marks the symbols are the renderer's navigation marks: the steps and the look come from there. Text marks are written as a string
+  // instead of a table of symbols, which has its own settings (GitHub issue #1141).
+  const byMarks = data.orientation === "marks";
+  const asText = useMazeStore((s) => walkthroughRepresentation(data, projectWalkthroughMarks(s))) === "text";
+  const showsFont = asText || (!byMarks && data.style === "letters");
   return (
     <>
+      {!byMarks && (
+        <SelectRow
+          label={m["composition.walkthrough.mode"]()}
+          value={data.mode}
+          options={WALKTHROUGH_MODES.map((mode) => ({ value: mode, label: m[`composition.walkthrough.mode.${mode}`]() }))}
+          onChange={(mode) => onChange({ ...data, mode })}
+          info={() => setModeInfoOpen(true)}
+          testId="composition-walkthrough-mode"
+        />
+      )}
       <SelectRow
-        label={m["composition.walkthrough.mode"]()}
-        value={data.mode}
-        options={WALKTHROUGH_MODES.map((mode) => ({ value: mode, label: m[`composition.walkthrough.mode.${mode}`]() }))}
-        onChange={(mode) => onChange({ ...data, mode })}
-        info={() => setModeInfoOpen(true)}
-        testId="composition-walkthrough-mode"
+        label={m["composition.walkthrough.orientation"]()}
+        value={data.orientation}
+        options={WALKTHROUGH_ORIENTATIONS.map((orientation) => ({ value: orientation, label: m[`composition.walkthrough.orientation.${orientation}`]() }))}
+        onChange={(orientation) => onChange({ ...data, orientation })}
+        info={() => setOrientationInfoOpen(true)}
+        testId="composition-walkthrough-orientation"
       />
-      <SelectRow
-        label={m["composition.walkthrough.style"]()}
-        value={data.style}
-        options={styles.map((style) => ({ value: style, label: m[`composition.walkthrough.style.${style}`]() }))}
-        onChange={(style) => onChange({ ...data, style })}
-        testId="composition-walkthrough-style"
-      />
+      {!byMarks && (
+        <SelectRow
+          label={m["composition.walkthrough.style"]()}
+          value={data.style}
+          options={styles.map((style) => ({ value: style, label: m[`composition.walkthrough.style.${style}`]() }))}
+          onChange={(style) => onChange({ ...data, style })}
+          testId="composition-walkthrough-style"
+        />
+      )}
       {modeInfoOpen && (
         <Modal title={m["composition.walkthrough.mode_info.title"]()} onClose={() => setModeInfoOpen(false)}>
           <div style={infoStyles.list}>
@@ -84,25 +104,60 @@ export function WalkthroughFields({ data, onChange }: { data: WalkthroughData; o
           </div>
         </Modal>
       )}
-      <SliderRow
-        label={m["composition.walkthrough.symbol_size"]()}
-        value={data.symbolSize}
-        onChange={(symbolSize) => onChange({ ...data, symbolSize })}
-        min={WALKTHROUGH_SYMBOL_SIZE_RANGE.min}
-        max={WALKTHROUGH_SYMBOL_SIZE_RANGE.max}
-        step={1}
-        format={String}
-      />
-      <SliderRow
-        label={m["composition.walkthrough.cell_size"]()}
-        value={data.cellSize}
-        onChange={(cellSize) => onChange({ ...data, cellSize })}
-        min={WALKTHROUGH_CELL_SIZE_RANGE.min}
-        max={WALKTHROUGH_CELL_SIZE_RANGE.max}
-        step={1}
-        format={String}
-      />
-      {data.style === "icons" && (
+      {orientationInfoOpen && (
+        <Modal title={m["composition.walkthrough.orientation_info.title"]()} onClose={() => setOrientationInfoOpen(false)}>
+          <div style={infoStyles.list}>
+            <div style={infoStyles.text}>{m["composition.walkthrough.orientation_info.intro"]()}</div>
+            {WALKTHROUGH_ORIENTATIONS.map((orientation) => (
+              <div key={orientation} style={infoStyles.item}>
+                <div style={infoStyles.label}>{m[`composition.walkthrough.orientation.${orientation}`]()}</div>
+                <div style={infoStyles.text}>{m[`composition.walkthrough.orientation_info.${orientation}`]()}</div>
+              </div>
+            ))}
+          </div>
+        </Modal>
+      )}
+      {asText ? (
+        <>
+          <SliderRow
+            label={m["composition.walkthrough.font_size"]()}
+            value={data.fontSize}
+            onChange={(fontSize) => onChange({ ...data, fontSize })}
+            min={WALKTHROUGH_FONT_SIZE_RANGE.min}
+            max={WALKTHROUGH_FONT_SIZE_RANGE.max}
+            step={1}
+            format={String}
+          />
+          <TextFieldRow
+            label={m["composition.walkthrough.separator"]()}
+            value={data.separator}
+            onChange={(separator) => onChange({ ...data, separator })}
+            normalize={(raw) => Array.from(raw).slice(0, WALKTHROUGH_SEPARATOR_MAX).join("")}
+          />
+        </>
+      ) : (
+        <>
+          <SliderRow
+            label={m["composition.walkthrough.symbol_size"]()}
+            value={data.symbolSize}
+            onChange={(symbolSize) => onChange({ ...data, symbolSize })}
+            min={WALKTHROUGH_SYMBOL_SIZE_RANGE.min}
+            max={WALKTHROUGH_SYMBOL_SIZE_RANGE.max}
+            step={1}
+            format={String}
+          />
+          <SliderRow
+            label={m["composition.walkthrough.cell_size"]()}
+            value={data.cellSize}
+            onChange={(cellSize) => onChange({ ...data, cellSize })}
+            min={WALKTHROUGH_CELL_SIZE_RANGE.min}
+            max={WALKTHROUGH_CELL_SIZE_RANGE.max}
+            step={1}
+            format={String}
+          />
+        </>
+      )}
+      {!byMarks && data.style === "icons" && (
         <SliderRow
           label={m["composition.walkthrough.line_width"]()}
           value={data.lineWidth}
@@ -113,16 +168,18 @@ export function WalkthroughFields({ data, onChange }: { data: WalkthroughData; o
           format={String}
         />
       )}
-      <UnregisteredColorRow
-        label={data.style === "icons" ? m["composition.walkthrough.target_color"]() : m["image_export.floors.text_color"]()}
-        color={hexToNumber(data.color)}
-        alpha={alphaOf(data.colorAlpha)}
-        onChange={(color, colorAlpha) => onChange({ ...data, color: numberToHex(color), colorAlpha })}
-      />
-      {data.style === "icons" && (
+      {(!byMarks || asText) && (
+        <UnregisteredColorRow
+          label={!byMarks && data.style === "icons" ? m["composition.walkthrough.target_color"]() : m["image_export.floors.text_color"]()}
+          color={hexToNumber(data.color)}
+          alpha={alphaOf(data.colorAlpha)}
+          onChange={(color, colorAlpha) => onChange({ ...data, color: numberToHex(color), colorAlpha })}
+        />
+      )}
+      {!byMarks && data.style === "icons" && (
         <UnregisteredColorRow label={m["composition.walkthrough.other_color"]()} color={hexToNumber(data.otherColor)} alpha={alphaOf(data.otherColorAlpha)} onChange={(color, otherColorAlpha) => onChange({ ...data, otherColor: numberToHex(color), otherColorAlpha })} />
       )}
-      {data.style === "letters" && (
+      {showsFont && (
         <>
           <FontRow label={m["composition.edit.font"]()} font={font} onChange={commitFont} onOpen={() => { openFont.current = font; }} />
           {weightOptions.length > 1 && (

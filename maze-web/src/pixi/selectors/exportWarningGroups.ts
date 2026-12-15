@@ -41,7 +41,7 @@ import { computeMarkerExtensionHitsCorridorWarning } from "./exportCorridorWarni
 import { markersLookAlikeWarningOf, projectMarkerLooks } from "./exportMarkerLookAlike";
 import type { ExportWarning, ExportWarningId, WarningFloor } from "./exportWarnings";
 import { computeNavigationData, type NavigationData } from "../imageExport/navigationData";
-import { effectiveNavigation, navigationColorOf, navigationShapeOf } from "../../domain/selectors/mazeSelectors/navigationMarkers";
+import { effectiveNavigation, navigationColorOf, navigationShapeOf, type NavigationLabel } from "../../domain/selectors/mazeSelectors/navigationMarkers";
 import { hasLowContrast } from "../colorContrast";
 import { navigationManualKey } from "../colorFieldKeys";
 
@@ -314,12 +314,22 @@ function navigationDataOf(env: WarningFloorEnv, settings: AnySettings, verticalS
 
 /** How many distinct indices the navigation of this floor's pass uses: the number of slots a manual palette shows (GitHub issue #1139). */
 export function computeNavigationDistinct(env: WarningFloorEnv, settings: AnySettings): number {
+  return navigationDataForSettings(env, settings)?.distinct ?? 0;
+}
+
+/** The navigation labels of this floor's pass as the renderer builds them (GitHub issue #1141: the walkthrough by marks reads their
+ *  indices and looks); empty while navigation is off. */
+export function computeNavigationLabels(env: WarningFloorEnv, settings: AnySettings): NavigationLabel[] {
+  return navigationDataForSettings(env, settings)?.labels ?? [];
+}
+
+function navigationDataForSettings(env: WarningFloorEnv, settings: AnySettings): NavigationData | null {
   if (env.mode === "walls") {
     const resolved = withLazyResolvedGroupOverrides(settings as VectorByWallsSettings);
-    return navigationDataOf(env, resolved, buildVerticalConnectionStyle(resolved, resolved.floorColor, resolved))?.distinct ?? 0;
+    return navigationDataOf(env, resolved, buildVerticalConnectionStyle(resolved, resolved.floorColor, resolved));
   }
   const resolved = withLazyResolvedGroupOverrides(settings as VectorByCorridorsSettings);
-  return navigationDataOf(env, resolved, buildVerticalConnectionStyle(resolved, resolved.color))?.distinct ?? 0;
+  return navigationDataOf(env, resolved, buildVerticalConnectionStyle(resolved, resolved.color));
 }
 
 const NAVIGATION_IDS: readonly ExportWarningId[] = [

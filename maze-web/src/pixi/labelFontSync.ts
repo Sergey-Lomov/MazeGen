@@ -18,7 +18,7 @@ import type { ExportSettings } from "./selectors/colorFieldRegistry";
 import { isSchemaPathActive, schemaEntriesFor, type LinkMode } from "../store/parameterLinkSchema";
 import { getParamValue } from "../store/slices/parameterLinksEngine";
 import { TEXT_TYPE_ID, type TextData } from "../composition/textData";
-import { WALKTHROUGH_TYPE_ID, type WalkthroughData } from "../composition/walkthroughData";
+import { WALKTHROUGH_TYPE_ID, walkthroughUsesFont, type WalkthroughData } from "../composition/walkthroughData";
 
 /** Fonts found under each settings node. Settings are updated immutably, so a subtree that did
  *  not change keeps its identity and is answered from here: a settings change that touches one slider
@@ -91,8 +91,8 @@ function collectCompositionFonts(state: MazeStore): Map<string, LabelFont> {
     for (const element of composition.elements) {
       if (!element.visible) continue;
       if (element.type === TEXT_TYPE_ID) collectLabelFonts((element.data as TextData).font, fonts);
-      // The walkthrough's letters (GitHub issue #1103).
-      else if (element.type === WALKTHROUGH_TYPE_ID && (element.data as WalkthroughData).style === "letters") collectLabelFonts((element.data as WalkthroughData).font, fonts);
+      // The walkthrough's letters (GitHub issue #1103) and its string of text navigation marks (GitHub issue #1141).
+      else if (element.type === WALKTHROUGH_TYPE_ID && walkthroughUsesFont(element.data as WalkthroughData)) collectLabelFonts((element.data as WalkthroughData).font, fonts);
     }
   }
   return fonts;

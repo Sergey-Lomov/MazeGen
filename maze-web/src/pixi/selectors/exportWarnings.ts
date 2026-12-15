@@ -5,12 +5,13 @@ import { shortestCorridorFaceAcrossFloors, selectNodeLevelResolver, selectFloorS
 import type { TeleportFloorContext } from "../../domain/selectors/mazeSelectors";
 import type { TeleportGroup } from "../../domain/selectors/teleportGroups";
 import type { MarkerLookKind } from "./exportMarkerLookAlike";
+import type { NavigationLabel } from "../../domain/selectors/mazeSelectors/navigationMarkers";
 export { computeTextFitItemsAcrossFloors, TEXT_OVERFLOW_WARNING_ID } from "./exportTextFit";
 export type { TextFitKind } from "./exportTextFit";
 import { type ColorFieldKey } from "../colorFieldKeys";
 import { trackedMemo, inputMemo } from "./trackedMemo";
 import {
-  WarningFloorEnv, TELEPORT_CONNECTORS_GROUP, TEXT_OVERFLOW_GROUP, WALLS_WARNING_GROUPS, CORRIDORS_WARNING_GROUPS, computeNavigationDistinct,
+  WarningFloorEnv, TELEPORT_CONNECTORS_GROUP, TEXT_OVERFLOW_GROUP, WALLS_WARNING_GROUPS, CORRIDORS_WARNING_GROUPS, computeNavigationDistinct, computeNavigationLabels,
   type AnySettings, type WarningGroup, type WarningMode,
 } from "./exportWarningGroups";
 
@@ -348,6 +349,17 @@ export function computeNavigationSlots(
   hasGlues = true,
 ): number {
   return Math.max(0, ...floorEnvs(mode, nodes, edges, floors, cfg, start, finish, NO_CUT_FLOORS, hasGlues).map(({ env }) => computeNavigationDistinct(env, settings)));
+}
+
+/** The navigation labels of every floor, each built by the floor's own pass like the renderer builds them (GitHub issue #1141).
+ *  Uncached: the walkthrough memoizes the result. */
+export function computeNavigationLabelsAcrossFloors(
+  mode: WarningMode,
+  nodes: NodeDto[], edges: EdgeDto[], floors: WarningFloor[], cfg: FieldConfig,
+  settings: VectorByWallsSettings | VectorByCorridorsSettings, start: number | null, finish: number | null,
+  hasGlues = true,
+): NavigationLabel[] {
+  return floorEnvs(mode, nodes, edges, floors, cfg, start, finish, NO_CUT_FLOORS, hasGlues).flatMap(({ env }) => computeNavigationLabels(env, settings));
 }
 
 /** Runs every group on every floor, each (mode, group, floor) cached under its own tracked slot (GitHub issue #928): a

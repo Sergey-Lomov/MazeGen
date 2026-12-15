@@ -11,6 +11,12 @@ import { lettersSupported, projectWalkthroughSteps } from "../../composition/wal
 import type { WalkthroughDirection, WalkthroughStep } from "../../composition/walkthroughSteps";
 import { createLinkIconBuilder } from "./walkthroughLinkIcon";
 import { makeCenteredLabel } from "../renderers/msdfFont";
+import { NavigationRenderer } from "../renderers/NavigationRenderer";
+import { navigationLabelFootprint } from "../../domain/selectors/mazeSelectors/navigationMarkers";
+import { projectWalkthroughMarks, walkthroughMarksText } from "../../composition/walkthroughMarks";
+import { layoutText } from "./textLayout";
+import { makeTextMeasure } from "./textMeasure";
+import { addTextLines } from "./textLines";
 
 /** The arrow's stroke width as a share of the symbol's side. */
 const ARROW_WIDTH_RATIO = 0.1;
@@ -27,6 +33,13 @@ const LETTER_KEYS: Record<WalkthroughDirection, () => string> = {
   right: () => m["composition.walkthrough.letter.right"](),
   down: () => m["composition.walkthrough.letter.down"](),
   left: () => m["composition.walkthrough.letter.left"](),
+};
+
+/** The letters of the relative orientation: ahead and back instead of up and down. */
+const RELATIVE_LETTER_KEYS: Record<WalkthroughDirection, () => string> = {
+  ...LETTER_KEYS,
+  up: () => m["composition.walkthrough.letter.forward"](),
+  down: () => m["composition.walkthrough.letter.back"](),
 };
 
 /** Builds the icon of a jump's connection, or `null` when it has none to draw. */
@@ -73,11 +86,25 @@ export interface TileView {
   shape: string;
 }
 
-function tileView(step: WalkthroughStep, state: MazeStore): TileView | null {
+/** The tile turned by `rotation` radians around its centre (the origin of the diagram). */
+function rotatedDiagram(diagram: TileView["diagram"], rotation: number): TileView["diagram"] {
+  if (rotation === 0) return diagram;
+  const cos = Math.cos(rotation);
+  const sin = Math.sin(rotation);
+  const turn = (p: { x: number; y: number }) => ({ x: p.x * cos - p.y * sin, y: p.x * sin + p.y * cos });
+  return {
+    vertices: diagram.vertices.map(turn),
+    sides: diagram.sides.map((side) => ({ ...side, v0: turn(side.v0), v1: turn(side.v1), contact: turn(side.contact), polyline: side.polyline.map(turn) })),
+  };
+}
+
+/** The step's cell as a tile. `rotation` turns it around its centre: in the relative orientation the player's heading points up. */
+function tileView(step: WalkthroughStep, state: MazeStore, rotation: number): TileView | null {
   const floor = state.floors[step.cell.level];
   const cfg = floor ? floorView(state, floor.id)?.activeFieldConfig : undefined;
-  const diagram = cfg ? getTileDiagram(step.cell.x, step.cell.y, cfg) : null;
-  if (!diagram || diagram.vertices.length === 0) return null;
+  const raw = cfg ? getTileDiagram(step.cell.x, step.cell.y, cfg) : null;
+  if (!raw || raw.vertices.length === 0) return null;
+  const diagram = rotatedDiagram(raw, rotation);
   const xs = diagram.vertices.map((v) => v.x);
   const ys = diagram.vertices.map((v) => v.y);
   const sides = diagram.vertices.map((v, i) => {
@@ -137,6 +164,49 @@ function ellipsisSymbol(size: number, color: number, alpha: number): Graphics {
   return g;
 }
 
+/** The walkthrough as a string (GitHub issue #1141): the marks' texts with a separator between, wrapped and cut to the frame like the text
+ *  element's text (`layoutText`), from its top-left corner, in the element's font, size and color. The lines are placed by the same
+ *  rule as the text element's: a fixed ink correction from a reference glyph, so no line moves with its letters. */
+function textDisplay(d: WalkthroughData, text: string): Container {
+  const root = new Container();
+  root.position.set(d.x + d.width / 2, d.y + d.height / 2);
+  const color = Number.parseInt(d.color.slice(1), 16);
+  const measure = makeTextMeasure(d.font, d.fontSize);
+  const lines = layoutText({ text, width: d.width, height: d.height, fontSize: d.fontSize, align: "top_left" }, measure);
+  addTextLines(root, lines, d.font, d.fontSize, color, alphaOf(d.colorAlpha));
+  return root;
+}
+
+/** The walkthrough by marks (GitHub issue #1141): each step is the renderer's own navigation mark, drawn by `NavigationRenderer` in the
+ *  look the renderer's settings give it and scaled so that the mark with its border and gap fits the symbol size. */
+function marksDisplay(d: WalkthroughData, state: MazeStore): Container {
+  const root = new Container();
+  const marks = projectWalkthroughMarks(state);
+  if (!marks || marks.navigation === "none" || marks.steps.length === 0) return root;
+  if (marks.representation === "text") return textDisplay(d, walkthroughMarksText(marks, d));
+  root.position.set(d.x, d.y);
+  const layout = walkthroughLayout(d, marks.steps.length);
+  const overflow = !layout.fits;
+  // The walkthrough's marks have no gap ring: they are table symbols, not markers over a maze.
+  const style = { ...marks.style, gap: 0 };
+  const { w, h } = navigationLabelFootprint(style);
+  const scale = d.symbolSize / Math.max(w, h, 1e-6);
+  const half = d.cellSize / 2;
+  marks.steps.slice(0, layout.capacity).forEach((label, i) => {
+    const { x, y } = layout.position(i);
+    const symbol = new Container();
+    if (overflow && i === layout.capacity - 1) {
+      symbol.addChild(ellipsisSymbol(d.symbolSize, marks.style.textColor, 1));
+    } else {
+      new NavigationRenderer(symbol).render({ labels: [{ ...label, pos: [0, 0] }], style, floorColor: marks.floorColor });
+      symbol.scale.set(scale);
+    }
+    symbol.position.set(x + half, y + half);
+    root.addChild(symbol);
+  });
+  return root;
+}
+
 /** The solution walkthrough as a table of symbols, one per step, filling the frame left to right and top to bottom (GitHub issue
  *  #1103). Symbols that do not fit are not drawn and the last cell holds an ellipsis instead of its step, so it is clear that
  *  not everything fits; the layer also reports that as a warning (`walkthroughProblem`). A letters walkthrough
@@ -145,8 +215,10 @@ function ellipsisSymbol(size: number, color: number, alpha: number): Graphics {
 export function walkthroughDisplay(d: WalkthroughData): Container {
   const root = new Container();
   const state = useMazeStore.getState();
+  if (d.orientation === "marks") return marksDisplay(d, state);
   const icons = createLinkIconBuilder(state);
-  const steps = projectWalkthroughSteps(state, d.mode);
+  const steps = projectWalkthroughSteps(state, d.mode, d.orientation);
+  const relative = d.orientation === "relative";
   if (steps.length === 0 || (d.style === "letters" && !lettersSupported(steps))) return root;
   root.position.set(d.x, d.y);
   const color = Number.parseInt(d.color.slice(1), 16);
@@ -157,7 +229,7 @@ export function walkthroughDisplay(d: WalkthroughData): Container {
   const half = d.cellSize / 2;
   const overflow = !layout.fits;
   const shown = steps.slice(0, layout.capacity);
-  const tiles = d.style === "icons" ? shown.map((step, i) => (step.face === null || (overflow && i === layout.capacity - 1) ? null : tileView(step, state))) : [];
+  const tiles = d.style === "icons" ? shown.map((step, i) => (step.face === null || (overflow && i === layout.capacity - 1) ? null : tileView(step, state, relative ? -Math.PI / 2 - step.heading : 0))) : [];
   const scales = shapeScales(tiles, d.symbolSize);
   shown.forEach((step, i) => {
     const { x, y } = layout.position(i);
@@ -167,7 +239,7 @@ export function walkthroughDisplay(d: WalkthroughData): Container {
     } else if (d.style === "letters" && step.angle === null) {
       symbol = linkSymbol(step, d.symbolSize, color, alpha, icons);
     } else if (d.style === "letters") {
-      const letter = step.direction ? LETTER_KEYS[step.direction]() : m["composition.walkthrough.letter.jump"]();
+      const letter = step.direction ? (relative ? RELATIVE_LETTER_KEYS : LETTER_KEYS)[step.direction]() : m["composition.walkthrough.letter.jump"]();
       const label = makeCenteredLabel(letter, d.font, d.symbolSize, color);
       label.anchor.set(0.5, 0.5);
       label.alpha = alpha;
