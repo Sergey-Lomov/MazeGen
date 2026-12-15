@@ -23,10 +23,11 @@ Canvas labels are drawn as MSDF `BitmapText` (crisp at any zoom), not pixi `Text
   demand by `loadMsdfFamily` (`msdfLoader.ts`, issue #982; see `Specs/font-picker.md`); label call sites pick the font name via `msdfFontFamily(font)`
   (or `MSDF_FONT_FAMILY` for the fixed-regular debug labels).
 
-**When a new label needs a glyph not in the atlas**, extend `CHARSET` in `generate.mjs`, re-run
-`npm run gen:msdf`, and commit the regenerated `.fnt` + `.png` (every font, both weights). Current charset:
-uppercase/lowercase Latin and Cyrillic, `0-9`, `: ( ) , # № + - =`, space, and text punctuation
-`. ; ! ? ' " / & _ * % @ [ ] « » – — …` (floor titles, GitHub issue #747).
+**When a new label needs a glyph not in the atlas**, extend the shared sets (`COMMON` in
+`src/pixi/renderers/rasterFont/charsetSets.ts`, or a locale's entry in `src/i18n/localeCharsets.ts`), re-run
+`npm run gen:msdf`, and commit the regenerated `.fnt` + `.png` (every font, both weights). `generate.mjs` builds its
+charset from those same sets (base Latin, `COMMON`, every locale), so baked and runtime-converted atlases cannot
+drift apart (GitHub issue #1142).
 
 ## Feature-Renderer ownership rule
 
