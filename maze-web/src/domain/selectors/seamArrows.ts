@@ -5,7 +5,7 @@ import { closestPointOnPolyline, fractionAlong, offsetPolyline, polylineLength }
 import type { WireTopology } from "../../wasm/types";
 import { getSeamModel, type HalfEdge, type Seam } from "./seams";
 import { pointToSegmentDistance as distanceToSegment } from "../renderers/teleportGeometryUtils";
-import { boundsOf, distance, insidePolygon, pathLength, pickStemPorts, pointAtLength, SEAM_LINE_WIDTH, portAxes, routeAll, routePair, unitOf, type Point, type Port } from "./seamRouting";
+import { boundsOf, distance, insidePolygon, pathLength, pickStemPorts, pointAtLength, SEAM_LINE_WIDTH, portAxes, routeAll, routePair, unitOf, type Point, type Port, type RouteMemory } from "./seamRouting";
 
 /// Fixed arrowhead dimensions, matching a seam on the square tessellation (a 40 px cell side).
 const HEAD_WIDTH = 20;
@@ -103,6 +103,9 @@ interface Run {
   standOff: number;
 }
 
+/// The routes of the last build: after an edit of a few cells only the arrows by those cells are routed again (`routeAll`).
+const routeMemory: RouteMemory = { last: null };
+
 const arrowCache = new WeakMap<FieldConfig, { topology: WireTopology | null; arrows: SeamArrow[] }>();
 
 /// `buildSeamArrows`, remembered per field config and topology: the graph renderers ask for the route
@@ -153,7 +156,7 @@ export function buildSeamArrows(cfg: FieldConfig, topology: WireTopology | null 
     item.a.port = item.a.ports[ia];
     item.b.port = item.b.ports[ib];
   }
-  const routes = routeAll(built.map((item) => [item.a.port, item.b.port] as [Port, Port]), polygons, unit, axes, contours);
+  const routes = routeAll(built.map((item) => [item.a.port, item.b.port] as [Port, Port]), polygons, unit, axes, contours, routeMemory);
   const box = boundsOf(polygons, built.flatMap((item) => [item.a.port.contact, item.b.port.contact]));
 
   const arrows: SeamArrow[] = built.map((item, i) => {
