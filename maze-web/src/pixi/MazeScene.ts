@@ -19,6 +19,7 @@ import { ExportFrameOverlay } from "./imageExport/ExportFrameOverlay";
 import { PngExporter } from "./imageExport/PngExporter";
 import { fitFieldViewport } from "./FieldEditorOverlay";
 import { fitBoundsViewport, fitMazeViewport } from "./viewportFit";
+import { SharedViewKeeper } from "./sharedViewKeeper";
 import { shownPaperLayoutBox } from "./paperLayoutGeometry";
 import { NO_MARGIN, resolveActiveCutPlan } from "./imageExport/exportContent";
 import { makeProjection } from "../domain/tessellationProjection";
@@ -465,14 +466,27 @@ export class MazeScene {
    this.syncLayersToViewport();
   }
 
-  /** The Compositions and Image Export cards open with the same fit as the auto-zoom button (`refit`). */
+  /** Keeps the view shared by every card but Image Export while the export has its own. */
+  private readonly sharedViewKeeper = new SharedViewKeeper();
+
+  /** The Image Export card opens with the same fit as the auto-zoom button (`refit`), the view of the other cards is restored on leaving it. */
   private subscribeToExportFit(): void {
     let prevCard = useMazeStore.getState().openCard;
     this.unsubscribeExportFit = useMazeStore.subscribe((state) => {
       if (state.openCard === prevCard) return;
+      const leftExport = isExportCard(prevCard);
       prevCard = state.openCard;
-      if (fitsOnOpen(state.openCard)) this.refit();
-      else this.fitFollowsResize = false;
+      if (fitsOnOpen(state.openCard)) {
+        // The export has a view of its own: the one every other card shares is kept aside and comes back on leaving it.
+        this.sharedViewKeeper.enterExport();
+        this.refit();
+        return;
+      }
+      this.fitFollowsResize = false;
+      if (leftExport) {
+        const shared = this.sharedViewKeeper.leaveExport();
+        if (shared) this.setViewportTransform(shared.x, shared.y, shared.scale);
+      }
     });
   }
 
@@ -618,6 +632,7 @@ export class MazeScene {
       if (layer === this.imageExportFrameContainer) this.exportFrameOverlay.setFrameViewport(layer.x, layer.y, layer.scale.x);
     }
     this.lastSyncedViewport = { x: this.viewport.x, y: this.viewport.y, scale: this.viewport.scale.x };
+    this.sharedViewKeeper.onViewport(this.lastSyncedViewport, isExportCard(useMazeStore.getState().openCard));
     // The user moved the view: it is theirs now, a resize no longer fits it again.
     const fit = this.lastFit;
     if (this.fitFollowsResize && fit && (fit.x !== this.viewport.x || fit.y !== this.viewport.y || fit.scale !== this.viewport.scale.x)) this.fitFollowsResize = false;
@@ -786,7 +801,7 @@ export class MazeScene {
     );
   }
 
-  /** The one fit of the view: the auto-zoom button, and opening the Compositions and Image Export cards. */
+  /** The one fit of the view: the auto-zoom button, and opening the Image Export card. */
   refit(): void {
     this.app.resize();
     this.applyFit();
@@ -810,8 +825,12 @@ export class MazeScene {
     const layoutBox = sheetBox && compositionBox
       ? { minX: Math.min(sheetBox.minX, compositionBox.minX), minY: Math.min(sheetBox.minY, compositionBox.minY), maxX: Math.max(sheetBox.maxX, compositionBox.maxX), maxY: Math.max(sheetBox.maxY, compositionBox.maxY) }
       : sheetBox;
+    // The digital export fits its future image's frame (content plus margin), not the bare maze, so the frame is fully visible.
+    const digitalFrameBox = openCard === "image_export" && state.pngExportSettings.outputMode === "digital" ? this.exportFrameOverlay.getSheetWorldBox() : null;
     const { x, y, scale } = layoutBox
       ? fitBoundsViewport(layoutBox, this.app.screen.width, this.app.screen.height)
+      : digitalFrameBox
+      ? fitBoundsViewport(digitalFrameBox, this.app.screen.width, this.app.screen.height)
       : compositionBox
       ? fitBoundsViewport(compositionBox, this.app.screen.width, this.app.screen.height)
       : cutBounds
@@ -876,5 +895,10 @@ export class MazeScene {
 
 /** The cards whose opening fits the view the way the auto-zoom button does. */
 function fitsOnOpen(card: string | null): boolean {
-  return card === "compositions" || card === "image_export";
+  return isExportCard(card);
+}
+
+/** The card whose view is its own, apart from the one every other card shares. */
+function isExportCard(card: string | null): boolean {
+  return card === "image_export";
 }
