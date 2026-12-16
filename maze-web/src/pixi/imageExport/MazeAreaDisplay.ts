@@ -17,9 +17,16 @@ import { CutLinesOverlay } from "./CutLinesOverlay";
 import { CreaseExportOverlay } from "./CreaseExportOverlay";
 import type { RenderModeId } from "../../store/storeTypes";
 import type { CompositionDisplay } from "./compositionElementDisplays";
+import { exportPictureCard } from "./modeRendererCard";
 
-/** What the area is built from: it is rebuilt only when one of these changes (the mode renderers follow the rest themselves). */
+/** What the area is built from: it is rebuilt only when one of these changes (the mode renderers follow the rest themselves). The last
+ *  entry is whether a card that shows the composition is open: a hidden area is not rebuilt (GitHub issue #1130), and when it comes back it
+ *  is rebuilt only if something else changed meanwhile. */
 function areaInputs(st: MazeStore): readonly unknown[] {
+  return [...areaDataInputs(st), exportPictureCard(st.openCard)];
+}
+
+function areaDataInputs(st: MazeStore): readonly unknown[] {
   return [
     st.activeRenderMode, st.nodes, st.floors, st.activeFieldConfig, st.floorTopology, st.floorFields, st.smoothPrimitives,
     st.pngExportSettings.cuts,
@@ -71,6 +78,8 @@ export class MazeAreaDisplay extends Container implements CompositionDisplay {
   private readonly creases: CreaseExportOverlay;
   private copies: SheetCopy[] = [];
   private copiesMode: RenderModeId | null = null;
+  /** What the picture was last built from; `null` while it is not built. */
+  private builtInputs: readonly unknown[] | null = null;
   private viewport = { x: 0, y: 0, w: 0, h: 0, scale: 1 };
   private readonly unsubscribe: () => void;
 
@@ -123,6 +132,7 @@ export class MazeAreaDisplay extends Container implements CompositionDisplay {
   }
 
   private clear(): void {
+    this.builtInputs = null;
     this.destroyCopies();
     this.sheet.mask = null;
     this.content.mask = null;
@@ -144,6 +154,11 @@ export class MazeAreaDisplay extends Container implements CompositionDisplay {
 
   private rebuild(): void {
     const st = this.source();
+    if (!exportPictureCard(st.openCard)) return;
+    const inputs = areaDataInputs(st);
+    const built = this.builtInputs;
+    if (built && built.length === inputs.length && built.every((ref, i) => Object.is(ref, inputs[i]))) return;
+    this.builtInputs = inputs;
     const mode = st.activeRenderMode;
     const area = resolveMazeArea(st, this.data);
     if (mode === null || st.nodes.length === 0 || !area.ok) {

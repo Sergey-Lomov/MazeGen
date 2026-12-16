@@ -44,6 +44,10 @@ import { ui, spacing, inset } from "../styles/theme";
 import type { FieldConfig } from "../fieldConfig";
 import * as m from "~/paraglide/messages";
 
+/** Pause between raising the project-load dialog and the first heavy synchronous step of `loadProject`, so the dialog gets a frame. */
+const PROJECT_LOAD_PAINT_DELAY_MS = 50;
+let latestProjectFileLoadId = 0;
+
 export function computeFieldStatus(
   tessellationConfirmed: boolean,
   floorFields: { fieldEditMode: "default" | "custom"; fieldPoints: Set<number>; fieldConfig: FieldConfig }[],
@@ -339,7 +343,19 @@ export function FeaturesPanel({ onRefit, onExportPng, onFocusTeleportConnector }
         notify({ source: PROJECT_LOAD_SOURCE, code: PROJECT_LOAD_CODES.invalid, details: err instanceof Error ? err.message : String(err) });
         return;
       }
-      loadProject(project);
+      // `loadProject` starts with synchronous work that blocks the main thread for a complex project. Raise the
+      // loading dialog and give it a frame first, or it only appears once that work is done (GitHub issue #1143).
+      // `generationStatus` is the previous maze's until `loadProject` resets it; the dialog's phase label reads it.
+      useMazeStore.setState({ projectLoadInProgress: true, generationStatus: "idle" });
+      const requestId = ++latestProjectFileLoadId;
+      setTimeout(async () => {
+        try {
+          await loadProject(project);
+        } finally {
+          // A newer file picked meanwhile owns the dialog.
+          if (requestId === latestProjectFileLoadId) useMazeStore.setState({ projectLoadInProgress: false });
+        }
+      }, PROJECT_LOAD_PAINT_DELAY_MS);
     });
   }
 

@@ -587,6 +587,34 @@ describe("VectorByWallsRenderer", () => {
 
     expect(renderer.getRequiredExportMargin()).toEqual({ left: 0, right: 0, top: 30, bottom: 0 });
   });
+  it("answers a repeated margin query from the memo and redraws only after an input changes", () => {
+    const nodes: NodeDto[] = [{ id: 0, x: 0, y: 0, i: 0 }];
+    currentState = baseState({ nodes });
+    const renderer = new VectorByWallsRenderer({ addChild: vi.fn() } as never);
+    const renderAll = vi.spyOn(renderer as unknown as { renderAll: () => void }, "renderAll");
+
+    renderer.getRequiredExportMargin();
+    renderer.getRequiredExportMargin();
+    expect(renderAll).not.toHaveBeenCalled();
+
+    currentState = baseState({ nodes: [...nodes] });
+    renderer.getRequiredExportMargin();
+    expect(renderAll).toHaveBeenCalledTimes(1);
+    renderer.getRequiredExportMargin();
+    expect(renderAll).toHaveBeenCalledTimes(1);
+  });
+
+  it("a backdrop-only renderer draws the backdrop and never builds the floor content", () => {
+    currentState = baseState({ nodes: [{ id: 0, x: 0, y: 0, i: 0 }] });
+    const renderer = new VectorByWallsRenderer({ addChild: vi.fn() } as never, undefined, undefined, { backdropOnly: true });
+    const floor = (renderer as unknown as { floor: { renderers: { render: ReturnType<typeof vi.fn> }[] } }).floor;
+    const backgroundGrid = (renderer as unknown as { backgroundGrid: { render: () => void } }).backgroundGrid;
+    const gridRender = vi.spyOn(backgroundGrid, "render");
+    (renderer as unknown as { renderAll: (s: unknown) => void }).renderAll(currentState);
+    expect(gridRender).toHaveBeenCalled();
+    for (const r of floor.renderers) expect(r.render).not.toHaveBeenCalled();
+  });
+
   it("getBackgroundColor resolves to the mode's own configurable background", () => {
     currentState = baseState({ vectorByWallsSettings: baseSettings({ background: 0xabcdef }) });
     const renderer = new VectorByWallsRenderer({ addChild: vi.fn() } as never);

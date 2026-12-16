@@ -78,12 +78,13 @@ function alongAxis(path: Point[], axes: readonly Axis[]): boolean {
 /// of the routes already kept goes straight; the others are searched (`searchRoute`) one after another, the shorter span first,
 /// each among the routes before it. A crossing that cannot be avoided (a Mobius strip, a torus) is left for the renderer to
 /// draw as one arrow under the other.
-export function routeAll(seams: [Port, Port][], polygons: Point[][], unit: number, axes: readonly Axis[], contours: readonly Point[][] = []): Point[][] {
-  const routes: (Point[] | null)[] = seams.map(() => null);
-  const straightKept: Point[][] = [];
+export function routeAll(seams: [Port, Port][], polygons: Point[][], unit: number, axes: readonly Axis[], contours: readonly Point[][] = [], memory?: RouteMemory): Point[][] {
+  const routes: (Point[] | null)[] = memory ? reusableRoutes(memory.last, seams, polygons, unit, axes, contours) : seams.map(() => null);
+  const straightKept: Point[][] = routes.filter((route): route is Point[] => route !== null);
   // The shorter span first, so a run nested in another keeps its route inside that one's.
   const bySpan = seams.map((_, i) => i).sort((p, q) => distance(seams[p][0].contact, seams[p][1].contact) - distance(seams[q][0].contact, seams[q][1].contact));
   for (const i of bySpan) {
+    if (routes[i] !== null) continue;
     const direct = directRoutes(seams[i], polygons, unit, axes, contours)
       .find((route) => !straightKept.some((other) => pathsCross(other, route) || runsAlong(route, other, unit, LINE_GAP - 1e-6)));
     if (!direct) continue;
@@ -144,7 +145,87 @@ export function routeAll(seams: [Port, Port][], polygons: Point[][], unit: numbe
     }
     bestLayout!.forEach((route, i) => { routes[i] = route; });
   }
-  return routes.map((route) => route!);
+  const result = routes.map((route) => route!);
+  if (memory) memory.last = snapshotOf(seams, result, polygons, unit, axes, contours);
+  return result;
+}
+
+/// The routes of one `routeAll`, kept to be reused by the next one after an edit of the field.
+export interface RouteMemory { last: RouteSnapshot | null }
+
+interface RouteSnapshot {
+  routes: Map<string, Point[]>;
+  cells: Map<string, Bounds>;
+  contours: Set<string>;
+  box: Bounds;
+  unit: number;
+  cell: number;
+  axes: readonly Axis[];
+}
+
+/// A field that changed in more cells than this is routed afresh.
+const MAX_REUSE_CELLS = 32;
+/// How far (in cells) a changed cell or contour reaches into a kept route: a route nearer than this is laid again.
+const REUSE_REACH_SHARE = 0.25;
+/// The share the mean cell size may drift by (editing a mixed tessellation moves it a little) with the routes still kept.
+const REUSE_CELL_DRIFT = 0.02;
+
+const portsKey = ([a, b]: [Port, Port]): string => [a, b].map((port) => `${port.contact};${port.out}`).join("|");
+const contourKey = (contour: Point[]): string => contour.map((point) => point.join(",")).join(";");
+
+function snapshotOf(seams: [Port, Port][], routes: Point[][], polygons: Point[][], unit: number, axes: readonly Axis[], contours: readonly Point[][]): RouteSnapshot {
+  return {
+    routes: new Map(seams.map((pair, i): [string, Point[]] => [portsKey(pair), routes[i]])),
+    cells: cellsByShape(polygons),
+    contours: new Set(contours.map(contourKey)),
+    box: boundsOf(polygons, seams.flat().map((port) => port.contact)),
+    unit,
+    cell: cellSize(polygons, unit),
+    axes,
+  };
+}
+
+/// The routes of the earlier `routeAll` that still hold: a route is kept (its slot is filled, the rest are `null`) when
+/// its two ports are the same and no cell added or removed, nor any new contour, lies by it. Everything the routes are
+/// laid on stays as it was (the box of the field and so its lanes, the unit, the cell size, the axes); when any of it
+/// changed, or when many cells did, nothing is kept. A kept route is not the one a fresh layout would pick (it ignores
+/// the room a removed cell or a dropped contour frees), only one that is clear of every cell and contour.
+function reusableRoutes(last: RouteSnapshot | null, seams: [Port, Port][], polygons: Point[][], unit: number, axes: readonly Axis[], contours: readonly Point[][]): (Point[] | null)[] {
+  const none = seams.map((): Point[] | null => null);
+  if (!last || last.routes.size === 0) return none;
+  const near = (p: number, q: number): boolean => Math.abs(p - q) <= 1e-6 * Math.max(1, Math.abs(p));
+  const cell = cellSize(polygons, unit);
+  const box = boundsOf(polygons, seams.flat().map((port) => port.contact));
+  if (!near(unit, last.unit) || Math.abs(cell - last.cell) > REUSE_CELL_DRIFT * last.cell) return none;
+  if (!near(box.minX, last.box.minX) || !near(box.minY, last.box.minY) || !near(box.maxX, last.box.maxX) || !near(box.maxY, last.box.maxY)) return none;
+  const sameAxis = (p: Axis, q: Axis): boolean => Math.abs(p.ux * q.uy - p.uy * q.ux) < 1e-4;
+  if (axes.length !== last.axes.length || !axes.every((axis) => last.axes.some((other) => sameAxis(axis, other)))) return none;
+
+  const cells = cellsByShape(polygons);
+  // What changed: the cells added or removed, and the contours that are new.
+  const changed: Bounds[] = [];
+  for (const [key, shape] of cells) if (!last.cells.has(key)) changed.push(shape);
+  for (const [key, shape] of last.cells) if (!cells.has(key)) changed.push(shape);
+  if (changed.length > MAX_REUSE_CELLS) return none;
+  for (const contour of contours) if (!last.contours.has(contourKey(contour))) changed.push(boundsOf([contour], []));
+  const reach = cell * REUSE_REACH_SHARE;
+  const touched = (route: Point[]): boolean => route.slice(1).some((point, i) => {
+    const from = route[i];
+    const minX = Math.min(from[0], point[0]) - reach;
+    const maxX = Math.max(from[0], point[0]) + reach;
+    const minY = Math.min(from[1], point[1]) - reach;
+    const maxY = Math.max(from[1], point[1]) + reach;
+    return changed.some((shape) => shape.maxX >= minX && shape.minX <= maxX && shape.maxY >= minY && shape.minY <= maxY);
+  });
+  const free = new Map(last.routes);
+  return seams.map((pair): Point[] | null => {
+    const key = portsKey(pair);
+    const route = free.get(key);
+    if (!route || touched(route)) return null;
+    // Two seams with the same ports are not told apart: the first takes the route.
+    free.delete(key);
+    return route;
+  });
 }
 
 /// How many faces either side of the middle one are tried as the stem's port, at most.
@@ -327,14 +408,75 @@ function measureCell(polygons: Point[][], unit: number): number {
 const NO_CELLS: Point[][] = [];
 const NO_CONTOURS: Point[][] = [];
 
-const barredCache = new WeakMap<Point[][], WeakMap<readonly Point[][], Map<string, boolean>>>();
+/// The remembered verdict (is the grid edge's line shut by a cell) of one grid edge, with the box it lies in.
+interface CellVerdict { closed: boolean; minX: number; minY: number; maxX: number; maxY: number }
 
-/// The remembered verdicts (cell crossed or contour run along) of the grid edges of one field, shared by every search.
-function barredEdges(polygons: Point[][], contours: readonly Point[][]): Map<string, boolean> {
-  let byContours = barredCache.get(polygons);
-  if (!byContours) barredCache.set(polygons, byContours = new WeakMap());
-  let edges = byContours.get(contours);
-  if (!edges) byContours.set(contours, edges = new Map());
+/// The verdicts of one field's cells, kept across edits of the field (see `cellVerdicts`).
+interface FieldVerdicts {
+  /// Every cell of the field by its shape, with its box.
+  cells: Map<string, Bounds>;
+  edges: Map<string, CellVerdict>;
+}
+
+const fieldVerdictsCache = new WeakMap<Point[][], FieldVerdicts>();
+let lastFieldVerdicts: FieldVerdicts | null = null;
+/// A field that changed in more cells than this starts with no remembered verdicts.
+const MAX_CHANGED_CELLS = 32;
+/// The most verdicts kept: a field edited for long enough to pass this starts afresh.
+const MAX_VERDICTS = 400_000;
+/// Slack around a changed cell inside which a remembered verdict is dropped, over the tolerance of `blocked`.
+const VERDICT_MARGIN = 1e-3;
+
+const cellsByShapeCache = new WeakMap<Point[][], Map<string, Bounds>>();
+
+/// Every cell of the field by its shape, with its box.
+function cellsByShape(polygons: Point[][]): Map<string, Bounds> {
+  let cells = cellsByShapeCache.get(polygons);
+  if (!cells) cellsByShapeCache.set(polygons, cells = new Map(polygons.map((polygon): [string, Bounds] => [polygon.join(";"), boundsOf([polygon], [])])));
+  return cells;
+}
+
+/// The remembered cell verdicts of the grid edges of the field `polygons`. A search among the cells of a field edited a
+/// moment ago keeps every verdict of the earlier field except those whose edge lies by a cell that was added or removed,
+/// since a verdict depends only on the cells its edge lies next to. Editing a cell then re-asks only the edges around it.
+function cellVerdicts(polygons: Point[][]): Map<string, CellVerdict> {
+  const known = fieldVerdictsCache.get(polygons);
+  if (known) {
+    // Kept for the next edit, so it must not grow without bound while one field is searched.
+    if (known.edges.size > MAX_VERDICTS) known.edges.clear();
+    return known.edges;
+  }
+  const cells = cellsByShape(polygons);
+  let edges = new Map<string, CellVerdict>();
+  const previous = lastFieldVerdicts;
+  if (previous && previous.edges.size <= MAX_VERDICTS) {
+    const changed: Bounds[] = [];
+    for (const [key, box] of previous.cells) if (!cells.has(key)) changed.push(box);
+    for (const [key, box] of cells) if (!previous.cells.has(key)) changed.push(box);
+    if (changed.length <= MAX_CHANGED_CELLS) {
+      // The earlier field is not asked again: its verdicts move to this one.
+      edges = previous.edges;
+      previous.edges = new Map();
+      if (changed.length > 0) {
+        for (const [key, edge] of edges) {
+          if (changed.some((box) => edge.maxX >= box.minX - VERDICT_MARGIN && edge.minX <= box.maxX + VERDICT_MARGIN
+            && edge.maxY >= box.minY - VERDICT_MARGIN && edge.minY <= box.maxY + VERDICT_MARGIN)) edges.delete(key);
+        }
+      }
+    }
+  }
+  const entry: FieldVerdicts = { cells, edges };
+  fieldVerdictsCache.set(polygons, entry);
+  lastFieldVerdicts = entry;
+  return edges;
+}
+
+const contourVerdictCache = new WeakMap<readonly Point[][], Map<string, boolean>>();
+
+/// The remembered verdicts (a contour run along) of the grid edges, shared by every search among these contours.
+function contourVerdicts(contours: readonly Point[][]): Map<string, boolean> {
+  let edges = contourVerdictCache.get(contours);
+  if (!edges) contourVerdictCache.set(contours, edges = new Map());
   return edges;
 }
 
@@ -368,7 +510,7 @@ function linesPastBlockers(points: Point[], polygons: Point[][], area: Bounds, u
         if (at < -1e-6 || at >= nearestAt) return;
         const across = dx !== 0 ? point[1] : point[0];
         if (across < (dx !== 0 ? box.minY : box.minX) || across > (dx !== 0 ? box.maxY : box.maxX)) return;
-        if (!blocked(point, far, [polygons[i]])) return;
+        if (!blockedByCell(point, far, polygons[i])) return;
         nearest = i;
         nearestAt = at;
       });
@@ -405,16 +547,29 @@ function searchRoute([a, b]: [Port, Port], others: Point[][], polygons: Point[][
   const edgeCosts = new Map<string, number>();
   const reach = unit * 0.1;
   const otherBoxes = others.map((other) => boundsOf([], other));
-  const barred = barredEdges(obstacles, contours);
+  const cellEdges = obstacles === NO_CELLS ? null : cellVerdicts(obstacles);
+  const contourEdges = contours.length === 0 ? null : contourVerdicts(contours);
   const edgeCost = (p: Point, q: Point): number => {
     const key = `${p[0]},${p[1]},${q[0]},${q[1]}`;
     const known = edgeCosts.get(key);
     if (known !== undefined) return known;
     let cost = distance(p, q);
-    let closed = barred.get(key);
-    if (closed === undefined) {
-      closed = blocked(p, q, obstacles) || runsAlongContour([p, q], contours, unit);
-      barred.set(key, closed);
+    let closed: boolean;
+    if (cellEdges) {
+      let verdict = cellEdges.get(key);
+      if (!verdict) {
+        verdict = { closed: blocked(p, q, obstacles), minX: Math.min(p[0], q[0]), minY: Math.min(p[1], q[1]), maxX: Math.max(p[0], q[0]), maxY: Math.max(p[1], q[1]) };
+        cellEdges.set(key, verdict);
+      }
+      closed = verdict.closed;
+    } else closed = blocked(p, q, obstacles);
+    if (!closed && contourEdges) {
+      let along = contourEdges.get(key);
+      if (along === undefined) {
+        along = runsAlongContour([p, q], contours, unit);
+        contourEdges.set(key, along);
+      }
+      closed = along;
     }
     if (closed) cost = Infinity;
     else {
@@ -666,18 +821,91 @@ function pathsCross(a: Point[], b: Point[]): boolean {
   return false;
 }
 
-/// Whether the segment `from-to` runs through any cell: it crosses a cell's boundary or lies inside it.
-function blocked(from: Point, to: Point, polygons: Point[][]): boolean {
-  const middle: Point = [(from[0] + to[0]) / 2, (from[1] + to[1]) / 2];
-  return polygons.some((polygon) => {
-    // A line that merely passes through a cell corner has no open edge crossing, but its stroke
-    // overlaps the cell boundary. It is still an obstacle to the seam router.
-    if (polygon.some((vertex) => pointOnSegment(vertex, from, to))) return true;
-    for (let i = 0; i < polygon.length; i++) {
-      if (segmentsCross(from, to, polygon[i], polygon[(i + 1) % polygon.length])) return true;
-    }
-    return insidePolygon(middle, polygon);
+/// A field with fewer cells than this is tested cell by cell, with no index.
+const INDEX_MIN_CELLS = 24;
+/// Slack on the box a segment is looked up in, over the tolerances of `blockedByCell`.
+const LOOKUP_MARGIN = 1e-4;
+/// The most buckets of a cell index.
+const MAX_BUCKETS = 65536;
+
+/// A uniform grid over the boxes of the cells: the cells whose box meets a segment's box are found without a pass over
+/// every cell of the field.
+interface CellIndex {
+  minX: number;
+  minY: number;
+  size: number;
+  nx: number;
+  ny: number;
+  boxes: Bounds[];
+  buckets: number[][];
+  /// The lookup that last saw a cell, so a cell in several buckets is tested once per lookup.
+  marks: Int32Array;
+  stamp: number;
+}
+
+const cellIndexCache = new WeakMap<Point[][], CellIndex>();
+
+function cellIndex(polygons: Point[][]): CellIndex {
+  const known = cellIndexCache.get(polygons);
+  if (known) return known;
+  const boxes = cellBoxes(polygons);
+  const area = boundsOf([], boxes.flatMap((box): Point[] => [[box.minX, box.minY], [box.maxX, box.maxY]]));
+  const reach = boxes.reduce((sum, box) => sum + Math.max(box.maxX - box.minX, box.maxY - box.minY), 0) / boxes.length;
+  let size = Math.max(reach * 2, 1e-6);
+  const count = (extent: number): number => Math.floor(extent / size) + 1;
+  while (count(area.maxX - area.minX) * count(area.maxY - area.minY) > MAX_BUCKETS) size *= 2;
+  const nx = count(area.maxX - area.minX);
+  const ny = count(area.maxY - area.minY);
+  const buckets: number[][] = Array.from({ length: nx * ny }, () => []);
+  boxes.forEach((box, i) => {
+    const x0 = Math.floor((box.minX - area.minX) / size);
+    const x1 = Math.floor((box.maxX - area.minX) / size);
+    const y0 = Math.floor((box.minY - area.minY) / size);
+    const y1 = Math.floor((box.maxY - area.minY) / size);
+    for (let gx = x0; gx <= x1; gx++) for (let gy = y0; gy <= y1; gy++) buckets[gy * nx + gx].push(i);
   });
+  const index: CellIndex = { minX: area.minX, minY: area.minY, size, nx, ny, boxes, buckets, marks: new Int32Array(boxes.length), stamp: 0 };
+  cellIndexCache.set(polygons, index);
+  return index;
+}
+
+/// Whether the segment `from-to` runs through any cell: it crosses a cell's boundary or lies inside it.
+export function blocked(from: Point, to: Point, polygons: Point[][]): boolean {
+  if (polygons.length < INDEX_MIN_CELLS) return polygons.some((polygon) => blockedByCell(from, to, polygon));
+  const index = cellIndex(polygons);
+  const lowX = Math.min(from[0], to[0]) - LOOKUP_MARGIN;
+  const highX = Math.max(from[0], to[0]) + LOOKUP_MARGIN;
+  const lowY = Math.min(from[1], to[1]) - LOOKUP_MARGIN;
+  const highY = Math.max(from[1], to[1]) + LOOKUP_MARGIN;
+  const clamp = (value: number, count: number): number => Math.min(Math.max(Math.floor(value), 0), count - 1);
+  const x0 = clamp((lowX - index.minX) / index.size, index.nx);
+  const x1 = clamp((highX - index.minX) / index.size, index.nx);
+  const y0 = clamp((lowY - index.minY) / index.size, index.ny);
+  const y1 = clamp((highY - index.minY) / index.size, index.ny);
+  const stamp = ++index.stamp;
+  for (let gy = y0; gy <= y1; gy++) {
+    for (let gx = x0; gx <= x1; gx++) {
+      for (const i of index.buckets[gy * index.nx + gx]) {
+        if (index.marks[i] === stamp) continue;
+        index.marks[i] = stamp;
+        const box = index.boxes[i];
+        if (box.maxX < lowX || box.minX > highX || box.maxY < lowY || box.minY > highY) continue;
+        if (blockedByCell(from, to, polygons[i])) return true;
+      }
+    }
+  }
+  return false;
+}
+
+/// Whether the segment `from-to` runs through the cell `polygon`.
+export function blockedByCell(from: Point, to: Point, polygon: Point[]): boolean {
+  // A line that merely passes through a cell corner has no open edge crossing, but its stroke
+  // overlaps the cell boundary. It is still an obstacle to the seam router.
+  if (polygon.some((vertex) => pointOnSegment(vertex, from, to))) return true;
+  for (let i = 0; i < polygon.length; i++) {
+    if (segmentsCross(from, to, polygon[i], polygon[(i + 1) % polygon.length])) return true;
+  }
+  return insidePolygon([(from[0] + to[0]) / 2, (from[1] + to[1]) / 2], polygon);
 }
 
 function pointOnSegment(point: Point, from: Point, to: Point): boolean {

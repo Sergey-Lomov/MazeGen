@@ -34,10 +34,13 @@ describe("GenerationProgressOverlay", () => {
 
   it("keeps project loading and its analytics pass in the same non-cancellable dialog", () => {
     render(<GenerationProgressOverlay />);
-    act(() => { useMazeStore.setState({ projectLoadInProgress: true, generationProgress: null }); });
+    act(() => { useMazeStore.setState({ projectLoadInProgress: true, generationProgress: null, generationStatus: "idle" }); });
 
-    act(() => { vi.advanceTimersByTime(200); });
+    // No show delay for a load.
     expect(screen.getByRole("dialog")).toHaveAccessibleName(m["project.load_progress_title"]());
+    expect(screen.getByRole("status")).toHaveTextContent(m["project.load_progress_preparing"]());
+
+    act(() => { useMazeStore.setState({ generationStatus: "done" }); });
     expect(screen.getByRole("status")).toHaveTextContent(m["project.load_progress_analytics"]());
     expect(screen.queryByRole("button", { name: m["common.cancel"]() })).toBeNull();
 

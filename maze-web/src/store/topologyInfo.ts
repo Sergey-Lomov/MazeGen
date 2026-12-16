@@ -22,8 +22,13 @@ export function floorTopologyRequest(state: TopologyInputs, floorId: string): To
 
 export type FloorTopologyInfo = { ok: true; info: TopologyInfo } | { ok: false; error: string };
 
-const memo = new Map<string, { refs: readonly unknown[]; value: FloorTopologyInfo }>();
+interface MemoEntry { refs: readonly unknown[]; value: FloorTopologyInfo }
+
+/// The newest results of every floor: the field before an edit is asked about as often as the one after it, so one
+/// result would be recomputed by each of the two in turn.
+const memo = new Map<string, MemoEntry[]>();
 const MEMO_LIMIT = 32;
+const MEMO_PER_FLOOR = 2;
 
 /// Activity and contours of one floor, recomputed by core only when the
 /// floor's topology, field or tessellation changed (compared by reference). An undecidable floor
@@ -42,8 +47,9 @@ export function floorTopologyInfo(state: TopologyInputs, floorId: string): Floor
     state.triOrientation,
     state.smoothPrimitives,
   ];
-  const cached = memo.get(floorId);
-  if (cached && cached.refs.length === refs.length && cached.refs.every((ref, i) => ref === refs[i])) return cached.value;
+  const entries = memo.get(floorId) ?? [];
+  const cached = entries.find((entry) => entry.refs.length === refs.length && entry.refs.every((ref, i) => ref === refs[i]));
+  if (cached) return cached.value;
   let value: FloorTopologyInfo;
   try {
     value = { ok: true, info: getTopologyInfo(floorTopologyRequest(state, floorId)) };
@@ -52,7 +58,7 @@ export function floorTopologyInfo(state: TopologyInputs, floorId: string): Floor
   }
   // Deleted floors never ask again: the oldest entries go first (Map keeps insertion order).
   memo.delete(floorId);
-  memo.set(floorId, { refs, value });
+  memo.set(floorId, [{ refs, value }, ...entries].slice(0, MEMO_PER_FLOOR));
   if (memo.size > MEMO_LIMIT) memo.delete(memo.keys().next().value!);
   return value;
 }

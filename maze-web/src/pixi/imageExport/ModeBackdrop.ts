@@ -19,7 +19,7 @@ export class ModeBackdrop {
   sync(mode: RenderModeId, viewport: BackdropViewport): void {
     if (this.renderer && this.mode === mode) return;
     this.clear();
-    this.renderer = createModeRenderer(mode, this.container, this.source);
+    this.renderer = createModeRenderer(mode, this.container, this.source, undefined, { backdropOnly: true });
     this.renderer.setRenderPass("backdrop");
     if (this.immediate) this.renderer.prepareForExport();
     this.mode = mode;

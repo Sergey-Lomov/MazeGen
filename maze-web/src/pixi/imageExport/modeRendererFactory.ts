@@ -11,6 +11,11 @@ import type { ModeRendererCard } from "./modeRendererCard";
 /** See `ModeRenderer.setRenderPass`. */
 export type RenderPass = "full" | "backdrop" | "content" | "overlay" | "foreground";
 
+/** `backdropOnly`: the renderer draws the backdrop pass alone (`ModeBackdrop`) and never builds the floor's content. */
+export interface ModeRendererOptions {
+  backdropOnly?: boolean;
+}
+
 export interface ModeRenderer extends ViewportListener {
   /** World-space required margin around the maze's raw cell-boundary bounding box, per side —
    * pixel-accurate (GitHub issue #324 follow-up), measured off this mode's own already-rendered
@@ -49,11 +54,11 @@ export interface ModeRenderer extends ViewportListener {
  * adding one case here — no other switch to keep in sync. `source` is the state the renderer draws (the active floor by
  * default; a floor view draws another floor, GitHub issue #1100). `card` is the feature card the instance belongs to
  * (Image Export by default). */
-export function createModeRenderer(mode: RenderModeId, container: Container, source?: StateSource, card?: ModeRendererCard): ModeRenderer {
+export function createModeRenderer(mode: RenderModeId, container: Container, source?: StateSource, card?: ModeRendererCard, options?: ModeRendererOptions): ModeRenderer {
   switch (mode) {
     case "vector_by_walls":
-      return new VectorByWallsRenderer(container, source, card);
+      return new VectorByWallsRenderer(container, source, card, options);
     case "vector_by_corridors":
-      return new VectorByCorridorsRenderer(container, source, card);
+      return new VectorByCorridorsRenderer(container, source, card, options);
   }
 }

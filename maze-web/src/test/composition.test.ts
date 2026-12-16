@@ -207,8 +207,14 @@ describe("composition layer on the main canvas", () => {
     expect(colorsOf(parent)).toHaveLength(1);
     useMazeStore.setState({ openCard: "compositions" });
     expect(colorsOf(parent)).toHaveLength(1);
+    // With another card open the displays wait hidden, and come back as they were (GitHub issue #1130).
+    const [root] = parent.children;
+    const display = root.children[0];
     useMazeStore.setState({ openCard: "post_edit" });
-    expect(colorsOf(parent)).toEqual([]);
+    expect(root.visible).toBe(false);
+    useMazeStore.setState({ openCard: "image_export" });
+    expect(root.visible).toBe(true);
+    expect(root.children[0]).toBe(display);
     layer.destroy();
   });
 

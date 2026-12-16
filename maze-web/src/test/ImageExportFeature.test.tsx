@@ -60,6 +60,21 @@ describe("ImageExportFeature", () => {
     await waitFor(() => expect(onExportPng).toHaveBeenCalledWith(useMazeStore.getState().pngExportSettings));
   });
 
+  it("shows the progress dialog before the export starts and keeps it until the export ends (GitHub issue #1131)", async () => {
+    useMazeStore.setState({ activeRenderMode: "vector_by_walls" });
+    let finish!: (blob: Blob | null) => void;
+    const onExportPng = vi.fn(() => new Promise<Blob | null>((resolve) => { finish = resolve; }));
+    render(<ImageExportFeature onExportPng={onExportPng} />);
+    fireEvent.click(screen.getByRole("button", { name: m["image_export.format.png.label"]() }));
+    fireEvent.click(screen.getByRole("button", { name: m["file_name.save"]() }));
+    // Painted already when the export starts.
+    expect(screen.getByRole("dialog", { name: m["image_export.progress_title"]() })).toBeInTheDocument();
+    await waitFor(() => expect(onExportPng).toHaveBeenCalled());
+    expect(screen.getByRole("dialog", { name: m["image_export.progress_title"]() })).toBeInTheDocument();
+    finish(null);
+    await waitFor(() => expect(screen.queryByRole("dialog", { name: m["image_export.progress_title"]() })).not.toBeInTheDocument(), { timeout: 3000 });
+  });
+
   it("marks the current output mode as selected", () => {
     render(<ImageExportFeature onExportPng={() => Promise.resolve(null)} />);
     const digital = screen.getByRole("button", { name: m["image_export.format.png.mode.digital"]() });

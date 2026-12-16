@@ -18,7 +18,7 @@ small cards in the top-right corner of the canvas, so the user sees what is runn
 - `analytics` — every `computeAnalyticsAsync` call (`workerClients.ts`): the refresh after a change of QC settings
   and the post-edit confirmation (`confirmPostEdit`) are the same worker call, so one indicator covers both.
 - Not indicated: generation (full-screen `GenerationProgressOverlay`) and print sizing (progress inside its
-  dialog) already show their own progress.
+  dialog) already show their own progress. Image export blocks the main thread, so it uses a modal `ExportProgressDialog` painted before the work starts (`Specs/image-export.md`, issue #1131) instead of a card.
 - A new worker consumer adds a kind to `ActivityKind`, a text entry in `BackgroundActivityStack`, and wraps its job in
   `trackActivity`.
 
