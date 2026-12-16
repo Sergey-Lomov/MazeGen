@@ -6,7 +6,12 @@ import { useMazeStore } from "../store/mazeStore";
 import { baseStoreState } from "./storeTestHelpers";
 import * as m from "~/paraglide/messages";
 import { DEFAULT_PNG_EXPORT_SETTINGS } from "../store/slices/imageExportSlice";
-import { resetNotifications } from "../notifications/notificationStore";
+import { resetNotifications, useNotificationStore } from "../notifications/notificationStore";
+import { notificationMessage } from "../notifications/notificationRegistry";
+import { downloadPngExport } from "../components/features/pngExport";
+import { IMAGE_EXPORT_CODES } from "../notifications/imageExportNotifications";
+
+const getErrorCards = () => useNotificationStore.getState().errors;
 
 vi.mock("../wasm/mazeService", async (importActual) => ({
   getFieldPreset: (await importActual<typeof import("../wasm/mazeService")>()).getFieldPreset,
@@ -21,6 +26,7 @@ vi.mock("../wasm/mazeService", async (importActual) => ({
   getAvailableChecks: vi.fn(() => []),
   getAvailableStrategies: vi.fn(() => []),
 }));
+vi.mock("../components/features/pngExport", () => ({ downloadPngExport: vi.fn() }));
 vi.mock("../wasm/wasmLoader", async (importActual) => ({
   ...(await importActual<typeof import("../wasm/wasmLoader")>()),
   initWasm: vi.fn(() => Promise.resolve()),
@@ -73,6 +79,60 @@ describe("ImageExportFeature", () => {
     expect(screen.getByRole("dialog", { name: m["image_export.progress_title"]() })).toBeInTheDocument();
     finish(null);
     await waitFor(() => expect(screen.queryByRole("dialog", { name: m["image_export.progress_title"]() })).not.toBeInTheDocument(), { timeout: 3000 });
+  });
+
+  it("reports a thrown export as an error toast and dismisses the progress dialog (GitHub issue #1146)", async () => {
+    useMazeStore.setState({ activeRenderMode: "vector_by_walls" });
+    const onExportPng = vi.fn(() => Promise.reject(new Error("texture too large")));
+    render(<ImageExportFeature onExportPng={onExportPng} />);
+    fireEvent.click(screen.getByRole("button", { name: m["image_export.format.png.label"]() }));
+    fireEvent.click(screen.getByRole("button", { name: m["file_name.save"]() }));
+    await waitFor(() => expect(getErrorCards().map((c) => c.code)).toEqual([IMAGE_EXPORT_CODES.failed]), { timeout: 3000 });
+    expect(getErrorCards()[0].occurrences[0].details).toBe("texture too large");
+    await waitFor(() => expect(screen.queryByRole("dialog", { name: m["image_export.progress_title"]() })).not.toBeInTheDocument(), { timeout: 3000 });
+  });
+
+  it("reports an export that produced no blob as an error toast (GitHub issue #1146)", async () => {
+    useMazeStore.setState({ activeRenderMode: "vector_by_walls" });
+    render(<ImageExportFeature onExportPng={() => Promise.resolve(null)} />);
+    fireEvent.click(screen.getByRole("button", { name: m["image_export.format.png.label"]() }));
+    fireEvent.click(screen.getByRole("button", { name: m["file_name.save"]() }));
+    await waitFor(() => expect(getErrorCards().map((c) => c.code)).toEqual([IMAGE_EXPORT_CODES.empty]), { timeout: 3000 });
+  });
+
+  it("raises no toast when the export yields a file (GitHub issue #1146)", async () => {
+    useMazeStore.setState({ activeRenderMode: "vector_by_walls" });
+    const onExportPng = vi.fn(() => Promise.resolve(new Blob(["png"], { type: "image/png" })));
+    render(<ImageExportFeature onExportPng={onExportPng} />);
+    fireEvent.click(screen.getByRole("button", { name: m["image_export.format.png.label"]() }));
+    fireEvent.click(screen.getByRole("button", { name: m["file_name.save"]() }));
+    await waitFor(() => expect(screen.queryByRole("dialog", { name: m["image_export.progress_title"]() })).not.toBeInTheDocument(), { timeout: 3000 });
+    expect(downloadPngExport).toHaveBeenCalled();
+    expect(getErrorCards()).toEqual([]);
+  });
+
+  it("the failure codes resolve to localized text, not the raw code (GitHub issue #1146)", () => {
+    expect(notificationMessage(IMAGE_EXPORT_CODES.failed, {})).toBe(m["image_export.failed"]());
+    expect(notificationMessage(IMAGE_EXPORT_CODES.empty, {})).toBe(m["image_export.empty"]());
+  });
+
+  it("ignores a second confirm while an export runs and raises no toast for it (GitHub issue #1146)", async () => {
+    useMazeStore.setState({ activeRenderMode: "vector_by_walls" });
+    let finish!: (blob: Blob | null) => void;
+    const onExportPng = vi.fn(() => new Promise<Blob | null>((resolve) => { finish = resolve; }));
+    render(<ImageExportFeature onExportPng={onExportPng} />);
+    const confirm = () => {
+      fireEvent.click(screen.getByRole("button", { name: m["image_export.format.png.label"]() }));
+      fireEvent.click(screen.getByRole("button", { name: m["file_name.save"]() }));
+    };
+    confirm();
+    await waitFor(() => expect(onExportPng).toHaveBeenCalledTimes(1));
+    confirm();
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(onExportPng).toHaveBeenCalledTimes(1);
+    expect(getErrorCards()).toEqual([]);
+    finish(null);
+    await waitFor(() => expect(getErrorCards().map((c) => c.code)).toEqual([IMAGE_EXPORT_CODES.empty]), { timeout: 3000 });
   });
 
   it("marks the current output mode as selected", () => {

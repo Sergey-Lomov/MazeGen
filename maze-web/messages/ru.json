@@ -2513,6 +2513,8 @@
   "image_export.mode_section": "Режим",
   "image_export.progress_title": "Экспорт",
   "image_export.progress_status": "Отрисовка изображения…",
+  "image_export.failed": "Не удалось экспортировать изображение, файл не сохранён.",
+  "image_export.empty": "Экспорт изображения не создал файл. Проверьте, что лабиринт и размер экспорта не пустые.",
   "image_export.format.png.mode.digital": "Цифровой",
   "image_export.format.png.mode.print": "Печать",
   "image_export.format.png.digital.scale": "Масштаб",

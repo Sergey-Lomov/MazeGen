@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import { useMazeStore } from "../../store/mazeStore";
 import type { ExportFormatId, PngExportOutputMode, PngExportSettings } from "../../store/mazeStore";
@@ -12,6 +12,7 @@ import { ExportWarningsCardSection } from "./ExportWarningsCardSection";
 import { EXPORT_FORMATS } from "./exportFormatRegistry";
 import { EXPORT_MODES, resolveExportMode } from "./exportModeRegistry";
 import { downloadPngExport } from "./pngExport";
+import { notifyImageExportEmpty, notifyImageExportFailed } from "../../notifications/imageExportNotifications";
 import { INDICATOR_MIN_VISIBLE } from "../useDelayedIndicator";
 import { FileNameModal, timestampedBaseName } from "../FileNameModal";
 import { resolveInitialExportMode } from "../../store/slices/imageExportDefaults";
@@ -29,6 +30,8 @@ export function ImageExportFeature({ onExportPng }: { onExportPng: (settings: Pn
   const exportTopologyOpen = useMazeStore((s) => s.exportTopologyOpen);
   const [pendingDownload, setPendingDownload] = useState<{ defaultBaseName: string; extension: string } | null>(null);
   const [exporting, setExporting] = useState(false);
+  // Set synchronously, unlike `exporting`: a second confirm cannot start while an export runs (`PngExporter` returns `null` for it).
+  const exportRunning = useRef(false);
 
   // The mode panel opens with the card, for the mode the user most likely needs: print once print is set up (issue #1121).
   useEffect(() => {
@@ -50,6 +53,8 @@ export function ImageExportFeature({ onExportPng }: { onExportPng: (settings: Pn
 
   async function confirmDownload(fileName: string) {
     setPendingDownload(null);
+    if (exportRunning.current) return;
+    exportRunning.current = true;
     // The render pass blocks the main thread, so no timer can show the dialog once it runs: it is committed to the DOM and painted first.
     flushSync(() => setExporting(true));
     const shownAt = Date.now();
@@ -57,11 +62,15 @@ export function ImageExportFeature({ onExportPng }: { onExportPng: (settings: Pn
       await new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => setTimeout(resolve, 0))));
       const blob = await onExportPng(pngExportSettings);
       if (blob) downloadPngExport(blob, fileName);
+      else notifyImageExportEmpty();
+    } catch (error) {
+      notifyImageExportFailed(error);
     } finally {
       // Held for the minimum time, so a quick export does not flash the dialog.
       const rest = INDICATOR_MIN_VISIBLE - (Date.now() - shownAt);
       if (rest > 0) await new Promise<void>((resolve) => setTimeout(resolve, rest));
       setExporting(false);
+      exportRunning.current = false;
     }
   }
 

@@ -2523,6 +2523,8 @@
   "image_export.mode_section": "Mode",
   "image_export.progress_title": "Exporting",
   "image_export.progress_status": "Rendering the image…",
+  "image_export.failed": "The image export failed, so no file was saved.",
+  "image_export.empty": "The image export produced no file. Check that the maze and the export size are not empty.",
   "image_export.format.png.mode.digital": "Digital",
   "image_export.format.png.mode.print": "Print",
   "image_export.format.png.digital.scale": "Scale",
