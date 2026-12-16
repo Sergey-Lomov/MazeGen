@@ -1,15 +1,18 @@
 import { useEffect, useState } from "react";
+import { flushSync } from "react-dom";
 import { useMazeStore } from "../../store/mazeStore";
 import type { ExportFormatId, PngExportOutputMode, PngExportSettings } from "../../store/mazeStore";
 import { Button } from "../Button";
 import { indent, spacing, typography } from "../../styles/theme";
 import { Stack } from "../Layout";
 import { SidePanel } from "../SidePanel";
+import { ExportProgressDialog } from "./ExportProgressDialog";
 import { ExportTopologyPanel } from "./ExportTopologyPanel";
 import { ExportWarningsCardSection } from "./ExportWarningsCardSection";
 import { EXPORT_FORMATS } from "./exportFormatRegistry";
 import { EXPORT_MODES, resolveExportMode } from "./exportModeRegistry";
 import { downloadPngExport } from "./pngExport";
+import { INDICATOR_MIN_VISIBLE } from "../useDelayedIndicator";
 import { FileNameModal, timestampedBaseName } from "../FileNameModal";
 import { resolveInitialExportMode } from "../../store/slices/imageExportDefaults";
 import * as m from "~/paraglide/messages";
@@ -25,6 +28,7 @@ export function ImageExportFeature({ onExportPng }: { onExportPng: (settings: Pn
   const setPngOutputMode = useMazeStore((s) => s.setPngOutputMode);
   const exportTopologyOpen = useMazeStore((s) => s.exportTopologyOpen);
   const [pendingDownload, setPendingDownload] = useState<{ defaultBaseName: string; extension: string } | null>(null);
+  const [exporting, setExporting] = useState(false);
 
   // The mode panel opens with the card, for the mode the user most likely needs: print once print is set up (issue #1121).
   useEffect(() => {
@@ -46,8 +50,19 @@ export function ImageExportFeature({ onExportPng }: { onExportPng: (settings: Pn
 
   async function confirmDownload(fileName: string) {
     setPendingDownload(null);
-    const blob = await onExportPng(pngExportSettings);
-    if (blob) downloadPngExport(blob, fileName);
+    // The render pass blocks the main thread, so no timer can show the dialog once it runs: it is committed to the DOM and painted first.
+    flushSync(() => setExporting(true));
+    const shownAt = Date.now();
+    try {
+      await new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => setTimeout(resolve, 0))));
+      const blob = await onExportPng(pngExportSettings);
+      if (blob) downloadPngExport(blob, fileName);
+    } finally {
+      // Held for the minimum time, so a quick export does not flash the dialog.
+      const rest = INDICATOR_MIN_VISIBLE - (Date.now() - shownAt);
+      if (rest > 0) await new Promise<void>((resolve) => setTimeout(resolve, rest));
+      setExporting(false);
+    }
   }
 
   const openMode = openExportModeSettings ? resolveExportMode(openExportModeSettings) : null;
@@ -94,6 +109,8 @@ export function ImageExportFeature({ onExportPng }: { onExportPng: (settings: Pn
           onCancel={() => setPendingDownload(null)}
         />
       )}
+
+      {exporting && <ExportProgressDialog />}
 
       {exportTopologyOpen && <ExportTopologyPanel />}
 

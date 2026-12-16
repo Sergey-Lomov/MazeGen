@@ -2521,6 +2521,8 @@
   "composition.image.problem.details_title": "Image unavailable",
   "composition.image.problem.details": "One possible reason: some websites restrict the use of their images in other programs. Then the image may not load here even though it opens in a browser at the same link. This is a limit set by the website the image comes from, not a mistake in the link. It is only one of the possible causes: the link may also be broken or the site unreachable. Try downloading the image and adding it as a file. A file added from your device will work on this device.",
   "image_export.mode_section": "Mode",
+  "image_export.progress_title": "Exporting",
+  "image_export.progress_status": "Rendering the image…",
   "image_export.format.png.mode.digital": "Digital",
   "image_export.format.png.mode.print": "Print",
   "image_export.format.png.digital.scale": "Scale",
