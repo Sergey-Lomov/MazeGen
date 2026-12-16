@@ -76,6 +76,8 @@ vertical styles; the laid-out copies feed the renderers and the teleport-connect
 teleport point only warns when the layout could not separate them. Vertical markers are not inputs of
 that warning and take no slot there.
 
+The teleport connector warnings (`teleport_connector_crosses_marker`, `teleport_connector_endpoint_detached`, `teleport_connector_too_short_for_arrow`; GitHub issue #1147) measure a marker shrunk by the layout at its drawn size: `MarkerFootprint.layoutScale` (from `VerticalConnectionMarker.scale` and `TeleportEdge.fromScale`/`toScale`, set by `footprintsOfVertical`/`footprintsOfTeleports`) multiplies the whole footprint radius, border and gap included. The marker scaler ignores it.
+
 ## Size adaptation (#819)
 
 Layout runs first, on base sizes. The `MarkerScaler` is then fitted on the laid-out copies (`footprintsOfMarkers` / `footprintsOfVertical` / `footprintsOfTeleports`), and the final radius is `adaptation factor * layout scale`.

@@ -286,7 +286,7 @@ corners (quadratic curves, cut-in capped at half of each neighbouring edge, `POL
   side is a round join.
 - `teleport_connector_crosses_marker` — the line runs over a marker automatic routing avoids: a start/finish marker, a vertical
   passage marker or another connector's endpoint marker/floor badge (radius as drawn, including border and gap ring). The
-  connector's own end markers are ignored. One-way indicators are covered by `teleport_connector_covers_one_way`; split junction
+  connector's own end markers are ignored. A marker shrunk by the marker layout (host with 2+ markers, `MarkerFootprint.layoutScale`, GitHub issue #1147) is measured at its shrunk radius. One-way indicators are covered by `teleport_connector_covers_one_way`; split junction
   hubs are not checked. Highlights the marker and the crossing segments.
 - `teleport_connector_arrow_sticks_out` — a direction arrow (one-way connectors with arrows on) whose tip or tail center is off the
   line by more than half the connector width, e.g. a curved connector bending under the arrow or a line shorter than the arrow.

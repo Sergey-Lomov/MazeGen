@@ -31,6 +31,9 @@ export interface MarkerFootprint {
   /** Whether `outset` scales with the factor too (a marker scaled as a whole, content included). */
   outsetScales?: boolean;
   adaptation: number;
+  /** Marker-layout shrink factor of a marker sharing its host (GitHub issue #735), applied to the whole drawn marker; `undefined` = 1.
+   *  Not read by the scaler: it only tells consumers how big the marker is drawn (marker data already carries it baked in). */
+  layoutScale?: number;
 }
 
 /** Resolves the size factor of a marker by its position and its kind's own adaptation. Markers of
