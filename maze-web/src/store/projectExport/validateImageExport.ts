@@ -1,7 +1,7 @@
 import {
   type MarkerSettings, type WaypointOpeningSettings, DirectionIndicatorGeometry, type MarkerAppearance, type BadgeSettings, type DecorativeLineStyle, type ElevatorBadgeSettings, type ElevatorBadgeLabelType, type ElevatorBadgePlacement, type ElevatorBadgeBacking, type MarkerIndexSettings, type NavigationSettings, type VectorByWallsSettings, type VectorByCorridorsSettings, type TeleportSettingsFields, type VerticalSettingsFields, type VerticalDecorativeFields, type MarkerWidenShape, type PngExportSettings, type CutExportSettings, type CutLineSetting, type CutLineStyleFields, type CreaseExportStyle, type GlueTabStyle, type EdgeMarkerStyle, type EdgeMarkerOverride,
   type PngExportOutputMode, type PngCanvasMode, type PrintDensity, type PaperSize, type PaperOrientation, type PrintAnchor,
-  type DigitalExportSettings, type PrintExportSettings, type FloorLabelSettings, type FloorLabelAnchor, type TextHorizontalAlignment, FLOOR_LABEL_ANCHORS,
+  DIGITAL_QUALITIES, type DigitalQuality, type DigitalExportSettings, type PrintExportSettings, type FloorLabelSettings, type FloorLabelAnchor, type TextHorizontalAlignment, FLOOR_LABEL_ANCHORS,
 } from "../storeTypes";
 import type { MarkerShape, CornerStyle, TeleportGroupOverride } from "../../domain/renderers/types";
 import { PRINT_SIZE_MODES, type PrintSizeMode } from "../../domain/geometry/tessellationUi";
@@ -875,6 +875,11 @@ export const KNOWN_ANCHORS: PrintAnchor[] = [
   "origin", "custom",
 ];
 
+function optQuality(obj: Record<string, unknown> | null, fallback: DigitalQuality): DigitalQuality {
+  const value = optNumber(obj, "scale", fallback);
+  return DIGITAL_QUALITIES.find((q) => q === value) ?? fallback;
+}
+
 export function validateDigitalExportSettings(v: unknown, path: string): DigitalExportSettings {
   const d = DEFAULT_PNG_EXPORT_SETTINGS.digital;
   let obj: Record<string, unknown> | null = null;
@@ -886,7 +891,7 @@ export function validateDigitalExportSettings(v: unknown, path: string): Digital
     }
   }
   return {
-    scale: optNumber(obj, "scale", d.scale),
+    scale: optQuality(obj, d.scale),
     canvasMode: optEnum(obj, "canvasMode", KNOWN_CANVAS_MODES, d.canvasMode),
     marginValue: optNumber(obj, "marginValue", d.marginValue),
     fixedWidth: optNumber(obj, "fixedWidth", d.fixedWidth),

@@ -2,7 +2,7 @@ import { describe, it, expect } from "vitest";
 import { TILE_SIZE } from "../domain/constants";
 import type { FieldConfig } from "../fieldConfig";
 import type { ExportMargin } from "../domain/imageExport/exportMargins";
-import type { DigitalExportSettings } from "../store/storeTypes";
+import type { DigitalExportSettings, DigitalQuality } from "../store/storeTypes";
 import { fieldOf } from "./fieldConfigFixtures";
 
 const { computeDigitalExportFit, placeInBox } = await import("../domain/imageExport/exportFit");
@@ -11,7 +11,7 @@ const cfg: FieldConfig = fieldOf("square", { shape: "rect", cols: 10, rows: 10 }
 const zeroMargin: ExportMargin = { left: 0, right: 0, top: 0, bottom: 0 };
 const uniformMargin = (v: number): ExportMargin => ({ left: v, right: v, top: v, bottom: v });
 
-function edgeToEdgeSettings(scale: number): DigitalExportSettings {
+function edgeToEdgeSettings(scale: DigitalQuality): DigitalExportSettings {
   return { scale, canvasMode: "edge_to_edge", marginValue: 0, fixedWidth: 0, fixedHeight: 0 };
 }
 
@@ -40,8 +40,8 @@ describe("computeDigitalExportFit — edge_to_edge", () => {
   });
 
   it("returned scale equals the input scale", () => {
-    const fit = computeDigitalExportFit(cfg, [{ id: 0, x: 0, y: 0 }], uniformMargin(TILE_SIZE / 2), edgeToEdgeSettings(3));
-    expect(fit.scale).toBe(3);
+    const fit = computeDigitalExportFit(cfg, [{ id: 0, x: 0, y: 0 }], uniformMargin(TILE_SIZE / 2), edgeToEdgeSettings(4));
+    expect(fit.scale).toBe(4);
   });
 
   it("x/y offset shifts the maze's own min bound (minus margin) to sit at screen 0", () => {
@@ -120,14 +120,31 @@ describe("computeDigitalExportFit — fixed_size", () => {
     expect(fit.height).toBe(300);
   });
 
+  it("keeps the frame, content placement and overflow the same at every quality, only the raster grows", () => {
+    const nodes = [{ id: 0, x: 0, y: 0 }, { id: 1, x: 1, y: 0 }];
+    const margin = uniformMargin(TILE_SIZE / 2);
+    const fixed = (scale: DigitalQuality): DigitalExportSettings => ({ scale, canvasMode: "fixed_size", marginValue: 0, fixedWidth: 500, fixedHeight: 300 });
+    const base = computeDigitalExportFit(cfg, nodes, margin, fixed(1));
+    for (const q of [2, 4, 8] as const) {
+      const fit = computeDigitalExportFit(cfg, nodes, margin, fixed(q));
+      expect(fit.width).toBe(500 * q);
+      expect(fit.height).toBe(300 * q);
+      expect(fit.x).toBeCloseTo(base.x * q);
+      expect(fit.y).toBeCloseTo(base.y * q);
+      expect(fit.worldX).toBeCloseTo(base.worldX);
+      expect(fit.worldY).toBeCloseTo(base.worldY);
+      expect(fit.overflow).toBe(base.overflow);
+    }
+  });
+
   it("flags overflow when content is bigger than the fixed canvas", () => {
-    const settings: DigitalExportSettings = { scale: 100, canvasMode: "fixed_size", marginValue: 0, fixedWidth: 10, fixedHeight: 10 };
+    const settings: DigitalExportSettings = { scale: 8, canvasMode: "fixed_size", marginValue: 0, fixedWidth: 10, fixedHeight: 10 };
     const fit = computeDigitalExportFit(cfg, [{ id: 0, x: 0, y: 0 }], uniformMargin(TILE_SIZE / 2), settings);
     expect(fit.overflow).toBe(true);
   });
 
   it("does not flag overflow when content fits", () => {
-    const settings: DigitalExportSettings = { scale: 0.1, canvasMode: "fixed_size", marginValue: 0, fixedWidth: 5000, fixedHeight: 5000 };
+    const settings: DigitalExportSettings = { scale: 1, canvasMode: "fixed_size", marginValue: 0, fixedWidth: 5000, fixedHeight: 5000 };
     const fit = computeDigitalExportFit(cfg, [{ id: 0, x: 0, y: 0 }], uniformMargin(TILE_SIZE / 2), settings);
     expect(fit.overflow).toBe(false);
   });

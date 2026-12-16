@@ -37,11 +37,16 @@ export type PrintAnchor = "top_left" | "top_center" | "top_right"
   | "bottom_left" | "bottom_center" | "bottom_right"
   | "origin" | "custom";
 
+/** The digital export's quality choices: output pixels per `TILE_SIZE` world unit (shown as x1, x2, x4, x8). */
+export const DIGITAL_QUALITIES = [1, 2, 4, 8] as const;
+export type DigitalQuality = (typeof DIGITAL_QUALITIES)[number];
+
 export interface DigitalExportSettings {
-  /** Multiplier of `TILE_SIZE` — same world-space unit as `PrintExportSettings.scale`. Kept as a
-   * separate field (not shared) because the two output modes' scale are independent: switching
-   * modes must not silently carry one over into the other. */
-  scale: number;
+  /** The quality (one of `DIGITAL_QUALITIES`): a multiplier of `TILE_SIZE`, the same world-space unit as
+   * `PrintExportSettings.scale`. Kept as a separate field (not shared) because the two output modes' scale
+   * are independent: switching modes must not silently carry one over into the other. In `fixed_size` it only
+   * multiplies the raster (the frame, its content and their placement are the same at every quality). */
+  scale: DigitalQuality;
   canvasMode: PngCanvasMode;
   /** Px (canvasMode=margin_px) or cells (canvasMode=margin_cells) — same field reused for both,
    * since only one of the two modes is ever active at a time. */
@@ -1201,7 +1206,7 @@ export interface ImageExportActions {
   setExportModeSettingsCovered: (covered: boolean) => void;
   setExportTopologyOpen: (open: boolean) => void;
   setPngOutputMode: (mode: PngExportOutputMode) => void;
-  setDigitalScale: (scale: number) => void;
+  setDigitalScale: (scale: DigitalQuality) => void;
   setDigitalCanvasMode: (mode: PngCanvasMode) => void;
   setDigitalMarginValue: (v: number) => void;
   setDigitalFixedSize: (width: number, height: number) => void;

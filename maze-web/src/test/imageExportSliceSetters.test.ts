@@ -231,7 +231,7 @@ describe("png export setters", () => {
   it("writes each digital / print field", () => {
     const st = actions();
     st.setPngOutputMode("print");
-    st.setDigitalScale(3);
+    st.setDigitalScale(2);
     st.setDigitalCanvasMode("fixed");
     st.setDigitalMarginValue(12);
     st.setDigitalFixedSize(800, 600);
@@ -244,7 +244,7 @@ describe("png export setters", () => {
     st.setPrintAnchor("top_left");
     const p = useMazeStore.getState().pngExportSettings;
     expect(p.outputMode).toBe("print");
-    expect(p.digital).toMatchObject({ scale: 3, canvasMode: "fixed", marginValue: 12, fixedWidth: 800, fixedHeight: 600 });
+    expect(p.digital).toMatchObject({ scale: 2, canvasMode: "fixed", marginValue: 12, fixedWidth: 800, fixedHeight: 600 });
     expect(p.print).toMatchObject({ paperSize: "a3", customWidthMm: 100, customHeightMm: 200, orientation: "landscape", marginHMm: 5, marginVMm: 6, scale: 2, scaleAutoFit: false, anchor: "top_left" });
   });
 
