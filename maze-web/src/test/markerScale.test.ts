@@ -1,8 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { getFieldAreaStats, warmCartesianCache } from "../domain/cartesianCache";
 import { areaScaleFactor, buildMarkerScaler, hasCellAreaSpread, NO_MARKER_SCALING } from "../domain/markerScale";
-import { footprintsOfMarkers, footprintsOfVertical } from "../pixi/markerFootprints";
-import type { VerticalConnectionMarker, VerticalConnectionStyle } from "../domain/renderers/types";
+import { footprintsOfMarkers, footprintsOfTeleports, footprintsOfVertical } from "../pixi/markerFootprints";
+import type { TeleportEdge, TeleportLineStyle, VerticalConnectionMarker, VerticalConnectionStyle } from "../domain/renderers/types";
 import { WaypointsRenderer } from "../pixi/renderers/WaypointsRenderer";
 import { Container } from "pixi.js";
 import type { MarkerData } from "../domain/renderers/types";
@@ -72,6 +72,14 @@ describe("buildMarkerScaler", () => {
   });
 });
 
+describe("footprintsOfTeleports", () => {
+  it("carries each end's marker-layout shrink as layoutScale (GitHub issue #1147)", () => {
+    const style = { shape: "circle", size: 10, borderWidth: 1, edgeGapWidth: 1, sizeAdaptation: 0, floorBadge: {} } as unknown as TeleportLineStyle;
+    const edge = { from: [0, 0], to: [10, 0], fromScale: 0.5 } as unknown as TeleportEdge;
+    expect(footprintsOfTeleports([edge], style).map((f) => f.layoutScale)).toEqual([0.5, undefined]);
+  });
+});
+
 describe("footprintsOfVertical", () => {
   const marker = (overrides: Partial<VerticalConnectionMarker>): VerticalConnectionMarker => ({ pos: [1, 2], fromNode: 0, kind: "vertical_passage", filled: true, arrowFilled: true, ...overrides });
   const abstractMarker = (size: number, adaptation: number) => ({ shape: "square" as const, size, sizeAdaptation: adaptation, borderWidth: 2, gapWidth: 3 });
@@ -91,6 +99,11 @@ describe("footprintsOfVertical", () => {
     expect(fps.map((f) => [f.radius, f.adaptation, f.outset, f.outsetScales, f.shape])).toEqual([
       [5, 0.1, 5, true, "square"], [6, 0.2, 5, true, "square"], [7, 0.3, 5, true, "square"],
     ]);
+  });
+
+  it("carries the marker-layout shrink as layoutScale (GitHub issue #1147)", () => {
+    const fps = footprintsOfVertical([marker({ scale: 0.6 }), marker({})], style);
+    expect(fps.map((f) => f.layoutScale)).toEqual([0.6, undefined]);
   });
 
   it("picks each kind's own decorative line; the half line width is the scaling outset", () => {
