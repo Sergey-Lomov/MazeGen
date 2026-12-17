@@ -882,7 +882,7 @@ Both default to `false` (expanded) for a freshly created rule/stage (`newRule`/`
 
 ### renameRule(ruleId, name) / removeRule(ruleId)
 
-- `renameRule`: stores the entered text as a custom `name`; when it exactly matches the current-locale default label for the rule's `kind`, stores `null` instead so an un-renamed rule continues to follow locale changes.
+- `renameRule`: ignores a blank name; otherwise stores the trimmed text as a custom `name`; when it exactly matches the current-locale default label for the rule's `kind`, stores `null` instead so an un-renamed rule continues to follow locale changes.
 - `removeRule`: deletes the rule and all its member check instances — there is no separate flat "active checks" list for them to also be removed from (see "What a rule is" above). Also scrubs `ruleId` from whichever stage's `ruleIds` currently holds it (see "What a stage is" above) — a stage never keeps a stale reference to a deleted rule. Triggered via a `ConfirmModal` in `RulesColumn`, since it's destructive to more than just the rule card.
 
 ### moveRule(ruleId, direction)
@@ -923,7 +923,7 @@ UI behavior while a **rule** is dragged:
 Each stage section in `RulesColumn` has a single header row: drag handle, collapse chevron, stage name (or rename input), then the stage toolbar right-aligned in the same row. The toolbar holds the disabled-toggle switch first, followed by five buttons: add-rule, move up, move down, rename, remove. Stage rule cards below the header are indented and marked by a vertical line on the left.
 
 - `addStage`: appends a new empty stage. Default name `"Stage N"` where N = the stage count at creation time + 1 — not renumbered later if stages are added/removed/reordered afterward (same pattern as a rule's default name); the very first stage ever created instead defaults to `"Waypoints"` (`quality.default_stage_name`).
-- `renameStage`: sets the stage's `name`.
+- `renameStage`: ignores a blank name; otherwise sets the stage's trimmed `name`. The rule and stage rename fields are the shared inline rename (`useInlineRename`, see `side-panel.md`): an empty name is reverted with the hint `quality.empty_rule_name_hint` / `quality.empty_stage_name_hint`.
 - `removeStage`: **cascading delete** — removes the stage and every rule it holds (their `CheckInstance`s go with them, same as `removeRule`). No "non-empty" or "last remaining stage" restriction (see "What a stage is" above) — `RulesColumn` gates this behind a `ConfirmModal`, whose message calls out "and all its rules" specifically when the stage isn't empty (`quality.confirm_remove_stage_with_rules` vs. the plain `quality.confirm_remove_stage`). If the removed stage held the currently-selected rule (detail-panel `selection`), the selection is cleared.
 - `moveStage`: swaps the stage with its neighbor in `state.stages` order (`"up"` = earlier, `"down"` = later) — a plain adjacent swap of the whole stage, `ruleIds` untouched. No-op only at the global boundary (first/last stage); no other restriction — an empty stage, or the sole stage (naturally a no-op, no neighbor to swap with), moves the same way any other stage does.
 - `toggleStageDisabled`: flips the stage's `disabled`. See "What a stage is" above and "Generate pipeline" below for the effect on `buildGenerateConfig`.
