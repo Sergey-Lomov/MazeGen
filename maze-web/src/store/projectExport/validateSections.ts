@@ -14,11 +14,11 @@ import type {
   ProjectFileFloorField,
   ProjectFileQuality,
 } from "./types";
-import { availablePresetKeys, polyhedronNetCount } from "../../domain/fieldOps";
-import { tessellationConfigOf, BOX_DEFAULT_ASPECT, BOX_NET_COMPACT, type BoxMode, type BoxNet, type FieldShape, type PresetFieldShape, type RectAxis, type TessellationKind } from "../../fieldConfig";
+import { availablePresetKeys, polyhedronNetMax } from "../../domain/fieldOps";
+import { tessellationConfigOf, type BoxMode, type BoxNet, type FieldShape, type PresetFieldShape, type RectAxis, type TessellationKind } from "../../fieldConfig";
 import {
   assertObject, assertString, assertNumber, assertBoolean, assertArray,
-  assertStringRecord, assertStringRecordRecord, optEnum, optNumber, assertUniqueIds, validateTeleportDirection, validateVerticalPassageDirection,
+  assertStringRecord, assertStringRecordRecord, optEnum, assertUniqueIds, validateTeleportDirection, validateVerticalPassageDirection,
 } from "../../validation/validatePrimitives";
 
 // ─── Section validators ──────────────────────────────────────────────────────
@@ -63,16 +63,13 @@ export function validateFieldShape(v: unknown, path: string): FieldShape {
     case "octahedron":
     case "icosahedron": {
       // Polyhedra are triangle-tessellation presets.
-      const compactNet = polyhedronNetCount(tessellationConfigOf("tri"), shape);
-      const net = assertSwitch<number>(obj.net, `${path}.net`, compactNet);
-      // The compact layout is always by faces.
-      const mode = net === compactNet ? 1 : assertSwitch<BoxMode>(obj.mode, `${path}.mode`, 1);
-      return { shape, side: assertNumber(obj.side, `${path}.side`), net, mode, aspect: optNumber(obj, "aspect", BOX_DEFAULT_ASPECT) };
+      const net = assertSwitch<number>(obj.net, `${path}.net`, polyhedronNetMax(tessellationConfigOf("tri"), shape));
+      const mode = assertSwitch<BoxMode>(obj.mode, `${path}.mode`, 1);
+      return { shape, side: assertNumber(obj.side, `${path}.side`), net, mode };
     }
     case "box":
-      const net = assertSwitch<BoxNet>(obj.net, `${path}.net`, 2);
-      // The compact layout is always by faces.
-      const mode = net === BOX_NET_COMPACT ? 1 : assertSwitch<BoxMode>(obj.mode, `${path}.mode`, 1);
+      const net = assertSwitch<BoxNet>(obj.net, `${path}.net`, 1);
+      const mode = assertSwitch<BoxMode>(obj.mode, `${path}.mode`, 1);
       return {
         shape,
         width: assertNumber(obj.width, `${path}.width`),
@@ -80,7 +77,6 @@ export function validateFieldShape(v: unknown, path: string): FieldShape {
         depth: assertNumber(obj.depth, `${path}.depth`),
         net,
         mode,
-        aspect: optNumber(obj, "aspect", BOX_DEFAULT_ASPECT),
       };
     case "custom":
       return {

@@ -5,6 +5,11 @@ export function isLocalImageUrl(url: string): boolean {
   return /^(blob:|data:|file:)/i.test(url.trim());
 }
 
+/** Whether the URL embeds the picture itself (a file picked from the device is stored this way, GitHub issue #1136). */
+export function isDataImageUrl(url: string): boolean {
+  return /^data:/i.test(url.trim());
+}
+
 export type ImageLoadStatus = "loading" | "ready" | "failed";
 
 interface Entry {

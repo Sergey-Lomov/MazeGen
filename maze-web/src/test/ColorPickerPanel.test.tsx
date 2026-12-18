@@ -5,7 +5,7 @@ import { ColorPickerPanel } from "../components/ColorPickerPanel";
 import { useMazeStore } from "../store/mazeStore";
 import { baseStoreState } from "./storeTestHelpers";
 import { PC } from "../pixi/selectors/projectColorsSelector";
-import { DEFAULT_SHARED_STYLE_SOURCE, DEFAULT_VERTICAL_SETTINGS, DEFAULT_VERTICAL_DECORATIVE_SETTINGS, DEFAULT_VERTICAL_SHARED_STYLE, DEFAULT_MARKER_INDEX_SETTINGS, DEFAULT_FLOOR_LABEL_SETTINGS } from "../store/slices/imageExportSlice";
+import { DEFAULT_SHARED_STYLE_SOURCE, DEFAULT_VERTICAL_SETTINGS, DEFAULT_VERTICAL_DECORATIVE_SETTINGS, DEFAULT_VERTICAL_SHARED_STYLE, DEFAULT_MARKER_INDEX_SETTINGS, DEFAULT_NAVIGATION_SETTINGS, DEFAULT_FLOOR_LABEL_SETTINGS } from "../store/slices/imageExportSlice";
 import { DEFAULT_VECTOR_BY_WALLS_LINKS } from "../store/slices/parameterLinksDefaults";
 import type { VectorByWallsSettings } from "../store/storeTypes";
 import { bridgeSplitNodes, bridgeSplitEdges } from "./splitTopologyFixtures";
@@ -57,6 +57,7 @@ function baseWallsSettings(overrides: Partial<VectorByWallsSettings> = {}): Vect
     verticalDecorativeArrowSize: 0.75,
     splitNodeColors: [], splitSpecialShapes: false,
     markerIndex: DEFAULT_MARKER_INDEX_SETTINGS,
+    navigation: DEFAULT_NAVIGATION_SETTINGS,
     floorLabel: DEFAULT_FLOOR_LABEL_SETTINGS,
     ...DEFAULT_SHARED_STYLE_SOURCE,
     links: DEFAULT_VECTOR_BY_WALLS_LINKS,

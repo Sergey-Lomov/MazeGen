@@ -1,4 +1,4 @@
-import { BOX_DEFAULT_ASPECT, BOX_NET_COMPACT, type FieldConfig, type PolyhedronShapeName, type SwitchedFieldShape } from "../fieldConfig";
+import { type FieldConfig, type PolyhedronShapeName } from "../fieldConfig";
 import { getFieldCapabilities, getFieldPreset, type FieldCapabilities, type FieldOpError } from "../wasm/mazeService";
 
 type TessellationConfig = FieldConfig["tessellation"];
@@ -36,15 +36,9 @@ export function presetParams(tessellation: TessellationConfig, key: string): { n
   return fieldCapabilities(tessellation).presets.find((preset) => preset.key === key)?.params ?? [];
 }
 
-/// Number of unfolded nets of a polyhedron preset — core publishes it as the `net` switch's max, the
-/// index of the compact print layout that follows them.
-export function polyhedronNetCount(tessellation: TessellationConfig, shape: PolyhedronShapeName): number {
+/// Largest `net` switch value of a polyhedron preset, as core publishes it (the nets are numbered from 0).
+export function polyhedronNetMax(tessellation: TessellationConfig, shape: PolyhedronShapeName): number {
   return presetParams(tessellation, shape).find((param) => param.name === "net")?.max ?? 0;
-}
-
-/// The `net` value of the compact print layout (always by faces) of a topology preset.
-export function compactNetOf(tessellation: TessellationConfig, shape: SwitchedFieldShape): number {
-  return shape.shape === "box" ? BOX_NET_COMPACT : polyhedronNetCount(tessellation, shape.shape);
 }
 
 const faceCounts = new Map<string, number>();
@@ -54,7 +48,7 @@ export function polyhedronFaceCount(tessellation: TessellationConfig, shape: Pol
   const key = `${JSON.stringify(tessellation)}|${shape}`;
   let count = faceCounts.get(key);
   if (count === undefined) {
-    count = getFieldPreset(tessellation, shape, { side: 1, net: 0, mode: 1, aspect: BOX_DEFAULT_ASPECT }).length;
+    count = getFieldPreset(tessellation, shape, { side: 1, net: 0, mode: 1 }).length;
     faceCounts.set(key, count);
   }
   return count;

@@ -1,5 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { useMazeStore } from "../store/mazeStore";
+import { getTopologyInfo } from "../wasm/mazeService";
 import { initialTopologyState } from "../store/slices/topologySlice";
 import { resetNotifications, useNotificationStore } from "../notifications/notificationStore";
 import { TOPOLOGY_FOLDS_INACTIVE } from "../store/topologySync";
@@ -18,7 +19,7 @@ vi.mock("../wasm/mazeService", async (importActual) => {
     getFieldCapabilities: actual.getFieldCapabilities,
     translateFieldCells: actual.translateFieldCells,
     reflectFieldCells: actual.reflectFieldCells,
-    getTopologyInfo: actual.getTopologyInfo,
+    getTopologyInfo: vi.fn(actual.getTopologyInfo),
     editTopology: actual.editTopology,
     TopologyError: actual.TopologyError,
     getTessellationShapes: vi.fn((config: Parameters<typeof fakeTessellationShapes>[0]) => fakeTessellationShapes(config)),
@@ -385,3 +386,22 @@ describe("topology editor store (GitHub issue #839)", () => {
     expect(get().topologyFlagged).toEqual([]);
   });
 });
+
+describe("floorTopologyInfo memo", () => {
+  it("answers the field before an edit and the one after it from memory, and forgets the oldest of three", () => {
+    const calls = vi.mocked(getTopologyInfo);
+    const stateOf = () => ({ ...get(), tessellationParams: { ...get().tessellationParams } });
+    const [a, b, c] = [stateOf(), stateOf(), stateOf()];
+    calls.mockClear();
+    for (const state of [a, b, a, b, a, b]) floorTopologyInfo(state, TEST_FLOOR_ID);
+    expect(calls).toHaveBeenCalledTimes(2);
+    floorTopologyInfo(c, TEST_FLOOR_ID);
+    expect(calls).toHaveBeenCalledTimes(3);
+    // `b` was the newer of the first two, so `a` is the one forgotten.
+    floorTopologyInfo(b, TEST_FLOOR_ID);
+    expect(calls).toHaveBeenCalledTimes(3);
+    floorTopologyInfo(a, TEST_FLOOR_ID);
+    expect(calls).toHaveBeenCalledTimes(4);
+  });
+});
+

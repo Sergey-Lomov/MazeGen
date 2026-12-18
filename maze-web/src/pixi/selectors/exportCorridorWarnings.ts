@@ -6,6 +6,7 @@ import { isMarkerDrawn, withMarkerVisibility } from "../../domain/selectors/maze
 import { pointToSegmentDistance } from "../../domain/renderers/teleportGeometryUtils";
 import { pointInPolygon } from "../../domain/tessellationGeometry";
 import { buildCorridorContourInstances, contourToPolyline } from "../imageExport/vectorByCorridorsContour";
+import type { TeleportEdge } from "../../domain/renderers/types";
 import type { ExportWarning } from "./exportWarnings";
 
 export function corridorCellId(point: { x: number; y: number }): string {
@@ -24,6 +25,34 @@ export function pointToContourDistance(point: { x: number; y: number }, contour:
     closest = Math.min(closest, pointToSegmentDistance([point.x, point.y], [from.x, from.y], [to.x, to.y]));
   }
   return closest;
+}
+
+/** `teleport_marker_overlaps_one_way` (GitHub issue #1154): on a square tessellation a teleport endpoint
+ *  sits in a cell that also holds a one-way corridor segment, so the marker hides about half of it. */
+export function computeTeleportMarkerOverlapsOneWayWarning(
+  corridorSegments: ReturnType<typeof buildCorridorSegments>,
+  teleportEdges: TeleportEdge[],
+  cfg: FieldConfig,
+): ExportWarning | null {
+  if (cfg.tessellation.kind !== "square") return null;
+  const teleportNodes = new Set<number>();
+  for (const edge of teleportEdges) {
+    if (edge.fromNode !== undefined) teleportNodes.add(edge.fromNode);
+    if (edge.toNode !== undefined) teleportNodes.add(edge.toNode);
+  }
+  if (teleportNodes.size === 0) return null;
+  const nodes = new Set<number>();
+  const edgePairs: [number, number][] = [];
+  for (const segment of corridorSegments) {
+    if (!segment.oneWayDir) continue;
+    if (!teleportNodes.has(segment.fromNode) && !teleportNodes.has(segment.toNode)) continue;
+    nodes.add(segment.fromNode);
+    nodes.add(segment.toNode);
+    edgePairs.push([segment.fromNode, segment.toNode]);
+  }
+  return nodes.size > 0
+    ? { id: "teleport_marker_overlaps_one_way", key: "teleport_marker_overlaps_one_way", nodes: Array.from(nodes), edges: edgePairs }
+    : null;
 }
 
 /** A start/finish marker's corridor-colored widen patch reaches a different corridor. The check

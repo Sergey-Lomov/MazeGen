@@ -3,7 +3,7 @@ import { useMazeStore } from "../store/mazeStore";
 import { defaultCompositionState, compositionTransientUi } from "../store/slices/compositionSlice";
 import { parseAndValidate, serializeProject } from "../store/projectExport";
 import { Container, Graphics } from "pixi.js";
-import { ELEMENT_TYPES, TEXT_TYPE, compositionShowsMaze, floorPictureShown } from "../composition/elementTypes";
+import { ELEMENT_TYPES, TEXT_TYPE } from "../composition/elementTypes";
 import { CompositionLayer } from "../pixi/imageExport/CompositionLayer";
 import { makeState } from "./projectExportKit";
 import { MAZE_AREA_TYPE_ID } from "../composition/mazeAreaData";
@@ -13,7 +13,6 @@ import { panelEntry } from "./panelKit";
 const store = () => useMazeStore.getState();
 const elements = () => store().compositions.find((c) => c.id === store().activeCompositionId)!.elements;
 const PLACEHOLDER = TEXT_TYPE.id;
-const MAZE_TYPE_ID = "test_maze";
 const noMargin = () => ({ left: 0, right: 0, top: 0, bottom: 0 });
 
 // The real display needs an installed MSDF font; the layer's ordering is what is under test here.
@@ -209,8 +208,14 @@ describe("composition layer on the main canvas", () => {
     expect(colorsOf(parent)).toHaveLength(1);
     useMazeStore.setState({ openCard: "compositions" });
     expect(colorsOf(parent)).toHaveLength(1);
+    // With another card open the displays wait hidden, and come back as they were (GitHub issue #1130).
+    const [root] = parent.children;
+    const display = root.children[0];
     useMazeStore.setState({ openCard: "post_edit" });
-    expect(colorsOf(parent)).toEqual([]);
+    expect(root.visible).toBe(false);
+    useMazeStore.setState({ openCard: "image_export" });
+    expect(root.visible).toBe(true);
+    expect(root.children[0]).toBe(display);
     layer.destroy();
   });
 
@@ -227,31 +232,6 @@ describe("composition layer on the main canvas", () => {
     const ids = ELEMENT_TYPES.map((t) => t.id);
     expect(new Set(ids).size).toBe(ids.length);
     for (const id of ids) expect(COMPOSITION_ELEMENT_DISPLAYS[id]).toBeTypeOf("function");
-  });
-});
-
-describe("maze picture on the composition canvas", () => {
-  it("is shown only with a visible element of a maze-rendering type", () => {
-    const element = (type: string, visible = true) => ({ id: "e", type, name: "E", visible, locked: false, rotation: 0, data: {} });
-    const stateWith = (...elements: ReturnType<typeof element>[]) => ({
-      compositions: [{ id: "c", name: "C", elements }],
-      activeCompositionId: "c",
-    });
-    expect(compositionShowsMaze(stateWith())).toBe(false);
-    expect(compositionShowsMaze(stateWith(element(PLACEHOLDER)))).toBe(false);
-    expect(compositionShowsMaze(stateWith(element(MAZE_TYPE_ID)))).toBe(false);
-    const mazeType = { ...TEXT_TYPE, id: MAZE_TYPE_ID, rendersMaze: true };
-    const resolve = (id: string) => (id === MAZE_TYPE_ID ? mazeType : null);
-    expect(compositionShowsMaze(stateWith(element(MAZE_TYPE_ID)), resolve)).toBe(true);
-    expect(compositionShowsMaze(stateWith(element(MAZE_TYPE_ID, false)), resolve)).toBe(false);
-  });
-});
-
-describe("floor picture outside the export feature", () => {
-  it("is always shown with another card open, and in export only while the composition shows it", () => {
-    const composition = { compositions: [{ id: "c", name: "C", elements: [] }], activeCompositionId: "c" };
-    expect(floorPictureShown({ ...composition, openCard: "generation" })).toBe(true);
-    expect(floorPictureShown({ ...composition, openCard: "image_export" })).toBe(false);
   });
 });
 

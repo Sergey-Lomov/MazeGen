@@ -3,7 +3,7 @@ import type { PrintFieldSizingInput } from "../store/imageExportTypes";
 import { getFieldPrintSizing } from "../wasm/mazeService";
 import { PAPER_SIZES_MM } from "../domain/imageExport/paperSizes";
 import { printEnteredFromMeasure, printMeasureFromEntered, printMeasureToCellSideMm } from "../domain/imageExport/printFit";
-import { compactNetOf } from "../domain/fieldOps";
+import { compactPrintFieldConfig, isCompactSizable } from "./compactSizing";
 import { displayTransform } from "../domain/tessellationGeometry";
 import { TESSELLATION_UI, type PrintSizeMode } from "../domain/geometry/tessellationUi";
 
@@ -91,7 +91,9 @@ function computePrintFieldConfig(
   if (usableWidthMm <= 0 || usableHeightMm <= 0) return null;
 
   const cellSideMm = printMeasureToCellSideMm(current, input.cellSizeMm);
-  const { shape: preset, ...params } = packedForSheet(current, usableWidthMm, usableHeightMm).shape;
+  // The faces are arranged by the Compact composition button, so the size is the largest whose packed faces fit (GitHub issue #1122).
+  if (input.autoCompaction && isCompactSizable(current)) return compactPrintFieldConfig(current, usableWidthMm, usableHeightMm, cellSideMm);
+  const { shape: preset, ...params } = current.shape;
   // The whole search (the shape's family, a cylinder's or torus's closing up) runs in core.
   const t = displayTransform(current);
   const sized = getFieldPrintSizing({
@@ -116,13 +118,4 @@ function computePrintFieldConfig(
     usableHeightMm,
     limit: sized.limit ?? null,
   };
-}
-
-/** A box in the compact layout is packed for the shape of the printable area (a portrait sheet
- * wants the faces stacked, a landscape one side by side); other fields are returned as they are. */
-function packedForSheet(current: PredefinedFieldConfig, usableWidthMm: number, usableHeightMm: number): PredefinedFieldConfig {
-  const { shape } = current;
-  if (!isSwitchedShape(shape) || shape.net !== compactNetOf(current.tessellation, shape)) return current;
-  const aspect = Math.min(1000, Math.max(1, Math.round(usableWidthMm / usableHeightMm * 100)));
-  return { ...current, shape: { ...shape, aspect } };
 }

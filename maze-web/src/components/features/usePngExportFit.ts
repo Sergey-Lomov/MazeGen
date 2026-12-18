@@ -1,8 +1,11 @@
 import { useMemo } from "react";
+import { useSettledValue } from "../useSettledValue";
 import { Container } from "pixi.js";
 import { useMazeStore } from "../../store/mazeStore";
+import { useMazeStoreHeldWhileConnectorDrag } from "./useHeldWhileConnectorDrag";
 import { selectFloorScopedMaze } from "../../domain/selectors/mazeSelectors";
 import { computeDigitalExportFit } from "../../domain/imageExport/exportFit";
+import { deviceMaxTextureSize, textureLimitExcess, type TextureLimitExcess } from "../../domain/imageExport/textureLimit";
 import { computePrintExportFit, printCellMeasureMm, DPI_BY_DENSITY } from "../../domain/imageExport/printFit";
 import { useTessellationCellTypes } from "../dialogs/useTessellationCellTypes";
 import { hasTooSmallSide, measureTessellationCellTypes } from "../../pixi/printCellSizes";
@@ -11,6 +14,9 @@ import { NO_MARGIN, resolveCutPlan, resolveExportContent } from "../../pixi/imag
 import { compositionBounds } from "../../pixi/imageExport/compositionBounds";
 import { resolveEffectiveEndpoints } from "../../pixi/imageExport/VectorByWallsRenderer";
 import { createModeRenderer } from "../../pixi/imageExport/modeRendererFactory";
+import { inputMemo } from "../../pixi/selectors/trackedMemo";
+
+const MARGIN_SETTLE_MS = 250;
 
 /** How the active floor's image fits the PNG output (GitHub issue #1121: shared by the export settings panels, which show the
  *  result, and the Export card, which warns about it). */
@@ -33,8 +39,8 @@ export function usePngExportFit() {
   // can't affect this panel's margin/fit computation below, so subscribing to both unconditionally
   // would re-render this panel on every edit to a render mode's settings the user isn't even
   // exporting with right now.
-  const vectorByWallsSettings = useMazeStore((s) => (activeRenderMode === "vector_by_walls" ? s.vectorByWallsSettings : null));
-  const vectorByCorridorsSettings = useMazeStore((s) => (activeRenderMode === "vector_by_corridors" ? s.vectorByCorridorsSettings : null));
+  const vectorByWallsSettings = useMazeStoreHeldWhileConnectorDrag((s) => (activeRenderMode === "vector_by_walls" ? s.vectorByWallsSettings : null));
+  const vectorByCorridorsSettings = useMazeStoreHeldWhileConnectorDrag((s) => (activeRenderMode === "vector_by_corridors" ? s.vectorByCorridorsSettings : null));
 
   const { start: effStart, finish: effFinish } = useMemo(
     () => resolveEffectiveEndpoints({ nodes, start: rawStart, finish: rawFinish, postEditMeta, postEditDraftSplitPoints }),
@@ -46,17 +52,25 @@ export function usePngExportFit() {
   // same method `PngExporter`'s actual export pass uses) instead of a settings-derived
   // approximation of it. Construct/render/measure/destroy is pure bounds math (no GPU/canvas
   // work — nothing is ever drawn to a screen or texture here).
+  // The panel and the Export card each use this hook, and the measure is a whole render pass: the last result is shared between
+  // them, so one settings edit measures once (GitHub issue #1140).
+  // The measure is a whole render pass, so it follows the settings once they rest: dragging a slider measures the value it
+  // stops on, not every value on the way (GitHub issue #1140).
+  const measuredWallsSettings = useSettledValue(vectorByWallsSettings, MARGIN_SETTLE_MS);
+  const measuredCorridorsSettings = useSettledValue(vectorByCorridorsSettings, MARGIN_SETTLE_MS);
   const margin = useMemo(() => {
     if (!activeRenderMode || nodes.length === 0) return { left: 0, right: 0, top: 0, bottom: 0 };
-    const container = new Container();
-    const renderer = createModeRenderer(activeRenderMode, container);
-    try {
-      return renderer.getRequiredExportMargin();
-    } finally {
-      renderer.destroy();
-      container.destroy();
-    }
-  }, [activeRenderMode, vectorByWallsSettings, vectorByCorridorsSettings, cfg, nodes, edges, effStart, effFinish]);
+    return inputMemo("pngExportMargin", [activeRenderMode, measuredWallsSettings, measuredCorridorsSettings, cfg, nodes, edges, effStart, effFinish], () => {
+      const container = new Container();
+      const renderer = createModeRenderer(activeRenderMode, container);
+      try {
+        return renderer.getRequiredExportMargin();
+      } finally {
+        renderer.destroy();
+        container.destroy();
+      }
+    });
+  }, [activeRenderMode, measuredWallsSettings, measuredCorridorsSettings, cfg, nodes, edges, effStart, effFinish]);
 
   const topology = useMazeStore((s) => s.floorTopology[s.activeFloorId]);
   const cuts = useMazeStore((s) => s.pngExportSettings.cuts);
@@ -96,6 +110,26 @@ export function usePngExportFit() {
   );
 
   return { floorNodes, cfg, fitMargin, basis, digitalFit, printFit };
+}
+
+/** The output image against the device's texture limit (GitHub issue #1150): digital's canvas or print's sheet, whichever output mode is on.
+ *  Null when it fits or there is nothing to export. */
+export function pngTextureLimitExcess(
+  outputMode: "digital" | "print",
+  digitalFit: { width: number; height: number } | null,
+  printFit: { sheetWidthPx: number; sheetHeightPx: number } | null,
+): TextureLimitExcess | null {
+  const size = outputMode === "print"
+    ? (printFit ? { width: printFit.sheetWidthPx, height: printFit.sheetHeightPx } : null)
+    : (digitalFit ? { width: digitalFit.width, height: digitalFit.height } : null);
+  return size ? textureLimitExcess(size.width, size.height, deviceMaxTextureSize()) : null;
+}
+
+/** `pngTextureLimitExcess` of the current output mode and fit, without the rest of the Export card's warnings. */
+export function usePngTextureLimitExcess(): TextureLimitExcess | null {
+  const outputMode = useMazeStore((s) => s.pngExportSettings.outputMode);
+  const { digitalFit, printFit } = usePngExportFit();
+  return useMemo(() => pngTextureLimitExcess(outputMode, digitalFit, printFit), [outputMode, digitalFit, printFit]);
 }
 
 /** The sizes of the printed cells of every cell type, for the print scale in the PNG settings. */

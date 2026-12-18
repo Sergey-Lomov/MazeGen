@@ -24,12 +24,22 @@ function panelFocus(arrows: SeamArrowData["arrows"], hover: MazeState["topologyH
   return { arrow, pair: pair < 0 ? null : pair };
 }
 
+/// How long the cells of the field must stay unedited before the seam arrows are laid again.
+const SETTLE_MS = 150;
+
 /// Calls `render` with the current arrows now and after every change of what they are drawn from. The
 /// geometry cache is rewarmed by a store subscriber of its own (`topologySync`); drawing after the
 /// current notification has reached every subscriber reads the warmed snapshot. Returns the unsubscribe.
 export function watchSeamArrows(render: (data: SeamArrowData) => void): () => void {
   let pending = false;
+  let settle: ReturnType<typeof setTimeout> | null = null;
+  const clearSettle = (): void => {
+    if (settle === null) return;
+    clearTimeout(settle);
+    settle = null;
+  };
   const schedule = (): void => {
+    clearSettle();
     if (pending) return;
     pending = true;
     queueMicrotask(() => {
@@ -45,12 +55,27 @@ export function watchSeamArrows(render: (data: SeamArrowData) => void): () => vo
       || state.floorTopology !== prev.floorTopology
       || state.topologyHover !== prev.topologyHover
       || state.seamHover !== prev.seamHover
-      || field?.fieldConfig !== prevField?.fieldConfig
-      || field?.fieldPoints !== prevField?.fieldPoints
+      // A new tessellation, orientation or smoothing replaces the whole field: the arrows of the old one must not stay up.
+      || state.tessellationKind !== prev.tessellationKind
+      || state.tessellationParams !== prev.tessellationParams
+      || state.hexOrientation !== prev.hexOrientation
+      || state.triOrientation !== prev.triOrientation
+      || state.smoothPrimitives !== prev.smoothPrimitives
     ) schedule();
+    else if (field?.fieldConfig !== prevField?.fieldConfig || field?.fieldPoints !== prevField?.fieldPoints) {
+      // Cell edits come in strokes: the arrows are laid once, when the edits have stopped for a moment.
+      clearSettle();
+      settle = setTimeout(() => {
+        settle = null;
+        schedule();
+      }, SETTLE_MS);
+    }
   });
   schedule();
-  return unsubscribe;
+  return () => {
+    clearSettle();
+    unsubscribe();
+  };
 }
 
 /// The seam layer of a feature-renderer: draws the arrows into `container` and keeps them current. `onData`

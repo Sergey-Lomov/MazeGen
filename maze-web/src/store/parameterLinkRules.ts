@@ -1,5 +1,6 @@
 import type { ParamActivityContext, ParamActivitySettings } from "./parameterLinksActivity";
 import type { LinkMode } from "./parameterLinkSchema";
+import { isMinimalIndexing } from "../domain/navigationOptions";
 
 /** The activity rules of the linkable parameters (GitHub issue #927): when a field's control is shown in
  *  the settings panel, given the maze-derived flags and the panel's toggle/enum settings (GitHub issue
@@ -19,6 +20,13 @@ const oneWayPatternIs = (pattern: string): ActivityRule => (_, s) => (s.oneWayPa
 /** The start/finish external passage draws a pointer of `pattern`. */
 const openingPatternIs = (kind: "startOpening" | "finishOpening", pattern: string): ActivityRule => (_, s) =>
   (s[kind]?.mode === "pointer" || s[kind]?.mode === "both") && (s[kind]?.pattern ?? "triangle") === pattern;
+
+/** The navigation markers (GitHub issue #1137) draw a color or symbol marking instead of a caption (needs minimal indexing). */
+const navigationShapeMarking = (n: ParamActivitySettings["navigation"]): boolean =>
+  n !== undefined && isMinimalIndexing(n) && (n.marking === "color" || n.marking === "symbol");
+/** The text marking's plate is drawn (`backgroundShape` is not `none`). */
+const navigationPlate = (n: ParamActivitySettings["navigation"]): boolean => navigationOn(n) && !navigationShapeMarking(n) && n?.backgroundShape !== "none";
+const navigationOn = (n: ParamActivitySettings["navigation"]): boolean => n !== undefined && n.mode !== "none";
 
 export const R = {
   /** Size adaptation is offered only on fields whose cells differ in area (GitHub issue #819). */
@@ -71,6 +79,29 @@ export const R = {
   elevatorBadgesOn: (_, s) => s.elevatorBadges?.enabled !== false,
   markerIndexSource: (c) => c.hasMarkerIndexSource,
   markerIndexOn: (_, s) => s.markerIndex?.enabled !== false,
+  /** Navigation markers (GitHub issue #1137): the mode switch gates the whole section. */
+  navigationOn: (_, s) => navigationOn(s.navigation),
+  navigationPlate: (_, s) => navigationPlate(s.navigation),
+  navigationPlateRounded: (_, s) => navigationPlate(s.navigation) && s.navigation?.backgroundShape !== "capsule",
+  navigationPlateSlanted: (_, s) => navigationPlate(s.navigation) && s.navigation?.backgroundShape === "parallelogram",
+  /** The gap ring frames a plate and every shape. */
+  navigationGap: (_, s) => navigationPlate(s.navigation) || (navigationOn(s.navigation) && navigationShapeMarking(s.navigation)),
+  /** The border frames a plate and a symbol; a color marking has none, every shape carries its own color. */
+  navigationBorder: (_, s) => navigationPlate(s.navigation) || (navigationOn(s.navigation) && navigationShapeMarking(s.navigation) && s.navigation?.marking === "symbol"),
+  navigationText: (_, s) => navigationOn(s.navigation) && !navigationShapeMarking(s.navigation),
+  navigationNodeOffset: (_, s) => s.navigation?.mode === "node" && s.navigation.positioning !== "center",
+  navigationEdgeOffset: (_, s) => s.navigation?.mode === "edge" && s.navigation.positioning !== "center",
+  /** Node mode only: coverage and indexing are node settings. */
+  navigationNode: (_, s) => s.navigation?.mode === "node",
+  /** Edge mode only: the unique-markers switch. */
+  navigationEdge: (_, s) => s.navigation?.mode === "edge",
+  navigationShapeMarking: (_, s) => navigationOn(s.navigation) && navigationShapeMarking(s.navigation),
+  navigationColorMarking: (_, s) => navigationOn(s.navigation) && navigationShapeMarking(s.navigation) && s.navigation?.marking === "color",
+  navigationSymbolMarking: (_, s) => navigationOn(s.navigation) && navigationShapeMarking(s.navigation) && s.navigation?.marking === "symbol",
+  /** The manual palette (GitHub issue #1139) shows a slot per color / shape; the base color row is shown unless the manual colors replace it. */
+  navigationManualColors: (_, s) => navigationOn(s.navigation) && navigationShapeMarking(s.navigation) && s.navigation?.marking === "color" && s.navigation?.paletteMode === "manual",
+  navigationManualShapes: (_, s) => navigationOn(s.navigation) && navigationShapeMarking(s.navigation) && s.navigation?.marking === "symbol" && s.navigation?.shapeLayout === "manual",
+  navigationBaseColor: (_, s) => navigationOn(s.navigation) && navigationShapeMarking(s.navigation) && !(s.navigation?.marking === "color" && s.navigation?.paletteMode === "manual"),
   multipleFloors: (c) => c.hasMultipleFloors,
   floorLabelOn: (_, s) => s.floorLabel?.enabled !== false,
   floorLabelIndexMode: (_, s) => s.floorLabel?.labelMode === "index",

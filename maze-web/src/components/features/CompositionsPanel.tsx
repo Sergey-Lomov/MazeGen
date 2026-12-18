@@ -11,6 +11,7 @@ import { Button } from "../Button";
 import { Stack } from "../Layout";
 import { ListCell, ListCellAction } from "../ListCell";
 import { EditIconButton } from "../EditIconButton";
+import { InlineRenameInput, useInlineRename } from "../InlineRenameInput";
 import { ui, radius, typography, spacing } from "../../styles/theme";
 import { sharedStyles } from "../../styles/shared";
 import * as m from "~/paraglide/messages";
@@ -23,6 +24,7 @@ export function CompositionsPanel() {
   const add = useMazeStore((s) => s.addComposition);
   const remove = useMazeStore((s) => s.removeComposition);
   const rename = useMazeStore((s) => s.renameComposition);
+  const inlineRename = useInlineRename({ onCommit: rename, emptyMessage: () => m["composition.empty_name_hint"]() });
   const move = useMazeStore((s) => s.moveComposition);
   const duplicate = useMazeStore((s) => s.duplicateComposition);
   const resetCompositions = useMazeStore((s) => s.resetCompositions);
@@ -30,16 +32,10 @@ export function CompositionsPanel() {
   const imageVersion = useSyncExternalStore(subscribeImageStatus, imageStatusVersion);
   const warningCounts = useMazeStore(useShallow((s) => s.compositions.map((c) => c.elements.filter((e) => elementProblem(e, s) !== null).length)));
   void imageVersion;
-  const [renamingId, setRenamingId] = useState<string | null>(null);
-  const [draft, setDraft] = useState("");
   const [pendingRemoveId, setPendingRemoveId] = useState<string | null>(null);
   const [pendingReset, setPendingReset] = useState(false);
 
   const pendingRemove = compositions.find((c) => c.id === pendingRemoveId);
-  const commitRename = () => {
-    if (renamingId) rename(renamingId, draft);
-    setRenamingId(null);
-  };
 
   return (
     <>
@@ -56,27 +52,10 @@ export function CompositionsPanel() {
             current={composition.id === activeId}
             actionsPlacement="title"
             truncateTitle
-            title={renamingId === composition.id ? (
-              <input
-                style={styles.titleInput}
-                name="composition-name"
-                value={draft}
-                autoFocus
-                onClick={(e) => e.stopPropagation()}
-                onChange={(e) => setDraft(e.target.value)}
-                onBlur={commitRename}
-                onKeyDown={(e) => {
-                  if (e.key === "Enter") commitRename();
-                  if (e.key === "Escape") {
-                    // The panel must stay open: Escape only cancels the rename.
-                    e.preventDefault();
-                    e.stopPropagation();
-                    setRenamingId(null);
-                  }
-                }}
-              />
+            title={inlineRename.isRenaming(composition.id) ? (
+              <InlineRenameInput rename={inlineRename} id={composition.id} name="composition-name" style={styles.titleInput} />
             ) : (
-              <span>{composition.name}</span>
+              <span ref={inlineRename.anchorFor(composition.id)}>{composition.name}</span>
             )}
             titleAddon={warningCounts[index] > 0 ? <WarningIcon title={m["composition.list_warnings_count"]({ count: warningCounts[index] })} /> : undefined}
             details={<span style={styles.summary}>{m["composition.list_elements_count"]({ count: composition.elements.length })}</span>}
@@ -93,8 +72,7 @@ export function CompositionsPanel() {
                  
                   onClick={(e) => {
                     e.stopPropagation();
-                    setDraft(composition.name);
-                    setRenamingId(composition.id);
+                    inlineRename.start(composition.id, composition.name);
                   }}
                 />
                 <ListCellAction
@@ -114,6 +92,7 @@ export function CompositionsPanel() {
         <Button variant="primary" layoutStyle={styles.fullWidth} onClick={add}>{m["composition.add_composition"]()}</Button>
         <Button variant="secondary" layoutStyle={styles.fullWidth} onClick={() => setPendingReset(true)}>{m["composition.reset_compositions"]()}</Button>
       </Stack>
+      {inlineRename.hint}
     </SidePanel>
       {pendingReset && (
         <ConfirmModal

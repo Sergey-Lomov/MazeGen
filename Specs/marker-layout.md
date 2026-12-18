@@ -27,6 +27,7 @@ shown in each panel's "Shared style" section, sub-section "Marker merging" (`Mar
   inside a holder `Container` scaled about the marker position), teleport point border/gap
   (`TeleportEdge.fromScale`/`toScale`). Scaled radii feed the corridor widen patches and the
   `teleport_waypoint_overlap` warning. Marker index plates shrink with their marker too (`MarkerIndexLabel.scale`: plate size, offset, border, gap, corner radius and text).
+Navigation labels (GitHub issue #1137, `navigation-markers.md`) read the laid-out host markers of their node (`laidOutHostMarkers`) to move clear of them.
 The gap between neighboring markers is fixed (`MARKER_LAYOUT_SPACING` = 2 px) — not a setting.
 
 ## Arrangements (`computeLayoutOffsets`)
@@ -74,6 +75,8 @@ vertical styles; the laid-out copies feed the renderers and the teleport-connect
 `teleport_waypoint_overlap` measures overlap on the laid-out positions, so a start/finish stacked on a
 teleport point only warns when the layout could not separate them. Vertical markers are not inputs of
 that warning and take no slot there.
+
+The teleport connector warnings (`teleport_connector_crosses_marker`, `teleport_connector_endpoint_detached`, `teleport_connector_too_short_for_arrow`; GitHub issue #1147) measure a marker shrunk by the layout at its drawn size: `MarkerFootprint.layoutScale` (from `VerticalConnectionMarker.scale` and `TeleportEdge.fromScale`/`toScale`, set by `footprintsOfVertical`/`footprintsOfTeleports`) multiplies the whole footprint radius, border and gap included. The marker scaler ignores it.
 
 ## Size adaptation (#819)
 

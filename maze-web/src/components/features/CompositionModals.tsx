@@ -7,6 +7,7 @@ import * as m from "~/paraglide/messages";
 export function AutoCompositionsInfoModal({ onClose }: { onClose: () => void }) {
   return (
     <Modal title={m["composition.auto_label"]()} onClose={onClose}>
+      <div style={styles.desc}>{m["composition.auto_info_p0"]()}</div>
       <div style={styles.desc}>{m["composition.auto_info_p1"]()}</div>
       <div style={styles.desc}>{m["composition.auto_info_p2"]()}</div>
       <div style={styles.desc}>{m["composition.auto_info_p3"]()}</div>

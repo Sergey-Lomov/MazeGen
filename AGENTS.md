@@ -12,6 +12,7 @@ A **maze editor and generator** with a Rust core (`maze-core`). Cargo workspace;
 ## Collaboration
 
 - Ask clarifying questions before writing code if the task is ambiguous or underspecified.
+- Before writing a new component, helper or pattern, search for an existing analogue (similar list, row, dialog, hook) and reuse it; name what you reused. Nested `CLAUDE.md` files hold reuse catalogs for their folders (e.g. `maze-web/src/components/CLAUDE.md`).
 
 ## Commits
 

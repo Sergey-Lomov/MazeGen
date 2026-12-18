@@ -32,7 +32,7 @@ pub type ShapeParams = BTreeMap<String, u32>;
 #[derive(Debug, Clone, Deserialize)]
 pub struct PrintSizingRequest {
     pub tessellation: TessellationConfig,
-    /// The preset to size and its current params; switches (`net`, `mode`, `aspect`, `axis`) are kept.
+    /// The preset to size and its current params; switches (`net`, `mode`, `axis`) are kept.
     pub preset: String,
     pub params: ShapeParams,
     /// The two world directions the field's on-screen width and height are measured along.

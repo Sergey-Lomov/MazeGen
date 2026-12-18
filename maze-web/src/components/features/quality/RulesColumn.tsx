@@ -25,6 +25,7 @@ import { Tooltip } from "../../Tooltip";
 import { Switch } from "../../Switch";
 import { DeleteIconButton } from "../../DeleteIconButton";
 import { EditIconButton } from "../../EditIconButton";
+import { InlineRenameInput, useInlineRename } from "../../InlineRenameInput";
 import { AddIconButton } from "../../AddIconButton";
 import { IconActionButton } from "../../IconActionButton";
 import { ui, spacing } from "../../../styles/theme";
@@ -134,10 +135,8 @@ export function RulesColumn({ stages, selection, onSelect }: Props) {
   const [zoneScopeRuleId, setZoneScopeRuleId] = useState<string | null>(null);
   const [addToRuleId, setAddToRuleId] = useState<string | null>(null);
   const [removeConfirmRuleId, setRemoveConfirmRuleId] = useState<string | null>(null);
-  const [renamingRuleId, setRenamingRuleId] = useState<string | null>(null);
-  const [renameDraft, setRenameDraft] = useState("");
-  const [renamingStageId, setRenamingStageId] = useState<string | null>(null);
-  const [renameStageDraft, setRenameStageDraft] = useState("");
+  const ruleRename = useInlineRename({ onCommit: renameRule, emptyMessage: () => m["quality.empty_rule_name_hint"]() });
+  const stageRename = useInlineRename({ onCommit: renameStage, emptyMessage: () => m["quality.empty_stage_name_hint"]() });
   const [removeConfirmStageId, setRemoveConfirmStageId] = useState<string | null>(null);
   const [hoveredCheckId, setHoveredCheckId] = useState<string | null>(null);
 
@@ -151,7 +150,7 @@ export function RulesColumn({ stages, selection, onSelect }: Props) {
   // One full rule card. Shared by the list (with the sortable grip) and the drag overlay.
   function renderRuleCard(slot: StrategySlotVM, ruleHandle: ReactNode, isFirst: boolean, isLast: boolean) {
     const strategySelected = (selection?.type === "strategy" || selection?.type === "logging") && selection.ruleId === slot.ruleId;
-    const isRenaming = renamingRuleId === slot.ruleId;
+    const isRenaming = ruleRename.isRenaming(slot.ruleId);
     // A rule that already holds a scope keeps its button, so the scope can still be cleared.
     const rule = rules.find((r) => r.id === slot.ruleId);
     const noZoneScope = !rule?.zoneScope && zoneScopeUnsupported(rule ?? { checks: [] }, availableChecks);
@@ -168,20 +167,9 @@ export function RulesColumn({ stages, selection, onSelect }: Props) {
           style={styles.collapseBtn}
         />
         {isRenaming ? (
-          <input
-            style={styles.ruleCardTitleInput}
-            name="quality-rule-title"
-            value={renameDraft}
-            autoFocus
-            onChange={(e) => setRenameDraft(e.target.value)}
-            onBlur={commitRename}
-            onKeyDown={(e) => {
-              if (e.key === "Enter") commitRename();
-              if (e.key === "Escape") setRenamingRuleId(null);
-            }}
-          />
+          <InlineRenameInput rename={ruleRename} id={slot.ruleId} name="quality-rule-title" style={styles.ruleCardTitleInput} />
         ) : (
-          <span style={styles.ruleCardTitleText}>
+          <span ref={ruleRename.anchorFor(slot.ruleId)} style={styles.ruleCardTitleText}>
             {slot.name === slot.label ? slot.name : `${slot.name} (${slot.label})`}
           </span>
         )}
@@ -198,7 +186,7 @@ export function RulesColumn({ stages, selection, onSelect }: Props) {
             disabled={noZoneScope}
             onClick={() => setZoneScopeRuleId(slot.ruleId)}
           ><Shapes size={16} /></FlatIconButton>
-          <EditIconButton title={m["quality.rename_rule"]()} onClick={() => startRename(slot)} />
+          <EditIconButton title={m["quality.rename_rule"]()} onClick={() => { stageRename.dismissHint(); ruleRename.start(slot.ruleId, slot.name); }} />
           <DeleteIconButton title={m["quality.remove_rule"]()} onClick={() => setRemoveConfirmRuleId(slot.ruleId)} />
         </div>
         <RuleZoneScope ruleId={slot.ruleId} />
@@ -282,7 +270,7 @@ export function RulesColumn({ stages, selection, onSelect }: Props) {
       <div style={{ ...styles.ruleCard, boxShadow: "0 4px 14px rgba(0,0,0,0.35)", cursor: "grabbing" }}>
         <div style={{ ...styles.stageHeader, padding: "7px 10px" }}>
           <GripVertical size={16} color={ui.text.tertiary} />
-          <span style={styles.stageHeaderText}>{stage.name}</span>
+          <span ref={stageRename.anchorFor(stage.stageId)} style={styles.stageHeaderText}>{stage.name}</span>
         </div>
       </div>
     );
@@ -326,30 +314,6 @@ export function RulesColumn({ stages, selection, onSelect }: Props) {
     }
   }
 
-  function startRename(slot: StrategySlotVM) {
-    setRenamingRuleId(slot.ruleId);
-    setRenameDraft(slot.name);
-  }
-
-  function commitRename() {
-    if (renamingRuleId && renameDraft.trim()) {
-      renameRule(renamingRuleId, renameDraft.trim());
-    }
-    setRenamingRuleId(null);
-  }
-
-  function startRenameStage(stage: QualityStageVM) {
-    setRenamingStageId(stage.stageId);
-    setRenameStageDraft(stage.name);
-  }
-
-  function commitRenameStage() {
-    if (renamingStageId && renameStageDraft.trim()) {
-      renameStage(renamingStageId, renameStageDraft.trim());
-    }
-    setRenamingStageId(null);
-  }
-
   return (
     <div ref={columnRef} style={{ ...styles.strategiesColumn, position: "relative" }}>
       <DndContext
@@ -364,7 +328,7 @@ export function RulesColumn({ stages, selection, onSelect }: Props) {
       <div ref={scrollRef} style={{ ...styles.columnBody, overflowAnchor: "none", ...(dragKind ? { pointerEvents: "none", userSelect: "none" } : {}) }}>
         <SortableContext items={stages.map((s) => stageDndId(s.stageId))} strategy={verticalListSortingStrategy}>
         {stages.map((stage, stageIndex) => {
-          const isRenamingStage = renamingStageId === stage.stageId;
+          const isRenamingStage = stageRename.isRenaming(stage.stageId);
           const isFirstStage = stageIndex === 0;
           const isLastStage = stageIndex === stages.length - 1;
           return (
@@ -382,20 +346,9 @@ export function RulesColumn({ stages, selection, onSelect }: Props) {
                   style={styles.collapseBtn}
                 />
                 {isRenamingStage ? (
-                  <input
-                    style={styles.stageHeaderInput}
-                    name="quality-stage-title"
-                    value={renameStageDraft}
-                    autoFocus
-                    onChange={(e) => setRenameStageDraft(e.target.value)}
-                    onBlur={commitRenameStage}
-                    onKeyDown={(e) => {
-                      if (e.key === "Enter") commitRenameStage();
-                      if (e.key === "Escape") setRenamingStageId(null);
-                    }}
-                  />
+                  <InlineRenameInput rename={stageRename} id={stage.stageId} name="quality-stage-title" style={styles.stageHeaderInput} />
                 ) : (
-                  <span style={styles.stageHeaderText}>{stage.name}</span>
+                  <span ref={stageRename.anchorFor(stage.stageId)} style={styles.stageHeaderText}>{stage.name}</span>
                 )}
                 <div style={styles.stageToolbar}>
                   <Tooltip content={stage.disabled ? m["quality.enable_stage"]() : m["quality.disable_stage"]()}><div
@@ -406,7 +359,7 @@ export function RulesColumn({ stages, selection, onSelect }: Props) {
                   <AddIconButton title={m["quality.add_new_rule"]()} onClick={() => setNewRuleStep({ stage: "issue", targetStageId: stage.stageId })} />
                   <IconActionButton action="move-up" title={m["quality.move_stage_up"]()} disabled={isFirstStage} onClick={() => moveStage(stage.stageId, "up")} />
                   <IconActionButton action="move-down" title={m["quality.move_stage_down"]()} disabled={isLastStage} onClick={() => moveStage(stage.stageId, "down")} />
-                  <EditIconButton title={m["quality.rename_stage"]()} fontSize={16} onClick={() => startRenameStage(stage)} />
+                  <EditIconButton title={m["quality.rename_stage"]()} fontSize={16} onClick={() => { ruleRename.dismissHint(); stageRename.start(stage.stageId, stage.name); }} />
                   <DeleteIconButton title={m["quality.remove_stage"]()} onClick={() => setRemoveConfirmStageId(stage.stageId)} />
                 </div>
               </div>
@@ -550,6 +503,8 @@ export function RulesColumn({ stages, selection, onSelect }: Props) {
           />
         );
       })()}
+      {ruleRename.hint}
+      {stageRename.hint}
     </div>
   );
 }

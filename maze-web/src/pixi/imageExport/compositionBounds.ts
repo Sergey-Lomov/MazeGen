@@ -3,11 +3,10 @@ import type { CompositionElement } from "../../composition/compositionModel";
 import { IMAGE_TYPE_ID } from "../../composition/imageData";
 import { WALKTHROUGH_TYPE_ID } from "../../composition/walkthroughData";
 import { TEXT_TYPE_ID, textFrameCorners, type TextData } from "../../composition/textData";
-import type { MazeAreaData } from "../../composition/mazeAreaData";
+import { MAZE_AREA_TYPE_ID, type MazeAreaData } from "../../composition/mazeAreaData";
 import { CANVAS_EDITED_TYPE_IDS, SHAPE_TYPE_IDS, shapeBox, type CanvasEditedData, type Point } from "../../composition/shapeData";
 import { pointInPolygon, shapeFrameBox, shapeHit } from "../../composition/shapeEdit";
 import { boxCentre, boxCorners, isRotatable, toLocal, toWorld, worldBox, type RotationFrame } from "../../composition/elementRotation";
-import { compositionShowsMaze } from "../../composition/elementTypes";
 import { resolveMazeArea } from "../../composition/mazeArea";
 import { areaFrameBox } from "../../composition/mazeAreaFrame";
 import { cellBounds } from "../../domain/tessellationGeometry";
@@ -100,14 +99,42 @@ export function withBoxCache<T>(work: () => T): T {
   }
 }
 
+/** What a maze area's box is computed from besides its data: the floors, their topology and cuts, the tessellation, and what the mode's
+ *  margin is measured from (the margin itself is not called, the scene measures it off the drawn geometry). */
+export function mazeAreaEnvironment(state: BoundsState): unknown[] {
+  return [
+    state.activeRenderMode, state.vectorByWallsSettings, state.vectorByCorridorsSettings, state.edges, state.routeInfo,
+    state.floorFields, state.floorTopology, state.tessellationKind, state.tessellationParams,
+    state.hexOrientation, state.triOrientation, state.smoothPrimitives, state.pngExportSettings, state.nodes, state.activeFloorId,
+  ];
+}
+
+/** The boxes of the maze areas, by the identity of their data, kept across scopes until their environment changes: resolving an area's
+ *  cells and cut plan is O(cells), and every store update (a drag of a shape's point, say) asks for the box of every area. */
+let areaBoxes = new WeakMap<object, WorldBox | null>();
+let areaBoxesEnvironment: unknown[] = [];
+
+function syncAreaBoxes(state: BoundsState): void {
+  const environment = mazeAreaEnvironment(state);
+  if (environment.every((ref, i) => ref === areaBoxesEnvironment[i])) return;
+  areaBoxesEnvironment = environment;
+  areaBoxes = new WeakMap();
+}
+
 function boundsOf(type: string, data: unknown, state: BoundsState, margin: () => ExportMargin): WorldBox | null {
   const compute = ELEMENT_BOUNDS[type];
   if (!compute) return null;
-  if (!boxCache) return compute(data, state, margin) ?? null;
   const key = data as object;
-  if (boxCache.has(key)) return boxCache.get(key)!;
-  const box = compute(data, state, margin) ?? null;
-  boxCache.set(key, box);
+  if (boxCache?.has(key)) return boxCache.get(key)!;
+  let box: WorldBox | null;
+  if (type === MAZE_AREA_TYPE_ID) {
+    syncAreaBoxes(state);
+    if (areaBoxes.has(key)) box = areaBoxes.get(key)!;
+    else areaBoxes.set(key, (box = compute(data, state, margin) ?? null));
+  } else {
+    box = compute(data, state, margin) ?? null;
+  }
+  boxCache?.set(key, box);
   return box;
 }
 
@@ -182,10 +209,8 @@ export function pickCompositionElement(state: BoundsState, margin: () => ExportM
 }
 
 /** The box the whole active composition occupies on the main canvas: the union of its visible elements' pictures, turned ones included. `null`
- *  when no element draws anything, and also while the composition still shows the active floor's own picture
- *  (`compositionShowsMaze`), which the editor's own fit and export frame already measure. */
+ *  when no element draws anything. */
 export function compositionBounds(state: BoundsState, margin: () => ExportMargin): WorldBox | null {
-  if (compositionShowsMaze(state)) return null;
   const composition = state.compositions.find((c) => c.id === state.activeCompositionId);
   let union: WorldBox | null = null;
   for (const element of composition?.elements ?? []) {

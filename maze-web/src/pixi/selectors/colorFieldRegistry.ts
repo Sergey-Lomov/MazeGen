@@ -1,10 +1,12 @@
 import type { MazeState } from "../../store/storeTypes";
 import { resolveGroupOverrides } from "../../store/teleportGroupLinks";
 import { lazyOverlay } from "../../store/lazyOverlay";
+import { isMinimalIndexing, manualPaletteShown } from "../../domain/navigationOptions";
 import { withResolvedEdgeMarkerFloors } from "../../store/edgeMarkerLinks";
 import type { VectorByWallsSettings, VectorByCorridorsSettings } from "../../store/imageExportTypes";
 import { splitSlotColor } from "../../domain/colorUtils";
 import { canvas } from "../../domain/colorTokens";
+import { navigationIndexColor } from "../../domain/selectors/mazeSelectors/navigationMarkers";
 import { parseColorFieldKey, type ColorFieldKey, type StaticColorFieldKey } from "../colorFieldKeys";
 import { maxSplitNodeCount } from "../../domain/selectors/mazeSelectors";
 import { buildProjectActivity, memoized, type ProjectMaze } from "./projectActivity";
@@ -126,6 +128,14 @@ const schemaField = (path: LinkPath, def: Omit<ColorFieldDef, "visible" | "path"
   path,
   visible: (c) => isSchemaPathInMode(path, c.mode) && isPathActive(path, c.mode, c.activity, c.settings),
 });
+
+/** `navigation.borderColor` listed under the role of the marking that shows it: the plate's border, or (`symbol`) the symbol's. */
+const navigationBorderField = (symbol: boolean): ColorFieldDef => {
+  const base = schemaField("navigation.borderColor", { get: (s) => s.navigation.borderColor, set: (s, v) => { s.navigation.borderColor = v; } });
+  const isSymbol = (c: ColorVisibilityContext) => isMinimalIndexing(c.settings.navigation) && c.settings.navigation.marking === "symbol";
+  // No `path`: two fields share the row, so the one-to-one panel consistency check does not apply.
+  return { get: base.get, set: base.set, visible: (c) => base.visible(c) && isSymbol(c) === symbol };
+};
 
 /** Everything the system knows about one static color field except its display name. */
 export interface ColorFieldDef {
@@ -271,6 +281,12 @@ export const STATIC_FIELD_DEFS: Record<StaticColorFieldKey, ColorFieldDef> = {
     get: (s) => s.markerIndex.borderColor,
     set: (s, v) => { s.markerIndex.borderColor = v; },
   }),
+  navigationFill: schemaField("navigation.fillColor", { get: (s) => s.navigation.fillColor, set: (s, v) => { s.navigation.fillColor = v; } }),
+  navigationText: schemaField("navigation.textColor", { get: (s) => s.navigation.textColor, set: (s, v) => { s.navigation.textColor = v; } }),
+  // One setting, two names: the plate's border (a text marking) and the symbol's border (a symbol marking).
+  navigationBorder: navigationBorderField(false),
+  navigationSymbolBorder: navigationBorderField(true),
+  navigationSymbol: schemaField("navigation.symbolColor", { get: (s) => s.navigation.symbolColor, set: (s, v) => { s.navigation.symbolColor = v; } }),
   floorLabelFill: schemaField("floorLabel.fillColor", { get: (s) => s.floorLabel.fillColor, set: (s, v) => { s.floorLabel.fillColor = v; } }),
   floorLabelBorder: schemaField("floorLabel.borderColor", { get: (s) => s.floorLabel.borderColor, set: (s, v) => { s.floorLabel.borderColor = v; } }),
   floorLabelText: schemaField("floorLabel.textColor", { get: (s) => s.floorLabel.textColor, set: (s, v) => { s.floorLabel.textColor = v; } }),
@@ -295,7 +311,7 @@ export const STATIC_FIELD_ORDER: readonly (readonly StaticColorFieldKey[])[] = [
     "decorLineTwoWay", "decorArrowTwoWay", "decorLineOneWay", "decorArrowOneWay", "decorLineElevator",
     "elevatorBadgeFill", "elevatorBadgeBorder", "elevatorBadgeText",
   ],
-  ["floorLabelFill", "floorLabelBorder", "floorLabelText", "markerIndexFill", "markerIndexText", "markerIndexBorder"],
+  ["floorLabelFill", "floorLabelBorder", "floorLabelText", "markerIndexFill", "markerIndexText", "markerIndexBorder", "navigationFill", "navigationText", "navigationBorder", "navigationSymbol", "navigationSymbolBorder"],
 ];
 
 declare const visibleColorBrand: unique symbol;
@@ -327,6 +343,7 @@ function rawValue(ctx: ColorVisibilityContext, key: ColorFieldKey): number | und
   switch (parsed.kind) {
     // Split colors are sparse overrides; an untouched slot falls back to the canvas palette.
     case "split": return s.splitNodeColors[parsed.index] ?? splitSlotColor(parsed.index, canvas.node.splitSlots);
+    case "navigationManual": return s.navigation.manualColors[parsed.index] ?? navigationIndexColor(parsed.index, s.navigation.symbolColor);
     case "teleportGroup": {
       const override = s.teleportGroupOverrides[sortedGroupKeys(ctx)[parsed.index]];
       return parsed.role === "fill" ? override?.fillColor : override?.borderColor;
@@ -341,6 +358,7 @@ export function isColorFieldVisible(key: ColorFieldKey, ctx: ColorVisibilityCont
   const parsed = parseColorFieldKey(key);
   switch (parsed.kind) {
     case "split": return parsed.index < ctx.slotCount;
+    case "navigationManual": return manualPaletteShown(ctx.settings.navigation);
     case "teleportGroup": return ctx.activity.hasTeleports && ctx.teleportGroupOverrides;
     case "edgeMarker": return ctx.edgeMarkers && ctx.activity.hasGlues;
     case "static": {
@@ -375,6 +393,13 @@ export function writeColorField(ctx: ColorVisibilityContext, settings: ExportSet
       }
       settings.splitNodeColors[parsed.index] = color;
       return true;
+    case "navigationManual": {
+      // Fill untouched earlier slots with their automatic color — a sparse array would serialize holes as null.
+      const nav = settings.navigation;
+      for (let i = nav.manualColors.length; i < parsed.index; i++) nav.manualColors[i] = navigationIndexColor(i, nav.symbolColor);
+      nav.manualColors[parsed.index] = color;
+      return true;
+    }
     case "teleportGroup": {
       const override = settings.teleportGroupOverrides[sortedGroupKeys(ctx)[parsed.index]];
       if (!override) return false;

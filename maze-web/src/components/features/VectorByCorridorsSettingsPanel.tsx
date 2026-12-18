@@ -14,9 +14,12 @@ import { MarkerSettingsGroup, markerShapeSelectOptions } from "./MarkerSettingsG
 import { ElevatorBadgesSubsection } from "./ElevatorBadgesSubsection";
 import { CollapsibleSubGroup } from "./CollapsibleSubGroup";
 import { MarkerIndexSection } from "./MarkerIndexSection";
+import { NavigationSection } from "./NavigationSection";
 import { FloorLabelSection } from "./FloorLabelSection";
 import { TeleportSettingsSection } from "./TeleportSettingsSection";
-import { useExportPanelModel } from "./useExportPanelModel";
+import { useExportPanelModel, useNavigationSlots } from "./useExportPanelModel";
+import { useMazeStoreHeldWhileConnectorDrag } from "./useHeldWhileConnectorDrag";
+import { manualSlotsShown } from "../../domain/navigationOptions";
 import { SharedStyleSection, RendererSettingsDialog } from "./SharedStyleSection";
 import type { RenderModeSettingsPanelProps } from "./imageExportRegistry";
 import { TopologySettingsSection } from "./TopologySettingsSection";
@@ -58,7 +61,7 @@ const MAX_SPLIT_GAP_WIDTH = 10;
 export function VectorByCorridorsSettingsPanel({ settingsOpen = false, onSettingsClose = () => {} }: RenderModeSettingsPanelProps) {
   const settings = useEffectiveCorridorsSettings();
   // The Settings dialog edits the global links, whichever context the panel shows.
-  const globalSettings = useMazeStore((s) => s.vectorByCorridorsSettings);
+  const globalSettings = useMazeStoreHeldWhileConnectorDrag((s) => s.vectorByCorridorsSettings);
   const zone = useZoneRowContext("corridors", settings.links);
   const otherOverrides = useOtherContextOverrides("corridors");
   const setBackground = useMazeStore((s) => s.setVectorByCorridorsBackground);
@@ -89,6 +92,8 @@ export function VectorByCorridorsSettingsPanel({ settingsOpen = false, onSetting
   const patchVerticalSharedStyle = useMazeStore((s) => s.patchVectorByCorridorsVerticalSharedStyle);
   const patchElevatorBadges = useMazeStore((s) => s.patchVectorByCorridorsElevatorBadges);
   const patchMarkerIndex = useMazeStore((s) => s.patchVectorByCorridorsMarkerIndexSettings);
+  const patchNavigation = useMazeStore((s) => s.patchVectorByCorridorsNavigationSettings);
+  const setNavigationSizeDraft = useMazeStore((s) => s.setNavigationSizeDraft);
   const patchFloorLabel = useMazeStore((s) => s.patchVectorByCorridorsFloorLabelSettings);
   const setElevatorBadgesCornerStyle = useMazeStore((s) => s.setVectorByCorridorsElevatorBadgesCornerStyle);
   const patchTeleportSettings = useMazeStore((s) => s.patchVectorByCorridorsTeleportSettings);
@@ -159,6 +164,7 @@ export function VectorByCorridorsSettingsPanel({ settingsOpen = false, onSetting
     floors, activeFloorId, textFit, teleportGroups, teleportCollisionKeys, maxSplit,
     colorVisibility, gate, activePaths, globalActivePaths,
   } = useExportPanelModel(settings, VECTOR_BY_CORRIDORS_PARAM_REGISTRY, "corridors", computeVectorByCorridorsWarningsAcrossFloors, globalSettings);
+  const navigationSlots = useNavigationSlots("corridors", settings, manualSlotsShown(settings.navigation));
 
   return (
     <LinkContextProvider value={{ links: settings.links, registry: VECTOR_BY_CORRIDORS_PARAM_REGISTRY, onSetLinkEnabled: setLinkEnabled, onAddLink: addLink, activePaths, gate, zone, otherOverrides } as unknown as LinkContextValue<string>}>
@@ -1163,6 +1169,65 @@ export function VectorByCorridorsSettingsPanel({ settingsOpen = false, onSetting
           onClose={() => setRenderStyleInfoOpen(false)}
         />
       )}
+      <div style={styles.divider} />
+
+      <SectionHeader
+        label={m["image_export.navigation.section"]()}
+        expanded={isExpanded("navigation")}
+        onToggle={() => toggleSection("navigation")}
+      />
+      {isExpanded("navigation") && (
+        <NavigationSection
+          onSizeDraft={(size) => setNavigationSizeDraft(size === null ? null : { mode: "vector_by_corridors", size })}
+          settings={settings.navigation}
+          slots={navigationSlots}
+          onChange={patchNavigation}
+          linkTargets={{
+                mode: null,
+                indexing: null,
+                coverage: null,
+                positioning: null,
+                marking: null,
+                nodeOffset: "navigation.nodeOffset",
+                edgeOffset: "navigation.edgeOffset",
+                ignoreUniqueMarkers: null,
+                paletteMode: null,
+                shapeLayout: null,
+                cornerStyle: "navigation.cornerStyle",
+                backgroundShape: "navigation.backgroundShape",
+                skew: "navigation.skew",
+                width: "navigation.width",
+                height: "navigation.height",
+                cornerRadius: "navigation.cornerRadius",
+                gap: "navigation.gap",
+                borderWidth: "navigation.borderWidth",
+                fillColor: "navigation.fillColor",
+                borderColor: "navigation.borderColor",
+                shape: "navigation.shape",
+                size: "navigation.size",
+                symbolColor: "navigation.symbolColor",
+                textColor: "navigation.textColor",
+                textFont: "navigation.textFont",
+                textSize: "navigation.textSize",
+                textMargin: "navigation.textMargin",
+          }}
+          fillColorPriority={[PC.navigationText.at(settings.navigation.textColor), PC.navigationBorder.at(settings.navigation.borderColor), corridor, bg]}
+          textColorPriority={[PC.navigationFill.at(settings.navigation.fillColor), PC.navigationBorder.at(settings.navigation.borderColor), corridor, bg]}
+          borderColorPriority={[PC.navigationFill.at(settings.navigation.fillColor), PC.navigationText.at(settings.navigation.textColor), corridor, bg]}
+          symbolColorPriority={[PC.navigationSymbolBorder.at(settings.navigation.borderColor), corridor, bg]}
+          symbolBorderColorPriority={[PC.navigationSymbol.at(settings.navigation.symbolColor), corridor, bg]}
+          fillColorDefault={D.navigation.fillColor}
+          textColorDefault={D.navigation.textColor}
+          borderColorDefault={D.navigation.borderColor}
+          symbolColorDefault={D.navigation.symbolColor}
+          fillColorField={PC.navigationFill}
+          textColorField={PC.navigationText}
+          borderColorField={PC.navigationBorder}
+          symbolColorField={PC.navigationSymbol}
+          symbolBorderColorField={PC.navigationSymbolBorder}
+        />
+      )}
+
       <TopologySettingsSection
         expanded={isExpanded("topology")}
         onToggle={() => toggleSection("topology")}

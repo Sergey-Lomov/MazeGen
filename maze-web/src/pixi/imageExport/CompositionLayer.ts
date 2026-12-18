@@ -15,6 +15,7 @@ import { areaFrameCorners } from "../../composition/mazeAreaFrame";
 import { elementBox, elementFrame, rotationFrame, rotationHandle, withBoxCache } from "./compositionBounds";
 import { boxCorners, toWorld, turnedViewport, type RotationFrame } from "../../composition/elementRotation";
 import { COMPOSITION_ELEMENT_DISPLAYS, type CompositionDisplay } from "./compositionElementDisplays";
+import { turnHolderBy } from "./compositionExportScene";
 import { CompositionGridLayer } from "./CompositionGridLayer";
 import { traceDashedPath } from "./dashedPath";
 import { anchorPoint, controlGridOrigin, SnapTargetCache, type FrameAnchor } from "../../composition/compositionGrid";
@@ -68,6 +69,8 @@ export class CompositionLayer {
   private gridElementSource: unknown[] = [];
   private unsubscribe: (() => void) | null = null;
   private shown: Composition | undefined;
+  /** Whether the composition is on screen: the Compositions or Image Export card is open. While it is not, the displays are kept (hidden, not updated) so opening the card again does not build them anew (GitHub issue #1130). */
+  private live = false;
   private readonly built = new Map<string, BuiltDisplay>();
   private viewport: [number, number, number, number, number] | null = null;
   private route: unknown[] = [];
@@ -89,7 +92,7 @@ export class CompositionLayer {
     this.previewing = useMazeStore.getState().compositionEditPreview;
     this.route = walkthroughSource(useMazeStore.getState());
     this.gridElementSource = gridElementSource(useMazeStore.getState());
-    this.rebuild(activeComposition(useMazeStore.getState()));
+    this.rebuild(activeCompositionOf(useMazeStore.getState()));
     this.syncGrid(useMazeStore.getState());
     window.addEventListener(LABEL_FONT_LOADED_EVENT, this.onFontLoaded);
     window.addEventListener(IMAGE_LOADED_EVENT, this.onImageLoaded);
@@ -98,7 +101,8 @@ export class CompositionLayer {
 
   /** Brings the drawn composition and its selection outline up to date with the store and the panel on top. */
   private readonly sync = (state: ReturnType<typeof useMazeStore.getState>): void => {
-    const active = activeComposition(state);
+    const active = activeCompositionOf(state);
+    const live = compositionActive(state);
     const selected = activeSelectedElementId(state);
     const preview = state.compositionEditPreview;
     this.syncGrid(state);
@@ -117,7 +121,7 @@ export class CompositionLayer {
       this.previewing = preview;
       this.dropDisplaysOf(WALKTHROUGH_TYPE_ID);
       this.rebuild(active);
-    } else if (active !== this.shown || gridChanged) {
+    } else if (active !== this.shown || gridChanged || live !== this.live) {
       this.selectedId = selected;
       this.previewing = preview;
       this.rebuild(active);
@@ -188,6 +192,13 @@ export class CompositionLayer {
 
   private rebuildNow(composition: Composition | undefined): void {
     this.shown = composition;
+    const wasLive = this.live;
+    this.live = compositionActive(useMazeStore.getState());
+    this.root.visible = this.live;
+    if (!this.live) {
+      this.selection.clear();
+      return;
+    }
     const kept = new Set<string>();
     const ordered: Container[] = [];
     const state = useMazeStore.getState();
@@ -217,6 +228,8 @@ export class CompositionLayer {
     // `removeChildren` detaches without destroying, so the reused displays survive the reorder.
     this.root.removeChildren();
     for (const holder of ordered) this.root.addChild(holder);
+    // The viewport moved while the displays were hidden and they were not told.
+    if (!wasLive && this.viewport) for (const entry of this.built.values()) entry.display.onViewportChanged?.(...turnedViewport(this.viewport, entry.frame));
     this.drawSelection();
   }
 
@@ -225,15 +238,7 @@ export class CompositionLayer {
   private turnHolder(entry: BuiltDisplay, element: CompositionElement, state: ReturnType<typeof useMazeStore.getState>): void {
     const frame = rotationFrame(element, state, this.margin);
     const { holder } = entry;
-    if (frame) {
-      holder.pivot.set(frame.centre.x, frame.centre.y);
-      holder.position.set(frame.centre.x, frame.centre.y);
-      holder.rotation = (frame.rotation * Math.PI) / 180;
-    } else {
-      holder.pivot.set(0, 0);
-      holder.position.set(0, 0);
-      holder.rotation = 0;
-    }
+    turnHolderBy(holder, frame);
     entry.frame = frame;
     const key = frame ? `${frame.rotation}|${frame.centre.x}|${frame.centre.y}` : "";
     if (key === entry.turn) return;
@@ -397,6 +402,7 @@ export class CompositionLayer {
   onViewportChanged(x: number, y: number, w: number, h: number, scale: number): void {
     this.viewport = [x, y, w, h, scale];
     this.drawGrid();
+    if (!this.live) return;
     for (const entry of this.built.values()) entry.display.onViewportChanged?.(...turnedViewport(this.viewport, entry.frame));
     this.drawSelection();
   }
@@ -438,6 +444,11 @@ export function distinctEdges(chunks: readonly (readonly PathCommand[])[]): Path
     flush();
   }
   return edges;
+}
+
+/** The composition shown while its cards are open: with any other card open nothing of it is drawn, and its displays wait hidden. */
+function activeCompositionOf(state: ReturnType<typeof useMazeStore.getState>): Composition | undefined {
+  return state.compositions.find((c) => c.id === state.activeCompositionId);
 }
 
 /** The composition belongs to the Image Export feature: with any other card open nothing of it is built or drawn. */

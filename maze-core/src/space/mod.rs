@@ -219,7 +219,7 @@ pub trait Tessellation: Send + Sync + 'static {
 
     /// The crease lines preset `key` defines (GitHub issue #899): world-unit segments along the
     /// net edges that join two faces of a folded shape. Empty for a preset without folds, in
-    /// the by-faces layouts (the compact one included) and for cylinders and tori. Same errors as
+    /// the by-faces layouts and for cylinders and tori. Same errors as
     /// `build_preset`.
     fn build_preset_creases(
         &self,

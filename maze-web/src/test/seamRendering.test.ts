@@ -278,7 +278,7 @@ describe("seam hit-testing and edge highlight", () => {
 
 describe("seam arrows", () => {
   it("routes the octahedron seam clear of the corner of cell -20,3", () => {
-    const octahedron = fieldOf("tri", { shape: "octahedron", side: 6, net: 0, mode: 0, aspect: 100 });
+    const octahedron = fieldOf("tri", { shape: "octahedron", side: 6, net: 0, mode: 0 });
     const topology = presetTopologyOf(octahedron)!;
     warmCartesianCache(octahedron, topology);
     const arrow = buildSeamArrows(octahedron, topology)[1];
@@ -294,7 +294,7 @@ describe("seam arrows", () => {
   });
 
   it("centres a direct 135-degree octahedron seam on its contour face", () => {
-    const octahedron = fieldOf("tri", { shape: "octahedron", side: 6, net: 0, mode: 0, aspect: 100 });
+    const octahedron = fieldOf("tri", { shape: "octahedron", side: 6, net: 0, mode: 0 });
     const topology = presetTopologyOf(octahedron)!;
     warmCartesianCache(octahedron, topology);
     const arrow = buildSeamArrows(octahedron, topology)[4];

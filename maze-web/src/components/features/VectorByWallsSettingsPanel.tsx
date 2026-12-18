@@ -18,9 +18,12 @@ import { DecorativeLineStyleGroup } from "./DecorativeLineStyleGroup";
 import { ElevatorBadgesSubsection } from "./ElevatorBadgesSubsection";
 import { CollapsibleSubGroup } from "./CollapsibleSubGroup";
 import { MarkerIndexSection } from "./MarkerIndexSection";
+import { NavigationSection } from "./NavigationSection";
 import { FloorLabelSection } from "./FloorLabelSection";
 import { TeleportSettingsSection } from "./TeleportSettingsSection";
-import { useExportPanelModel } from "./useExportPanelModel";
+import { useExportPanelModel, useNavigationSlots } from "./useExportPanelModel";
+import { useMazeStoreHeldWhileConnectorDrag } from "./useHeldWhileConnectorDrag";
+import { manualSlotsShown } from "../../domain/navigationOptions";
 import { SharedStyleSection, RendererSettingsDialog } from "./SharedStyleSection";
 import type { RenderModeSettingsPanelProps } from "./imageExportRegistry";
 import { TopologySettingsSection } from "./TopologySettingsSection";
@@ -58,7 +61,7 @@ import * as m from "~/paraglide/messages";
 export function VectorByWallsSettingsPanel({ settingsOpen = false, onSettingsClose = () => {} }: RenderModeSettingsPanelProps) {
   const settings = useEffectiveWallsSettings();
   // The Settings dialog edits the global links, whichever context the panel shows.
-  const globalSettings = useMazeStore((s) => s.vectorByWallsSettings);
+  const globalSettings = useMazeStoreHeldWhileConnectorDrag((s) => s.vectorByWallsSettings);
   const zone = useZoneRowContext("walls", settings.links);
   const otherOverrides = useOtherContextOverrides("walls");
   const setBackground = useMazeStore((s) => s.setVectorByWallsBackground);
@@ -94,6 +97,8 @@ export function VectorByWallsSettingsPanel({ settingsOpen = false, onSettingsClo
   const patchDecorativeLineStyle = useMazeStore((s) => s.patchVectorByWallsDecorativeLineStyle);
   const patchElevatorBadges = useMazeStore((s) => s.patchVectorByWallsElevatorBadges);
   const patchMarkerIndex = useMazeStore((s) => s.patchVectorByWallsMarkerIndexSettings);
+  const patchNavigation = useMazeStore((s) => s.patchVectorByWallsNavigationSettings);
+  const setNavigationSizeDraft = useMazeStore((s) => s.setNavigationSizeDraft);
   const patchFloorLabel = useMazeStore((s) => s.patchVectorByWallsFloorLabelSettings);
   const setElevatorBadgesCornerStyle = useMazeStore((s) => s.setVectorByWallsElevatorBadgesCornerStyle);
   const patchTeleportSettings = useMazeStore((s) => s.patchVectorByWallsTeleportSettings);
@@ -111,6 +116,7 @@ export function VectorByWallsSettingsPanel({ settingsOpen = false, onSettingsClo
     floors, activeFloorId, textFit, teleportGroups, teleportCollisionKeys, maxSplit,
     colorVisibility, gate, activePaths, globalActivePaths,
   } = useExportPanelModel(settings, VECTOR_BY_WALLS_PARAM_REGISTRY, "walls", computeVectorByWallsWarningsAcrossFloors, globalSettings);
+  const navigationSlots = useNavigationSlots("walls", settings, manualSlotsShown(settings.navigation));
 
   const sectionsExpanded = useMazeStore((s) => s.vectorByWallsSectionsExpanded);
   const setSectionExpanded = useMazeStore((s) => s.setVectorByWallsSectionExpanded);
@@ -1349,6 +1355,65 @@ export function VectorByWallsSettingsPanel({ settingsOpen = false, onSettingsClo
             />
           )}
         </>
+      )}
+
+      <div style={styles.divider} />
+
+      <SectionHeader
+        label={m["image_export.navigation.section"]()}
+        expanded={isExpanded("navigation")}
+        onToggle={() => toggleSection("navigation")}
+      />
+      {isExpanded("navigation") && (
+        <NavigationSection
+          onSizeDraft={(size) => setNavigationSizeDraft(size === null ? null : { mode: "vector_by_walls", size })}
+          settings={settings.navigation}
+          slots={navigationSlots}
+          onChange={patchNavigation}
+          linkTargets={{
+                mode: null,
+                paletteMode: null,
+                shapeLayout: null,
+                cornerStyle: "navigation.cornerStyle",
+                indexing: null,
+                coverage: null,
+                positioning: null,
+                marking: null,
+                nodeOffset: "navigation.nodeOffset",
+                edgeOffset: "navigation.edgeOffset",
+                ignoreUniqueMarkers: null,
+                backgroundShape: "navigation.backgroundShape",
+                skew: "navigation.skew",
+                width: "navigation.width",
+                height: "navigation.height",
+                cornerRadius: "navigation.cornerRadius",
+                gap: "navigation.gap",
+                borderWidth: "navigation.borderWidth",
+                fillColor: "navigation.fillColor",
+                borderColor: "navigation.borderColor",
+                shape: "navigation.shape",
+                size: "navigation.size",
+                symbolColor: "navigation.symbolColor",
+                textColor: "navigation.textColor",
+                textFont: "navigation.textFont",
+                textSize: "navigation.textSize",
+                textMargin: "navigation.textMargin",
+          }}
+          fillColorPriority={[PC.navigationText.at(settings.navigation.textColor), PC.navigationBorder.at(settings.navigation.borderColor), floor, background]}
+          textColorPriority={[PC.navigationFill.at(settings.navigation.fillColor), PC.navigationBorder.at(settings.navigation.borderColor), floor, background]}
+          borderColorPriority={[PC.navigationFill.at(settings.navigation.fillColor), PC.navigationText.at(settings.navigation.textColor), floor, background]}
+          symbolColorPriority={[PC.navigationSymbolBorder.at(settings.navigation.borderColor), floor, background]}
+          symbolBorderColorPriority={[PC.navigationSymbol.at(settings.navigation.symbolColor), floor, background]}
+          fillColorDefault={D.navigation.fillColor}
+          textColorDefault={D.navigation.textColor}
+          borderColorDefault={D.navigation.borderColor}
+          symbolColorDefault={D.navigation.symbolColor}
+          fillColorField={PC.navigationFill}
+          textColorField={PC.navigationText}
+          borderColorField={PC.navigationBorder}
+          symbolColorField={PC.navigationSymbol}
+          symbolBorderColorField={PC.navigationSymbolBorder}
+        />
       )}
 
       <TopologySettingsSection

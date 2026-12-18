@@ -7,7 +7,8 @@ import { canvas } from "../domain/colorTokens";
 import type { VectorByWallsSettings } from "../store/storeTypes";
 import { buildTeleportEdges } from "../domain/selectors/mazeSelectors";
 import { DEFAULT_VECTOR_BY_WALLS_LINKS } from "../store/slices/parameterLinksDefaults";
-import { DEFAULT_FLOOR_LABEL_SETTINGS } from "../store/slices/imageExportDefaults";
+import { useMazeStore } from "../store/mazeStore";
+import { DEFAULT_FLOOR_LABEL_SETTINGS, DEFAULT_NAVIGATION_SETTINGS } from "../store/slices/imageExportDefaults";
 import { fieldOf } from "./fieldConfigFixtures";
 
 // Minimal stand-in for Pixi v8's `Bounds` (`getRequiredExportMargin`'s pixel-accurate path only
@@ -97,8 +98,9 @@ vi.mock("../pixi/renderers/WaypointsRenderer", () => ({
 }));
 
 vi.mock("../pixi/renderers/GridRenderer", () => ({
-  GridRenderer: vi.fn().mockImplementation(function (this: { render: () => void; destroy: () => void }) {
+  GridRenderer: vi.fn().mockImplementation(function (this: { render: () => void; destroy: () => void; setDeferRebuilds: () => void }) {
     this.render = vi.fn();
+    this.setDeferRebuilds = vi.fn();
     this.destroy = vi.fn();
   }),
 }));
@@ -219,6 +221,7 @@ function baseSettings(overrides: Partial<VectorByWallsSettings> = {}): VectorByW
     elevatorBadges: { enabled: false, labelType: "arabic", size: 0.5, placement: "left_right", distance: 4, gap: 1, gapWidth: 0, cornerStyle: "round", evenDistribution: true, shape: "circle", fillColor: 0x555555, borderColor: 0x555555, borderWidth: 0, textColor: 0x666666, textFont: { family: "", weight: 700 }, textSize: 16.66, textMargin: 1 },
     splitNodeColors: [],
     splitSpecialShapes: false,
+    navigation: DEFAULT_NAVIGATION_SETTINGS,
     markerIndex: { enabled: false, labelStyle: "roman", height: 14, offset: 0, cornerRadius: 1.2, width: 16, textSize: 10, textMargin: 1, gap: 0, fillColor: 0xf0c900, textColor: 0x333333, borderColor: 0x444444, borderColorFromMarker: false, borderWidthFromMarker: false, borderWidth: 0, textFont: { family: "", weight: 700 }, coverage: { singleFloorTeleport: true, crossFloorTeleport: true, verticalPassage: true, elevator: true } },
     cornerStyle: "round",
     markerSize: 0.16,
@@ -525,6 +528,15 @@ describe("VectorByWallsRenderer", () => {
     );
   });
 
+  it("prepareForExport makes the background grid draw every viewport change at once", () => {
+    currentState = baseState();
+    const renderer = new VectorByWallsRenderer({ addChild: vi.fn() } as never);
+    const grid = (renderer as unknown as { backgroundGrid: { grid: { setDeferRebuilds: ReturnType<typeof vi.fn> } } }).backgroundGrid.grid;
+    expect(grid.setDeferRebuilds).not.toHaveBeenCalled();
+    renderer.prepareForExport();
+    expect(grid.setDeferRebuilds).toHaveBeenCalledWith(false);
+  });
+
   it("getRequiredExportMargin returns zero margin when this maze has no nodes (nothing drawn)", () => {
     currentState = baseState();
     const renderer = new VectorByWallsRenderer({ addChild: vi.fn() } as never);
@@ -575,6 +587,34 @@ describe("VectorByWallsRenderer", () => {
 
     expect(renderer.getRequiredExportMargin()).toEqual({ left: 0, right: 0, top: 30, bottom: 0 });
   });
+  it("answers a repeated margin query from the memo and redraws only after an input changes", () => {
+    const nodes: NodeDto[] = [{ id: 0, x: 0, y: 0, i: 0 }];
+    currentState = baseState({ nodes });
+    const renderer = new VectorByWallsRenderer({ addChild: vi.fn() } as never);
+    const renderAll = vi.spyOn(renderer as unknown as { renderAll: () => void }, "renderAll");
+
+    renderer.getRequiredExportMargin();
+    renderer.getRequiredExportMargin();
+    expect(renderAll).not.toHaveBeenCalled();
+
+    currentState = baseState({ nodes: [...nodes] });
+    renderer.getRequiredExportMargin();
+    expect(renderAll).toHaveBeenCalledTimes(1);
+    renderer.getRequiredExportMargin();
+    expect(renderAll).toHaveBeenCalledTimes(1);
+  });
+
+  it("a backdrop-only renderer draws the backdrop and never builds the floor content", () => {
+    currentState = baseState({ nodes: [{ id: 0, x: 0, y: 0, i: 0 }] });
+    const renderer = new VectorByWallsRenderer({ addChild: vi.fn() } as never, undefined, undefined, { backdropOnly: true });
+    const floor = (renderer as unknown as { floor: { renderers: { render: ReturnType<typeof vi.fn> }[] } }).floor;
+    const backgroundGrid = (renderer as unknown as { backgroundGrid: { render: () => void } }).backgroundGrid;
+    const gridRender = vi.spyOn(backgroundGrid, "render");
+    (renderer as unknown as { renderAll: (s: unknown) => void }).renderAll(currentState);
+    expect(gridRender).toHaveBeenCalled();
+    for (const r of floor.renderers) expect(r.render).not.toHaveBeenCalled();
+  });
+
   it("getBackgroundColor resolves to the mode's own configurable background", () => {
     currentState = baseState({ vectorByWallsSettings: baseSettings({ background: 0xabcdef }) });
     const renderer = new VectorByWallsRenderer({ addChild: vi.fn() } as never);
@@ -598,6 +638,61 @@ describe("VectorByWallsRenderer", () => {
       expect.any(Object),
       expect.objectContaining({ allowOutOfField: true }),
     );
+  });
+
+  it("redraws only the navigation layer for a dragged navigation size and restores the committed one afterwards (GitHub issue #1140)", () => {
+    currentState = baseState({ navigationSizeDraft: null, pngExportSettings: { cuts: [] } });
+    const renderer = new VectorByWallsRenderer({ addChild: vi.fn() } as never);
+    const emit = vi.mocked(useMazeStore.subscribe).mock.calls.at(-1)![0] as (state: unknown) => void;
+    const internals = renderer as unknown as { navigation: { render: (data: { style: { size: number } }) => void }; floor: { renderers: { render: ReturnType<typeof vi.fn> }[] } };
+    const navigationRender = vi.spyOn(internals.navigation, "render");
+    const floorRender = internals.floor.renderers[0].render;
+    floorRender.mockClear();
+
+    currentState = { ...currentState, navigationSizeDraft: { mode: "vector_by_corridors", size: 9 } } as typeof currentState;
+    emit(currentState);
+    expect(navigationRender).not.toHaveBeenCalled();
+
+    currentState = { ...currentState, navigationSizeDraft: { mode: "vector_by_walls", size: 21 } } as typeof currentState;
+    emit(currentState);
+    expect(navigationRender).toHaveBeenCalledTimes(1);
+    expect(navigationRender.mock.calls[0][0].style.size).toBe(21);
+    expect(floorRender).not.toHaveBeenCalled();
+
+    currentState = { ...currentState, navigationSizeDraft: null } as typeof currentState;
+    emit(currentState);
+    expect(navigationRender).toHaveBeenCalledTimes(2);
+    expect(navigationRender.mock.calls[1][0].style.size).toBe(DEFAULT_NAVIGATION_SETTINGS.size);
+    expect(floorRender).not.toHaveBeenCalled();
+  });
+
+  it("leaves the navigation layer as it was while a teleport connector is dragged and redraws it once on release (GitHub issue #1149)", () => {
+    currentState = baseState({ teleportConnectorDragging: false, pngExportSettings: { cuts: [] } });
+    const renderer = new VectorByWallsRenderer({ addChild: vi.fn() } as never);
+    const emit = vi.mocked(useMazeStore.subscribe).mock.calls.at(-1)![0] as (state: unknown) => void;
+    const internals = renderer as unknown as { navigation: { render: (data: unknown) => void }; floor: { renderers: { render: ReturnType<typeof vi.fn> }[] } };
+    const navigationRender = vi.spyOn(internals.navigation, "render");
+    const floorRender = internals.floor.renderers[0].render;
+    floorRender.mockClear();
+
+    currentState = { ...currentState, teleportConnectorDragging: true } as typeof currentState;
+    emit(currentState);
+    expect(floorRender).not.toHaveBeenCalled();
+
+    for (let step = 0; step < 3; step++) {
+      currentState = { ...currentState, vectorByWallsSettings: { ...(currentState.vectorByWallsSettings as object) } } as typeof currentState;
+      emit(currentState);
+    }
+    expect(floorRender).toHaveBeenCalledTimes(3);
+    expect(navigationRender).not.toHaveBeenCalled();
+
+    currentState = { ...currentState, teleportConnectorDragging: false } as typeof currentState;
+    emit(currentState);
+    expect(navigationRender).toHaveBeenCalledTimes(1);
+
+    currentState = { ...currentState, teleportConnectorDragging: false } as typeof currentState;
+    emit(currentState);
+    expect(navigationRender).toHaveBeenCalledTimes(1);
   });
 
   it("wires cross-floor teleport badges and vertical-passage markers as always-on click-to-switch-floor (GitHub issue #478)", () => {

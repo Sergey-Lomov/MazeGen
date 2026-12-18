@@ -259,9 +259,11 @@ export const createGenerationRulesSlice: StateCreator<MazeStore, [], [], Pick<Ge
   // `name` matching the current-locale default collapses back to `null` (GitHub issue #556) — so
   // a user typing/retyping the default text still tracks locale changes like a never-renamed
   // rule, instead of freezing that locale's text as a permanent custom name.
-  renameRule: (ruleId, name) => set((state) => ({
-    rules: state.rules.map((g) => g.id === ruleId ? { ...g, name: name === defaultRuleName(g.kind) ? null : name } : g),
-  })),
+  renameRule: (ruleId, name) => set((state) => {
+    const trimmed = name.trim();
+    if (trimmed === "") return {};
+    return { rules: state.rules.map((g) => g.id === ruleId ? { ...g, name: trimmed === defaultRuleName(g.kind) ? null : trimmed } : g) };
+  }),
 
   setRuleZoneScope: (ruleId, target) => set((state) => ({
     rules: state.rules.map((g) => {

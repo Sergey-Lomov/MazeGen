@@ -1,9 +1,8 @@
 import { Container } from "pixi.js";
 import type { MazeAreaData } from "../../composition/mazeAreaData";
 import { TEXT_TYPE_ID, textFrameCentre, type TextData } from "../../composition/textData";
-import { makeLabelText } from "../renderers/labelFont";
-import { makeCenteredLabel } from "../renderers/msdfFont";
 import { layoutText } from "./textLayout";
+import { addTextLines } from "./textLines";
 import { capHeightRatio, makeTextMeasure } from "./textMeasure";
 import { drawTextPlate, insetTextPlate, textPlateArea } from "../renderers/textPlate";
 import { useMazeStore } from "../../store/mazeStore";
@@ -22,15 +21,17 @@ import { walkthroughDisplay } from "./walkthroughDisplay";
 import { GRID_TYPE_ID, type GridData } from "../../composition/gridData";
 import { gridDisplay } from "./gridDisplay";
 
-/** The glyph whose ink centre stands for the middle of a line of text. */
-const REFERENCE_GLYPH = "H";
-
 /** The surface under a text plate when no render mode is active. */
 const DEFAULT_SURFACE = 0xffffff;
 
 /** The Pixi object of one composition element. One that draws the maze follows the canvas viewport (culling, pixel-sized
  *  strokes) through `onViewportChanged`, which `CompositionLayer` calls with the viewport in world units. */
-export type CompositionDisplay = Container & { onViewportChanged?(x: number, y: number, w: number, h: number, scale: number): void };
+export type CompositionDisplay = Container & {
+  onViewportChanged?(x: number, y: number, w: number, h: number, scale: number): void;
+  /** Called before the first viewport of a display that is rendered once, right after it is built (the export): what it draws
+   *  from the viewport must then be ready at once, not after the delay a live canvas allows while panning. */
+  prepareForExport?(): void;
+};
 
 /** Builds the Pixi object of one composition element from its type's `data`, positioned in the canvas's world units. */
 export type CompositionElementDisplay = (data: unknown) => CompositionDisplay;
@@ -52,21 +53,9 @@ function textDisplay(raw: unknown): Container {
   if (plate) root.addChild(plate);
   const color = Number.parseInt(d.color.slice(1), 16);
   const measure = makeTextMeasure(d.font, d.fontSize);
-  // The line box is not centred on what the eye sees: caps sit above its middle. Every line gets the same correction, taken from
-  // a fixed reference glyph (never from the line's own ink), so the block looks centred and no line moves with its letters.
-  const reference = makeCenteredLabel(REFERENCE_GLYPH, d.font, d.fontSize, color);
-  const inkShift = reference.pivot.y;
-  reference.destroy();
   const { hw, hh, halfWidthFor } = textPlateArea(body, d.textMargin);
-  for (const { line, x, y } of layoutText({ ...d, width: hw * 2, height: hh * 2 }, measure, halfWidthFor && { halfWidthFor, capRatio: capHeightRatio(d.font) })) {
-    if (line === "") continue;
-    const label = makeLabelText(line, d.font, d.fontSize, color);
-    label.anchor.set(0, 0.5);
-    label.pivot.y = inkShift;
-    label.position.set(x, y);
-    label.alpha = alphaOf(d.colorAlpha);
-    root.addChild(label);
-  }
+  const lines = layoutText({ ...d, width: hw * 2, height: hh * 2 }, measure, halfWidthFor && { halfWidthFor, capRatio: capHeightRatio(d.font) });
+  addTextLines(root, lines, d.font, d.fontSize, color, alphaOf(d.colorAlpha));
   return root;
 }
 

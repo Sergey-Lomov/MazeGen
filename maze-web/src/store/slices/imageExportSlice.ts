@@ -1,3 +1,4 @@
+import { effectiveNavigation } from "../../domain/selectors/mazeSelectors/navigationMarkers";
 import type { StateCreator } from "zustand";
 import type {
   MazeStore,
@@ -29,6 +30,7 @@ export {
   DEFAULT_VERTICAL_SETTINGS,
   DEFAULT_VERTICAL_DECORATIVE_SETTINGS,
   DEFAULT_MARKER_INDEX_SETTINGS,
+  DEFAULT_NAVIGATION_SETTINGS,
   DEFAULT_FLOOR_LABEL_SETTINGS,
   DEFAULT_ONE_WAY_SETTINGS,
   DEFAULT_SHARED_STYLE_SOURCE,
@@ -187,9 +189,11 @@ function pruneUnchanged(cur: unknown, patch: object): object {
 export const imageExportTransientUi = {
   floorLabelDrag: null,
   teleportConnectorEdit: null,
+  teleportConnectorDragging: false,
   hoveredTeleportNodeIds: null,
   hoveredTeleportCells: null,
   hoveredExportWarningKey: null,
+  navigationSizeDraft: null,
 } satisfies Partial<ImageExportState>;
 
 const buildImageExportSlice = (set: GuardedSet): ImageExportState & ImageExportActions => ({
@@ -283,8 +287,9 @@ const buildImageExportSlice = (set: GuardedSet): ImageExportState & ImageExportA
     };
   }),
   startTeleportConnectorEdit: (renderMode) => set({ teleportConnectorEdit: { renderMode, selected: null, hoveredKey: null }, floorLabelDrag: null }),
-  finishTeleportConnectorEdit: () => set({ teleportConnectorEdit: null }),
+  finishTeleportConnectorEdit: () => set({ teleportConnectorEdit: null, teleportConnectorDragging: false }),
   setTeleportConnectorEditSelection: (selected) => set((s) => s.teleportConnectorEdit ? { teleportConnectorEdit: { ...s.teleportConnectorEdit, selected } } : {}),
+  setTeleportConnectorEditDragging: (dragging) => set((s) => (s.teleportConnectorDragging === dragging ? {} : { teleportConnectorDragging: dragging })),
   setTeleportConnectorEditHoveredKey: (hoveredKey) => set((s) => {
     if (!s.teleportConnectorEdit || s.teleportConnectorEdit.hoveredKey === hoveredKey) return {};
     return { teleportConnectorEdit: { ...s.teleportConnectorEdit, hoveredKey } };
@@ -349,11 +354,11 @@ const buildImageExportSlice = (set: GuardedSet): ImageExportState & ImageExportA
   setPrintScaleAutoFit: (_autoFit) =>
     set((s) => ({ pngExportSettings: { ...s.pngExportSettings, print: { ...s.pngExportSettings.print, scaleAutoFit: false } } })),
   setPrintAnchor: (anchor) =>
-    set((s) => ({ pngExportSettings: { ...s.pngExportSettings, print: { ...s.pngExportSettings.print, anchor } } })),
+    set((s) => ({ pngExportSettings: { ...s.pngExportSettings, print: { ...s.pngExportSettings.print, anchor, anchorChosen: true } } })),
   setPrintMirror: (mirror) =>
     set((s) => ({ pngExportSettings: { ...s.pngExportSettings, print: { ...s.pngExportSettings.print, mirror } } })),
   setPrintCustomPlacement: (scale, offsetXMm, offsetYMm) =>
-    set((s) => ({ pngExportSettings: { ...s.pngExportSettings, print: { ...s.pngExportSettings.print, scale, offsetXMm, offsetYMm, anchor: "custom" } } })),
+    set((s) => ({ pngExportSettings: { ...s.pngExportSettings, print: { ...s.pngExportSettings.print, scale, offsetXMm, offsetYMm, anchor: "custom", anchorChosen: true } } })),
   setCutLine: (floorId, group, setting) =>
     set((s) => {
       const lines = { ...s.pngExportSettings.cuts.lines };
@@ -435,6 +440,8 @@ const buildImageExportSlice = (set: GuardedSet): ImageExportState & ImageExportA
     set(corridorsPatch({ elevatorBadges: patch }, corridorsPatchPaths("elevatorBadges"), (c) => ({ ...c, elevatorBadges: { ...c.elevatorBadges, ...patch } }))),
   patchVectorByCorridorsMarkerIndexSettings: (patch) =>
     set(corridorsPatch({ markerIndex: patch }, corridorsPatchPaths("markerIndex"), (c) => ({ ...c, markerIndex: { ...c.markerIndex, ...patch } }))),
+  patchVectorByCorridorsNavigationSettings: (patch) =>
+    set(corridorsPatch({ navigation: patch }, corridorsPatchPaths("navigation"), (c) => ({ ...c, navigation: effectiveNavigation({ ...c.navigation, ...patch }) }))),
   patchVectorByCorridorsFloorLabelSettings: (patch) =>
     set(corridorsPatch({ floorLabel: patch }, corridorsPatchPaths("floorLabel"), (c) => ({ ...c, floorLabel: { ...c.floorLabel, ...patch } }))),
   setVectorByCorridorsElevatorBadgesCornerStyle: (style) => set(corridorsParam("elevatorBadges.cornerStyle", style)),
@@ -515,6 +522,8 @@ const buildImageExportSlice = (set: GuardedSet): ImageExportState & ImageExportA
     set(wallsPatch({ elevatorBadges: patch }, wallsPatchPaths("elevatorBadges"), (c) => ({ ...c, elevatorBadges: { ...c.elevatorBadges, ...patch } }))),
   patchVectorByWallsMarkerIndexSettings: (patch) =>
     set(wallsPatch({ markerIndex: patch }, wallsPatchPaths("markerIndex"), (c) => ({ ...c, markerIndex: { ...c.markerIndex, ...patch } }))),
+  patchVectorByWallsNavigationSettings: (patch) =>
+    set(wallsPatch({ navigation: patch }, wallsPatchPaths("navigation"), (c) => ({ ...c, navigation: effectiveNavigation({ ...c.navigation, ...patch }) }))),
   patchVectorByWallsFloorLabelSettings: (patch) =>
     set(wallsPatch({ floorLabel: patch }, wallsPatchPaths("floorLabel"), (c) => ({ ...c, floorLabel: { ...c.floorLabel, ...patch } }))),
   setVectorByWallsElevatorBadgesCornerStyle: (style) => set(wallsParam("elevatorBadges.cornerStyle", style)),
@@ -586,6 +595,7 @@ const buildImageExportSlice = (set: GuardedSet): ImageExportState & ImageExportA
       return { vectorByWallsSettings: markLinked({ ...settings, links }) };
     }),
   setHoveredExportWarningKey: (key) => set({ hoveredExportWarningKey: key }),
+  setNavigationSizeDraft: (draft) => set({ navigationSizeDraft: draft }),
 });
 
 export const createImageExportSlice: StateCreator<MazeStore, [], [], ImageExportState & ImageExportActions> = (set) => buildImageExportSlice(zoneAwareSet(set));

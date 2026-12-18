@@ -358,13 +358,13 @@ export function TeleportSettingsSection<P extends LinkPath>({
   floorBadgeTextColorField: ColorField;
 }) {
   const activeRenderMode = useMazeStore((s) => s.activeRenderMode);
-  const edit = useMazeStore((s) => s.teleportConnectorEdit);
+  const editRenderMode = useMazeStore((s) => s.teleportConnectorEdit?.renderMode);
   const startTeleportConnectorEdit = useMazeStore((s) => s.startTeleportConnectorEdit);
   const finishTeleportConnectorEdit = useMazeStore((s) => s.finishTeleportConnectorEdit);
   const pushPanel = useMazeStore((s) => s.pushPanel);
   const toggleConnectorEdit = () => {
     if (activeRenderMode === null) return;
-    if (edit?.renderMode === activeRenderMode) { finishTeleportConnectorEdit(); return; }
+    if (editRenderMode === activeRenderMode) { finishTeleportConnectorEdit(); return; }
     startTeleportConnectorEdit(activeRenderMode);
     pushPanel("image-export-teleport-connectors", {});
   };
@@ -559,7 +559,7 @@ export function TeleportSettingsSection<P extends LinkPath>({
             variant="secondary"
             onClick={toggleConnectorEdit}
           >
-            {edit?.renderMode === activeRenderMode
+            {editRenderMode === activeRenderMode
               ? m["image_export.vector_by_walls.teleport_connector_edit_done"]()
               : m["image_export.vector_by_walls.teleport_connector_edit"]()}
           </Button>

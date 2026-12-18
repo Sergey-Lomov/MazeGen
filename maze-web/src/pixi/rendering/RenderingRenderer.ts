@@ -3,6 +3,7 @@ import { useMazeStore } from "../../store/mazeStore";
 import { createModeRenderer, type ModeRenderer } from "../imageExport/modeRendererFactory";
 import type { RenderModeId } from "../../store/storeTypes";
 import type { ViewportListener } from "../sceneTypes";
+import type { ConnectorEditPath } from "../renderers/teleportConnectorRouting";
 
 /** Owns the Rendering feature's picture (GitHub issue #1121): the maze drawn by the active render mode, and nothing of the
  *  export, which is no cut sheet, composition, frame or seam arrows. Its mode renderers are its own instances, built for the
@@ -43,6 +44,11 @@ export class RenderingRenderer implements ViewportListener {
     if (mode === null) return;
     const { x, y, w, h, scale } = this.lastViewport;
     this.modeRenderers.get(mode)?.onViewportChanged(x, y, w, h, scale);
+  }
+
+  /** The routed teleport connectors of `mode`'s instance, which the Rendering card draws and keeps current. */
+  getTeleportConnectorPaths(mode: RenderModeId): readonly ConnectorEditPath[] {
+    return this.modeRenderers.get(mode)?.getTeleportConnectorPaths?.() ?? [];
   }
 
   onViewportChanged(x: number, y: number, w: number, h: number, scale: number): void {

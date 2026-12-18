@@ -36,7 +36,7 @@ export function drawnCopies(shape: Shape, plan: CutPlan | null): Shape[] {
 }
 
 /// Highlights the hovered topology warning (glue tabs, edge alignment marks: `computeTopologyWarnings`) on the canvas while
-/// the Image Export card is open. These warnings concern the net itself, not the maze drawn on it, so unlike the maze
+/// the Image Export card (marks and tabs) or the Rendering card (marks) is open. These warnings concern the net itself, not the maze drawn on it, so unlike the maze
 /// highlights of the mode renderers it is drawn over the whole canvas and is never clipped to the cut region. It does follow
 /// the cut transfer: an element is drawn in every cut-plan copy that shows it (a half mark moved onto its twin line is
 /// highlighted there), so the highlight sits on what is drawn, not where it came from. Lives in a viewport-synced layer
@@ -62,12 +62,13 @@ export class TopologyWarningHighlight implements ViewportListener {
     this.bands.render([]);
     const st = useMazeStore.getState();
     const mode = st.activeRenderMode;
-    if (!mode || !st.hoveredExportWarningKey || st.openCard !== "image_export" || st.nodes.length === 0) return;
+    if (!mode || !st.hoveredExportWarningKey || (st.openCard !== "image_export" && st.openCard !== "rendering") || st.nodes.length === 0) return;
     const settings = mode === "vector_by_walls" ? st.vectorByWallsSettings : st.vectorByCorridorsSettings;
     const warning = computeTopologyWarnings(st, settings, resolveEffectiveEndpoints(st)).find((w) => w.key === st.hoveredExportWarningKey);
     if (!warning) return;
     // Like the cell highlight: translucent fill plus an opaque 3px outline, a closed contour with rounded corners.
-    const plan = resolveActiveCutPlan(st, this.getMargin);
+    // The Rendering card shows the maze with its marks, not the cut sheet.
+    const plan = st.openCard === "image_export" ? resolveActiveCutPlan(st, this.getMargin) : null;
     if (warning.polygons?.length) {
       for (const polygon of warning.polygons.flatMap((shape) => drawnCopies(shape, plan))) this.polygons.roundShape(polygon.map(([x, y]) => ({ x, y })), POLYGON_HIGHLIGHT_RADIUS).closePath();
       this.polygons.fill({ color: canvas.coordinateWarning.warning, alpha: 0.25 });

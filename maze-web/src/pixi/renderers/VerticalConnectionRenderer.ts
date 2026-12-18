@@ -857,3 +857,10 @@ export function verticalMarkerFootprint(style: VerticalConnectionStyle, m: Verti
   const ms = m.kind === "elevator" ? style.elevatorMarker : m.filled ? style.twoWayPassageMarker : style.oneWayPassageMarker;
   return ms.size / 2 + (ms.borderWidth ?? 0) + (ms.gapWidth ?? 0);
 }
+
+/** The gap ring part of `verticalMarkerFootprint` (a decorative pictogram has none). */
+export function verticalMarkerGap(style: VerticalConnectionStyle, m: VerticalConnectionMarker): number {
+  if (style.style === "decorative") return 0;
+  const ms = m.kind === "elevator" ? style.elevatorMarker : m.filled ? style.twoWayPassageMarker : style.oneWayPassageMarker;
+  return ms.gapWidth ?? 0;
+}

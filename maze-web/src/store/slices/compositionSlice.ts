@@ -6,6 +6,8 @@ import { GRID_TYPE_ID } from "../../composition/gridData";
 import { isRotatable, normalizeRotation } from "../../composition/elementRotation";
 import { resolveElementType } from "../../composition/elementTypes";
 import { MAZE_AREA_TYPE_ID, type MazeAreaData } from "../../composition/mazeAreaData";
+import { planCompactComposition } from "../../composition/compactComposition";
+import { autoFloorRefs } from "../../composition/mazeArea";
 import { autoFloorCompositions, type FloorRef } from "../../composition/floorCompositions";
 import { topEntryOfKind } from "../sidePanelSelectors";
 import { DEFAULT_COMPOSITION_GRID, DEFAULT_SNAP_SETTINGS } from "../../composition/compositionGrid";
@@ -65,6 +67,15 @@ const compositionSwitchReset = {
   compositionEditPreview: false,
 } satisfies Partial<CompositionState>;
 
+/** The print position follows the auto compositions switch while the user has not chosen one (`PrintExportSettings.anchorChosen`): centred
+ *  while they are on, the original one (the sheet built around the zero point, as on the Compositions card) when the user plans the composition. */
+function untouchedPrintAnchorFor(s: MazeStore, auto: boolean): Pick<MazeStore, "pngExportSettings"> | Record<string, never> {
+  const print = s.pngExportSettings.print;
+  const anchor = auto ? "center" : "origin";
+  if (print.anchorChosen || print.anchor === anchor) return {};
+  return { pngExportSettings: { ...s.pngExportSettings, print: { ...print, anchor } } };
+}
+
 /** While auto compositions are on, the compositions and their elements are owned by it and cannot be edited. */
 const frozen = (s: CompositionState) => s.autoCompositions;
 
@@ -79,18 +90,19 @@ export const createCompositionSlice: StateCreator<MazeStore, [], [], Composition
   /** Replaces the compositions with the floors' ones; a change of the active composition resets what belonged to the old one. */
   const applyAutoCompositions = () => {
     const s = get();
-    const synced = autoFloorCompositions(s, s.floors);
+    const synced = autoFloorCompositions(s, autoFloorRefs(s));
     if (synced === s) return;
     set({ ...synced, ...(synced.activeCompositionId === s.activeCompositionId ? {} : compositionSwitchReset) });
     showActiveCompositionFloor();
   };
   return {
   ...defaultCompositionState(),
+  showCompositionPaperLayout: true,
   ...compositionTransientUi,
   setAutoCompositions: (on) => {
     if (get().autoCompositions === on) return;
     // Replacing the compositions drops the selection and the element editing like a switch of the active composition.
-    set({ autoCompositions: on, ...(on ? compositionSwitchReset : {}) });
+    set((s) => ({ autoCompositions: on, ...(on ? compositionSwitchReset : {}), ...untouchedPrintAnchorFor(s, on) }));
     if (on) applyAutoCompositions();
   },
   updateAutoCompositions: () => {
@@ -99,7 +111,7 @@ export const createCompositionSlice: StateCreator<MazeStore, [], [], Composition
   resetCompositions: () => {
     const s = get();
     if (frozen(s) || s.floors.length === 0) return;
-    set({ ...defaultCompositionState(s.floors), autoCompositions: false, ...compositionSwitchReset });
+    set({ ...defaultCompositionState(s.floors), autoCompositions: false, ...compositionSwitchReset, ...untouchedPrintAnchorFor(s, false) });
     showActiveCompositionFloor();
   },
 
@@ -211,6 +223,16 @@ export const createCompositionSlice: StateCreator<MazeStore, [], [], Composition
     if (frozen(s) || !target || target.locked || !isRotatable(target.type)) return {};
     return editActive(s, (c) => withElementPatched(c, elementId, { rotation: normalizeRotation(rotation) }));
   }),
+  compactCompositionFaces: (target, boxOf) => set((s) => {
+    const active = activeOf(s);
+    if (frozen(s) || !active) return {};
+    const plan = planCompactComposition(s, active.elements, { ...target, aspect: Number.isFinite(target.aspect) && target.aspect > 0 ? target.aspect : 1 }, boxOf);
+    if (!plan.ok) return {};
+    return editActive(s, (c) => plan.updates.reduce((next, u) => {
+      const target = next.elements.find((e) => e.id === u.elementId);
+      return target ? withElementPatched(next, u.elementId, { rotation: u.rotation, data: { ...(target.data as MazeAreaData), offset: u.offset, ...(u.backdropRadius !== undefined && { backdropRadius: u.backdropRadius }) } }) : next;
+    }, c));
+  }),
   setCompositionElementVisible: (elementId, visible) => set((s) => (frozen(s) ? {} : editActive(s, (c) => withElementPatched(c, elementId, { visible })))),
   setCompositionElementLocked: (elementId, locked) => set((s) => (frozen(s) ? {} : editActive(s, (c) => withElementPatched(c, elementId, { locked })))),
   // An open edit panel follows the selection, as long as the new element can be edited.
@@ -238,6 +260,7 @@ export const createCompositionSlice: StateCreator<MazeStore, [], [], Composition
   }),
   setCompositionControlGrid: (on) => set({ compositionControlGrid: on }),
   setCompositionGridSync: (on) => set({ compositionGridSync: on }),
+  setShowCompositionPaperLayout: (on) => set({ showCompositionPaperLayout: on }),
   setCompositionSnap: (patch) => set((s) => ({ compositionSnap: { ...s.compositionSnap, ...patch } })),
 };
 };

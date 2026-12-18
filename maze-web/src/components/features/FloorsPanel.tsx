@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useState } from "react";
+import React, { useState } from "react";
 import { ArrowDownToLine, ArrowUpFromLine } from "lucide-react";
 import { useMazeStore } from "../../store/mazeStore";
 import { selectFloorRemovalLosesFieldData, selectFloorChangeLosesGenerationData } from "../../domain/selectors/mazeSelectors";
@@ -12,7 +12,7 @@ import { ui, radius, typography, spacing } from "../../styles/theme";
 import { sharedStyles } from "../../styles/shared";
 import { Button } from "../Button";
 import { EditIconButton } from "../EditIconButton";
-import { useFieldHint } from "../FieldHint";
+import { InlineRenameInput, useInlineRename } from "../InlineRenameInput";
 import * as m from "~/paraglide/messages";
 
 type PendingAction =
@@ -37,54 +37,14 @@ export function FloorsPanel() {
   const setActiveFloorId = useMazeStore((s) => s.setActiveFloorId);
   const fieldEditLocked = useMazeStore((s) => s.backgroundAutoFillPreview !== null);
 
-  const [renamingId, setRenamingId] = useState<string | null>(null);
-  const [renameDraft, setRenameDraft] = useState("");
   const [pending, setPending] = useState<PendingAction | null>(null);
   // The floor that receives a copy (dialog open) / the source floor whose field goes to other floors
   // (dialog open).
   const [copyTargetId, setCopyTargetId] = useState<string | null>(null);
   const [spreadSourceId, setSpreadSourceId] = useState<string | null>(null);
-  // An empty rename is reverted on commit, which unmounts the input — the hint is therefore shown on
-  // the floor's title text once it is mounted (`revertedFloorId` + `titleEl`), not on the input.
-  const [revertedFloorId, setRevertedFloorId] = useState<string | null>(null);
-  const [hintPending, setHintPending] = useState(false);
-  const [titleEl, setTitleEl] = useState<HTMLElement | null>(null);
-  const hint = useFieldHint();
-  const setHintAnchor = hint.anchorRef;
-  const attachTitle = useCallback((el: HTMLElement | null) => {
-    setHintAnchor(el);
-    setTitleEl(el);
-  }, [setHintAnchor]);
-  const hintTargetId = renamingId ?? revertedFloorId;
+  const rename = useInlineRename({ onCommit: renameFloor, emptyMessage: () => m["floors.empty_title_hint"]() });
 
   const lossGen = selectFloorChangeLosesGenerationData({ mazeDirty, postEditDirty });
-
-  function startRename(id: string, title: string) {
-    hint.dismiss();
-    setRevertedFloorId(null);
-    setRenamingId(id);
-    setRenameDraft(title);
-  }
-
-  function commitRename() {
-    if (renamingId) {
-      if (renameDraft.trim()) {
-        hint.dismiss();
-        setRevertedFloorId(null);
-        renameFloor(renamingId, renameDraft);
-      } else {
-        setRevertedFloorId(renamingId);
-        setHintPending(true);
-      }
-    }
-    setRenamingId(null);
-  }
-
-  useEffect(() => {
-    if (!hintPending || !titleEl) return;
-    hint.show({ key: "empty_floor_title", message: () => m["floors.empty_title_hint"]() });
-    setHintPending(false);
-  }, [hintPending, titleEl, hint]);
 
   function handleRemoveClick(floorId: string) {
     const lossField = selectFloorRemovalLosesFieldData({ floorFields }, floorId);
@@ -142,38 +102,17 @@ export function FloorsPanel() {
           {displayFloors.map((floor, displayIndex) => {
             const isFirst = displayIndex === 0;
             const isLast = displayIndex === displayFloors.length - 1;
-            const isRenaming = renamingId === floor.id;
-            return (
+                        return (
               <ListCell
                 key={floor.id}
                 className="hoverable"
                 data-testid="floor-row"
                 onClick={() => setActiveFloorId(floor.id)}
                 actionsPlacement="title"
-                title={isRenaming ? (
-                  <input
-                    style={{ ...styles.titleInput, ...(floor.id === hintTargetId ? hint.fieldStyle : undefined) }}
-                    name="floor-title"
-                    ref={floor.id === hintTargetId ? attachTitle : undefined}
-                    aria-describedby={hint.describedBy}
-                    value={renameDraft}
-                    autoFocus
-                    onChange={(e) => {
-                      setRenameDraft(e.target.value);
-                      hint.dismiss();
-                    }}
-                    onBlur={commitRename}
-                    onKeyDown={(e) => {
-                      if (e.key === "Enter") commitRename();
-                      if (e.key === "Escape") {
-                        // The panel must stay open: Escape only cancels the rename.
-                        e.preventDefault();
-                        setRenamingId(null);
-                      }
-                    }}
-                  />
+                title={rename.isRenaming(floor.id) ? (
+                  <InlineRenameInput rename={rename} id={floor.id} name="floor-title" style={styles.titleInput} />
                 ) : (
-                  <span ref={floor.id === hintTargetId ? attachTitle : undefined}>{floor.title}</span>
+                  <span ref={rename.anchorFor(floor.id)}>{floor.title}</span>
                 )}
                 truncateTitle
                 current={floor.id === activeFloorId}
@@ -201,7 +140,7 @@ export function FloorsPanel() {
                         </ListCellAction>
                       </>
                     )}
-                    <EditIconButton title={m["floors.rename_floor"]()} fontSize={15} onClick={() => startRename(floor.id, floor.title)} />
+                    <EditIconButton title={m["floors.rename_floor"]()} fontSize={15} onClick={() => rename.start(floor.id, floor.title)} />
                     <ListCellAction
                       action="delete"
                       title={m["floors.remove_floor"]()}
@@ -221,7 +160,7 @@ export function FloorsPanel() {
             {m["floors.add_floor"]()}
           </Button>
         </Stack>
-        {hint.hint}
+        {rename.hint}
       </SidePanel>
       {pending !== null && (
         <ConfirmModal

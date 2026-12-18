@@ -48,17 +48,12 @@ fn capabilities_list_operations_and_preset_schemas() {
             PresetParamSchema {
                 name: "net",
                 min: 0,
-                max: Some(2)
+                max: Some(1)
             },
             PresetParamSchema {
                 name: "mode",
                 min: 0,
                 max: Some(1)
-            },
-            PresetParamSchema {
-                name: "aspect",
-                min: 1,
-                max: Some(1000)
             },
         ]
     );
@@ -104,7 +99,6 @@ fn box_preset_carries_its_gluing_as_a_valid_wire_topology() {
             ("depth", 3),
             ("net", 0),
             ("mode", 0),
-            ("aspect", 100),
         ],
     );
     let cells = build_preset(&request).unwrap();
@@ -124,7 +118,6 @@ fn box_preset_carries_its_gluing_as_a_valid_wire_topology() {
             ("depth", 3),
             ("net", 1),
             ("mode", 1),
-            ("aspect", 100),
         ],
     );
     assert_eq!(

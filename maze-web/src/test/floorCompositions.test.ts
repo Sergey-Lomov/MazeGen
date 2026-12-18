@@ -34,6 +34,22 @@ describe("autoFloorCompositions", () => {
     expect(autoFloorCompositions(moved, floors)).toBe(moved);
   });
 
+  it("makes one area per enclosed part of a floor that has several, each at its place, and one whole area otherwise", () => {
+    const withParts = [{ id: "f1", title: "Floor 1", parts: [{ index: 3, part: 1 }, { index: 5, part: 2 }] }, { id: "f2", title: "Attic", parts: [{ index: 0, part: 1 }] }];
+    const s = autoFloorCompositions({ compositions: [], activeCompositionId: "", nextCompositionNumber: 1, nextElementNumber: 1 }, withParts);
+    const [parted, single] = s.compositions;
+    expect(parted.elements.map((e) => e.type)).toEqual([GRID_TYPE_ID, MAZE_AREA_TYPE_ID, MAZE_AREA_TYPE_ID]);
+    expect(parted.elements.slice(1).map((e) => [e.name, (e.data as { area: number | null }).area, (e.data as { offset: unknown }).offset])).toEqual([
+      ["Floor 1. Face 1", 3, { x: 0, y: 0 }], ["Floor 1. Face 2", 5, { x: 0, y: 0 }],
+    ]);
+    expect(single.elements.map((e) => (e.data as { area?: number | null }).area)).toEqual([undefined, null]);
+    expect(autoFloorCompositions(s, withParts)).toBe(s);
+    // The parts changed (the field was edited): the composition keeps its id and takes the new areas.
+    const whole = autoFloorCompositions(s, [{ id: "f1", title: "Floor 1" }, withParts[1]]);
+    expect(whole.compositions[0].id).toBe(parted.id);
+    expect(whole.compositions[0].elements.map((e) => (e.data as { area?: number | null }).area)).toEqual([undefined, null]);
+  });
+
   it("returns the same state when nothing changes, so matching is detected", () => {
     const s = base();
     expect(autoFloorCompositions(s, floors)).toBe(s);

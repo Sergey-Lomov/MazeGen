@@ -6,6 +6,14 @@ import { dialogSpacing, indent, radius, spacing, typography, ui } from "../style
  *  is held, so a caller with an expensive reaction (a live preview) may want to coalesce it. */
 export type SelectionSource = "pointer" | "keyboard";
 
+/** Modifier keys held during a click: `range` (Shift) and `toggle` (Ctrl / Cmd), for a multi-select caller. */
+export interface SelectionModifiers {
+  range: boolean;
+  toggle: boolean;
+}
+
+const NO_MODIFIERS: SelectionModifiers = { range: false, toggle: false };
+
 /** `panel`: a framed list inside a side panel. `dialog`: bare rows spanning a dialog's width. */
 export type SelectableAppearance = "panel" | "dialog";
 
@@ -15,7 +23,7 @@ interface SelectableContext {
   /** Dialog rows only: the tighter vertical padding of a long list. */
   compact: boolean;
   hoverSelected: boolean;
-  select: (value: string, source: SelectionSource) => void;
+  select: (value: string, source: SelectionSource, modifiers: SelectionModifiers) => void;
 }
 
 const ListContext = createContext<SelectableContext | null>(null);
@@ -26,7 +34,7 @@ export interface SelectableListProps<V extends string = string> {
   /** The selected value, or `null` while nothing is. */
   selected: V | null;
   /** Called for a click on a row and for each arrow key move. */
-  onSelect: (value: V, source: SelectionSource) => void;
+  onSelect: (value: V, source: SelectionSource, modifiers: SelectionModifiers) => void;
   /** Every selectable (not disabled) value in display order: the order the arrow keys walk. Omitted
    *  for a list whose selection is applied at once (pick and close), which keys must not walk. */
   values?: readonly V[];
@@ -60,7 +68,7 @@ export function SelectableList<V extends string = string>({
   // Rows hold `select` in their memo dependencies, so it must keep its identity across renders.
   const onSelectRef = useRef(onSelect);
   onSelectRef.current = onSelect;
-  const select = useCallback((value: string, source: SelectionSource) => onSelectRef.current(value as V, source), []);
+  const select = useCallback((value: string, source: SelectionSource, modifiers: SelectionModifiers) => onSelectRef.current(value as V, source, modifiers), []);
   const context = useMemo(
     () => ({ listId, appearance, compact, hoverSelected, select }),
     [listId, appearance, compact, hoverSelected, select],
@@ -84,7 +92,7 @@ export function SelectableList<V extends string = string>({
     const index = selected === null ? -1 : values.indexOf(selected);
     const step = event.key === "ArrowDown" ? 1 : -1;
     const next = index < 0 ? (step > 0 ? 0 : values.length - 1) : Math.min(values.length - 1, Math.max(0, index + step));
-    if (next !== index) onSelect(values[next], "keyboard");
+    if (next !== index) onSelect(values[next], "keyboard", NO_MODIFIERS);
   }
 
   return (
@@ -142,7 +150,7 @@ export const SelectableRow = memo(function SelectableRow({ value, selected, disa
         ...(selected ? (dialog ? styles.rowDialogSelected : styles.rowPanelSelected) : {}),
         ...(disabled ? styles.rowDisabled : {}),
       }}
-      onClick={disabled ? undefined : () => select(value, "pointer")}
+      onClick={disabled ? undefined : (event) => select(value, "pointer", { range: event.shiftKey, toggle: event.ctrlKey || event.metaKey })}
     >
       <span style={dialog ? styles.label : { ...styles.label, ...styles.labelTruncated }}>{children}</span>
       {trailing}
@@ -169,9 +177,10 @@ const styles: Record<string, React.CSSProperties> = {
     padding: spacing.groupGap,
   },
   footerCentered: { flex: 1, display: "flex", alignItems: "center", justifyContent: "center", padding: spacing.groupGap, textAlign: "center" },
-  rowPanel: { ...typography.body, display: "flex", alignItems: "center", padding: "3px 8px", flexShrink: 0, cursor: "default" },
+  rowPanel: { userSelect: "none", ...typography.body, display: "flex", alignItems: "center", padding: "3px 8px", flexShrink: 0, cursor: "default" },
   rowPanelSelected: { background: ui.state.selected, color: ui.text.primary },
   rowDialog: {
+    userSelect: "none",
     ...typography.control,
     display: "flex",
     alignItems: "center",

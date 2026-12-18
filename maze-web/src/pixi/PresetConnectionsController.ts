@@ -13,9 +13,9 @@ import { activeFloorLevel } from "../store/storeHelpers";
 import { cancelPendingPointerAction, pointerCellAtConfig, resetPointerHover } from "../domain/pointerInteraction";
 import { isPresetConnectionsModalOpen, teleportsOnLevel } from "./presetConnectionsInteraction";
 import { notifyEditRefusal, TELEPORT_OUTSIDE_FIELD } from "../notifications/editRefusalNotifications";
-import { blurActiveElement, presetToolForShortcut } from "./toolShortcuts";
-import { isTypingTarget } from "./domUtils";
+import { presetToolForShortcut } from "./toolShortcuts";
 import { claimEscape, escapePriority } from "../keyboard/escapeResponder";
+import { claimHotkeys } from "../keyboard/hotkeyClaims";
 
 const DRAG_EDGE_TOOLS = new Set(["wall", "passage", "reset"]);
 const TELEPORT_TOOLS = new Set(["teleport_one_way", "teleport_two_way"]);
@@ -33,6 +33,7 @@ function splitKeyOf(point: [number, number], level: number | undefined): string 
 
 export class PresetConnectionsController extends BaseController {
   private releaseEscape: () => void = () => {};
+  private releaseHotkeys: () => void = () => {};
   private renderer: PresetConnectionsRenderer;
   private draggingTeleportEndpoint: PresetTeleportEndpointHit | null = null;
   private teleportDragMoved = false;
@@ -66,17 +67,13 @@ export class PresetConnectionsController extends BaseController {
   private unsubscribeFloor: () => void;
   private settingsHoverCache: { state: State; key: string; configurable: boolean } | null = null;
 
-  private onKeyDown = (e: KeyboardEvent) => {
+  private onKeyDown = (e: KeyboardEvent): boolean => {
     const state = useMazeStore.getState();
-    if (!isTypingTarget(e.target) && state.openCard === "preset_connections" && !isPresetConnectionsModalOpen(state)) {
-      const tool = presetToolForShortcut(e, state.floors.length > 1);
-      if (tool) {
-        e.preventDefault();
-        blurActiveElement();
-        state.setPresetConnectionsTool(tool);
-        return;
-      }
-    }
+    if (state.openCard !== "preset_connections" || isPresetConnectionsModalOpen(state)) return false;
+    const tool = presetToolForShortcut(e, state.floors.length > 1);
+    if (!tool) return false;
+    state.setPresetConnectionsTool(tool);
+    return true;
   };
 
   private onEscape = () => {
@@ -106,7 +103,7 @@ export class PresetConnectionsController extends BaseController {
   ) {
     super(getViewport, onViewportPan);
     this.renderer = renderer;
-    window.addEventListener("keydown", this.onKeyDown);
+    this.releaseHotkeys = claimHotkeys({ onDown: this.onKeyDown });
     this.releaseEscape = claimEscape(this.onEscape, escapePriority.transient);
     // A carried or dragged element belongs to the floor it was picked up on (GitHub issue #748):
     // switching floors cancels the gesture instead of dropping it on another floor's coordinates.
@@ -934,7 +931,7 @@ export class PresetConnectionsController extends BaseController {
   }
 
   destroy(): void {
-    window.removeEventListener("keydown", this.onKeyDown);
+    this.releaseHotkeys();
     this.releaseEscape();
     this.unsubscribeFloor();
   }

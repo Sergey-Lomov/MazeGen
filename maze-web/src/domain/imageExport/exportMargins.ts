@@ -61,16 +61,6 @@ export function resolveBackgroundColor(mode: RenderModeId, state: Pick<ReturnTyp
   }
 }
 
-/** The mode's own grid color (0xRRGGBB): what its backdrop draws the grid in. */
-export function resolveGridColor(mode: RenderModeId, state: Pick<ReturnType<typeof useMazeStore.getState>, "vectorByWallsSettings" | "vectorByCorridorsSettings">): number {
-  switch (mode) {
-    case "vector_by_walls":
-      return state.vectorByWallsSettings.gridColor;
-    case "vector_by_corridors":
-      return state.vectorByCorridorsSettings.gridColor;
-  }
-}
-
 /** Shared body of every `ModeRenderer.getRequiredExportMargin()` (GitHub issue #324 follow-up):
  * unions the world-space local bounds of a mode's own content containers, then diffs that against
  * the maze's raw cell-boundary bbox (`cellBounds`) to get a per-side pixel-accurate margin. Each

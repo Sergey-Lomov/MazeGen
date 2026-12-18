@@ -20,7 +20,7 @@ import { PostEditFeature } from "./features/PostEditFeature";
 import { AnalyticsFeature } from "./features/AnalyticsFeature";
 import { RenderingFeature } from "./features/RenderingFeature";
 import { useRenderingWarningCount } from "./features/RenderingWarningsSection";
-import { useExportCardWarningCount } from "./features/ExportWarningsCardSection";
+import { useExportBlockedByTextureLimit, useExportCardWarningCount } from "./features/ExportWarningsCardSection";
 import { ImageExportFeature } from "./features/ImageExportFeature";
 import { CompositionsFeature } from "./features/CompositionsFeature";
 import { useCompositionWarnings } from "./features/CompositionWarningsCardSection";
@@ -43,6 +43,10 @@ import { selectZoneProblems, zoneWarningCount } from "../store/zoneProblemsSelec
 import { ui, spacing, inset } from "../styles/theme";
 import type { FieldConfig } from "../fieldConfig";
 import * as m from "~/paraglide/messages";
+
+/** Pause between raising the project-load dialog and the first heavy synchronous step of `loadProject`, so the dialog gets a frame. */
+const PROJECT_LOAD_PAINT_DELAY_MS = 50;
+let latestProjectFileLoadId = 0;
 
 export function computeFieldStatus(
   tessellationConfirmed: boolean,
@@ -195,19 +199,21 @@ export function computeRenderingCard(hasNodes: boolean, resolvedRenderMode: { la
 }
 
 /// The export needs a render mode as the rendering does. The warning count is the one of the card's Warnings section.
-export function computeImageExportCard(hasNodes: boolean, resolvedRenderMode: { label: () => string } | null, warningCount = 0): ImageExportCardData {
+export function computeImageExportCard(hasNodes: boolean, resolvedRenderMode: { label: () => string } | null, warningCount = 0, textureLimitExceeded = false): ImageExportCardData {
   if (!hasNodes) return { status: "unavailable", comment: m["status.post_edit_unavailable"]() };
   if (resolvedRenderMode === null) return { status: "warning", comment: m["status.render_mode_not_selected"]() };
+  if (textureLimitExceeded) return { status: "critical", comment: m["status.png_texture_limit"]() };
   if (warningCount > 0) return { status: "warning", comment: m["status.warnings_count"]({ count: warningCount }) };
   return { status: "set", comment: m["status.renderer"]({ mode: resolvedRenderMode.label() }) };
 }
 
 /// The Compositions card (GitHub issue #1120) needs a maze to show. The warning count is the one of its Warnings section: the
 /// visible elements of the active composition that are not fully drawn.
-export function computeCompositionsCard(hasNodes: boolean, warningCount = 0): ImageExportCardData {
+export function computeCompositionsCard(hasNodes: boolean, warningCount = 0, autoCompositions = false, compositionCount = 0): ImageExportCardData {
   if (!hasNodes) return { status: "unavailable", comment: m["status.post_edit_unavailable"]() };
   if (warningCount > 0) return { status: "warning", comment: m["status.warnings_count"]({ count: warningCount }) };
-  return { status: "set", comment: m["status.compositions_ready"]() };
+  if (autoCompositions) return { status: "set", comment: m["status.compositions_auto"]() };
+  return { status: "set", comment: m["status.compositions_count"]({ count: compositionCount }) };
 }
 
 /** Field-derived card state, selected as primitives: a cell edit replaces `floorFields`, and the panel
@@ -284,8 +290,11 @@ export function FeaturesPanel({ onRefit, onExportPng, onFocusTeleportConnector }
   const activeRenderMode = useMazeStore((s) => s.activeRenderMode);
   const analyticsIssues = useMazeStore(useShallow(selectAnalyticsIssues));
   const compositionWarningTotal = useCompositionWarnings().length;
+  const autoCompositions = useMazeStore((s) => s.autoCompositions);
+  const compositionCount = useMazeStore((s) => s.compositions.length);
   const renderingWarningTotal = useRenderingWarningCount();
   const exportCardWarningTotal = useExportCardWarningCount();
+  const exportTextureLimitExceeded = useExportBlockedByTextureLimit();
   const showFullyPresetLockedIssues = useMazeStore((s) => s.showFullyPresetLockedIssues);
   const loadProject = useMazeStore((s) => s.loadProject);
 
@@ -336,7 +345,19 @@ export function FeaturesPanel({ onRefit, onExportPng, onFocusTeleportConnector }
         notify({ source: PROJECT_LOAD_SOURCE, code: PROJECT_LOAD_CODES.invalid, details: err instanceof Error ? err.message : String(err) });
         return;
       }
-      loadProject(project);
+      // `loadProject` starts with synchronous work that blocks the main thread for a complex project. Raise the
+      // loading dialog and give it a frame first, or it only appears once that work is done (GitHub issue #1143).
+      // `generationStatus` is the previous maze's until `loadProject` resets it; the dialog's phase label reads it.
+      useMazeStore.setState({ projectLoadInProgress: true, generationStatus: "idle" });
+      const requestId = ++latestProjectFileLoadId;
+      setTimeout(async () => {
+        try {
+          await loadProject(project);
+        } finally {
+          // A newer file picked meanwhile owns the dialog.
+          if (requestId === latestProjectFileLoadId) useMazeStore.setState({ projectLoadInProgress: false });
+        }
+      }, PROJECT_LOAD_PAINT_DELAY_MS);
     });
   }
 
@@ -394,8 +415,8 @@ export function FeaturesPanel({ onRefit, onExportPng, onFocusTeleportConnector }
 
   const resolvedRenderMode = activeRenderMode !== null ? resolveRenderMode(activeRenderMode) : null;
   const renderingCard = computeRenderingCard(nodes.length > 0, resolvedRenderMode, renderingWarningTotal);
-  const imageExportCard = computeImageExportCard(nodes.length > 0, resolvedRenderMode, exportCardWarningTotal);
-  const compositionsCard = computeCompositionsCard(nodes.length > 0, compositionWarningTotal);
+  const imageExportCard = computeImageExportCard(nodes.length > 0, resolvedRenderMode, exportCardWarningTotal, exportTextureLimitExceeded);
+  const compositionsCard = computeCompositionsCard(nodes.length > 0, compositionWarningTotal, autoCompositions, compositionCount);
 
   // No checks beats an unbounded repair loop — both are "warning", but having nothing to check
   // at all is the more fundamental gap, so its message takes priority when both are true.

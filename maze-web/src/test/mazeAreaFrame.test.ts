@@ -39,3 +39,14 @@ describe("maze area frame (GitHub issue #1104)", () => {
     expect(() => validateMazeAreaData({ ...data, frame: { width: 0, height: 20 } }, "d")).toThrow();
   });
 });
+
+describe("maze area backdrop radius (GitHub issue #1122)", () => {
+  const data = { floorId: "f", area: null, offset: { x: 0, y: 0 } };
+
+  it("is optional, kept when valid and rejected when negative", () => {
+    expect(validateMazeAreaData(data, "d").backdropRadius).toBeUndefined();
+    expect(validateMazeAreaData({ ...data, backdropRadius: 2.5 }, "d").backdropRadius).toBe(2.5);
+    expect(validateMazeAreaData({ ...data, backdropRadius: 0 }, "d").backdropRadius).toBe(0);
+    expect(() => validateMazeAreaData({ ...data, backdropRadius: -1 }, "d")).toThrow();
+  });
+});

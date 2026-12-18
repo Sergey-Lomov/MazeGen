@@ -551,3 +551,38 @@ describe("glue tab colors", () => {
     expect(names({})).toEqual(names(glued).filter((name) => names({}).includes(name)));
   });
 });
+
+describe("navigation colors", () => {
+  const on = (marking: "decimal" | "color" | "symbol", mode: "vector_by_walls" | "vector_by_corridors" = "vector_by_walls") => {
+    const key = mode === "vector_by_walls" ? "vectorByWallsSettings" : "vectorByCorridorsSettings";
+    const base = mode === "vector_by_walls" ? DEFAULT_VECTOR_BY_WALLS_SETTINGS : DEFAULT_VECTOR_BY_CORRIDORS_SETTINGS;
+    return makeState({ openRenderModeSettings: mode, [key]: { ...base, navigation: { ...base.navigation, mode: "node", indexing: "minimal", marking } } });
+  };
+  const names = (state: ProfileColorsState) => selectActiveProfileColors(state).map((c) => c.name);
+
+  it("lists the plate, text and border colors for a text marking", () => {
+    for (const mode of ["vector_by_walls", "vector_by_corridors"] as const) {
+      const listed = names(on("decimal", mode));
+      expect(listed, mode).toContain(PC.navigationFill.name());
+      expect(listed, mode).toContain(PC.navigationText.name());
+      expect(listed, mode).toContain(PC.navigationBorder.name());
+      expect(listed, mode).not.toContain(PC.navigationSymbol.name());
+      expect(listed, mode).not.toContain(PC.navigationSymbolBorder.name());
+    }
+  });
+
+  it("lists the symbol and border colors for a symbol marking, only the symbol for a color marking", () => {
+    const symbol = names(on("symbol"));
+    expect(symbol).toContain(PC.navigationSymbol.name());
+    expect(symbol).toContain(PC.navigationSymbolBorder.name());
+    expect(symbol).not.toContain(PC.navigationBorder.name());
+    const color = names(on("color"));
+    expect(color).not.toContain(PC.navigationBorder.name());
+    expect(color).not.toContain(PC.navigationSymbolBorder.name());
+    expect(color).not.toContain(PC.navigationFill.name());
+  });
+
+  it("lists nothing while navigation is off", () => {
+    expect(names(makeState({ openRenderModeSettings: "vector_by_walls" }))).not.toContain(PC.navigationFill.name());
+  });
+});

@@ -264,3 +264,11 @@ describe("computePhysicalOneToOneViewportScale", () => {
     expect(b).toBeCloseTo(a * 3);
   });
 });
+
+describe("computePrintExportFit with the origin anchor", () => {
+  it("puts the world origin at the sheet centre whatever the content is", () => {
+    const fit = computePrintExportFit(cfg, [{ id: 0, x: 500, y: 300 }, { id: 1, x: 700, y: 400 }], zeroMargin, { ...baseSettings, anchor: "origin" });
+    expect(fit.x).toBeCloseTo(fit.sheetWidthPx / 2);
+    expect(fit.y).toBeCloseTo(fit.sheetHeightPx / 2);
+  });
+});

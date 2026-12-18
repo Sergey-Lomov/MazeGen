@@ -60,6 +60,9 @@ that and that every emitted id is declared.
   an edit to a field it does not read cannot recompute it — e.g. dragging a teleport connector control point
   (`manualTeleportConnectorPaths`) recomputes only the `teleportConnectors` group. Settings are immutable (replaced, never mutated, like the store's state); a
   group must keep no settings sub-object in its result (the tracker throws) and must not call `trackedMemo` itself (`inputMemo` is allowed).
+- **Maze-derived floor data outlives the groups** (GitHub issue #1140). The envs are built per call, so what depends on the maze alone is kept apart: a
+  floor's scoped maze (`inputMemo`, `scoped:<floor id>`), and its teleport edges and vertical markers (`WarningFloorEnv.verticalMarkers`, kept per scoped
+  floor). A settings edit that reruns one group (a navigation size) therefore does not derive them again on every floor.
 - **Other inputs.** The cache key of every group is the maze (`nodes`, `edges`, `cfg`, effective `start`/`finish`), the floor ids in order
   (titles excluded), `hasGlues` and the group's own `hiddenInputs`: the text-overflow group adds the floor title and the loaded
   label-font state (`textMetricsKey()`, MSDF atlases and browser TTF/OTF fonts), the split color groups add whether a cut line separates seam mirrors on the floor. A group that
@@ -122,6 +125,10 @@ network.
 - `marker_extension_hits_corridor` — a corridor-colored extension beneath a start or finish marker
   overlaps a rendered corridor that is not incident to that marker's node. The warning highlights
   only the marker cell.
+- `teleport_marker_overlaps_one_way` (GitHub issue #1154) — square tessellation only: a teleport endpoint sits in a cell that also
+  holds a one-way corridor segment (the segment is incident to the teleport's node), so the marker hides about half of its
+  chevron row. Not emitted when the teleport marker draws nothing (`size` and `borderWidth` both 0). Group `teleportMarkerOverlapsOneWay`;
+  hover highlights the passage as the shared boundary of the one-way warnings (`BOUNDARY_WARNING_IDS`).
 - `teleport_marker_invisible` — an exit-only teleport endpoint has no visible border and its
   floor-colored outline fill leaves no visible marker.
 - `teleport_group_ambiguous` — multiple teleport groups resolve to the same visible appearance
@@ -202,6 +209,19 @@ drawn over the floor and the floor remains the relevant base surface even when a
   `textMargin`). The label has no node or cell to highlight, so the warning carries the affected floors
   in `ExportWarning.floors` (merged across floors) and its bubble shows a floor badge per floor; there
   is no hover highlight.
+- `navigation_overlaps_markers` (GitHub issues #1137, #1138) — a navigation label overlaps a marker hosted by its own node
+  (start/finish, teleport, vertical passage, elevator); node mode only (edge labels of hops sit on their marker's orbit by
+  design); the cells are highlighted. Edge alignment marks are not an input of the cached mode warnings; see
+  `navigation_overlaps_edge_markers` below. Details recommend minimal indexing
+  with color or symbol marking (smaller than a text plate). `navigation_not_enough_distinct`: color/symbol marking
+  needs more distinct colors/shapes than exist (edge mode: among the sides of one fork; automatic palette / layout only). `navigation_manual_colors_low_contrast` / `navigation_manual_shapes_equal` (GitHub issue #1139): manual palette (color marking), two picked colors too close (shared OKLab threshold; shown in the picker of every clashing slot via the `navigationManual:<i>` fields, hidden by the color-warnings toggle) / manual layout (symbol marking), two picked shapes equal, among the indices used on the floor; highlights the nodes of those indices. `navigation_text_low_contrast` / `navigation_symbol_low_contrast`:
+  label text against its plate, symbol against the surface. All come from `computeNavigationData`, the function the
+  renderers use. See `navigation-markers.md`.
+- `navigation_overlaps_edge_markers` (GitHub issue #1138) — edge navigation only: a label on a side overlaps an edge alignment
+  mark of the displayed floor (a half mark counts as its whole circle of the mark size); labels of hops (on their marker's orbit) are not checked; with adaptive positioning the labels first move clear of the marks, so only a label the offset cannot clear is flagged. A topology warning (`topologyWarnings.ts`,
+  group `navigationEdgeMarkers`, Rendering card, `computeNavigationEdgeMarkerWarnings`), because the marks come from the glue topology
+  the cached mode warnings do not read; the labels are rebuilt from the maze and the navigation settings, which is all an edge label
+  depends on. Hover highlights the label cells.
 - `marker_index_covers_stop_line` (GitHub issue #744) — a marker-index plate, border included,
   overlaps the stop line (wall tick) of a one-way vertical passage marker on the same floor. The
   plate body draws above the markers, so the overlap hides part of the line and that end of the
@@ -270,7 +290,7 @@ corners (quadratic curves, cut-in capped at half of each neighbouring edge, `POL
   side is a round join.
 - `teleport_connector_crosses_marker` — the line runs over a marker automatic routing avoids: a start/finish marker, a vertical
   passage marker or another connector's endpoint marker/floor badge (radius as drawn, including border and gap ring). The
-  connector's own end markers are ignored. One-way indicators are covered by `teleport_connector_covers_one_way`; split junction
+  connector's own end markers are ignored. A marker shrunk by the marker layout (host with 2+ markers, `MarkerFootprint.layoutScale`, GitHub issue #1147) is measured at its shrunk radius. One-way indicators are covered by `teleport_connector_covers_one_way`; split junction
   hubs are not checked. Highlights the marker and the crossing segments.
 - `teleport_connector_arrow_sticks_out` — a direction arrow (one-way connectors with arrows on) whose tip or tail center is off the
   line by more than half the connector width, e.g. a curved connector bending under the arrow or a line shorter than the arrow.
@@ -401,7 +421,9 @@ While a start/finish marker is off (`markerEnabled === false`) its `startFill`/`
   `teleport_connector_leaves_field`, `teleport_connector_crosses_marker`, `teleport_connector_arrow_sticks_out`,
   `teleport_connector_too_short_for_arrow`, `teleport_connector_covers_arrow`, `teleport_connector_degenerate`);
 - `elevator_indistinguishable`;
-- `marker_index_covers_stop_line`.
+- `marker_index_covers_stop_line`;
+- the navigation marker warnings (`navigation_overlaps_markers`, `navigation_not_enough_distinct`,
+  `navigation_manual_colors_low_contrast`, `navigation_manual_shapes_equal`, `navigation_text_low_contrast`, `navigation_symbol_low_contrast`; GitHub issues #1137, #1139, `navigation-markers.md`).
 
 `elevator_badges_overlap` and `elevator_badges_too_many` remain Vector-by-walls-only because the
 corridor renderer does not use the corresponding elevator badge layout warning path today.
@@ -443,6 +465,8 @@ None carries nodes, edges or cells; the first two carry `polygons` (the offendin
   glue with a cut line, the swallowed line span itself (`missingLines`).
 
 ### Edge alignment markers (GitHub issue #902)
+
+**Card (GitHub issue #1122).** The edge alignment mark warnings (`edge_marker_*`) and `seam_matching_ambiguous_without_markers` are listed on the Rendering card, with the render mode's own warnings, not on the Export card: the marks are a render mode setting and the Rendering card shows them. Each topology warning group declares its card (`TopologyWarningGroup.card`, `computeTopologyWarnings(..., card)`, `useActiveModeTopologyWarnings(card)`): the glue tab and cut groups stay on the Export card. The hover highlight (`TopologyWarningHighlight`) works on both cards (without the cut sheet on Rendering).
 
 Both checks look at the markers of the active floor (`selectExportEdgeMarkers`), with colours resolved through the parameter links for that floor (`edgeMarkerStyleOf`) and apply only while they show (`edgeMarkers.mode` is not `"hidden"`). They are computed by `computeEdgeMarkerWarnings` (`edgeMarkerWarnings.ts`), outside the per-mode `compute*Warnings`, and appended to the mode's list by `useExportPanelModel`. Neither carries nodes or edges; both carry `polygons` (the square around each offending marker, display space).
 

@@ -376,6 +376,21 @@ describe("computeTopologyWarnings", () => {
     expect(computeTopologyWarnings(state as never, settings, { start: null, finish: null }).map((w) => w.id)).toContain("edge_marker_colors_similar");
   });
 
+  it("hands the edge mark warnings to the Rendering card and keeps the glue tab ones for the Export card", async () => {
+    const { computeTopologyWarnings, TOPOLOGY_WARNING_GROUPS } = await import("../pixi/selectors/topologyWarnings");
+    const { DEFAULT_GLUE_TAB_STYLE, DEFAULT_VECTOR_BY_WALLS_SETTINGS } = await import("../store/slices/imageExportDefaults");
+    const cfg = fieldOf("square", { shape: "rect", cols: 3, rows: 3 });
+    const creases = [{ id: 0, a: [0, 0] as const, b: [2, 0] as const }, { id: 1, a: [0, 2] as const, b: [2, 2] as const }];
+    const state = { activeFloorId: "f", activeFieldConfig: cfg, floorTopology: {}, floorCreases: { f: creases }, pngExportSettings: { cuts: { lines: {} } }, nodes: [], edges: [], floors: [] };
+    const settings = { ...DEFAULT_VECTOR_BY_WALLS_SETTINGS, glueTabs: DEFAULT_GLUE_TAB_STYLE, edgeMarkers: style({ mode: "all", color: 0x808080 }), background: 0xffffff };
+    const ids = (card: "image_export" | "rendering") => computeTopologyWarnings(state as never, settings, { start: null, finish: null }, card).map((w) => w.id);
+    expect(ids("rendering")).toContain("edge_marker_colors_similar");
+    expect(ids("image_export")).not.toContain("edge_marker_colors_similar");
+    const groupOf = (id: string) => TOPOLOGY_WARNING_GROUPS.find((g) => g.ids.includes(id as never))?.card;
+    expect(groupOf("seam_matching_ambiguous_without_markers")).toBe("rendering");
+    expect(groupOf("glue_tab_missing")).toBe("image_export");
+  });
+
   it("flags marks that look like another kind of marker, and only those", () => {
     const cfg = fieldOf("square", { shape: "rect", cols: 3, rows: 3 });
     const creases = [{ id: 0, a: [0, 0] as const, b: [2, 0] as const }, { id: 1, a: [0, 2] as const, b: [2, 2] as const }];

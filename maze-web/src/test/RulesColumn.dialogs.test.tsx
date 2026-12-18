@@ -4,6 +4,7 @@ import { RulesColumn } from "../components/features/quality/RulesColumn";
 import { useMazeStore } from "../store/mazeStore";
 import type { StrategySlotVM, StrategyVM, CheckVM, QualityStageVM } from "../components/features/useQualityViewModel";
 import { getTooltipControl } from "./tooltipTestUtils";
+import * as m from "~/paraglide/messages";
 
 // Wraps a flat `StrategySlotVM[]` fixture into a single-stage `QualityStageVM[]` — most tests
 // here don't care about stage grouping itself, just about rendering/interacting with rule cards,
@@ -283,6 +284,56 @@ describe("RulesColumn dialogs and rule management", () => {
     fireEvent.change(input, { target: { value: "My rule" } });
     fireEvent.keyDown(input, { key: "Enter" });
     expect(useMazeStore.getState().rules.find((g) => g.id === "g1")?.name).toBe("My rule");
+  });
+
+  it("keeps the rule name on an empty rename and explains it; Escape cancels a rename", () => {
+    useMazeStore.setState({ rules: [{ id: "g1", name: "Rule 1", kind: "k1", checks: [{ localId: 0, typeId: "c1", params: {}, disabled: false }], nextLocalCheckId: 1, strategyId: "s1", strategyParams: {}, disabled: false, ruleDisabled: false, params: {}, nestedStrategies: [], collapsed: false }] });
+    const slots: StrategySlotVM[] = [{ ruleId: "g1", name: "Rule 1", kind: "k1", label: "Kind One", strategy, disabled: false, ruleDisabled: false, producedBy: [checkA], params: {}, nestedStrategies: [], collapsed: false }];
+    render(<RulesColumn stages={wrapStage(slots)} selection={null} onSelect={vi.fn()} />);
+    fireEvent.click(getTooltipControl("Rename rule"));
+    const cancelled = screen.getByDisplayValue("Rule 1");
+    fireEvent.change(cancelled, { target: { value: "Dropped" } });
+    fireEvent.keyDown(cancelled, { key: "Escape" });
+    expect(screen.queryByRole("textbox")).toBeNull();
+    expect(useMazeStore.getState().rules[0].name).toBe("Rule 1");
+
+    fireEvent.click(getTooltipControl("Rename rule"));
+    const empty = screen.getByDisplayValue("Rule 1");
+    fireEvent.change(empty, { target: { value: "  " } });
+    fireEvent.keyDown(empty, { key: "Enter" });
+    expect(useMazeStore.getState().rules[0].name).toBe("Rule 1");
+    expect(screen.getByText(m["quality.empty_rule_name_hint"]())).toBeInTheDocument();
+  });
+
+  it("drops a rule's empty-name hint when a stage rename starts", () => {
+    useMazeStore.setState({ rules: [{ id: "g1", name: "Rule 1", kind: "k1", checks: [{ localId: 0, typeId: "c1", params: {}, disabled: false }], nextLocalCheckId: 1, strategyId: "s1", strategyParams: {}, disabled: false, ruleDisabled: false, params: {}, nestedStrategies: [], collapsed: false }], stages: [{ id: "stage_1", name: "Stage 1", ruleIds: ["g1"], disabled: false, collapsed: false }] });
+    const slots: StrategySlotVM[] = [{ ruleId: "g1", name: "Rule 1", kind: "k1", label: "Kind One", strategy, disabled: false, ruleDisabled: false, producedBy: [checkA], params: {}, nestedStrategies: [], collapsed: false }];
+    render(<RulesColumn stages={wrapStage(slots)} selection={null} onSelect={vi.fn()} />);
+    fireEvent.click(getTooltipControl("Rename rule"));
+    const input = screen.getByDisplayValue("Rule 1");
+    fireEvent.change(input, { target: { value: "" } });
+    fireEvent.keyDown(input, { key: "Enter" });
+    expect(screen.getByText(m["quality.empty_rule_name_hint"]())).toBeInTheDocument();
+    fireEvent.click(getTooltipControl("Rename stage"));
+    expect(screen.queryByText(m["quality.empty_rule_name_hint"]())).toBeNull();
+  });
+
+  it("renames a stage on Enter and keeps its name, with a hint, on an empty rename", () => {
+    useMazeStore.setState({ stages: [{ id: "stage_1", name: "Stage 1", ruleIds: [], disabled: false, collapsed: false }] });
+    render(<RulesColumn stages={wrapStage([])} selection={null} onSelect={vi.fn()} />);
+    fireEvent.click(getTooltipControl("Rename stage"));
+    const input = screen.getByDisplayValue("Stage 1");
+    fireEvent.change(input, { target: { value: "Cleanup" } });
+    fireEvent.keyDown(input, { key: "Enter" });
+    expect(useMazeStore.getState().stages[0].name).toBe("Cleanup");
+
+    fireEvent.click(getTooltipControl("Rename stage"));
+    // The stage list is a prop of this render, so the field still opens with the name it was given.
+    const empty = screen.getByDisplayValue("Stage 1");
+    fireEvent.change(empty, { target: { value: "" } });
+    fireEvent.keyDown(empty, { key: "Enter" });
+    expect(useMazeStore.getState().stages[0].name).toBe("Cleanup");
+    expect(screen.getByText(m["quality.empty_stage_name_hint"]())).toBeInTheDocument();
   });
 
   it("removes a rule via the X button after confirming, clearing strategy selection for it", () => {

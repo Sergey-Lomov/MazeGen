@@ -1,5 +1,4 @@
 import * as m from "~/paraglide/messages";
-import type { CompositionState } from "./compositionTypes";
 import type { MazeStore } from "../store/storeTypes";
 import { MAZE_AREA_TYPE_ID, validateMazeAreaData } from "./mazeAreaData";
 import { IMAGE_TYPE_ID, validateImageData } from "./imageData";
@@ -24,9 +23,6 @@ export interface CompositionElementType {
   createData: (ordinal: number) => unknown;
   /** Validates the saved `data` of this type, throwing with `path` in the message. */
   validateData: (raw: unknown, path: string) => unknown;
-  /** True for a type that draws the whole maze picture of the active floor, as the editor shows it. Maze areas do not: they
-   *  draw their own floor and part, so the active floor's picture stays hidden while a composition holds only areas. */
-  rendersMaze?: boolean;
   /** True for a type that cannot make its data alone: it is added only with an `init` (`addCompositionElement`) from its own
    *  flow, and has no plain add button. */
   needsInit?: boolean;
@@ -150,20 +146,4 @@ export function compositionActive(state: Pick<MazeStore, "openCard">): boolean {
 /** Whether the canvas edits the composition: on the Compositions card, where its panels live. */
 export function compositionEditing(state: Pick<MazeStore, "openCard">): boolean {
   return state.openCard === "compositions";
-}
-
-/** Whether the active floor's own picture and its overlays are drawn: always outside the export feature, and there only
- *  while the composition shows it (`compositionShowsMaze`). */
-export function floorPictureShown(state: Pick<MazeStore, "openCard" | "compositions" | "activeCompositionId">): boolean {
-  return !compositionActive(state) || compositionShowsMaze(state);
-}
-
-/** The maze picture belongs to the composition: it is drawn only while the active composition has a visible
- *  element of a type that renders it. With no such element the canvas shows only the composition's elements. */
-export function compositionShowsMaze(
-  state: Pick<CompositionState, "compositions" | "activeCompositionId">,
-  resolve: (id: string) => CompositionElementType | null = resolveElementType,
-): boolean {
-  const composition = state.compositions.find((c) => c.id === state.activeCompositionId);
-  return !!composition?.elements.some((e) => e.visible && resolve(e.type)?.rendersMaze);
 }

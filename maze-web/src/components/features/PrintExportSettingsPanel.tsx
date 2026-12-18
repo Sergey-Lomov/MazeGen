@@ -7,7 +7,7 @@ import { Stack, Inline } from "../Layout";
 import { FlatIconButton } from "../FlatIconButton";
 import { Button } from "../Button";
 import { typography, spacing } from "../../styles/theme";
-import { usePngExportFit, usePngPrintCellSizes } from "./usePngExportFit";
+import { pngTextureLimitExcess, usePngExportFit, usePngPrintCellSizes } from "./usePngExportFit";
 import { computeAutoFitPrintScale, printEnteredFromMeasure, computePhysicalOneToOneViewportScale } from "../../domain/imageExport/printFit";
 import { CellSizesSection } from "../dialogs/CellSizesSection";
 import { applyPhysicalZoom } from "../../pixi/viewportScaleBridge";
@@ -17,6 +17,7 @@ import { TESSELLATION_UI } from "../../domain/geometry/tessellationUi";
 import type { PrintDensity, PrintAnchor } from "../../store/storeTypes";
 import * as m from "~/paraglide/messages";
 import { PaperLayoutFields } from "./PaperLayoutFields";
+import { PngTextureLimitErrorBubble } from "./PngOverflowWarningBubble";
 import { EmbeddedHotkeyHint } from "../EmbeddedHotkeyHint";
 import { ExportScaleRow, floorScale } from "./ExportScaleRow";
 import { exportSettingsPanelStyles as shared } from "./exportSettingsPanelStyles";
@@ -42,6 +43,7 @@ const ANCHOR_OPTIONS: { value: PrintAnchor; label: string; disabled?: boolean }[
   { value: "bottom_left", label: m["image_export.format.png.print.anchor_bottom_left"]() },
   { value: "bottom_center", label: m["image_export.format.png.print.anchor_bottom_center"]() },
   { value: "bottom_right", label: m["image_export.format.png.print.anchor_bottom_right"]() },
+  { value: "origin", label: m["image_export.format.png.print.anchor_origin"]() },
   { value: "custom", label: m["image_export.format.png.print.anchor_custom"](), disabled: true },
 ];
 
@@ -65,6 +67,7 @@ export function PrintExportSettingsPanel() {
   const nodes = useMazeStore((s) => s.nodes);
   const { floorNodes, cfg, fitMargin, basis, printFit } = usePngExportFit();
   const { cellTypes, cellTypeSizes, printCellSizeMm } = usePngPrintCellSizes();
+  const textureLimit = pngTextureLimitExcess("print", null, printFit);
   const sizeModes = TESSELLATION_UI[cfg.tessellation.kind].editor.sizeModes;
   const printRingThicknessMm = printEnteredFromMeasure(cfg, "ring_thickness", printCellSizeMm);
 
@@ -188,6 +191,8 @@ export function PrintExportSettingsPanel() {
           >
             {m["image_export.format.png.print.physical_size"]()}
           </Button>
+
+          {textureLimit && <PngTextureLimitErrorBubble excess={textureLimit} />}
 
           <div style={styles.instructions}>
             <EmbeddedHotkeyHint keys={["mod"]}>

@@ -9,18 +9,24 @@ import { ConfirmModal } from "../ConfirmModal";
 import { Stack } from "../Layout";
 import { ToolIconButton } from "../ToolIconButton";
 import { hasOpenModal } from "../Modal";
-import { isTypingTarget } from "../../pixi/domUtils";
 import { claimEscape, escapePriority } from "../../keyboard/escapeResponder";
+import { claimHotkeys } from "../../keyboard/hotkeyClaims";
 import { placeCompositionElement } from "../../pixi/imageExport/compositionPlacement";
 import { AutoCompositionsInfoModal } from "./CompositionModals";
 import { CompositionGridSection } from "./CompositionGridSection";
+import { PaperLayoutToggle } from "./PaperLayoutToggle";
 import { CompositionWarningsCardSection } from "./CompositionWarningsCardSection";
 import { MazeAreaDialog } from "./MazeAreaDialog";
 import { ImageSourceDialog } from "./ImageSourceDialog";
 import { ELEMENT_TYPES } from "../../composition/elementTypes";
 import { SELECT_SHORTCUT, elementForShortcut, elementShortcut } from "../../composition/elementShortcuts";
+import { autoFloorRefs } from "../../composition/mazeArea";
 import { matchesAutoCompositions } from "../../composition/floorCompositions";
 import { MAZE_AREA_TYPE_ID } from "../../composition/mazeAreaData";
+import { compactProblem } from "../../composition/compactComposition";
+import { compositionElementBox } from "../../pixi/imageExport/compositionPlacement";
+import { compositionPaperLayoutOn, paperLayoutWorldGeometry } from "../../pixi/paperLayoutGeometry";
+import { getSheetBox } from "../../pixi/viewportScaleBridge";
 import { IMAGE_TYPE_ID, defaultImageData } from "../../composition/imageData";
 import { indent, spacing, typography, ui } from "../../styles/theme";
 import * as m from "~/paraglide/messages";
@@ -123,42 +129,64 @@ export function CompositionsFeature() {
   // already picked. Not while a text field or a dialog has focus, with a modifier held, or while a placement awaits its dialog.
   useEffect(() => {
     if (autoCompositions) return;
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (e.ctrlKey || e.metaKey || e.altKey || e.shiftKey || e.repeat || isTypingTarget(e.target) || hasOpenModal()) return;
-      const typeId = elementForShortcut(e.code);
-      const state = useMazeStore.getState();
-      if (typeId === undefined || state.compositionPlacement !== null) return;
-      e.preventDefault();
-      setTool(state.compositionTool === typeId ? null : typeId);
-    };
-    window.addEventListener("keydown", onKeyDown);
-    return () => window.removeEventListener("keydown", onKeyDown);
+    return claimHotkeys({
+      onDown: (e) => {
+        if (e.ctrlKey || e.metaKey || e.altKey || e.shiftKey || e.repeat || hasOpenModal()) return false;
+        const typeId = elementForShortcut(e.code);
+        const state = useMazeStore.getState();
+        if (typeId === undefined || state.compositionPlacement !== null) return false;
+        setTool(state.compositionTool === typeId ? null : typeId);
+        return true;
+      },
+    });
   }, [autoCompositions, setTool]);
 
   // Delete asks to remove the selected element (not while a text field or a dialog has focus), whether or not the element list is open.
   const selectedId = useMazeStore((s) => s.selectedCompositionElementId);
   useEffect(() => {
     if (selectedId === null || tool !== null) return;
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (e.code !== "Delete" || e.ctrlKey || e.metaKey || e.altKey || e.shiftKey || isTypingTarget(e.target) || hasOpenModal()) return;
-      const state = useMazeStore.getState();
-      const element = state.compositions.find((c) => c.id === state.activeCompositionId)?.elements.find((x) => x.id === selectedId);
-      if (!element || element.locked || topEntryOfKind(state, "composition-element", "compositions") !== null) return;
-      e.preventDefault();
-      setPendingRemoveId(selectedId);
-    };
-    window.addEventListener("keydown", onKeyDown);
-    return () => window.removeEventListener("keydown", onKeyDown);
+    return claimHotkeys({
+      onDown: (e) => {
+        if (e.code !== "Delete" || e.ctrlKey || e.metaKey || e.altKey || e.shiftKey || hasOpenModal()) return false;
+        const state = useMazeStore.getState();
+        const element = state.compositions.find((c) => c.id === state.activeCompositionId)?.elements.find((x) => x.id === selectedId);
+        if (!element || element.locked || topEntryOfKind(state, "composition-element", "compositions") !== null) return false;
+        setPendingRemoveId(selectedId);
+        return true;
+      },
+    });
   }, [selectedId, tool]);
 
   // Turning auto compositions on replaces the compositions: the user is asked first unless they already are the floors' ones.
   function requestAutoCompositions(on: boolean) {
     const state = useMazeStore.getState();
-    if (on && !matchesAutoCompositions(state, state.floors)) setAutoConfirmOpen(true);
+    if (on && !matchesAutoCompositions(state, autoFloorRefs(state))) setAutoConfirmOpen(true);
     else setAutoCompositions(on);
   }
 
+  const showPaperLayout = useMazeStore((s) => s.showCompositionPaperLayout);
+  const setShowPaperLayout = useMazeStore((s) => s.setShowCompositionPaperLayout);
   const lockedTip = autoCompositions ? m["composition.auto_locked_tip"]() : undefined;
+
+  // Compact composition (GitHub issue #1122): enabled while the active composition holds at least two maze areas to arrange.
+  const compactProblemOf = useMazeStore((s) => compactProblem(s.compositions.find((c) => c.id === s.activeCompositionId)?.elements ?? []));
+  const compactTip = autoCompositions ? m["composition.auto_locked_tip"]()
+    : compactProblemOf === "no_faces" ? m["composition.compact_no_faces_tip"]()
+    : m["composition.compact_tip"]();
+  const compactFaces = () => {
+    const state = useMazeStore.getState();
+    // With the paper layout shown, the areas are fitted to its printable area (the sheet less the margins), centred on the sheet.
+    const geometry = compositionPaperLayoutOn(state) ? paperLayoutWorldGeometry(state.activeFieldConfig, state.pngExportSettings.print) : null;
+    const printableWidth = geometry ? geometry.sheetWidth - 2 * geometry.marginHorizontal : 0;
+    const printableHeight = geometry ? geometry.sheetHeight - 2 * geometry.marginVertical : 0;
+    if (geometry && printableWidth > 0 && printableHeight > 0) {
+      state.compactCompositionFaces({ aspect: printableWidth / printableHeight, centre: { x: 0, y: 0 } }, compositionElementBox);
+      return;
+    }
+    const sheet = getSheetBox();
+    const height = sheet ? sheet.maxY - sheet.minY : 0;
+    state.compactCompositionFaces({ aspect: sheet && height > 0 ? (sheet.maxX - sheet.minX) / height : 1 }, compositionElementBox);
+  };
 
   const pendingRemove = useMazeStore((st) => st.compositions.find((c) => c.id === st.activeCompositionId)?.elements.find((e) => e.id === pendingRemoveId));
   const removeElement = useMazeStore((s) => s.removeCompositionElement);
@@ -217,6 +245,25 @@ export function CompositionsFeature() {
       >
         {m["composition.compositions_title"]()}
       </Button>
+
+      <Button
+        variant="secondary"
+        layoutStyle={{ width: "100%" }}
+        disabled={autoCompositions || compactProblemOf !== null}
+        title={compactTip}
+        onClick={compactFaces}
+      >
+        {m["composition.compact"]()}
+      </Button>
+
+      <PaperLayoutToggle
+        currentConfig={() => useMazeStore.getState().activeFieldConfig}
+        show={showPaperLayout}
+        setShow={setShowPaperLayout}
+        disabled={autoCompositions}
+        disabledHint={lockedTip}
+        layoutStyle={{ width: "100%" }}
+      />
 
       {autoInfoOpen && <AutoCompositionsInfoModal onClose={() => setAutoInfoOpen(false)} />}
       {autoConfirmOpen && (

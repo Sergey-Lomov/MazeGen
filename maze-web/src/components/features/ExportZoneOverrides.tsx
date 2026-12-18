@@ -1,6 +1,7 @@
 import React, { useMemo, useState } from "react";
 import { Shapes, Trash2 } from "lucide-react";
 import { useMazeStore } from "../../store/mazeStore";
+import { useMazeStoreHeldWhileConnectorDrag } from "./useHeldWhileConnectorDrag";
 import type { ExportOverrideMode, ExportOverrideValue, ZoneOverrideTarget } from "../../store/zonesTypes";
 import type { ParamLink } from "../../store/parameterLinks";
 import { Bubble } from "../Bubble";
@@ -26,7 +27,7 @@ import * as m from "~/paraglide/messages";
 
 /** The walls settings the panel shows: the global ones, or the chosen zone's on top of them. */
 export function useEffectiveWallsSettings() {
-  const settings = useMazeStore((s) => s.vectorByWallsSettings);
+  const settings = useMazeStoreHeldWhileConnectorDrag((s) => s.vectorByWallsSettings);
   const target = useMazeStore((s) => activeExportContext(s));
   const overrides = useMazeStore((s) => s.exportZoneOverrides);
   return useMemo(() => (target === null ? settings : settingsInContext(settings, overrides, target, "walls")), [settings, target, overrides]);
@@ -34,7 +35,7 @@ export function useEffectiveWallsSettings() {
 
 /** The corridors settings the panel shows: the global ones, or the chosen zone's on top of them. */
 export function useEffectiveCorridorsSettings() {
-  const settings = useMazeStore((s) => s.vectorByCorridorsSettings);
+  const settings = useMazeStoreHeldWhileConnectorDrag((s) => s.vectorByCorridorsSettings);
   const target = useMazeStore((s) => activeExportContext(s));
   const overrides = useMazeStore((s) => s.exportZoneOverrides);
   return useMemo(() => (target === null ? settings : settingsInContext(settings, overrides, target, "corridors")), [settings, target, overrides]);
@@ -65,7 +66,7 @@ export function useOtherContextOverrides(mode: ExportOverrideMode): OtherContext
   const supported = useMazeStore((s) => s.showZoneOverrideButtons) && exportModeSupportsZones(mode);
   const target = useMazeStore((s) => activeExportContext(s));
   const overrides = useMazeStore((s) => s.exportZoneOverrides);
-  const settings = useMazeStore((s) => (mode === "walls" ? s.vectorByWallsSettings : s.vectorByCorridorsSettings));
+  const settings = useMazeStoreHeldWhileConnectorDrag((s) => (mode === "walls" ? s.vectorByWallsSettings : s.vectorByCorridorsSettings));
   const zones = useMazeStore((s) => s.zones);
   const groups = useMazeStore((s) => s.zoneGroups);
   const [open, setOpen] = useState<ReadonlySet<string>>(new Set());

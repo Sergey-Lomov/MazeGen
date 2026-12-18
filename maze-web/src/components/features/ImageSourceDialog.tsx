@@ -4,18 +4,28 @@ import { Button } from "../Button";
 import { Stack } from "../Layout";
 import { TextFieldRow } from "../TextFieldRow";
 import { dialogSpacing, typography, ui } from "../../styles/theme";
-import { ensureImageLoaded, imageNaturalSize, imageStatus, subscribeImageStatus } from "../../composition/imageSource";
+import { ensureImageLoaded, imageNaturalSize, isDataImageUrl, imageStatus, subscribeImageStatus } from "../../composition/imageSource";
 import * as m from "~/paraglide/messages";
 
-/** Chooses where an image comes from (GitHub issue #1113): a URL typed in, or a file picked from the device, which becomes a local
- *  (blob) URL and so works only where it was picked. `onConfirm` gets the URL and the picture's natural size, `null` when it did
- *  not load (the element is still made, with a warning). */
+/** A picked file is embedded as a `data:` URL, so it is stored with the project and survives a reload (GitHub issue #1136). */
+function readAsDataUrl(file: File): Promise<string> {
+  return new Promise((resolve) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(typeof reader.result === "string" ? reader.result : "");
+    reader.onerror = () => resolve("");
+    reader.readAsDataURL(file);
+  });
+}
+
+/** Chooses where an image comes from (GitHub issue #1113): a URL typed in, or a file picked from the device, which is embedded in
+ *  the element as a `data:` URL and so is saved with the project. `onConfirm` gets the URL and the picture's natural size, `null`
+ *  when it did not load (the element is still made, with a warning). */
 export function ImageSourceDialog({ initialUrl = "", onConfirm, onClose }: {
   initialUrl?: string;
   onConfirm: (url: string, natural: { width: number; height: number } | null) => void;
   onClose: () => void;
 }) {
-  const [url, setUrl] = useState(initialUrl);
+  const [url, setUrl] = useState(isDataImageUrl(initialUrl) ? "" : initialUrl);
   const [busy, setBusy] = useState(false);
   const fileInput = useRef<HTMLInputElement>(null);
   const canConfirm = url.trim() !== "" && !busy;
@@ -52,7 +62,10 @@ export function ImageSourceDialog({ initialUrl = "", onConfirm, onClose }: {
           onChange={(e) => {
             const file = e.target.files?.[0];
             e.target.value = "";
-            if (file) confirm(URL.createObjectURL(file));
+            if (!file) return;
+            setBusy(true);
+            // An unreadable file leaves the dialog as it was, so another one can be picked.
+            void readAsDataUrl(file).then((dataUrl) => (dataUrl === "" ? setBusy(false) : confirm(dataUrl)));
           }}
         />
         <Button variant="secondary" onClick={() => fileInput.current?.click()}>{m["composition.image.pick_file"]()}</Button>

@@ -21,7 +21,7 @@ import { loadMsdfFamily } from "./msdfLoader";
  *  `fontChoice.ts`'s `MSDF_FONTS` lists them), so the chosen weight actually switches. Every canvas-label call site (`floorBadge`,
  *  `MarkerIndexRenderer`, `VerticalConnectionRenderer`, `MazeGraphRenderer`) picks its font name
  *  via {@link msdfFontFamily}. A new label that needs a glyph outside the baked charset must
- *  extend `tools/msdf/generate.mjs`'s `CHARSET` and re-run `npm run gen:msdf` (see
+ *  extend the shared sets in `rasterFont/charsetSets.ts` (or a locale's in `i18n/localeCharsets.ts`) and re-run `npm run gen:msdf` (see
  *  `maze-web/CLAUDE.md`). */
 
 /** `BitmapText`'s `style.fontFamily` value for `font` — the `face` recorded in the baked atlas of its

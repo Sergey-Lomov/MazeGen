@@ -12,6 +12,9 @@ import type { VectorByWallsParamPath, VectorByCorridorsParamPath } from "./param
  * `imageExportRegistry.ts`) — one entry per switcher item in the Image Export feature card. */
 export type RenderModeId = "vector_by_walls" | "vector_by_corridors";
 
+/** A navigation marker size being dragged in the settings of `mode` (GitHub issue #1140). */
+export interface NavigationSizeDraft { mode: RenderModeId; size: number }
+
 /** Visibility policy for the per-field `LinkStatusIcon` (GitHub issue #652 follow-up) — see
  * `ImageExportState.linkIconVisibility`'s own doc comment. */
 export type LinkIconVisibility = "always" | "linked" | "never";
@@ -32,13 +35,18 @@ export type PaperOrientation = "portrait" | "landscape";
 export type PrintAnchor = "top_left" | "top_center" | "top_right"
   | "center_left" | "center" | "center_right"
   | "bottom_left" | "bottom_center" | "bottom_right"
-  | "custom";
+  | "origin" | "custom";
+
+/** The digital export's quality choices: output pixels per `TILE_SIZE` world unit (shown as x1, x2, x4, x8). */
+export const DIGITAL_QUALITIES = [1, 2, 4, 8] as const;
+export type DigitalQuality = (typeof DIGITAL_QUALITIES)[number];
 
 export interface DigitalExportSettings {
-  /** Multiplier of `TILE_SIZE` — same world-space unit as `PrintExportSettings.scale`. Kept as a
-   * separate field (not shared) because the two output modes' scale are independent: switching
-   * modes must not silently carry one over into the other. */
-  scale: number;
+  /** The quality (one of `DIGITAL_QUALITIES`): a multiplier of `TILE_SIZE`, the same world-space unit as
+   * `PrintExportSettings.scale`. Kept as a separate field (not shared) because the two output modes' scale
+   * are independent: switching modes must not silently carry one over into the other. In `fixed_size` it only
+   * multiplies the raster (the frame, its content and their placement are the same at every quality). */
+  scale: DigitalQuality;
   canvasMode: PngCanvasMode;
   /** Px (canvasMode=margin_px) or cells (canvasMode=margin_cells) — same field reused for both,
    * since only one of the two modes is ever active at a time. */
@@ -65,6 +73,8 @@ export interface PrintExportSettings {
    * print auto-fit is a one-shot panel action, never a persistent mode. */
   scaleAutoFit: boolean;
   anchor: PrintAnchor;
+  /** The user picked a position (the dropdown or panning under the frame). Until then the position follows the auto compositions switch: centred with it on, the original one with it off. Absent reads as not chosen. */
+  anchorChosen?: boolean;
   /** Content offset in mm from the margin-inset area's top-left corner — only meaningful (and only
    * ever written) when `anchor === "custom"`, set automatically when the user pans/zooms the maze
    * under the on-canvas print frame (see `ExportFrameOverlay`) instead of picking one of the 9
@@ -90,6 +100,9 @@ export interface PrintFieldSizingInput {
   /** The field is sized as the editor shows it with smoothing on, without the cells smoothing
    * removes (GitHub issue #957). */
   smooth?: boolean;
+  /** The faces of a box or a polyhedron will be arranged compactly on the sheet (GitHub issue #1122): the size is the largest whose
+   *  packed faces fit. Ignored for a shape without faces. */
+  autoCompaction?: boolean;
   /** The mode the cell size was entered in, stored as `PrintExportSettings.sizeMode`; absent leaves it unchanged. */
   sizeMode?: PrintSizeMode;
 }
@@ -655,7 +668,7 @@ export const FLOOR_LABEL_ANCHORS = [
   "top_left", "top_center", "top_right",
   "center_left", "center", "center_right",
   "bottom_left", "bottom_center", "bottom_right",
-] as const satisfies readonly Exclude<PrintAnchor, "custom">[];
+] as const satisfies readonly Exclude<PrintAnchor, "custom" | "origin">[];
 
 export type FloorLabelAnchor = (typeof FLOOR_LABEL_ANCHORS)[number];
 
@@ -796,6 +809,64 @@ export interface MarkerIndexCoverage {
   elevator: boolean;
 }
 
+/** `"none"`: no navigation markers. `"node"`: a label on every node of the navigation graph. `"edge"`: a label on every side of a fork
+ *  (a navigation-graph edge with a fork at an end), so a route can be written down as a sequence of sides. */
+export type NavigationMode = "none" | "node" | "edge";
+/** `"continuous"`: every displayed node has its own index. `"minimal"`: only the neighbors of a node differ, indices repeat elsewhere. */
+export type NavigationIndexing = "continuous" | "minimal";
+/** Which navigation nodes get a label: all of them, or the forks (three or more neighbors) only. */
+export type NavigationCoverage = "all" | "forks";
+/** `"center"`: on the cell center. `"offset"`: shifted up or down toward the side with more free room. `"adaptive"`: the center, the offset where the node hosts a marker. */
+export type NavigationPositioning = "center" | "offset" | "adaptive";
+/** `"decimal"`/`"hex"`/`"alpha"`: a number or letters on a plate. `"color"`/`"symbol"` (minimal indexing only): one shape in different colors / different shapes in one color. */
+export type NavigationMarking = "decimal" | "hex" | "alpha" | "color" | "symbol";
+/** Where the colors of the color marking come from: `"auto"` the fixed automatic sequence, `"manual"` the user's own pick per
+ *  index (`NavigationSettings.manualColors`, GitHub issue #1139). */
+export type NavigationPaletteMode = "auto" | "manual";
+/** Where the shapes of the symbol marking come from: `"auto"` the fixed automatic sequence, `"manual"` the user's own pick per
+ *  index (`NavigationSettings.manualShapes`, GitHub issue #1139). A parameter of its own, not a second name of the palette. */
+export type NavigationShapeLayout = "auto" | "manual";
+
+/** "Navigation" settings (GitHub issue #1137) — labels on the nodes of the navigation graph, drawn only in the two vector
+ *  export modes. See `Specs/navigation-markers.md`. Geometric fields are px, like `MarkerIndexSettings`.
+ *
+ *  Text markings (`decimal`/`hex`/`alpha`) draw `textFont`/`textSize`/`textMargin`/`textColor` on the `TextPlateStyle` plate
+ *  (shape, size, gap ring, border, fill; the gap ring draws above the markers). Color marking draws `shape` in a palette color
+ *  without a border; symbol marking draws a different shape per index in `symbolColor`, bordered with `borderWidth`/`borderColor`;
+ *  both are `size` px wide and keep the plate's `gap`. */
+export interface NavigationSettings extends TextStyleFields, TextPlateStyle {
+  /** `"none"` by default. */
+  mode: NavigationMode;
+  indexing: NavigationIndexing;
+  coverage: NavigationCoverage;
+  positioning: NavigationPositioning;
+  marking: NavigationMarking;
+  /** Node mode: vertical shift (px, positive down, may be negative; the slider offers -20..20) of the label from the node's center for
+   *  `offset`/`adaptive` positioning. The only shift: nothing is derived from the markers. */
+  nodeOffset: number;
+  /** Edge mode: shift (px, may be negative; the slider offers -20..20) of a label along the cell edge its side crosses (down for a horizontal
+   *  edge, right for a vertical one) for `offset`/`adaptive` positioning. */
+  edgeOffset: number;
+  /** Edge mode: leave the hops of a marker that is the only one in its cell unlabelled (a single teleport, elevator or vertical passage needs no navigation). On by default; a node hosting several markers is always labelled. */
+  ignoreUniqueMarkers: boolean;
+  /** Shape of the color marking (it has no border: every shape carries its own color). */
+  shape: MarkerShape;
+  /** Width of a color or symbol marking. */
+  size: number;
+  /** Color of the symbol marking. */
+  symbolColor: number;
+  /** Color and symbol marking: how the corners of the shapes look (`"round"` rounds every corner of a polygon; a circle has none). "Shared style"-linked. */
+  cornerStyle: CornerStyle;
+  /** Color marking: `"auto"` takes the colors from the fixed sequence, `"manual"` from `manualColors` (GitHub issue #1139). */
+  paletteMode: NavigationPaletteMode;
+  /** Symbol marking: `"auto"` takes the shapes from the fixed sequence, `"manual"` from `manualShapes` (GitHub issue #1139). */
+  shapeLayout: NavigationShapeLayout;
+  /** Manual color marking: the color of index `i`. An index past the end (or a project saved before the setting) keeps its automatic color. */
+  manualColors: number[];
+  /** Manual symbol marking: the shape of index `i`. An index past the end keeps its automatic shape. */
+  manualShapes: MarkerShape[];
+}
+
 /** "Vector by walls" mode's own settings (GitHub issue #289, floor color added in #290) —
  * background appearance and floor appearance ("general settings" and "floor" sections of #288's
  * panel). Defaults match the editor's normal grid/floor appearance (`canvas.stage.background`,
@@ -895,6 +966,8 @@ export interface VectorByWallsSettings extends CutLineStyleFields, CreaseStyleFi
   /** "Marker indices" (GitHub issue #471) — see `MarkerIndexSettings`'s own doc comment.
    *  Independent layer, not part of "Shared style". */
   markerIndex: MarkerIndexSettings;
+  /** "Navigation" (GitHub issue #1137) — see `NavigationSettings`. */
+  navigation: NavigationSettings;
 }
 
 /** One-way passage indicator settings (GitHub issue #312) — a row of chevrons ("`>`" shapes with
@@ -1020,6 +1093,8 @@ export interface VectorByCorridorsSettings extends CutLineStyleFields, CreaseSty
   /** "Marker indices" (GitHub issue #471) — see `MarkerIndexSettings`'s own doc comment.
    *  Independent layer, not part of "Shared style". */
   markerIndex: MarkerIndexSettings;
+  /** "Navigation" (GitHub issue #1137) — see `NavigationSettings`. */
+  navigation: NavigationSettings;
 }
 
 /** See `VectorByCorridorsSettings.markerWidenShape`'s own doc comment. */
@@ -1038,6 +1113,9 @@ export interface ImageExportState {
     /** Manual connector currently under the canvas pointer, if any (GitHub issue #1005). */
     hoveredKey: string | null;
   } | null;
+  /** A connector control point is being dragged (GitHub issue #1149): the settings subscribers hold their last value until the drag ends.
+   *  Kept apart from `teleportConnectorEdit` so toggling it doesn't re-render that object's subscribers. */
+  teleportConnectorDragging: boolean;
   /** Expanded/collapsed state per "Vector by walls" settings section, keyed by section id —
    * mirrors `AnalyticsOverlayState.analyticsSectionsExpanded`. */
   vectorByWallsSectionsExpanded: Record<string, boolean>;
@@ -1079,6 +1157,10 @@ export interface ImageExportState {
    *  edges/nodes directly, since the highlighted geometry is recomputed from
    *  `computeVectorByWallsWarnings`'s own result rather than duplicated into the store. */
   hoveredExportWarningKey: string | null;
+  /** Navigation marker size while its slider is dragged (GitHub issue #1140): the renderers of that mode redraw only the navigation
+   *  layer with it, nothing else reads it, so a drag does not re-render the settings or the rest of the picture. The committed
+   *  `navigation.size` follows once the drag settles; `null` when no drag is previewed. */
+  navigationSizeDraft: NavigationSizeDraft | null;
   pngExportSettings: PngExportSettings;
 }
 
@@ -1096,13 +1178,14 @@ export interface ImageExportActions {
   finishFloorLabelDrag: () => void;
   cancelFloorLabelDrag: () => void;
   startTeleportConnectorEdit: (renderMode: RenderModeId) => void;
+  setTeleportConnectorEditDragging: (dragging: boolean) => void;
   finishTeleportConnectorEdit: () => void;
   setTeleportConnectorEditSelection: (selected: { key: string; index: number } | null) => void;
   setTeleportConnectorEditHoveredKey: (key: string | null) => void;
   /** Writes the renderer-independent paths to both display modes in one transaction. */
   setManualTeleportConnectorPaths: (paths: Record<string, import("../domain/renderers/teleportConnectorManual").ManualTeleportConnectorPath>) => void;
   setPngOutputMode: (mode: PngExportOutputMode) => void;
-  setDigitalScale: (scale: number) => void;
+  setDigitalScale: (scale: DigitalQuality) => void;
   setDigitalCanvasMode: (mode: PngCanvasMode) => void;
   setDigitalMarginValue: (v: number) => void;
   setDigitalFixedSize: (width: number, height: number) => void;
@@ -1193,6 +1276,7 @@ export interface ImageExportActions {
   /** Patches "Marker indices" settings (GitHub issue #471) — single-patch-call convention, no
    *  "Shared style" override to track. */
   patchVectorByCorridorsMarkerIndexSettings: (patch: Partial<MarkerIndexSettings>) => void;
+  patchVectorByCorridorsNavigationSettings: (patch: Partial<NavigationSettings>) => void;
   patchVectorByCorridorsFloorLabelSettings: (patch: Partial<FloorLabelSettings>) => void;
   /** Sets the shared corner style and re-applies it to every non-overridden dependent field
    *  (`join`, `oneWayJoin`, `startMarker`/`finishMarker.cornerStyle`, `teleportMarker.cornerStyle`). */
@@ -1300,6 +1384,7 @@ export interface ImageExportActions {
   /** Patches "Marker indices" settings (GitHub issue #471) — single-patch-call convention, no
    *  "Shared style" override to track. */
   patchVectorByWallsMarkerIndexSettings: (patch: Partial<MarkerIndexSettings>) => void;
+  patchVectorByWallsNavigationSettings: (patch: Partial<NavigationSettings>) => void;
   patchVectorByWallsFloorLabelSettings: (patch: Partial<FloorLabelSettings>) => void;
   patchVectorByWallsTeleportSettings: (patch: Partial<TeleportSettingsFields>) => void;
   setVectorByWallsTeleportGroupOverride: (groupKey: string, patch: TeleportGroupOverride | null) => void;
@@ -1334,4 +1419,5 @@ export interface ImageExportActions {
   /** Same role as `removeVectorByCorridorsLink`, over `VectorByWallsParamPath`. */
   removeVectorByWallsLink: (target: VectorByWallsParamPath) => void;
   setHoveredExportWarningKey: (key: string | null) => void;
+  setNavigationSizeDraft: (draft: NavigationSizeDraft | null) => void;
 }
