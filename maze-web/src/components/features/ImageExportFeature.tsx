@@ -8,7 +8,7 @@ import { Stack } from "../Layout";
 import { SidePanel } from "../SidePanel";
 import { ExportProgressDialog } from "./ExportProgressDialog";
 import { ExportTopologyPanel } from "./ExportTopologyPanel";
-import { ExportWarningsCardSection } from "./ExportWarningsCardSection";
+import { ExportWarningsCardSection, useExportBlockedByTextureLimit } from "./ExportWarningsCardSection";
 import { EXPORT_FORMATS } from "./exportFormatRegistry";
 import { EXPORT_MODES, resolveExportMode } from "./exportModeRegistry";
 import { downloadPngExport } from "./pngExport";
@@ -28,6 +28,8 @@ export function ImageExportFeature({ onExportPng }: { onExportPng: (settings: Pn
   const pngExportSettings = useMazeStore((s) => s.pngExportSettings);
   const setPngOutputMode = useMazeStore((s) => s.setPngOutputMode);
   const exportTopologyOpen = useMazeStore((s) => s.exportTopologyOpen);
+  // An output above the device's texture limit cannot be rendered (GitHub issue #1150).
+  const blockedByTextureLimit = useExportBlockedByTextureLimit();
   const [pendingDownload, setPendingDownload] = useState<{ defaultBaseName: string; extension: string } | null>(null);
   const [exporting, setExporting] = useState(false);
   // Set synchronously, unlike `exporting`: a second confirm cannot start while an export runs (`PngExporter` returns `null` for it).
@@ -101,8 +103,8 @@ export function ImageExportFeature({ onExportPng }: { onExportPng: (settings: Pn
           key={format.id}
           variant="primary"
           layoutStyle={{ width: "100%" }}
-          disabled={activeRenderMode === null}
-          title={activeRenderMode === null ? m["image_export.no_renderer_hint"]() : undefined}
+          disabled={activeRenderMode === null || blockedByTextureLimit}
+          title={activeRenderMode === null ? m["image_export.no_renderer_hint"]() : blockedByTextureLimit ? m["status.png_texture_limit"]() : undefined}
           onClick={() => handleExportClick(format.id)}
         >
           {format.label()}

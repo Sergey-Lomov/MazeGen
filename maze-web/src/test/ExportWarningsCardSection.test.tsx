@@ -1,12 +1,16 @@
 import { describe, it, expect, beforeEach } from "vitest";
-import { render, screen, fireEvent } from "@testing-library/react";
+import { render, screen, fireEvent, act } from "@testing-library/react";
 import * as m from "~/paraglide/messages";
 
 const { ExportWarningsCardSection } = await import("../components/features/ExportWarningsCardSection");
 const { PrintExportSettingsPanel } = await import("../components/features/PrintExportSettingsPanel");
+const { DigitalExportSettingsPanel } = await import("../components/features/DigitalExportSettingsPanel");
+const { ImageExportFeature } = await import("../components/features/ImageExportFeature");
+const { pngTextureLimitExcess } = await import("../components/features/usePngExportFit");
 const { useMazeStore } = await import("../store/mazeStore");
 const { DEFAULT_PNG_EXPORT_SETTINGS, DEFAULT_VECTOR_BY_WALLS_SETTINGS } = await import("../store/slices/imageExportSlice");
 const { baseStoreState } = await import("./storeTestHelpers");
+const { setDeviceMaxTextureSizeForTest } = await import("../domain/imageExport/textureLimit");
 
 function setBaseState(overrides: Record<string, unknown> = {}) {
   useMazeStore.setState({
@@ -21,6 +25,7 @@ function setBaseState(overrides: Record<string, unknown> = {}) {
 
 beforeEach(() => {
   setBaseState();
+  setDeviceMaxTextureSizeForTest(null);
 });
 
 function renderExpanded() {
@@ -95,5 +100,72 @@ describe("ExportWarningsCardSection", () => {
     fireEvent.click(screen.getByText(/^Warnings \(\d+\)$/));
     const bubbleText = m["image_export.format.png.warning_in_margin_zone"]();
     expect(screen.queryByText((_, el) => !!el?.textContent?.startsWith(bubbleText))).not.toBeInTheDocument();
+  });
+
+  it("shows a texture limit error naming the size and the limit (GitHub issue #1150)", () => {
+    setDeviceMaxTextureSizeForTest(4096);
+    setBaseState({
+      pngExportSettings: {
+        ...DEFAULT_PNG_EXPORT_SETTINGS,
+        digital: { scale: 8, canvasMode: "fixed_size", marginValue: 0, fixedWidth: 4096, fixedHeight: 2048 },
+      },
+    });
+    renderExpanded();
+    expect(screen.getByText(m["image_export.format.png.error_texture_limit"]())).toBeInTheDocument();
+  });
+
+  it("shows no texture limit error while the output fits", () => {
+    setDeviceMaxTextureSizeForTest(4096);
+    setBaseState({
+      pngExportSettings: {
+        ...DEFAULT_PNG_EXPORT_SETTINGS,
+        digital: { scale: 1, canvasMode: "fixed_size", marginValue: 0, fixedWidth: 4096, fixedHeight: 2048 },
+      },
+    });
+    renderExpanded();
+    expect(screen.queryByText(m["image_export.format.png.error_texture_limit"]())).not.toBeInTheDocument();
+  });
+
+  it("shows the texture limit error in the digital panel too (GitHub issue #1150)", () => {
+    setDeviceMaxTextureSizeForTest(4096);
+    setBaseState({
+      pngExportSettings: {
+        ...DEFAULT_PNG_EXPORT_SETTINGS,
+        digital: { scale: 8, canvasMode: "fixed_size", marginValue: 0, fixedWidth: 4096, fixedHeight: 2048 },
+      },
+    });
+    render(<DigitalExportSettingsPanel />);
+    expect(screen.getByText(m["image_export.format.png.error_texture_limit"]())).toBeInTheDocument();
+  });
+
+  it("shows the texture limit error in the print panel too (GitHub issue #1150)", () => {
+    setDeviceMaxTextureSizeForTest(100);
+    setBaseState({ pngExportSettings: { ...DEFAULT_PNG_EXPORT_SETTINGS, outputMode: "print" as const } });
+    render(<PrintExportSettingsPanel />);
+    expect(screen.getByText(m["image_export.format.png.error_texture_limit"]())).toBeInTheDocument();
+  });
+
+  it("locks the export button while the output exceeds the texture limit and unlocks it once it fits (GitHub issue #1150)", () => {
+    const fixed = (quality: 1 | 8) => ({
+      pngExportSettings: {
+        ...DEFAULT_PNG_EXPORT_SETTINGS,
+        digital: { scale: quality, canvasMode: "fixed_size" as const, marginValue: 0, fixedWidth: 4096, fixedHeight: 2048 },
+      },
+    });
+    setDeviceMaxTextureSizeForTest(4096);
+    setBaseState(fixed(8));
+    render(<ImageExportFeature onExportPng={async () => null} />);
+    const exportButton = () => screen.getByRole("button", { name: m["image_export.format.png.label"]() });
+    expect(exportButton()).toBeDisabled();
+    act(() => setBaseState(fixed(1)));
+    expect(exportButton()).toBeEnabled();
+  });
+
+  it("measures print by the sheet and digital by the canvas", () => {
+    setDeviceMaxTextureSizeForTest(1000);
+    const sheet = { sheetWidthPx: 2000, sheetHeightPx: 500 };
+    expect(pngTextureLimitExcess("print", { width: 10, height: 10 }, sheet)).toEqual({ width: 2000, height: 500, limit: 1000 });
+    expect(pngTextureLimitExcess("digital", { width: 10, height: 10 }, sheet)).toBeNull();
+    expect(pngTextureLimitExcess("digital", null, null)).toBeNull();
   });
 });
