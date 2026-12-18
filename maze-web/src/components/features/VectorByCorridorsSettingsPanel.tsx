@@ -18,6 +18,7 @@ import { NavigationSection } from "./NavigationSection";
 import { FloorLabelSection } from "./FloorLabelSection";
 import { TeleportSettingsSection } from "./TeleportSettingsSection";
 import { useExportPanelModel, useNavigationSlots } from "./useExportPanelModel";
+import { useMazeStoreHeldWhileConnectorDrag } from "./useHeldWhileConnectorDrag";
 import { manualSlotsShown } from "../../domain/navigationOptions";
 import { SharedStyleSection, RendererSettingsDialog } from "./SharedStyleSection";
 import type { RenderModeSettingsPanelProps } from "./imageExportRegistry";
@@ -60,7 +61,7 @@ const MAX_SPLIT_GAP_WIDTH = 10;
 export function VectorByCorridorsSettingsPanel({ settingsOpen = false, onSettingsClose = () => {} }: RenderModeSettingsPanelProps) {
   const settings = useEffectiveCorridorsSettings();
   // The Settings dialog edits the global links, whichever context the panel shows.
-  const globalSettings = useMazeStore((s) => s.vectorByCorridorsSettings);
+  const globalSettings = useMazeStoreHeldWhileConnectorDrag((s) => s.vectorByCorridorsSettings);
   const zone = useZoneRowContext("corridors", settings.links);
   const otherOverrides = useOtherContextOverrides("corridors");
   const setBackground = useMazeStore((s) => s.setVectorByCorridorsBackground);

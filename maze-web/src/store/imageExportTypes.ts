@@ -1108,6 +1108,9 @@ export interface ImageExportState {
     /** Manual connector currently under the canvas pointer, if any (GitHub issue #1005). */
     hoveredKey: string | null;
   } | null;
+  /** A connector control point is being dragged (GitHub issue #1149): the settings subscribers hold their last value until the drag ends.
+   *  Kept apart from `teleportConnectorEdit` so toggling it doesn't re-render that object's subscribers. */
+  teleportConnectorDragging: boolean;
   /** Which mode's settings panel is open as a `SidePanel` beside the canvas, or `null` if none —
    * set by clicking the active switcher item (clicking an inactive item switches the active mode
    * instead, per the issue's interaction spec). Independent of `openCard`: closing the Image
@@ -1191,6 +1194,7 @@ export interface ImageExportActions {
   finishFloorLabelDrag: () => void;
   cancelFloorLabelDrag: () => void;
   startTeleportConnectorEdit: (renderMode: RenderModeId) => void;
+  setTeleportConnectorEditDragging: (dragging: boolean) => void;
   finishTeleportConnectorEdit: () => void;
   setTeleportConnectorEditSelection: (selected: { key: string; index: number } | null) => void;
   setTeleportConnectorEditHoveredKey: (key: string | null) => void;

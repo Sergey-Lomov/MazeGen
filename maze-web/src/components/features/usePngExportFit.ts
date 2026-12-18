@@ -2,6 +2,7 @@ import { useMemo } from "react";
 import { useSettledValue } from "../useSettledValue";
 import { Container } from "pixi.js";
 import { useMazeStore } from "../../store/mazeStore";
+import { useMazeStoreHeldWhileConnectorDrag } from "./useHeldWhileConnectorDrag";
 import { selectFloorScopedMaze } from "../../domain/selectors/mazeSelectors";
 import { computeDigitalExportFit } from "../../domain/imageExport/exportFit";
 import { computePrintExportFit, printCellMeasureMm, DPI_BY_DENSITY } from "../../domain/imageExport/printFit";
@@ -37,8 +38,8 @@ export function usePngExportFit() {
   // can't affect this panel's margin/fit computation below, so subscribing to both unconditionally
   // would re-render this panel on every edit to a render mode's settings the user isn't even
   // exporting with right now.
-  const vectorByWallsSettings = useMazeStore((s) => (activeRenderMode === "vector_by_walls" ? s.vectorByWallsSettings : null));
-  const vectorByCorridorsSettings = useMazeStore((s) => (activeRenderMode === "vector_by_corridors" ? s.vectorByCorridorsSettings : null));
+  const vectorByWallsSettings = useMazeStoreHeldWhileConnectorDrag((s) => (activeRenderMode === "vector_by_walls" ? s.vectorByWallsSettings : null));
+  const vectorByCorridorsSettings = useMazeStoreHeldWhileConnectorDrag((s) => (activeRenderMode === "vector_by_corridors" ? s.vectorByCorridorsSettings : null));
 
   const { start: effStart, finish: effFinish } = useMemo(
     () => resolveEffectiveEndpoints({ nodes, start: rawStart, finish: rawFinish, postEditMeta, postEditDraftSplitPoints }),

@@ -358,7 +358,7 @@ export function TeleportSettingsSection<P extends LinkPath>({
   floorBadgeTextColorField: ColorField;
 }) {
   const activeRenderMode = useMazeStore((s) => s.activeRenderMode);
-  const edit = useMazeStore((s) => s.teleportConnectorEdit);
+  const editRenderMode = useMazeStore((s) => s.teleportConnectorEdit?.renderMode);
   const startTeleportConnectorEdit = useMazeStore((s) => s.startTeleportConnectorEdit);
   const finishTeleportConnectorEdit = useMazeStore((s) => s.finishTeleportConnectorEdit);
   // Expand state of the Teleports section's subsections — local and per mount, all collapsed by default.
@@ -550,9 +550,9 @@ export function TeleportSettingsSection<P extends LinkPath>({
         {connectorDrawn && activeRenderMode && (
           <Button
             variant="secondary"
-            onClick={() => edit?.renderMode === activeRenderMode ? finishTeleportConnectorEdit() : startTeleportConnectorEdit(activeRenderMode)}
+            onClick={() => editRenderMode === activeRenderMode ? finishTeleportConnectorEdit() : startTeleportConnectorEdit(activeRenderMode)}
           >
-            {edit?.renderMode === activeRenderMode
+            {editRenderMode === activeRenderMode
               ? m["image_export.vector_by_walls.teleport_connector_edit_done"]()
               : m["image_export.vector_by_walls.teleport_connector_edit"]()}
           </Button>

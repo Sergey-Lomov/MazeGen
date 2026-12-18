@@ -37,7 +37,7 @@ export function RenderingFeature({ onFocusTeleportConnector = () => {} }: { onFo
   const setActiveRenderMode = useMazeStore((s) => s.setActiveRenderMode);
   const openRenderModeSettings = useMazeStore((s) => s.openRenderModeSettings);
   const setOpenRenderModeSettings = useMazeStore((s) => s.setOpenRenderModeSettings);
-  const teleportConnectorEdit = useMazeStore((s) => s.teleportConnectorEdit);
+  const teleportConnectorEdit = useMazeStore((s) => s.teleportConnectorEdit !== null);
   const finishTeleportConnectorEdit = useMazeStore((s) => s.finishTeleportConnectorEdit);
   const loadVisualPreset = useMazeStore((s) => s.loadVisualPreset);
   const presetInputRef = useRef<HTMLInputElement>(null);

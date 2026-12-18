@@ -666,6 +666,35 @@ describe("VectorByWallsRenderer", () => {
     expect(floorRender).not.toHaveBeenCalled();
   });
 
+  it("leaves the navigation layer as it was while a teleport connector is dragged and redraws it once on release (GitHub issue #1149)", () => {
+    currentState = baseState({ teleportConnectorDragging: false, pngExportSettings: { cuts: [] } });
+    const renderer = new VectorByWallsRenderer({ addChild: vi.fn() } as never);
+    const emit = vi.mocked(useMazeStore.subscribe).mock.calls.at(-1)![0] as (state: unknown) => void;
+    const internals = renderer as unknown as { navigation: { render: (data: unknown) => void }; floor: { renderers: { render: ReturnType<typeof vi.fn> }[] } };
+    const navigationRender = vi.spyOn(internals.navigation, "render");
+    const floorRender = internals.floor.renderers[0].render;
+    floorRender.mockClear();
+
+    currentState = { ...currentState, teleportConnectorDragging: true } as typeof currentState;
+    emit(currentState);
+    expect(floorRender).not.toHaveBeenCalled();
+
+    for (let step = 0; step < 3; step++) {
+      currentState = { ...currentState, vectorByWallsSettings: { ...(currentState.vectorByWallsSettings as object) } } as typeof currentState;
+      emit(currentState);
+    }
+    expect(floorRender).toHaveBeenCalledTimes(3);
+    expect(navigationRender).not.toHaveBeenCalled();
+
+    currentState = { ...currentState, teleportConnectorDragging: false } as typeof currentState;
+    emit(currentState);
+    expect(navigationRender).toHaveBeenCalledTimes(1);
+
+    currentState = { ...currentState, teleportConnectorDragging: false } as typeof currentState;
+    emit(currentState);
+    expect(navigationRender).toHaveBeenCalledTimes(1);
+  });
+
   it("wires cross-floor teleport badges and vertical-passage markers as always-on click-to-switch-floor (GitHub issue #478)", () => {
     currentState = baseState();
     const renderer = new VectorByWallsRenderer({ addChild: vi.fn() } as never);

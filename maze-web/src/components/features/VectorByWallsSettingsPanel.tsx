@@ -22,6 +22,7 @@ import { NavigationSection } from "./NavigationSection";
 import { FloorLabelSection } from "./FloorLabelSection";
 import { TeleportSettingsSection } from "./TeleportSettingsSection";
 import { useExportPanelModel, useNavigationSlots } from "./useExportPanelModel";
+import { useMazeStoreHeldWhileConnectorDrag } from "./useHeldWhileConnectorDrag";
 import { manualSlotsShown } from "../../domain/navigationOptions";
 import { SharedStyleSection, RendererSettingsDialog } from "./SharedStyleSection";
 import type { RenderModeSettingsPanelProps } from "./imageExportRegistry";
@@ -60,7 +61,7 @@ import * as m from "~/paraglide/messages";
 export function VectorByWallsSettingsPanel({ settingsOpen = false, onSettingsClose = () => {} }: RenderModeSettingsPanelProps) {
   const settings = useEffectiveWallsSettings();
   // The Settings dialog edits the global links, whichever context the panel shows.
-  const globalSettings = useMazeStore((s) => s.vectorByWallsSettings);
+  const globalSettings = useMazeStoreHeldWhileConnectorDrag((s) => s.vectorByWallsSettings);
   const zone = useZoneRowContext("walls", settings.links);
   const otherOverrides = useOtherContextOverrides("walls");
   const setBackground = useMazeStore((s) => s.setVectorByWallsBackground);

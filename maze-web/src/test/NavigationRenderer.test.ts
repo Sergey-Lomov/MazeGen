@@ -35,4 +35,21 @@ describe("NavigationRenderer", () => {
     };
     expect(fills(3)).toBe(fills(0) + 1);
   });
+
+  it("reuses one shapes Graphics across renders and keeps it through clear (GitHub issue #1149)", () => {
+    const body = new Container();
+    const renderer = new NavigationRenderer(body);
+    const data = { labels: [label], style: style({ marking: "color" }), floorColor: 0xffffff };
+    renderer.render(data);
+    const first = graphics(body.children[0] as Container)[0];
+    renderer.render(data);
+    const second = graphics(body.children[0] as Container)[0];
+    expect(second).toBe(first);
+    expect(first.destroyed).toBe(false);
+    renderer.clear();
+    expect(first.destroyed).toBe(false);
+    expect(first.context.instructions.length).toBe(0);
+    renderer.destroy();
+    expect(first.destroyed).toBe(true);
+  });
 });

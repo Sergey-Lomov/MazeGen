@@ -146,6 +146,23 @@ as in the export settings panel, produced by `computeTeleportConnectorWarningsAc
 `teleportConnectors` warning group (through the shared per-group cache) and `useModeWarnings` feeds it, so the
 list is recomputed from the current settings and updates as paths change. Hovering one
 highlights the offending parts. The warnings cover all connectors of the project.
+While a control point is dragged (`teleportConnectorDragging`, GitHub issue #1149) the
+settings subscribers of the editor panel, the Rendering card (settings panel, warning lists) and the zone
+overrides hold their last settings (`useMazeStoreHeldWhileConnectorDrag`) and catch up once on release:
+each pointer move rewrites the manual paths, and re-rendering those panels and re-checking every connector per move made the drag lag.
+Only the canvas follows the pointer during the drag.
+The flag is set on pointer down and cleared on release, cancel, `finishTeleportConnectorEdit` and controller destroy.
+On the canvas side during the drag:
+
+- Pointer moves are coalesced: only the latest one per animation frame is applied (flushed on release); a cancel drops the pending one.
+- Each applied step writes the paths once and redraws the overlay once; store-change redraws of the overlay are limited to one per frame
+  and skipped when the last drawn state is current.
+- `getTeleportConnectorPaths` rebuilds the render plan only when its inputs changed since the last render. The scene reads the paths
+  from the renderer instance that draws the active card (the Rendering card or the image export), not from a second one.
+- The navigation layer is not rebuilt: its labels stay in place (the dragged connector's own label keeps its old spot) and are
+  redrawn once on release. The first render always draws it.
+- `NavigationRenderer` keeps one shape `Graphics` for color/symbol markings and clears it per render, instead of creating one per
+  render (that leaked heap on every drag step).
 
 ## Bend axes
 

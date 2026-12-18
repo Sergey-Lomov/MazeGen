@@ -189,6 +189,7 @@ function pruneUnchanged(cur: unknown, patch: object): object {
 export const imageExportTransientUi = {
   floorLabelDrag: null,
   teleportConnectorEdit: null,
+  teleportConnectorDragging: false,
   hoveredTeleportNodeIds: null,
   hoveredTeleportCells: null,
   hoveredExportWarningKey: null,
@@ -290,8 +291,9 @@ const buildImageExportSlice = (set: GuardedSet): ImageExportState & ImageExportA
     };
   }),
   startTeleportConnectorEdit: (renderMode) => set({ teleportConnectorEdit: { renderMode, selected: null, hoveredKey: null }, floorLabelDrag: null }),
-  finishTeleportConnectorEdit: () => set({ teleportConnectorEdit: null }),
+  finishTeleportConnectorEdit: () => set({ teleportConnectorEdit: null, teleportConnectorDragging: false }),
   setTeleportConnectorEditSelection: (selected) => set((s) => s.teleportConnectorEdit ? { teleportConnectorEdit: { ...s.teleportConnectorEdit, selected } } : {}),
+  setTeleportConnectorEditDragging: (dragging) => set((s) => (s.teleportConnectorDragging === dragging ? {} : { teleportConnectorDragging: dragging })),
   setTeleportConnectorEditHoveredKey: (hoveredKey) => set((s) => {
     if (!s.teleportConnectorEdit || s.teleportConnectorEdit.hoveredKey === hoveredKey) return {};
     return { teleportConnectorEdit: { ...s.teleportConnectorEdit, hoveredKey } };

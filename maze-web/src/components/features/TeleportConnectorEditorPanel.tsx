@@ -20,6 +20,7 @@ import { SectionHeader } from "../SectionHeader";
 import { ExportWarningBubble } from "./ExportWarningBubble";
 import { resolveExportWarningsSectionTitle } from "./exportWarningsI18n";
 import { useModeWarnings } from "./useExportPanelModel";
+import { useMazeStoreHeldWhileConnectorDrag } from "./useHeldWhileConnectorDrag";
 import { computeTeleportConnectorWarningsAcrossFloors } from "../../pixi/selectors/exportWarnings";
 import * as m from "~/paraglide/messages";
 
@@ -28,7 +29,7 @@ const WARNINGS_SECTION_ID = "teleportConnectorEditorWarnings";
 /** The manual-connector inventory deliberately reads the common walls copy: writes mirror it to
  * both export modes, so a path appears once regardless of the active renderer. */
 export function TeleportConnectorEditorPanel({ onClose, onFocusPath }: { onClose: () => void; onFocusPath: (points: readonly [number, number][]) => void }) {
-  const settings = useMazeStore((s) => s.vectorByWallsSettings);
+  const settings = useMazeStoreHeldWhileConnectorDrag((s) => s.vectorByWallsSettings);
   const paths = settings.manualTeleportConnectorPaths ?? {};
   const nodes = useMazeStore((s) => s.nodes);
   const floors = useMazeStore((s) => s.floors);
