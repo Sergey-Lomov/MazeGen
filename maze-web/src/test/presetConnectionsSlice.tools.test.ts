@@ -8,6 +8,7 @@ import {
   SPLIT_ROTATION_OUTSIDE_FIELD,
 } from "../notifications/editRefusalNotifications";
 import { setActiveFieldConfig, usePresetStateReset } from "./presetConnectionsSliceKit";
+import { selectPresetFocusedPoint } from "../store/focusedPointSelectors";
 
 vi.mock("../wasm/mazeService", async (importActual) =>
   (await import("./postEditSliceMocks")).mazeServiceMock(await importActual<typeof import("../wasm/mazeService")>()));
@@ -38,13 +39,11 @@ describe("mazeStore preset connections", () => {
   });
 
   it("clears the split-node panel selection when another tool becomes active", () => {
-    useMazeStore.setState({ presetConnectionsTool: "manage_split_nodes", presetFocusedPoint: [1, 2] });
+    useMazeStore.setState({ openCard: "preset_connections", presetConnectionsTool: "manage_split_nodes" });
+    useMazeStore.getState().setPresetFocusedPoint([1, 2]);
+    expect(selectPresetFocusedPoint(useMazeStore.getState())).toEqual([1, 2]);
     useMazeStore.getState().setPresetConnectionsTool("passage");
-    expect(useMazeStore.getState().presetFocusedPoint).toBeNull();
-
-    useMazeStore.setState({ presetFocusedPoint: [2, 3] });
-    useMazeStore.getState().setPresetConnectionsTool("manage_split_nodes");
-    expect(useMazeStore.getState().presetFocusedPoint).toEqual([2, 3]);
+    expect(selectPresetFocusedPoint(useMazeStore.getState())).toBeNull();
   });
 
   it("applyPresetConnectionsTool('wall') sets a wall entry and marks presetsDirty", () => {

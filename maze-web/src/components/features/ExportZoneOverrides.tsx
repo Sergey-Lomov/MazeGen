@@ -11,6 +11,7 @@ import { useOverrideTargets } from "../ZoneOverridesSection";
 import { InfoIconButton } from "../InfoIconButton";
 import { Modal } from "../Modal";
 import { ZoneTargetPanel } from "./ZoneTargetPanel";
+import { usePanelEntry } from "../panelContext";
 import type { ZoneRowContext } from "./LinkContext";
 import { activeExportContext, settingsInContext, zoneLinkToggleChanges } from "../../store/exportZoneContext";
 import { exportModeSupportsZones, exportOverrideOf, isExportOverridable, linkEnabledPath } from "../../store/exportZoneOverrides";
@@ -124,28 +125,23 @@ export function ContextsGeneralInfo() {
 export function ExportZoneContextBar({ mode }: { mode: ExportOverrideMode }) {
   const show = useMazeStore((s) => s.showZoneOverrideButtons);
   const target = useMazeStore((s) => s.exportOverrideContext);
-  const setContext = useMazeStore((s) => s.setExportOverrideContext);
   const overrides = useMazeStore((s) => s.exportZoneOverrides);
   const removeOverride = useMazeStore((s) => s.removeExportZoneOverride);
   const { targets, hover } = useOverrideTargets();
-  const [picking, setPicking] = useState(false);
+  const pushPanel = useMazeStore((s) => s.pushPanel);
+  const openPicker = () => pushPanel("export-zone-context", {});
   const [confirmingDelete, setConfirmingDelete] = useState(false);
   const [infoOpen, setInfoOpen] = useState(false);
   if (!show || !exportModeSupportsZones(mode)) return null;
 
   const override = target === null ? undefined : exportOverrideOf(overrides, mode, target);
   const chosen = target === null ? [] : targets({ zoneIds: target.kind === "zone" ? [target.id] : [], groupIds: target.kind === "group" ? [target.id] : [] });
-  const pick = (picked: ZoneOverrideTarget | null) => {
-    setContext(picked);
-    setPicking(false);
-  };
-
   return (
     <div style={styles.bar}>
       <span style={styles.label}>{m["image_export.zone_context.label"]()}</span>
       <div style={styles.targets}>
         {chosen.length === 0 && (
-          <Bubble data-testid="export-zone-context-target" colors={GLOBAL_CONTEXT_COLORS} interactive title={m["image_export.zone_context.choose"]()} onClick={() => setPicking(true)}>
+          <Bubble data-testid="export-zone-context-target" colors={GLOBAL_CONTEXT_COLORS} interactive title={m["image_export.zone_context.choose"]()} onClick={openPicker}>
             {m["image_export.zone_context.global_current"]()}
           </Bubble>
         )}
@@ -158,7 +154,7 @@ export function ExportZoneContextBar({ mode }: { mode: ExportOverrideMode }) {
             title={m["image_export.zone_context.choose"]()}
             onMouseEnter={() => hover(t.target)}
             onMouseLeave={() => hover(null)}
-            onClick={() => setPicking(true)}
+            onClick={openPicker}
           >
             {t.label}
           </Bubble>
@@ -170,7 +166,7 @@ export function ExportZoneContextBar({ mode }: { mode: ExportOverrideMode }) {
           <Trash2 size={16} />
         </FlatIconButton>
       )}
-      <FlatIconButton title={m["image_export.zone_context.choose"]()} onClick={() => setPicking(true)}>
+      <FlatIconButton title={m["image_export.zone_context.choose"]()} onClick={openPicker}>
         <Shapes size={16} />
       </FlatIconButton>
       {infoOpen && (
@@ -188,20 +184,30 @@ export function ExportZoneContextBar({ mode }: { mode: ExportOverrideMode }) {
           onCancel={() => setConfirmingDelete(false)}
         />
       )}
-      {picking && (
-        <ZoneTargetPanel
-          title={m["image_export.zone_context.choose"]()}
-          stackKey="export-zone-context"
-          onPick={pick}
-          onClose={() => setPicking(false)}
-          footer={
-            <Button variant="secondary" layoutStyle={{ width: "100%" }} onClick={() => { hover(null); pick(null); }}>
-              {m["image_export.zone_context.leave"]()}
-            </Button>
-          }
-        />
-      )}
     </div>
+  );
+}
+
+/** The panel view of an `export-zone-context` entry: picking the zone or group the panel edits (null: the whole maze). */
+export function ExportZoneContextView() {
+  const entry = usePanelEntry("export-zone-context");
+  const setContext = useMazeStore((s) => s.setExportOverrideContext);
+  const closePanel = useMazeStore((s) => s.closePanel);
+  const { hover } = useOverrideTargets();
+  const pick = (picked: ZoneOverrideTarget | null) => {
+    setContext(picked);
+    closePanel(entry.uid, "done");
+  };
+  return (
+    <ZoneTargetPanel
+      title={m["image_export.zone_context.choose"]()}
+      onPick={pick}
+      footer={
+        <Button variant="secondary" layoutStyle={{ width: "100%" }} onClick={() => { hover(null); pick(null); }}>
+          {m["image_export.zone_context.leave"]()}
+        </Button>
+      }
+    />
   );
 }
 

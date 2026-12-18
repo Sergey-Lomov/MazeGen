@@ -21,9 +21,7 @@ import type { InputNormalizationReason } from "../inputNormalization";
 import { snapRectToClose } from "../../pixi/rectGluing";
 import { availablePresetKeys, compactNetOf, fieldOperationAvailable, polyhedronFaceCount, polyhedronNetCount, presetParams } from "../../domain/fieldOps";
 import { SizeParam } from "./SizeParam";
-import { TopologyPanel } from "./TopologyPanel";
-import { FloorsPanel } from "./FloorsPanel";
-import { useSidePanelOpen } from "../sidePanelStack";
+import { PanelHost } from "../PanelHost";
 import { FieldToolsSection, SmoothingToggleRow } from "./FieldToolsSection";
 import * as m from "~/paraglide/messages";
 
@@ -57,13 +55,11 @@ export function FieldSetupFeature() {
   const setShowPrimitiveFrame = useMazeStore((s) => s.setShowPrimitiveFrame);
   const showPaperLayout = useMazeStore((s) => s.showPaperLayout);
   const setShowPaperLayout = useMazeStore((s) => s.setShowPaperLayout);
-  const topologyPanelOpen = useMazeStore((s) => s.topologyPanelOpen);
-  const setTopologyPanelOpen = useMazeStore((s) => s.setTopologyPanelOpen);
+  const replacePanels = useMazeStore((s) => s.replacePanels);
   const floorCount = useMazeStore((s) => s.floors.length);
   const fieldEditLocked = useMazeStore((s) => s.backgroundAutoFillPreview !== null);
 
   const [confirmPending, setConfirmPending] = useState<ConfirmPending>(null);
-  const [floorsPanelOpen, setFloorsPanelOpen] = useSidePanelOpen("floors");
   const [printSizingDialogOpen, setPrintSizingDialogOpen] = useState(false);
   const [paperLayoutDialogOpen, setPaperLayoutDialogOpen] = useState(false);
 
@@ -259,7 +255,7 @@ export function FieldSetupFeature() {
               disabled={fieldEditLocked}
               layoutStyle={{ width: "100%" }}
               onClick={() => {
-                setTopologyPanelOpen(true);
+                replacePanels("topology", {});
               }}
             >
               {m["topology.open"]()}
@@ -278,7 +274,7 @@ export function FieldSetupFeature() {
           variant="secondary"
           layoutStyle={{ width: "100%" }}
           onClick={() => {
-            setFloorsPanelOpen(true);
+            replacePanels("floors", {});
           }}
         >
           {m["floors.title"]()}
@@ -294,8 +290,7 @@ export function FieldSetupFeature() {
           </Button>
         )}
       </Stack>
-      {isCustom && topologyPanelOpen && <TopologyPanel onClose={() => setTopologyPanelOpen(false)} />}
-      {floorsPanelOpen && <FloorsPanel onClose={() => setFloorsPanelOpen(false)} />}
+      <PanelHost feature="field_setup" />
       {confirmPending !== null && (
         <ConfirmModal
           message={confirmMessages[confirmPending]}

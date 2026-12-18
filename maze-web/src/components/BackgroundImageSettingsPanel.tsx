@@ -3,6 +3,7 @@ import { useMazeStore } from "../store/mazeStore";
 import { BackgroundImageAutoFillControls } from "./BackgroundImageAutoFillControls";
 import { BackgroundImageTransformControls } from "./BackgroundImageTransformControls";
 import { SidePanel } from "./SidePanel";
+import { createViewBridge } from "./viewBridge";
 import { Button } from "./Button";
 import { spacing, inset } from "../styles/theme";
 import * as m from "~/paraglide/messages";
@@ -10,15 +11,22 @@ import { BackgroundImagePrintDialog, type PageLayoutInput } from "./dialogs/Back
 
 interface Props {
   inputRef: RefObject<HTMLInputElement | null>;
-  onClose: () => void;
   onPositionToField: () => void;
   onPositionToPage: () => void;
   onApplyPageLayout: (input: PageLayoutInput) => void;
 }
 
+/** What the owning controls hand to the panel: the hidden file input and the card's placement handlers. */
+export const backgroundImageBridge = createViewBridge<Props>();
+
+/** The "background-image-settings" entry: renders once the owning controls have published their handlers. */
+export function BackgroundImageSettingsView() {
+  const props = backgroundImageBridge.useValue();
+  return props ? <BackgroundImageSettingsPanel {...props} /> : null;
+}
+
 export function BackgroundImageSettingsPanel({
   inputRef,
-  onClose,
   onPositionToField,
   onPositionToPage,
   onApplyPageLayout,
@@ -38,7 +46,7 @@ export function BackgroundImageSettingsPanel({
 
   return (
     <>
-      <SidePanel title={m["background.settings_title"]()} stackKey="background-image-settings" onClose={onClose}>
+      <SidePanel title={m["background.settings_title"]()}>
         <div style={styles.panelBody}>
           {backgroundImage && (
             <>

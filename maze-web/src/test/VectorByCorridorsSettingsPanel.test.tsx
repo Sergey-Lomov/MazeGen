@@ -7,6 +7,7 @@ import { pickColorForLabel, swatchForLabel } from "./colorTestHelpers";
 import { DEFAULT_VECTOR_BY_CORRIDORS_SETTINGS } from "../store/slices/imageExportSlice";
 import { PC } from "../pixi/selectors/projectColorsSelector";
 import * as m from "~/paraglide/messages";
+import { renderModePanelStacks } from "./panelKit";
 
 vi.mock("../wasm/mazeService", async (importActual) => ({
   getFieldPreset: (await importActual<typeof import("../wasm/mazeService")>()).getFieldPreset,
@@ -278,7 +279,7 @@ describe("VectorByCorridorsSettingsPanel", () => {
         markers_start_text: true,
         markers_finish_text: true,
       },
-      openRenderModeSettings: "vector_by_corridors",
+      panelStacks: renderModePanelStacks("vector_by_corridors"),
     }));
     render(<VectorByCorridorsSettingsPanel />);
 
@@ -297,7 +298,7 @@ describe("VectorByCorridorsSettingsPanel", () => {
       nodes: [{ id: 0, x: 0, y: 0, i: 0, level: 0 }, { id: 1, x: 1, y: 0, i: 0, level: 1 }],
       edges: [{ from: 0, to: 1, kind: "teleport" }],
       vectorByCorridorsSectionsExpanded: { teleports: true },
-      openRenderModeSettings: "vector_by_corridors",
+      panelStacks: renderModePanelStacks("vector_by_corridors"),
     });
     render(<VectorByCorridorsSettingsPanel />);
     expandTeleportSubsections();

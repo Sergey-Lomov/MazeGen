@@ -190,15 +190,11 @@ export const imageExportTransientUi = {
   hoveredTeleportNodeIds: null,
   hoveredTeleportCells: null,
   hoveredExportWarningKey: null,
-  openExportModeSettings: null,
-  exportModeSettingsCovered: false,
-  exportTopologyOpen: false,
 } satisfies Partial<ImageExportState>;
 
 const buildImageExportSlice = (set: GuardedSet): ImageExportState & ImageExportActions => ({
   activeRenderMode: "vector_by_walls",
   ...imageExportTransientUi,
-  openRenderModeSettings: null,
   vectorByWallsSectionsExpanded: {},
   showColorWarnings: true,
   linkIconVisibility: "linked",
@@ -297,12 +293,6 @@ const buildImageExportSlice = (set: GuardedSet): ImageExportState & ImageExportA
     vectorByWallsSettings: markLinked({ ...s.vectorByWallsSettings, manualTeleportConnectorPaths: paths }),
     vectorByCorridorsSettings: markLinked({ ...s.vectorByCorridorsSettings, manualTeleportConnectorPaths: paths }),
   })),
-  setOpenRenderModeSettings: (mode) => set({ openRenderModeSettings: mode }),
-  setExportTopologyOpen: (open) => set({ exportTopologyOpen: open }),
-  // A newly (re)opened panel is never covered on open — reset here rather than left stale from
-  // whatever the previously open format's covered state happened to be.
-  setOpenExportModeSettings: (mode) => set({ openExportModeSettings: mode, exportModeSettingsCovered: false }),
-  setExportModeSettingsCovered: (covered) => set({ exportModeSettingsCovered: covered }),
   setPngOutputMode: (mode) => set((s) => ({ pngExportSettings: { ...s.pngExportSettings, outputMode: mode } })),
   setDigitalScale: (scale) =>
     set((s) => ({ pngExportSettings: { ...s.pngExportSettings, digital: { ...s.pngExportSettings.digital, scale } } })),

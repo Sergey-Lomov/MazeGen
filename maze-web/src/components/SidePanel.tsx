@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useContext, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { X } from "lucide-react";
 import { ui, typography, spacing, inset } from "../styles/theme";
@@ -7,7 +7,9 @@ import { claimEscape, escapePriority } from "../keyboard/escapeResponder";
 import { CloseIconButton } from "./CloseIconButton";
 import { SIDE_PANEL_SLOT_ID } from "./sidePanelSlot";
 import { FlatIconButton } from "./FlatIconButton";
-import { popPanel, pushPanel, useIsTopPanel, useKeepsFlowWidth } from "./sidePanelStack";
+import { useMazeStore } from "../store/mazeStore";
+import { selectIsTopPanel, selectKeepsFlowWidth } from "../store/sidePanelSelectors";
+import { PanelEntryContext, usePanelState } from "./panelContext";
 import type React from "react";
 import * as m from "~/paraglide/messages";
 
@@ -75,15 +77,10 @@ interface Props {
   title: string;
   /** Optional compact actions placed beside the close control in the panel chrome. */
   headerActions?: React.ReactNode;
-  /** Stable panel name. Reopening this panel while it is still mounted beneath another one raises
-   * this same instance (see `sidePanelStack.ts`). */
-  stackKey?: string;
   subtitle?: string;
-  onClose: () => void;
-  /** Closes the panel when another panel is opened as a root (`replace`, GitHub issue #1111) —
-   *  silently, so a draft is dropped without asking. Defaults to `onClose`; a panel whose `onClose`
-   *  asks for confirmation passes the plain discard here. */
-  onReplace?: () => void;
+  /** Closes the panel. Optional for a stack entry (it closes through the store, asking first when its kind has
+   *  unapplied changes); required for a local overlay, which has no entry. */
+  onClose?: () => void;
   /** Diagnostic hints/warnings for the panel's current content — shown in a dismissible strip
    *  under the header, auto-reopened whenever the message set changes (GitHub issue #237). Purely
    *  informational, never blocks any action. */
@@ -95,15 +92,6 @@ interface Props {
    *  not) is decided separately by the shared mount-order stack (GitHub issue #629) — this prop
    *  only picks this panel's own box model, not its stacking. */
   overlay?: boolean;
-  /** Notified whenever this instance's topmost status on the shared stack (GitHub issue #629)
-   *  changes — including the initial mount, so a caller doesn't need a separate "assume top on
-   *  mount" branch. Lets a panel react to being covered by another `SidePanel` (or uncovered again)
-   *  without that other panel knowing anything about it: e.g. `ManageSplitNodesDialog` clears its
-   *  on-canvas cell outline while covered (the outline would otherwise keep showing for whatever
-   *  covered it), the Export card hides its on-canvas frame overlay the same way. Called
-   *  from a `useEffect` (after paint), not the `useLayoutEffect` the stack itself updates on — a
-   *  caller's reaction here (e.g. a store write) is ordinary app state, not layout. */
-  onTopChange?: (isTop: boolean) => void;
   children: React.ReactNode;
 }
 
@@ -114,64 +102,74 @@ interface Props {
  *  dialog floating over it — every click's effect on the maze is visible immediately behind the
  *  panel.
  *
- *  Independent features may each keep their own panel mounted at once (e.g. `DebugPanel` and
- *  `VertexBasedSettingsPanel` under the generation card, or the post-edit "Changes" panel and
- *  "Manage split nodes" panel) with no coordination between them — every mounted instance shares
- *  one module-level stack (GitHub issue #629) keyed by mount order, and only the most recently
- *  mounted one is actually shown. Closing it unmounts that instance and pops it off the stack, so
- *  the next one down becomes visible again — restoring what was underneath rather than clearing
- *  the whole slot. */
-export function SidePanel({ title, headerActions, stackKey, subtitle, onClose, onReplace, warnings, overlay, onTopChange, children }: Props) {
-  const [width, setWidth] = useState(MIN_PANEL_WIDTH);
+ *  Controlled by the store (GitHub issue #1116): a panel view rendered by `PanelHost` belongs to a
+ *  stack entry, and whether it is on top, keeps its width or closes is read from that entry's feature
+ *  stack. Entries that are not on top stay mounted but hidden, so their own state survives underneath.
+ *  A `SidePanel` outside any entry (a colour or font picker) registers itself as an overlay so it is
+ *  part of the same displayed order. */
+export function SidePanel({ title, headerActions, subtitle, onClose, warnings, overlay, children }: Props) {
+  const entry = useContext(PanelEntryContext);
+  const localId = useRef<string | null>(null);
+  if (localId.current === null) localId.current = `overlay-${Math.random().toString(36).slice(2)}`;
+  const uid = entry?.uid ?? localId.current;
+  const registerOverlay = useMazeStore((s) => s.registerOverlay);
+  const unregisterOverlay = useMazeStore((s) => s.unregisterOverlay);
+  const requestClosePanel = useMazeStore((s) => s.requestClosePanel);
+  // A layout effect, so an overlay is part of the displayed order before the first paint: no frame
+  // where the panel under it is still shown on top.
+  useLayoutEffect(() => {
+    if (entry) return;
+    registerOverlay(uid);
+    return () => unregisterOverlay(uid);
+  }, [entry, uid, registerOverlay, unregisterOverlay]);
+  const close = () => { if (onClose) onClose(); else if (entry) requestClosePanel(entry.uid); };
+
+  const [storedWidth, setStoredWidth] = usePanelState(uid, "width", MIN_PANEL_WIDTH);
+  const [localWidth, setLocalWidth] = useState(MIN_PANEL_WIDTH);
+  const width = entry ? storedWidth : localWidth;
   const resizing = useRef(false);
   const [warningsDismissed, setWarningsDismissed] = useState(false);
   const panelRef = useRef<HTMLDivElement>(null);
   const headerRef = useRef<HTMLDivElement>(null);
   const bodyRef = useRef<HTMLDivElement>(null);
 
-  // Register this instance on the shared mount-order stack for the panel's whole lifetime (GitHub
-  // issue #629) — a stable id (not `useId`, which isn't guaranteed unique across independently
-  // portal-mounted trees the way a fresh `Symbol` is) survives whatever the caller's own open-state
-  // does, so a re-render doesn't create a new stack entry. The id itself is still allocated eagerly
-  // during render (guarded by `panelIdRef.current === null`, so a re-render never allocates twice),
-  // but push/pop both happen in a `useLayoutEffect` rather than splitting push into render and pop
-  // into a cleanup effect — under `StrictMode`, React mounts a component's effects, immediately
-  // cleans them up, then mounts them again, without re-running render in between (the ref guard
-  // means a second render never re-pushes). A render-time push paired with only an effect-time pop
-  // desyncs on that extra cycle: the first pop removes the id from `panelStack` but nothing ever
-  // pushes it back, so the panel is stuck reading as non-top (hidden) even though it's the only
-  // mounted instance — this was GitHub issue #629's actual regression, right after the stacking fix
-  // for it landed. `useLayoutEffect` mounts/cleans up in the same symmetric pairs React runs for any
-  // other effect, so a `StrictMode` push-pop-push cycle nets out to the same single push. It still
-  // avoids the no-flash regression the render-time push was originally for: layout effects for a
-  // whole commit all run (in mount order) before the browser paints, so when two `SidePanel`s mount
-  // in the same commit, the second one's layout-effect push happens before paint, and the
-  // `useSyncExternalStore` notification it fires re-renders both synchronously within that same
-  // pre-paint window — there's still no frame where neither is visible.
-  const panelIdRef = useRef<symbol | null>(null);
-  if (panelIdRef.current === null) {
-    panelIdRef.current = Symbol("side-panel");
-  }
-  const panelId = panelIdRef.current;
-  const onCloseRef = useRef(onClose);
-  onCloseRef.current = onClose;
-  const onReplaceRef = useRef(onReplace);
-  onReplaceRef.current = onReplace;
-  useLayoutEffect(() => {
-    pushPanel(panelId, !!overlay, () => (onReplaceRef.current ?? onCloseRef.current)(), stackKey);
-    return () => popPanel(panelId);
-  }, [panelId, overlay, stackKey]);
-  const isTop = useIsTopPanel(panelId);
+  const isTop = useMazeStore(selectIsTopPanel(uid));
   // Whether this instance should stay in normal flow (contributing its box/width to the slot) even
-  // when it isn't the topmost entry — see `useKeepsFlowWidth`. Irrelevant for an overlay instance
-  // itself (it's always `position: absolute`, contributing no width either way).
-  const keepsFlowWidth = useKeepsFlowWidth(panelId);
+  // when it isn't the topmost entry. An overlay is `position: absolute` and contributes no width of
+  // its own (GitHub issue #629 follow-up): if the entry underneath it also left the flow, the slot has
+  // nothing left to size itself by and collapses to zero width, taking the overlay's `inset: 0` with it.
+  const keepsFlowWidth = useMazeStore(selectKeepsFlowWidth(uid));
+  const onCloseRef = useRef(close);
+  onCloseRef.current = close;
+  const widthRef = useRef(width);
+  widthRef.current = width;
+  const setWidthRef = useRef(entry ? setStoredWidth : setLocalWidth);
+  setWidthRef.current = entry ? setStoredWidth : setLocalWidth;
 
-  const onTopChangeRef = useRef(onTopChange);
-  onTopChangeRef.current = onTopChange;
-  useEffect(() => {
-    onTopChangeRef.current?.(isTop);
-  }, [isTop]);
+  // The scroll position is part of the entry's restorable state: saved as it changes, applied on mount.
+  const [savedScroll, setSavedScroll] = usePanelState(uid, "scrollTop", 0);
+  const savedScrollRef = useRef(savedScroll);
+  const setSavedScrollRef = useRef(setSavedScroll);
+  setSavedScrollRef.current = setSavedScroll;
+  useLayoutEffect(() => {
+    const body = bodyRef.current;
+    if (!body || !entry) return;
+    if (savedScrollRef.current > 0) body.scrollTop = savedScrollRef.current;
+    // A hidden panel (`display: none`) reports no scroll offset when it unmounts, so the position is
+    // saved as the user scrolls, not only at the end.
+    let timer: number | undefined;
+    const onScroll = () => {
+      window.clearTimeout(timer);
+      timer = window.setTimeout(() => setSavedScrollRef.current(body.scrollTop), 120);
+    };
+    body.addEventListener("scroll", onScroll);
+    return () => {
+      window.clearTimeout(timer);
+      body.removeEventListener("scroll", onScroll);
+    };
+    // Only the mount and unmount of the body matter.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   // The topmost panel is the fallback responder. Modals and active transient canvas work have
   // higher priority, and a nested SidePanel alone is topmost among panels.
@@ -186,7 +184,7 @@ export function SidePanel({ title, headerActions, stackKey, subtitle, onClose, o
   useEffect(() => {
     function handleMouseMove(e: MouseEvent) {
       if (!resizing.current) return;
-      setWidth((w) => Math.max(MIN_PANEL_WIDTH, w - e.movementX));
+      setWidthRef.current(Math.max(MIN_PANEL_WIDTH, widthRef.current - e.movementX));
     }
     function handleMouseUp() {
       resizing.current = false;
@@ -441,7 +439,7 @@ export function SidePanel({ title, headerActions, stackKey, subtitle, onClose, o
         </div>
         <div style={styles.headerActions}>
           {headerActions}
-          <CloseIconButton onClick={onClose} />
+          <CloseIconButton onClick={close} />
         </div>
       </div>
       {showWarnings && (

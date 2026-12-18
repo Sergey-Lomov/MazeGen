@@ -1,6 +1,7 @@
 import { describe, it, expect, beforeEach } from "vitest";
-import { render, screen, fireEvent, act, within } from "@testing-library/react";
+import { screen, fireEvent, act, within } from "@testing-library/react";
 import { ZoneEditPanel } from "../components/features/ZoneEditPanel";
+import { renderPanelView } from "./panelRender";
 import { useMazeStore } from "../store/mazeStore";
 import { zonesInitialState } from "../store/slices/zonesSlice";
 import { autoZoneIdOf } from "../domain/autoZones";
@@ -16,10 +17,11 @@ const zones: Zone[] = [
 
 function setup(editId: number) {
   useMazeStore.setState({ ...zonesInitialState, openCard: "zones", zones, nextZoneId: 4, zoneEditDraft: zones.find((z) => z.id === editId) ?? null, activeFloorId: useMazeStore.getState().floors[0].id });
-  const done: string[] = [];
-  render(<ZoneEditPanel onDone={() => done.push("done")} onCancel={() => done.push("cancel")} />);
-  return done;
+  renderPanelView(ZoneEditPanel, "zones", "zone-edit", {});
 }
+
+/** Whether the zone editor entry is still in the Zones stack. */
+const editorOpen = () => (useMazeStore.getState().panelStacks.zones ?? []).some((e) => e.kind === "zone-edit");
 
 describe("ZoneEditPanel", () => {
   beforeEach(() => useMazeStore.setState({ ...zonesInitialState }));
@@ -51,7 +53,7 @@ describe("ZoneEditPanel", () => {
   it("lists intersections with automatic zones only while the switch is on", () => {
     const auto: Zone = { id: autoZoneIdOf("maze")!, name: "", kind: "auto", cells: [[0, 0, 0]] };
     useMazeStore.setState({ ...zonesInitialState, openCard: "zones", zones: [...zones, auto], nextZoneId: 4, zoneEditDraft: zones[0], activeFloorId: useMazeStore.getState().floors[0].id });
-    render(<ZoneEditPanel onDone={() => {}} onCancel={() => {}} />);
+    renderPanelView(ZoneEditPanel, "zones", "zone-edit", {});
     const autoName = zoneDisplayName(auto, useMazeStore.getState().floors);
     expect(screen.queryByText(autoName)).toBeNull();
     fireEvent.click(screen.getByLabelText(m["zones.intersections_show_auto"]()));
@@ -82,28 +84,31 @@ describe("ZoneEditPanel", () => {
   });
 
   it("the close cross asks before discarding the draft", () => {
-    const done = setup(1);
+    setup(1);
     fireEvent.click(screen.getByRole("button", { name: "Close" }));
     expect(screen.getByText(m["zones.cancel_confirm"]())).toBeInTheDocument();
-    expect(done).toEqual([]);
+    expect(editorOpen()).toBe(true);
     fireEvent.click(screen.getByText(m["common.cancel"]()));
-    expect(done).toEqual([]);
+    expect(editorOpen()).toBe(true);
     fireEvent.click(screen.getByRole("button", { name: "Close" }));
     fireEvent.click(screen.getByText(m["common.ok"]()));
-    expect(done).toEqual(["cancel"]);
+    expect(editorOpen()).toBe(false);
+    expect(useMazeStore.getState().zoneEditDraft).toBeNull();
   });
 
   it("a root panel opened elsewhere discards the draft without asking (GitHub issue #1111)", () => {
-    const done = setup(1);
-    act(() => useMazeStore.getState().setCompositionPanelOpen(true));
-    expect(done).toEqual(["cancel"]);
+    setup(1);
+    act(() => useMazeStore.getState().replacePanels("zones", {}));
+    expect(editorOpen()).toBe(false);
+    expect(useMazeStore.getState().zoneEditDraft).toBeNull();
     expect(screen.queryByText(m["zones.cancel_confirm"]())).toBeNull();
   });
 
-  it("Done calls onDone, not onCancel", () => {
-    const done = setup(1);
+  it("Done commits the draft and closes the editor", () => {
+    setup(1);
     fireEvent.click(screen.getByText(m["zones.edit_done"]()));
-    expect(done).toEqual(["done"]);
+    expect(editorOpen()).toBe(false);
+    expect(useMazeStore.getState().zoneEditDraft).toBeNull();
   });
 
   it("renames the zone from the name field", () => {
@@ -121,7 +126,7 @@ describe("zone editor groups", () => {
   }));
 
   it("lists the zone's groups and removes it from one with the trash", () => {
-    render(<ZoneEditPanel onDone={() => {}} onCancel={() => {}} />);
+    renderPanelView(ZoneEditPanel, "zones", "zone-edit", {});
     const rows = screen.getAllByTestId("zone-group-row");
     expect(rows).toHaveLength(1);
     fireEvent.click(within(rows[0]).getByRole("button", { name: m["zone_groups.remove_zone"]() }));
@@ -132,7 +137,7 @@ describe("zone editor groups", () => {
   });
 
   it("New group queues a group to create on Done; its trash takes it back, and no group exists meanwhile", () => {
-    render(<ZoneEditPanel onDone={() => {}} onCancel={() => {}} />);
+    renderPanelView(ZoneEditPanel, "zones", "zone-edit", {});
     fireEvent.click(screen.getByRole("button", { name: m["zone_groups.add_to_group"]() }));
     fireEvent.click(screen.getByText(m["zone_groups.new"]()));
     fireEvent.change(screen.getAllByRole("textbox").at(-1)!, { target: { value: "Fresh" } });
@@ -145,7 +150,7 @@ describe("zone editor groups", () => {
   });
 
   it("the plus opens the picker; a click adds the zone and closes it", () => {
-    render(<ZoneEditPanel onDone={() => {}} onCancel={() => {}} />);
+    renderPanelView(ZoneEditPanel, "zones", "zone-edit", {});
     fireEvent.click(screen.getByRole("button", { name: m["zone_groups.add_to_group"]() }));
     // Only the group without the zone is offered.
     const cells = screen.getAllByTestId("zone-group-cell");

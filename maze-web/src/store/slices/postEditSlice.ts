@@ -136,15 +136,12 @@ export const postEditTransientUi = {
   postEditTool: "wall" as PostEditTool,
   postEditTeleportPendingFrom: null,
   postEditActiveSplitNode: {},
-  postEditFocusedPoint: null,
-  postEditFocusedPointCovered: false,
   postEditHoveredEntity: null,
   postEditVerticalPassagePending: null,
   postEditElevatorPending: null,
   postEditSplitTargetPrompt: null,
   postEditEntityDeletePrompt: null,
   postEditResetPrompt: null,
-  postEditChangesOpen: true,
   postEditChangesEntityFilter: null,
   postEditDragOverride: null,
   postEditEntityPickPrompt: null,
@@ -196,7 +193,6 @@ export const createPostEditSlice: StateCreator<MazeStore, [], [], PostEditState 
     postEditEntityPickPrompt: null,
     postEditMoveRequest: null,
     postEditConnectionSettingsPrompt: null,
-    ...(tool !== "manage_split_nodes" ? { postEditFocusedPoint: null, postEditFocusedPointCovered: false } : {}),
   }),
 
   applyPostEditTool: (edgeKey, from_, to_) => {
@@ -608,8 +604,6 @@ export const createPostEditSlice: StateCreator<MazeStore, [], [], PostEditState 
         postEditTeleportPendingFrom: null,
         _nextSplitSlotId: nextSplitSlots,
         postEditActiveSplitNode: {},
-        postEditFocusedPoint: null,
-        postEditFocusedPointCovered: false,
         postEditEdges: null,
         postEditTeleportEdges: [],
         postEditMeta: null,
@@ -1111,8 +1105,6 @@ export const createPostEditSlice: StateCreator<MazeStore, [], [], PostEditState 
       }
     }
   },
-
-  setPostEditChangesOpen: (open) => set({ postEditChangesOpen: open }),
 
   setPostEditChangesEntityFilter: (id) => set({ postEditChangesEntityFilter: id }),
 

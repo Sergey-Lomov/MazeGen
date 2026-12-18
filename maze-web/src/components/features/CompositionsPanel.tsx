@@ -16,7 +16,7 @@ import { sharedStyles } from "../../styles/shared";
 import * as m from "~/paraglide/messages";
 
 /** Side panel of the project's compositions (GitHub issue #1105): the list with add, rename, reorder, duplicate and remove. The active composition is the marked row; a click on a row activates it. */
-export function CompositionsPanel({ onClose }: { onClose: () => void }) {
+export function CompositionsPanel() {
   const compositions = useMazeStore((s) => s.compositions);
   const activeId = useMazeStore((s) => s.activeCompositionId);
   const setActive = useMazeStore((s) => s.setActiveComposition);
@@ -43,7 +43,7 @@ export function CompositionsPanel({ onClose }: { onClose: () => void }) {
 
   return (
     <>
-    <SidePanel title={m["composition.compositions_title"]()} stackKey="compositions" onClose={onClose}>
+    <SidePanel title={m["composition.compositions_title"]()}>
       <div role="list" aria-label={m["composition.compositions_label"]()} style={styles.list}>
         {compositions.map((composition, index) => (
           <ListCell

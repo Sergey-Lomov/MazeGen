@@ -1,9 +1,8 @@
-import { useRef } from "react";
+import { useMemo, useRef } from "react";
 import { useMazeStore } from "../store/mazeStore";
 import { ToggleRow } from "./ToggleRow";
-import { useSidePanelOpen } from "./sidePanelStack";
 import { SettingsIconButton } from "./SettingsIconButton";
-import { BackgroundImageSettingsPanel } from "./BackgroundImageSettingsPanel";
+import { backgroundImageBridge } from "./BackgroundImageSettingsPanel";
 import type { PageLayoutInput } from "./dialogs/BackgroundImagePrintDialog";
 import * as m from "~/paraglide/messages";
 
@@ -21,7 +20,8 @@ export function BackgroundImageControls({
   onApplyPageLayout,
 }: Props) {
   const inputRef = useRef<HTMLInputElement>(null);
-  const [settingsOpen, setSettingsOpen] = useSidePanelOpen("background-image-settings");
+  const replacePanels = useMazeStore((s) => s.replacePanels);
+  const closePanelsOfKind = useMazeStore((s) => s.closePanelsOfKind);
   const showBackgroundImage = useMazeStore((s) => s.showBackgroundImage);
   const backgroundImage = useMazeStore((s) => s.backgroundImage);
   const setShowBackgroundImage = useMazeStore((s) => s.setShowBackgroundImage);
@@ -30,7 +30,7 @@ export function BackgroundImageControls({
   function disable() {
     setBackgroundAutoFillPreview(null);
     setShowBackgroundImage(false);
-    setSettingsOpen(false);
+    closePanelsOfKind("background-image-settings");
   }
 
   function enable() {
@@ -40,6 +40,9 @@ export function BackgroundImageControls({
     }
     inputRef.current?.click();
   }
+
+  const bridge = useMemo(() => ({ inputRef, onPositionToField, onPositionToPage, onApplyPageLayout }), [onPositionToField, onPositionToPage, onApplyPageLayout]);
+  backgroundImageBridge.usePublish(bridge);
 
   async function handleFile(file: File | undefined) {
     if (!file) {
@@ -56,7 +59,7 @@ export function BackgroundImageControls({
         checked={showBackgroundImage}
         onChange={(show) => show ? enable() : disable()}
         action={<SettingsIconButton title={m["background.configure"]()} onClick={() => {
-          setSettingsOpen(true);
+          replacePanels("background-image-settings", {});
         }} />}
       />
       <input
@@ -71,15 +74,6 @@ export function BackgroundImageControls({
           void handleFile(file);
         }}
       />
-      {settingsOpen && (
-        <BackgroundImageSettingsPanel
-          inputRef={inputRef}
-          onClose={() => { setBackgroundAutoFillPreview(null); setSettingsOpen(false); }}
-          onPositionToField={onPositionToField}
-          onPositionToPage={onPositionToPage}
-          onApplyPageLayout={onApplyPageLayout}
-        />
-      )}
     </>
   );
 }

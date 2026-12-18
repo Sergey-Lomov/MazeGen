@@ -8,6 +8,7 @@ import { CompositionLayer } from "../pixi/imageExport/CompositionLayer";
 import { makeState } from "./projectExportKit";
 import { MAZE_AREA_TYPE_ID } from "../composition/mazeAreaData";
 import * as m from "~/paraglide/messages";
+import { panelEntry } from "./panelKit";
 
 const store = () => useMazeStore.getState();
 const elements = () => store().compositions.find((c) => c.id === store().activeCompositionId)!.elements;
@@ -320,14 +321,14 @@ describe("composition in the project file", () => {
     expect(withMutation((s) => { s.compositions[0].elements = [{ ...element, data: { ...element.data, color: "red" } }]; })).not.toThrow();
   });
 
-  it("loads the saved compositions and resets the transient selection", async () => {
+  it("loads the saved compositions and resets the transient selection and the panels", async () => {
     useMazeStore.setState({ ...defaultCompositionState() });
     store().addCompositionElement(PLACEHOLDER);
     const saved = serializeProject(makeState({ ...store() }));
-    useMazeStore.setState({ ...defaultCompositionState(), ...compositionTransientUi, compositionPanelOpen: true, selectedCompositionElementId: "stale" });
+    useMazeStore.setState({ ...defaultCompositionState(), ...compositionTransientUi, panelStacks: { compositions: [panelEntry("composition", {})] }, selectedCompositionElementId: "stale" });
     await store().loadProject(parseAndValidate(JSON.parse(JSON.stringify(saved))));
     expect(elements().map((e) => e.id)).toEqual(["element_1"]);
-    expect(store().compositionPanelOpen).toBe(true);
+    expect(store().panelStacks).toEqual({});
     expect(store().selectedCompositionElementId).toBeNull();
   });
 });

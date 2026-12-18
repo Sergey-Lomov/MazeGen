@@ -1,11 +1,13 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import { render, screen, fireEvent } from "@testing-library/react";
+import { screen, fireEvent } from "@testing-library/react";
 import { VertexBasedSettingsPanel } from "../components/features/VertexBasedSettingsPanel";
 import { useMazeStore } from "../store/mazeStore";
 import * as m from "~/paraglide/messages";
+import { renderPanelView } from "./panelRender";
 
 beforeEach(() => {
   useMazeStore.setState({
+    panelStacks: {},
     autoCompositions: false,
     initialConfig: { method: "custom_vertex_based", depth_first: 0.9, corridor_chance: 0.7, branching: 0.5, directionality: 0.0, cyclicity: 0.0 },
     elementsConfig: { one_way_chance: 0.04, teleport_chance: 0, teleport_one_way_chance: 0, split_chance: 0 },
@@ -18,7 +20,7 @@ beforeEach(() => {
 
 describe("VertexBasedSettingsPanel", () => {
   it("renders Growth/One-way/Teleport/Split categories but not Vertical on a single floor", () => {
-    render(<VertexBasedSettingsPanel onClose={vi.fn()} />);
+    renderPanelView(VertexBasedSettingsPanel, "generation", "vertex-based-settings", {});
 
     expect(screen.getByText(m["generation.category.growth"]())).toBeInTheDocument();
     expect(screen.getByText(m["generation.category.one_way"]())).toBeInTheDocument();
@@ -29,7 +31,7 @@ describe("VertexBasedSettingsPanel", () => {
 
   it("renders the Vertical / Elevator category on a multi-floor field", () => {
     useMazeStore.setState({ floors: [{ id: 1, title: "Floor 1" }, { id: 2, title: "Floor 2" }] as never });
-    render(<VertexBasedSettingsPanel onClose={vi.fn()} />);
+    renderPanelView(VertexBasedSettingsPanel, "generation", "vertex-based-settings", {});
 
     expect(screen.getByText(m["generation.category.vertical"]())).toBeInTheDocument();
   });
@@ -37,7 +39,7 @@ describe("VertexBasedSettingsPanel", () => {
   it("calls setGenerationParam when a growth slider changes", () => {
     const setGenerationParam = vi.fn();
     useMazeStore.setState({ setGenerationParam });
-    render(<VertexBasedSettingsPanel onClose={vi.fn()} />);
+    renderPanelView(VertexBasedSettingsPanel, "generation", "vertex-based-settings", {});
 
     const slider = screen.getByText(m["generation.depth_first"]()).closest("div")!.parentElement!.querySelector("input[type=range]") as HTMLInputElement;
     expect(slider).toHaveAttribute("min", "0");
@@ -51,7 +53,7 @@ describe("VertexBasedSettingsPanel", () => {
   it("calls setElementsParam when the one-way slider changes", () => {
     const setElementsParam = vi.fn();
     useMazeStore.setState({ setElementsParam });
-    render(<VertexBasedSettingsPanel onClose={vi.fn()} />);
+    renderPanelView(VertexBasedSettingsPanel, "generation", "vertex-based-settings", {});
 
     const oneWayHeader = screen.getByText(m["generation.category.one_way"]()).closest("div")!;
     const category = oneWayHeader.parentElement!;
@@ -62,7 +64,7 @@ describe("VertexBasedSettingsPanel", () => {
   });
 
   it("renders every single-floor chance control on the 0-100% scale", () => {
-    render(<VertexBasedSettingsPanel onClose={vi.fn()} />);
+    renderPanelView(VertexBasedSettingsPanel, "generation", "vertex-based-settings", {});
 
     const sliders = screen.getAllByRole("slider");
     expect(sliders).toHaveLength(9);
@@ -75,7 +77,7 @@ describe("VertexBasedSettingsPanel", () => {
 
   it("uses the percentage scale for multi-floor controls", () => {
     useMazeStore.setState({ floors: [{ id: 1, title: "Floor 1" }, { id: 2, title: "Floor 2" }] as never });
-    render(<VertexBasedSettingsPanel onClose={vi.fn()} />);
+    renderPanelView(VertexBasedSettingsPanel, "generation", "vertex-based-settings", {});
 
     const sliders = screen.getAllByRole("slider");
     expect(sliders).toHaveLength(15);
@@ -86,7 +88,7 @@ describe("VertexBasedSettingsPanel", () => {
   });
 
   it("opens a CategoryInfoModal listing the category's params when the info icon is clicked", () => {
-    render(<VertexBasedSettingsPanel onClose={vi.fn()} />);
+    renderPanelView(VertexBasedSettingsPanel, "generation", "vertex-based-settings", {});
 
     const oneWayHeader = screen.getByText(m["generation.category.one_way"]()).closest("div")!;
     fireEvent.click(oneWayHeader.querySelector("button")!);
@@ -94,14 +96,13 @@ describe("VertexBasedSettingsPanel", () => {
     expect(screen.getByText(m["generation.desc.one_way_chance"]())).toBeInTheDocument();
   });
 
-  it("calls onClose when the panel's header close button is clicked", () => {
-    const onClose = vi.fn();
-    render(<VertexBasedSettingsPanel onClose={onClose} />);
+  it("closes its entry when the panel's header close button is clicked", () => {
+    renderPanelView(VertexBasedSettingsPanel, "generation", "vertex-based-settings", {});
 
     const title = screen.getByText(m["generation.vertex_settings_title"]());
     const header = title.closest("div")!.parentElement!;
     fireEvent.click(header.querySelector("button")!);
 
-    expect(onClose).toHaveBeenCalledTimes(1);
+    expect(useMazeStore.getState().panelStacks.generation ?? []).toEqual([]);
   });
 });

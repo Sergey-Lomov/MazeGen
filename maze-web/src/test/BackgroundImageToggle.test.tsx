@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { PanelHost } from "../components/PanelHost";
 import { BackgroundImageToggle } from "../components/BackgroundImageToggle";
 import { useMazeStore } from "../store/mazeStore";
 import { baseStoreState } from "./storeTestHelpers";
@@ -95,6 +96,14 @@ class FakeImage {
   }
 }
 
+// The settings panel now mounts with the toggle; its tool pictograms need a real pixi canvas, unsupported in jsdom.
+vi.mock("../components/features/ToolGlyph", () => ({ ToolGlyph: () => null }));
+
+/** The toggle with the host that draws the settings panel its button opens. */
+function renderToggle() {
+  return render(<><BackgroundImageToggle /><PanelHost feature={useMazeStore.getState().openCard} /></>);
+}
+
 beforeEach(() => {
   autoFillStub.delayed = false;
   autoFillStub.nextPoints = new Set([0x00010001]);
@@ -106,6 +115,7 @@ beforeEach(() => {
   backgroundLayoutStub.bounds.length = 0;
   useMazeStore.setState({
     ...baseStoreState(),
+    openCard: "field_setup",
     showBackgroundImage: false,
     backgroundImage: null,
   });
@@ -122,7 +132,7 @@ afterEach(() => {
 
 describe("BackgroundImageToggle", () => {
   it("keeps the switch off when the picker is cancelled", () => {
-    render(<BackgroundImageToggle />);
+    renderToggle();
     const toggle = screen.getByRole("checkbox", { name: "Underlay" });
     fireEvent.click(toggle);
     fireEvent.change(screen.getByLabelText("Upload underlay"), { target: { files: [] } });
@@ -131,7 +141,7 @@ describe("BackgroundImageToggle", () => {
   });
 
   it("loads a selected image, calculates its layout, and can hide it again", async () => {
-    render(<BackgroundImageToggle />);
+    renderToggle();
     const toggle = screen.getByRole("checkbox", { name: "Underlay" });
     const input = screen.getByLabelText("Upload underlay");
 
@@ -167,7 +177,7 @@ describe("BackgroundImageToggle", () => {
     backgroundLayoutStub.fieldBounds
       .mockReturnValueOnce(null)
       .mockReturnValueOnce({ minX: 10, minY: 20, maxX: 10.5, maxY: 21 });
-    render(<BackgroundImageToggle />);
+    renderToggle();
     const toggle = screen.getByRole("checkbox", { name: "Underlay" });
     const input = screen.getByLabelText("Upload underlay");
 
@@ -190,7 +200,7 @@ describe("BackgroundImageToggle", () => {
 
   it("preserves field bounds that are already large enough for fitting", async () => {
     backgroundLayoutStub.fieldBounds.mockReturnValue({ minX: -300, minY: -250, maxX: 300, maxY: 250 });
-    render(<BackgroundImageToggle />);
+    renderToggle();
     fireEvent.click(screen.getByRole("checkbox", { name: "Underlay" }));
     fireEvent.change(screen.getByLabelText("Upload underlay"), {
       target: { files: [new File(["large"], "large.png", { type: "image/png" })] },
@@ -213,7 +223,7 @@ describe("BackgroundImageToggle", () => {
       opacity: 0.4,
     };
     useMazeStore.setState({ showBackgroundImage: false, backgroundImage: savedImage });
-    render(<BackgroundImageToggle />);
+    renderToggle();
 
     fireEvent.click(screen.getByRole("checkbox", { name: "Underlay" }));
 
@@ -236,7 +246,7 @@ describe("BackgroundImageToggle", () => {
         opacity: 0.4,
       },
     });
-    render(<BackgroundImageToggle />);
+    renderToggle();
 
     fireEvent.click(screen.getByRole("button", { name: "Configure underlay" }));
     expect(screen.getByRole("button", { name: "Transform" })).toHaveClass("btn-secondary");
@@ -281,7 +291,7 @@ describe("BackgroundImageToggle", () => {
         opacity: 0.4,
       },
     });
-    render(<BackgroundImageToggle />);
+    renderToggle();
 
     fireEvent.click(screen.getByRole("button", { name: "Configure underlay" }));
     expect(screen.getByText("Underlay settings")).toBeInTheDocument();
@@ -316,7 +326,7 @@ describe("BackgroundImageToggle", () => {
         },
       },
     });
-    render(<BackgroundImageToggle />);
+    renderToggle();
 
     fireEvent.click(screen.getByRole("button", { name: "Configure underlay" }));
     expect(screen.getByText("Auto-fill field")).toBeInTheDocument();
@@ -360,7 +370,7 @@ describe("BackgroundImageToggle", () => {
         },
       },
     });
-    render(<BackgroundImageToggle />);
+    renderToggle();
 
     fireEvent.click(screen.getByRole("button", { name: "Configure underlay" }));
     fireEvent.click(screen.getByRole("button", { name: "Preview" }));
@@ -396,7 +406,7 @@ describe("BackgroundImageToggle", () => {
       },
       floorFields: { [fieldId]: { ...field, fieldEditMode: "custom", isEditingField: true } },
     });
-    render(<BackgroundImageToggle />);
+    renderToggle();
     fireEvent.click(screen.getByRole("button", { name: "Configure underlay" }));
     fireEvent.click(screen.getByRole("button", { name: "Preview" }));
     await waitFor(() => expect(useMazeStore.getState().backgroundAutoFillPreview).toEqual(new Set([0x00010001])));
@@ -429,7 +439,7 @@ describe("BackgroundImageToggle", () => {
       },
       floorFields: { [fieldId]: { ...field, fieldEditMode: "custom", isEditingField: true } },
     });
-    render(<BackgroundImageToggle />);
+    renderToggle();
     fireEvent.click(screen.getByRole("button", { name: "Configure underlay" }));
     fireEvent.click(screen.getByRole("button", { name: "Preview" }));
     await waitFor(() => expect(useMazeStore.getState().backgroundAutoFillPreview).toEqual(new Set([0x00010001])));
@@ -469,7 +479,7 @@ describe("BackgroundImageToggle", () => {
       },
       floorFields: { [fieldId]: { ...field, fieldEditMode: "custom", isEditingField: true } },
     });
-    render(<BackgroundImageToggle />);
+    renderToggle();
     fireEvent.click(screen.getByRole("button", { name: "Configure underlay" }));
 
     const modeSelect = screen.getAllByRole("combobox")[1];
@@ -499,7 +509,7 @@ describe("BackgroundImageToggle", () => {
       },
       floorFields: { [fieldId]: { ...field, fieldEditMode: "custom", isEditingField: true } },
     });
-    render(<BackgroundImageToggle />);
+    renderToggle();
     fireEvent.click(screen.getByRole("button", { name: "Configure underlay" }));
     autoFillStub.rejectPreview = true;
     fireEvent.click(screen.getByRole("button", { name: "Preview" }));
@@ -523,7 +533,7 @@ describe("BackgroundImageToggle", () => {
       },
       showPaperLayout: false,
     });
-    render(<BackgroundImageToggle />);
+    renderToggle();
 
     fireEvent.click(screen.getByRole("button", { name: "Configure underlay" }));
     fireEvent.click(screen.getByRole("button", { name: "Transform for print" }));
@@ -557,7 +567,7 @@ describe("BackgroundImageToggle", () => {
       openCard: "field_setup",
       floorFields: { [fieldId]: { ...field, fieldEditMode: "custom" } },
     });
-    render(<BackgroundImageToggle />);
+    renderToggle();
 
     fireEvent.click(screen.getByRole("button", { name: "Configure underlay" }));
     fireEvent.click(screen.getByRole("button", { name: "Transform for print" }));
@@ -583,7 +593,7 @@ describe("BackgroundImageToggle", () => {
       showPaperLayout: true,
       openCard: "preset_connections",
     });
-    render(<BackgroundImageToggle />);
+    renderToggle();
 
     fireEvent.click(screen.getByRole("button", { name: "Configure underlay" }));
     fireEvent.click(screen.getByRole("button", { name: "Transform for print" }));

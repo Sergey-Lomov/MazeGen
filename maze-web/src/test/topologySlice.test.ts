@@ -39,7 +39,12 @@ vi.mock("../wasm/wasmLoader", async (importActual) => ({
 beforeEach(() => {
   resetNotifications();
   clearTopologyInfoMemo();
-  useMazeStore.setState({ ...baseStoreState(), ...initialTopologyState, floorTopology: {} });
+  const base = baseStoreState();
+  // The topology panel exists only while the custom field editor is on, or it is removed as stale.
+  useMazeStore.setState({
+    ...base, openCard: "field_setup", ...initialTopologyState, floorTopology: {},
+    floorFields: { ...base.floorFields, [TEST_FLOOR_ID]: { ...base.floorFields[TEST_FLOOR_ID], fieldEditMode: "custom" } },
+  });
 });
 
 const get = () => useMazeStore.getState();
@@ -260,9 +265,9 @@ describe("topology editor store (GitHub issue #839)", () => {
     get().removeTopologyGroup(topologyOf().groups[0].id);
     expect(get().topologyHover).toBeNull();
 
-    get().setTopologyPanelOpen(true);
+    get().replacePanels("topology", {});
     get().setTopologyHover({ glue: 0, fold: null });
-    get().setTopologyPanelOpen(false);
+    get().closePanelsOfKind("topology");
     expect(get().topologyHover).toBeNull();
   });
 
@@ -284,7 +289,7 @@ describe("topology editor store (GitHub issue #839)", () => {
   });
 
   it("drops the picks when the glue editor panel is closed, and closes it after a successful glue", () => {
-    get().setTopologyPanelOpen(true);
+    get().replacePanels("topology", {});
     get().openTopologyGlueEditor();
     get().startTopologyPick("a");
     get().setTopologyRun("a", { contour: 0, start: 1, end: 1 });
@@ -298,7 +303,7 @@ describe("topology editor store (GitHub issue #839)", () => {
     expect(get().topologyGlueEditor).toBeNull();
 
     get().openTopologyGlueEditor();
-    get().setTopologyPanelOpen(false);
+    get().closePanelsOfKind("topology");
     expect(get().topologyGlueEditor).toBeNull();
   });
 

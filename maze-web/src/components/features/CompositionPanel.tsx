@@ -20,7 +20,6 @@ import * as m from "~/paraglide/messages";
 export function CompositionPanel() {
   const composition = useMazeStore((s) => s.compositions.find((c) => c.id === s.activeCompositionId));
   const selectedId = useMazeStore((s) => s.selectedCompositionElementId);
-  const setOpen = useMazeStore((s) => s.setCompositionPanelOpen);
   const removeElement = useMazeStore((s) => s.removeCompositionElement);
   const moveElement = useMazeStore((s) => s.moveCompositionElement);
   const setVisible = useMazeStore((s) => s.setCompositionElementVisible);
@@ -42,7 +41,7 @@ export function CompositionPanel() {
 
   return (
     <>
-    <SidePanel title={m["composition.title"]()} stackKey="composition" onClose={() => setOpen(false)}>
+    <SidePanel title={m["composition.title"]()}>
       <div role="list" aria-label={m["composition.list_label"]()} style={styles.list}>
         {rows.map(({ element, index }) => (
           <ListCell

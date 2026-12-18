@@ -11,7 +11,6 @@ import { ToggleRow } from "./ToggleRow";
 import { Tooltip } from "./Tooltip";
 import { FlatIconButton } from "./FlatIconButton";
 import { NumberInput } from "./NumberInput";
-import { openSidePanel } from "./sidePanelStack";
 import * as m from "~/paraglide/messages";
 import type { EventedEventKind } from "../wasm/mazeService";
 
@@ -107,13 +106,9 @@ export function DebugPanel() {
   const atStart = debugStep <= 0;
   const atEnd   = debugStep >= total - 1;
 
-  // Debug mode is switched on from the generation card, outside any panel: a root, so it replaces.
-  useEffect(() => { openSidePanel("debug"); }, []);
-
   return (
     <SidePanel
       title={m["debug.title"]()}
-      stackKey="debug"
       onClose={handleClose}
     >
       {debugStale && <div style={styles.warning}><WarningBubble message={m["debug.outdated_warning"]()} /></div>}

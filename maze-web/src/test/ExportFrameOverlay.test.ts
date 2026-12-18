@@ -1,6 +1,7 @@
 import { describe, it, expect, beforeEach, vi } from "vitest";
 import { Container } from "pixi.js";
 import { fieldOf } from "./fieldConfigFixtures";
+import { exportModePanelStacks } from "./panelKit";
 
 const { ExportFrameOverlay } = await import("../pixi/imageExport/ExportFrameOverlay");
 const { useMazeStore } = await import("../store/mazeStore");
@@ -9,14 +10,11 @@ const { baseStoreState, baseFloorFieldConfig, TEST_FLOOR_ID } = await import("./
 
 const SCREEN = { width: 1000, height: 1000 };
 
-function setBaseState(overrides: Record<string, unknown> = {}) {
+/** `panelOpen: false` leaves the mode panel out of the stack; `covered: true` puts an overlay panel over it. */
+function setBaseState({ panelOpen = true, covered = false, ...overrides }: Record<string, unknown> = {}) {
   useMazeStore.setState({
     ...baseStoreState(),
     openCard: "image_export",
-    // Explicit default (not part of `baseStoreState()`) — `useMazeStore.setState` merges rather
-    // than replacing, so without this a prior test's `exportModeSettingsCovered: true` override
-    // would otherwise leak into every test after it.
-    exportModeSettingsCovered: false,
     activeRenderMode: "vector_by_walls",
     vectorByWallsSettings: DEFAULT_VECTOR_BY_WALLS_SETTINGS,
     pngExportSettings: DEFAULT_PNG_EXPORT_SETTINGS,
@@ -24,7 +22,10 @@ function setBaseState(overrides: Record<string, unknown> = {}) {
     ...overrides,
   });
   // The panel open is the one of the output mode in use, unless a test says otherwise.
-  if (!("openExportModeSettings" in overrides)) useMazeStore.setState({ openExportModeSettings: useMazeStore.getState().pngExportSettings.outputMode });
+  useMazeStore.setState({
+    panelStacks: exportModePanelStacks(panelOpen ? useMazeStore.getState().pngExportSettings.outputMode : null),
+    overlays: covered ? [{ uid: "test-overlay", feature: "image_export" }] : [],
+  });
 }
 
 beforeEach(() => {
@@ -315,11 +316,11 @@ describe("ExportFrameOverlay — physical 1:1 viewport command", () => {
   });
 
   // GitHub issue #629 follow-up: another `SidePanel` (e.g. the color picker) stacked on top of the
-  // export mode settings panel covers it without closing it (`openExportModeSettings` stays open) — the
+  // export mode settings panel covers it without closing it (its entry stays in the stack) — the
   // frame overlay must still treat the panel as not-open, same as the "export panel closed" case
   // above, rather than keep drawing/dimming for a panel the user can no longer see or act on.
   it("is a no-op when the PNG settings panel is covered by another SidePanel", () => {
-    printState({ exportModeSettingsCovered: true });
+    printState({ covered: true });
     const { overlay, setViewportTransform } = makeOverlay();
     setViewportTransform.mockClear();
 

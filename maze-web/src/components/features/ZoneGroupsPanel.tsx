@@ -23,11 +23,11 @@ import { CardDetails, ZoneCell } from "./ZonesPanel";
 import { startNewGroup } from "./zoneEditorActions";
 import { ZoneGroupProblemIcon } from "./ZoneProblemIcon";
 import * as m from "~/paraglide/messages";
-import { openAsChild } from "../sidePanelStack";
+import { usePanelCloseConfirm } from "../panelContext";
 
 /** Zone groups list side panel (GitHub issue #1035): one cell per group with its name and zone count,
  *  a pencil that opens the group's zones (`ZoneGroupEditPanel`) and a trash that deletes the group. */
-export function ZoneGroupsPanel({ onClose }: { onClose: () => void }) {
+export function ZoneGroupsPanel() {
   const allGroups = useMazeStore((s) => s.zoneGroups);
   const mode = useMazeStore((s) => s.zoneGroupsListMode);
   const setMode = useMazeStore((s) => s.setZoneGroupsListMode);
@@ -36,7 +36,7 @@ export function ZoneGroupsPanel({ onClose }: { onClose: () => void }) {
   const groups = allGroups.filter((g) => isAutoGroupId(g.id) === (mode === "auto"));
 
   return (
-    <SidePanel title={m["zone_groups.list_title"]()} stackKey="zone-groups" onClose={onClose}>
+    <SidePanel title={m["zone_groups.list_title"]()}>
       <Inline gap="itemGap" style={styles.body}>
         {(["auto", "manual"] as const).map((option) => (
           <Button
@@ -103,7 +103,7 @@ export function GroupCell({ group, onPick }: { group: ZoneGroup; onPick?: () => 
         actionsPlacement="title"
         actions={onPick || isAutoGroupId(group.id) ? undefined : (
           <>
-            <EditIconButton title={m["zone_groups.edit"]()} onClick={() => openAsChild(() => setEditing(group.id))} />
+            <EditIconButton title={m["zone_groups.edit"]()} onClick={() => setEditing(group.id)} />
             <ListCellAction action="delete" title={m["zone_groups.delete"]()} danger onAction={() => setConfirmingRemove(true)} />
           </>
         )}
@@ -148,9 +148,10 @@ export function GroupCell({ group, onPick }: { group: ZoneGroup; onPick?: () => 
  *  group), the two as collapsible sections. A new group opens with Candidates expanded, an existing one with
  *  Zones. "Done" keeps the changes (and needs at least one zone); the close cross cancels them, deleting a
  *  group that was just created. */
-export function ZoneGroupEditPanel({ groupId, onDone, onCancel }: { groupId: number; onDone: () => void; onCancel: () => void }) {
-  const draft = useMazeStore((s) => s.zoneGroupEditDraft);
-  const group = draft?.id === groupId ? draft : undefined;
+export function ZoneGroupEditPanel() {
+  const onDone = useMazeStore((s) => s.commitZoneGroupEdit);
+  const cancelConfirm = usePanelCloseConfirm();
+  const group = useMazeStore((s) => s.zoneGroupEditDraft) ?? undefined;
   const isNew = useMazeStore((s) => s.zoneGroupEditIsNew);
   const zones = useMazeStore((s) => s.zones);
   const overrides = useMazeStore((s) => s.zoneColorOverrides);
@@ -163,7 +164,6 @@ export function ZoneGroupEditPanel({ groupId, onDone, onCancel }: { groupId: num
   const floorList = useMazeStore((s) => s.floors);
   const [query, setQuery] = useState("");
   const [showAuto, setShowAuto] = useState(false);
-  const [confirmingCancel, setConfirmingCancel] = useState(false);
 
   // The hover belongs to the panel: it must not outlive it.
   useEffect(() => () => setHover(null), [setHover]);
@@ -180,7 +180,7 @@ export function ZoneGroupEditPanel({ groupId, onDone, onCancel }: { groupId: num
   const empty = members.length === 0;
 
   return (
-    <SidePanel title={m["zone_groups.edit"]()} stackKey="zone-group-edit" onClose={() => setConfirmingCancel(true)} onReplace={onCancel}>
+    <SidePanel title={m["zone_groups.edit"]()}>
       <Stack gap="groupGap" style={styles.body}>
         <TextFieldRow label={m["zones.name"]()} value={zoneGroupDisplayName(group)} onChange={(name) => setName(group.id, name)} inputWidth={160} />
         <Stack gap="itemGap">
@@ -217,11 +217,11 @@ export function ZoneGroupEditPanel({ groupId, onDone, onCancel }: { groupId: num
           <Button variant="primary" layoutStyle={{ width: "100%" }} disabled={empty} onClick={onDone}>{m["zones.edit_done"]()}</Button>
         </Tooltip>
       </Stack>
-      {confirmingCancel && (
+      {cancelConfirm.open && (
         <ConfirmModal
           message={m["zone_groups.cancel_confirm"]()}
-          onConfirm={() => { setConfirmingCancel(false); onCancel(); }}
-          onCancel={() => setConfirmingCancel(false)}
+          onConfirm={cancelConfirm.confirm}
+          onCancel={cancelConfirm.dismiss}
         />
       )}
     </SidePanel>

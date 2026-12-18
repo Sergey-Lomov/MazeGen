@@ -6,6 +6,7 @@ import { useMazeStore } from "../store/mazeStore";
 import { MSDF_FONTS } from "../domain/renderers/fontChoice";
 import { resetNotifications, useNotificationStore } from "../notifications/notificationStore";
 import * as m from "~/paraglide/messages";
+import { renderModePanelStacks } from "./panelKit";
 
 const localFamilies = vi.hoisted(() => ({
   value: ["Arial", "Consolas", "Georgia"] as string[] | null,
@@ -111,10 +112,10 @@ describe("FontPickerPanel text warnings (GitHub issue #971)", () => {
   const sectionTitle = (count: number) => m["image_export.vector_by_walls.section_warnings"]({ count: String(count) });
 
   beforeEach(() => {
-    useMazeStore.setState({ openRenderModeSettings: "vector_by_walls", activeFieldConfig: {} as never });
+    useMazeStore.setState({ panelStacks: renderModePanelStacks("vector_by_walls"), activeFieldConfig: {} as never });
     exportWarnings.value = [overflow("marker_text_overflow"), overflow("elevator_badge_text_overflow")];
   });
-  afterEach(() => { useMazeStore.setState({ openRenderModeSettings: null, activeFieldConfig: undefined }); exportWarnings.value = []; });
+  afterEach(() => { useMazeStore.setState({ panelStacks: renderModePanelStacks(null), activeFieldConfig: undefined }); exportWarnings.value = []; });
 
   it("shows no section when the call site names no text kinds", async () => {
     await renderPanel();
@@ -122,7 +123,7 @@ describe("FontPickerPanel text warnings (GitHub issue #971)", () => {
   });
 
   it("shows no section without an open export settings panel", async () => {
-    useMazeStore.setState({ openRenderModeSettings: null });
+    useMazeStore.setState({ panelStacks: renderModePanelStacks(null) });
     await renderPanel({ warningKinds: ["start"] });
     expect(screen.queryByTestId("font-picker-export-warnings")).toBeNull();
   });

@@ -26,7 +26,6 @@ import {
 import { blurActiveElement, postEditToolForShortcut } from "./toolShortcuts";
 import { isTypingTarget } from "./domUtils";
 import { claimEscape, escapePriority } from "../keyboard/escapeResponder";
-import { openAsChild } from "../store/sidePanelMode";
 
 const DRAG_EDGE_TOOLS = new Set(["wall", "passage"]);
 const TELEPORT_TOOLS = new Set(["teleport_one_way", "teleport_two_way"]);
@@ -675,7 +674,7 @@ export class PostEditController extends BaseController {
       const cell = { x, y };
       const key = `${cell.x},${cell.y}`;
       const point: [number, number] | null = nodeMap.has(key) ? [cell.x, cell.y] : null;
-      openAsChild(() => useMazeStore.getState().setPostEditFocusedPoint(point));
+      useMazeStore.getState().setPostEditFocusedPoint(point);
       return;
     }
 

@@ -67,6 +67,8 @@ const ALLOWED_STATE_READS: Record<string, string> = {
   "WaypointOpeningSubsection.tsx: s.activeFieldConfig": "geometry of the outer sides the side select lists",
   "WaypointOpeningSubsection.tsx: s.activeFloorId": "geometry of the outer sides the side select lists",
   "WaypointOpeningSubsection.tsx: s.edges": "geometry of the outer sides the side select lists",
+  "TeleportSettingsSection.tsx: s.pushPanel": "action: opens the connector editor tool panel",
+  "TopologySettingsSection.tsx: s.pushPanel": "action: opens the topology panel of the export",
   "WaypointOpeningSubsection.tsx: s.finish": "the endpoint cell whose outer sides the side select lists",
   "WaypointOpeningSubsection.tsx: s.floors": "geometry of the outer sides the side select lists",
   "WaypointOpeningSubsection.tsx: s.nodes": "geometry of the outer sides the side select lists",

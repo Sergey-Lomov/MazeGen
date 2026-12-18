@@ -31,7 +31,6 @@ export const zonesProjectState = {
 
 /** Resting values of the zones UI state: modes, panels, drafts, hover and toggles. Loading a project resets them. */
 export const zonesTransientUi = {
-  zoneGroupsPanelOpen: false,
   zoneGroupsListMode: "auto",
   zoneGroupEditId: null,
   zoneGroupEditDraft: null,
@@ -39,7 +38,6 @@ export const zonesTransientUi = {
   showAutoZones: true,
   showManualZones: true,
   hiddenZoneIds: [],
-  zonesPanelOpen: false,
   zonesListMode: "auto",
   zonesGrouping: { auto: "none", manual: "none" },
   zonesFocusedGroupId: null,
@@ -206,18 +204,19 @@ export const createZonesSlice: StateCreator<MazeStore, [], [], ZonesState & Zone
   removeExportZoneOverride: (id) => set((s) => ({ exportZoneOverrides: s.exportZoneOverrides.filter((o) => o.id !== id) })),
   setExportOverrideContext: (target) => set((s) => (target === null || targetExists(s, target) ? { exportOverrideContext: target } : {})),
 
-  // Closing the panel is a cancel of an unconfirmed group edit.
-  setZoneGroupsPanelOpen: (open) => set((s) => (open ? { zoneGroupsPanelOpen: true } : { ...discardingGroupEdit(s), zoneGroupsPanelOpen: false, hoveredZoneId: null })),
   setZoneGroupsListMode: (mode) => set({ zoneGroupsListMode: mode, hoveredZoneId: null }),
   // The new group lives only as the editor's draft until "Done" (`commitZoneGroupEdit`).
   // While a new group is still being edited, adding again changes nothing: the editor stays as it is.
-  addZoneGroup: () => set((s) => (s.zoneGroupEditIsNew && s.zoneGroupEditId !== null ? {} : {
-    ...discardingGroupEdit(s),
-    zoneGroupEditId: s.nextZoneGroupId,
-    zoneGroupEditDraft: { id: s.nextZoneGroupId, name: "", zoneIds: [] },
-    zoneGroupEditIsNew: true,
-    nextZoneGroupId: s.nextZoneGroupId + 1,
-  })),
+  addZoneGroup: () => {
+    set((s) => (s.zoneGroupEditIsNew && s.zoneGroupEditId !== null ? {} : {
+      ...discardingGroupEdit(s),
+      zoneGroupEditId: s.nextZoneGroupId,
+      zoneGroupEditDraft: { id: s.nextZoneGroupId, name: "", zoneIds: [] },
+      zoneGroupEditIsNew: true,
+      nextZoneGroupId: s.nextZoneGroupId + 1,
+    }));
+    get().pushPanel("zone-group-edit", {});
+  },
   removeZoneGroup: (id) => {
     if (isAutoGroupId(id)) return;
     const scoped = anyRuleScopedTo(get().rules, [], [id]);
@@ -243,6 +242,7 @@ export const createZonesSlice: StateCreator<MazeStore, [], [], ZonesState & Zone
       if (!group) return {};
       return { ...discardingGroupEdit(s), zoneGroupEditId: id, zoneGroupEditDraft: group, zoneGroupEditIsNew: false };
     });
+    if (id !== null && get().zoneGroupEditId === id) get().pushPanel("zone-group-edit", {});
     if (scoped) void get().confirmPostEdit();
   },
   // Confirming is the moment the members change, so the analytics are rebuilt then, not on each draft step (GitHub issue #1093).
@@ -263,12 +263,10 @@ export const createZonesSlice: StateCreator<MazeStore, [], [], ZonesState & Zone
   removeZoneFromGroup: (groupId, zoneId) => set((s) => withGroupChange(s, groupId, (g) => withoutZoneId(g, zoneId))),
   setShowAutoZones: (v) => set({ showAutoZones: v }),
   setShowManualZones: (v) => set({ showManualZones: v }),
-  setZonesPanelOpen: (open) => set((s) => (open
-    ? { zonesPanelOpen: true }
-    : { ...discardingZoneEdit(s), zonesPanelOpen: false, hoveredZoneId: null })),
   setZonesListMode: (mode) => set({ zonesListMode: mode, hoveredZoneId: null }),
   setZonesGrouping: (mode, grouping) => set((s) => ({ zonesGrouping: { ...s.zonesGrouping, [mode]: grouping }, hoveredZoneId: null })),
-  showZonesOfGroup: (groupId) => set((s) => {
+  showZonesOfGroup: (groupId) => {
+    set((s) => {
     const group = s.zoneGroups.find((g) => g.id === groupId);
     if (!group) return {};
     const kinds = new Set(s.zones.filter((z) => group.zoneIds.includes(z.id)).map((z) => z.kind));
@@ -277,10 +275,11 @@ export const createZonesSlice: StateCreator<MazeStore, [], [], ZonesState & Zone
       zonesFocusedGroupId: groupId,
       zonesListMode: mode,
       zonesGrouping: { ...s.zonesGrouping, [mode]: "group" },
-      zonesPanelOpen: true,
       hoveredZoneId: null,
     };
-  }),
+    });
+    if (get().zonesFocusedGroupId === groupId) get().pushPanel("zones", {});
+  },
   clearZonesFocusedGroup: () => set({ zonesFocusedGroupId: null }),
   setHoveredZone: (id) => set({ hoveredZoneId: id }),
   setHoveredZoneGroup: (id) => set({ hoveredZoneGroupId: id }),
@@ -295,16 +294,19 @@ export const createZonesSlice: StateCreator<MazeStore, [], [], ZonesState & Zone
   // An unnamed zone shows as "Zone #id" (`zoneDisplayName`).
   // While a new zone is still being edited, adding again changes nothing: the editor stays as it is.
   // The new zone lives only as the editor's draft until "Done" (`commitZoneEdit`).
-  addManualZone: () => set((s) => (s.zoneEditIsNew && s.zoneEditDraft !== null ? {} : {
-    ...discardingZoneEdit(s),
-    zoneEditDraft: { id: s.nextZoneId, name: "", kind: "manual", cells: [] },
-    zoneEditDraftColor: null,
-    zoneEditIsNew: true,
-    zoneEditDraftGroupIds: [],
-    zoneEditDraftNewGroups: [],
-    nextZoneId: s.nextZoneId + 1,
-    hoveredZoneId: null,
-  })),
+  addManualZone: () => {
+    set((s) => (s.zoneEditIsNew && s.zoneEditDraft !== null ? {} : {
+      ...discardingZoneEdit(s),
+      zoneEditDraft: { id: s.nextZoneId, name: "", kind: "manual", cells: [] },
+      zoneEditDraftColor: null,
+      zoneEditIsNew: true,
+      zoneEditDraftGroupIds: [],
+      zoneEditDraftNewGroups: [],
+      nextZoneId: s.nextZoneId + 1,
+      hoveredZoneId: null,
+    }));
+    get().pushPanel("zone-edit", {});
+  },
   // A rule bound to the deleted zone (or to a group holding it) changes its result, so the analytics are rebuilt (GitHub issue #1093).
   removeZone: (id) => {
     const s = get();
@@ -348,6 +350,7 @@ export const createZonesSlice: StateCreator<MazeStore, [], [], ZonesState & Zone
     });
     // Through the floors slice, so the floor switch resets the per-floor drafts as any other switch does.
     if (floorToShow !== undefined) get().setActiveFloorId(floorToShow);
+    if (id !== null && get().zoneEditDraft?.id === id) get().pushPanel("zone-edit", {});
     if (scoped) void get().confirmPostEdit();
   },
   commitZoneEdit: () => {
@@ -363,7 +366,10 @@ export const createZonesSlice: StateCreator<MazeStore, [], [], ZonesState & Zone
   addZoneEditNewGroup: (name) => set((s) => (s.zoneEditDraft ? { zoneEditDraftNewGroups: [...s.zoneEditDraftNewGroups, name] } : {})),
   removeZoneEditNewGroup: (index) => set((s) => ({ zoneEditDraftNewGroups: s.zoneEditDraftNewGroups.filter((_, i) => i !== index) })),
   cancelZoneEdit: () => set((s) => discardingZoneEdit(s)),
-  toggleZoneCombine: () => set((s) => (!s.zoneEditDraft ? {} : { zoneCombine: s.zoneCombine ? null : { op: "union", otherId: null } })),
+  toggleZoneCombine: () => {
+    set((s) => (!s.zoneEditDraft ? {} : { zoneCombine: s.zoneCombine ? null : { op: "union", otherId: null } }));
+    if (get().zoneCombine !== null) get().pushPanel("zone-combine", {});
+  },
   setZoneCombineOp: (op) => set((s) => (s.zoneCombine ? { zoneCombine: { ...s.zoneCombine, op } } : {})),
   setZoneCombineOther: (id) => set((s) => {
     if (!s.zoneCombine) return {};

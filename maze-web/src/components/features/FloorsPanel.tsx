@@ -22,7 +22,7 @@ type PendingAction =
 
 /** Floors side panel of the field setup card (GitHub issue #1010): the floor list (add / remove /
  * reorder / rename) and the actions that copy the field between floors. */
-export function FloorsPanel({ onClose }: { onClose: () => void }) {
+export function FloorsPanel() {
   const floors = useMazeStore((s) => s.floors);
   const floorFields = useMazeStore((s) => s.floorFields);
   const mazeDirty = useMazeStore((s) => s.mazeDirty);
@@ -137,7 +137,7 @@ export function FloorsPanel({ onClose }: { onClose: () => void }) {
 
   return (
     <>
-      <SidePanel title={m["floors.title"]()} stackKey="floors" onClose={onClose}>
+      <SidePanel title={m["floors.title"]()}>
         <div style={styles.list}>
           {displayFloors.map((floor, displayIndex) => {
             const isFirst = displayIndex === 0;

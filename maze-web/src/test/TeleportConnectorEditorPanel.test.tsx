@@ -11,6 +11,19 @@ vi.mock("../components/features/useExportPanelModel", () => ({
 const { TeleportConnectorEditorPanel } = await import("../components/features/TeleportConnectorEditorPanel");
 const { useMazeStore } = await import("../store/mazeStore");
 const { baseStoreState } = await import("./storeTestHelpers");
+const { TeleportFocusContext } = await import("../components/features/TeleportConnectorEditorPanel");
+const { PanelEntryContext } = await import("../components/panelContext");
+const { openPanelEntry } = await import("./panelRender");
+
+/** Renders the editor as its panel entry, with the pan-to-path callback from the Rendering card's context. */
+function renderEditor(onFocusPath: (path: never) => void = () => {}) {
+  const entry = openPanelEntry("rendering", "image-export-teleport-connectors", {});
+  return render(
+    <PanelEntryContext.Provider value={entry}>
+      <TeleportFocusContext.Provider value={onFocusPath as never}><TeleportConnectorEditorPanel /></TeleportFocusContext.Provider>
+    </PanelEntryContext.Provider>,
+  );
+}
 
 beforeEach(() => {
   warningsMock.list = [];
@@ -19,7 +32,7 @@ beforeEach(() => {
 
 describe("TeleportConnectorEditorPanel", () => {
   it("shows every pointer and modifier editing hint", () => {
-    render(<TeleportConnectorEditorPanel onClose={() => {}} onFocusPath={() => {}} />);
+    renderEditor();
 
     expect(screen.getByText(m["image_export.teleport_connector_editor.hint_left_click"]())).toBeInTheDocument();
     expect(screen.getByText(m["image_export.teleport_connector_editor.hint_right_click"]())).toBeInTheDocument();
@@ -29,7 +42,7 @@ describe("TeleportConnectorEditorPanel", () => {
   });
 
   it("always shows the warnings section with its count and collapses it on click", () => {
-    render(<TeleportConnectorEditorPanel onClose={() => {}} onFocusPath={() => {}} />);
+    renderEditor();
 
     const header = screen.getByText(m["image_export.vector_by_walls.section_warnings"]({ count: "0" }));
     expect(header).toBeInTheDocument();
@@ -47,7 +60,7 @@ describe("TeleportConnectorEditorPanel", () => {
         manualTeleportConnectorPaths: { "1:2": { mode: "polyline", nodes: [[0, 0], [1, 1]] } },
       } as typeof state.vectorByWallsSettings,
     });
-    render(<TeleportConnectorEditorPanel onClose={() => {}} onFocusPath={() => {}} />);
+    renderEditor();
 
     expect(screen.getByText("L1 3:4")).toBeInTheDocument();
     expect(screen.getByText("L2 5:6")).toBeInTheDocument();
@@ -65,7 +78,7 @@ describe("TeleportConnectorEditorPanel", () => {
         manualTeleportConnectorPaths: { "1:2@1": { mode: "polyline", nodes: [[0, 0], [1, 1]] }, "1:2@2": { mode: "polyline", nodes: [[0, 0], [1, 1]] } },
       } as typeof state.vectorByWallsSettings,
     });
-    render(<TeleportConnectorEditorPanel onClose={() => {}} onFocusPath={() => {}} />);
+    renderEditor();
 
     // The far teleport node is not named; each row shows the node on its own floor and the badge.
     expect(screen.getAllByText("->")).toHaveLength(2);
@@ -87,7 +100,7 @@ describe("TeleportConnectorEditorPanel", () => {
       } as typeof state.vectorByWallsSettings,
     });
     const onFocusPath = vi.fn();
-    render(<TeleportConnectorEditorPanel onClose={() => {}} onFocusPath={onFocusPath} />);
+    renderEditor(onFocusPath);
 
     const labels = screen.getAllByText(/^L\d \d+:\d+$/).map((element) => element.textContent);
     expect(labels.indexOf("L2 5:6")).toBeLessThan(labels.indexOf("L1 0:0"));
@@ -112,7 +125,7 @@ describe("TeleportConnectorEditorPanel", () => {
         manualTeleportConnectorPaths: { "1:2@1": path },
       } as typeof state.vectorByWallsSettings,
     });
-    const { unmount } = render(<TeleportConnectorEditorPanel onClose={() => {}} onFocusPath={() => {}} />);
+    const { unmount } = renderEditor();
     const [nodeBubble, badgeBubble] = screen.getAllByText(/^L\d \d+:\d+$/);
     expect(nodeBubble.textContent).toBe("L1 3:4");
 
@@ -146,7 +159,7 @@ describe("TeleportConnectorEditorPanel", () => {
       teleportConnectorEdit: { renderMode: "vector_by_walls", selected: null, hoveredKey: "1:2" },
     });
 
-    render(<TeleportConnectorEditorPanel onClose={() => {}} onFocusPath={() => {}} />);
+    renderEditor();
 
     expect(screen.getByTestId("teleport-connector-row-1:2")).toHaveStyle({ background: ui.bg.hover });
     expect(scrollIntoView).toHaveBeenCalledWith({ block: "nearest" });
@@ -165,7 +178,7 @@ describe("TeleportConnectorEditorPanel", () => {
       teleportConnectorEdit: { renderMode: "vector_by_walls", selected: { key: "1:2", index: 0 }, hoveredKey: null },
     });
 
-    render(<TeleportConnectorEditorPanel onClose={() => {}} onFocusPath={() => {}} />);
+    renderEditor();
 
     expect(screen.getByTestId("teleport-connector-row-1:2")).not.toHaveStyle({ background: ui.bg.hover });
     expect(scrollIntoView).not.toHaveBeenCalled();
@@ -173,7 +186,7 @@ describe("TeleportConnectorEditorPanel", () => {
 
   it("lists the connector warnings, counted in the header, open by default", () => {
     warningsMock.list = [{ id: "teleport_connector_degenerate", key: "teleport_connector_degenerate", nodes: [], edges: [] }];
-    render(<TeleportConnectorEditorPanel onClose={() => {}} onFocusPath={() => {}} />);
+    renderEditor();
 
     const bubble = m["image_export.warning.teleport_connector_degenerate"]();
     expect(screen.getByText(m["image_export.vector_by_walls.section_warnings"]({ count: "1" }))).toBeInTheDocument();

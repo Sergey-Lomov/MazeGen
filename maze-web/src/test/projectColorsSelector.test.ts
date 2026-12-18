@@ -1,6 +1,8 @@
 import { describe, it, expect } from "vitest";
 import type { MazeState } from "../store/mazeStore";
+import type { RenderModeId } from "../store/imageExportTypes";
 import type { NodeDto, EdgeDto } from "../wasm/types";
+import type { ProfileColorsState } from "../pixi/selectors/projectColorsSelector";
 import { overrideActiveProfileColor, selectActiveProfileColors, resolveColorField, buildColorVisibility, PC } from "../pixi/selectors/projectColorsSelector";
 import { STATIC_COLOR_FIELD_KEYS } from "../pixi/colorFieldKeys";
 import {
@@ -12,7 +14,7 @@ import {
 /** Minimal `MazeState` fixture — only the fields `selectActiveProfileColors` and its helpers
  *  (`sectionVisibility`, `teleportColors`, etc.) actually read. Mirrors `projectExportKit.ts`'s
  *  `makeState` cast convention rather than filling in the whole store shape. */
-function makeState(overrides: Partial<MazeState> = {}): MazeState {
+function makeState(overrides: Partial<MazeState> & { openRenderModeSettings?: RenderModeId | null } = {}): ProfileColorsState {
   const base = {
     nodes: [] as NodeDto[],
     edges: [] as EdgeDto[],
@@ -23,7 +25,7 @@ function makeState(overrides: Partial<MazeState> = {}): MazeState {
     vectorByCorridorsSettings: DEFAULT_VECTOR_BY_CORRIDORS_SETTINGS,
     pngExportSettings: DEFAULT_PNG_EXPORT_SETTINGS,
   };
-  return { ...base, ...overrides } as unknown as MazeState;
+  return { ...base, ...overrides } as unknown as ProfileColorsState;
 }
 
 function node(id: number, x: number, y: number, level = 0): NodeDto {

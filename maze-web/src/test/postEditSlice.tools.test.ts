@@ -1,9 +1,11 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
+import { openPanelEntry } from "./panelRender";
 import { useMazeStore } from "../store/mazeStore";
 import { n, es, seedPostEdit, resetPostEditStore, key01 } from "./postEditSliceKit";
 import { nodeEndpoint, splitEndpoint } from "../domain/postEditEndpoint";
 import { compactPostEditCommands } from "../domain/postEditCompaction";
 import { computeAnalyticsAsync as computeAnalytics } from "../wasm/mazeService";
+import { selectPostEditFocusedPoint, selectPostEditFocusedPointCovered } from "../store/focusedPointSelectors";
 
 vi.mock("../wasm/mazeService", async (importActual) =>
   (await import("./postEditSliceMocks")).mazeServiceMock(await importActual<typeof import("../wasm/mazeService")>()));
@@ -22,20 +24,14 @@ describe("mazeStore post-edit tools and settings", () => {
   });
 
   it("clears the split-node panel selection when another tool becomes active", () => {
-    useMazeStore.setState({
-      postEditTool: "manage_split_nodes",
-      postEditFocusedPoint: [1, 1],
-      postEditFocusedPointCovered: true,
-    });
+    useMazeStore.setState({ openCard: "post_edit", postEditTool: "manage_split_nodes", postEditDraftEdges: {} });
+    openPanelEntry("post_edit", "post-edit-split-nodes", { point: [1, 1] });
+    useMazeStore.getState().pushPanel("post-edit-changes", {});
+    expect(selectPostEditFocusedPointCovered(useMazeStore.getState())).toBe(true);
     useMazeStore.getState().setPostEditTool("passage");
     const s = useMazeStore.getState();
-    expect(s.postEditFocusedPoint).toBeNull();
-    expect(s.postEditFocusedPointCovered).toBe(false);
-
-    useMazeStore.setState({ postEditFocusedPoint: [2, 2], postEditFocusedPointCovered: true });
-    useMazeStore.getState().setPostEditTool("manage_split_nodes");
-    expect(useMazeStore.getState().postEditFocusedPoint).toEqual([2, 2]);
-    expect(useMazeStore.getState().postEditFocusedPointCovered).toBe(true);
+    expect(selectPostEditFocusedPoint(s)).toBeNull();
+    expect(selectPostEditFocusedPointCovered(s)).toBe(false);
   });
 
   it("setPostEditAutoCompact updates its field, off by default", () => {

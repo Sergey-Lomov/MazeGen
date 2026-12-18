@@ -11,6 +11,7 @@ import type { ViewportListener } from "../sceneTypes";
 import type { PrintExportSettings } from "../../store/storeTypes";
 import type { ImageExportRenderer } from "./ImageExportRenderer";
 import { drawPaperLayoutDim, drawPaperLayoutFrame, drawPaperLayoutMargins } from "./paperLayoutGraphics";
+import { selectActiveExportModePanel } from "../../store/sidePanelSelectors";
 
 
 type ScreenRect = { x: number; y: number; w: number; h: number };
@@ -174,11 +175,9 @@ export class ExportFrameOverlay implements ViewportListener {
 
   private isExportPanelOpen(state: ReturnType<typeof useMazeStore.getState>): boolean {
     return state.openCard === "image_export"
-      && state.openExportModeSettings === state.pngExportSettings.outputMode
-      // Hidden while another `SidePanel` covers the export mode's settings panel (GitHub issue #629
-      // follow-up) — the frame/dimming would otherwise keep showing for a panel the user can no
-      // longer see or act on.
-      && !state.exportModeSettingsCovered
+      // Only while the export mode's settings panel is the one shown: another `SidePanel` covering it hides the
+      // frame (GitHub issue #629 follow-up), which would otherwise keep showing for a panel the user can no longer see or act on.
+      && selectActiveExportModePanel(state) === state.pngExportSettings.outputMode
       && state.activeRenderMode !== null
       && state.nodes.length > 0;
   }

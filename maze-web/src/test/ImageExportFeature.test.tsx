@@ -7,6 +7,8 @@ import { baseStoreState } from "./storeTestHelpers";
 import * as m from "~/paraglide/messages";
 import { DEFAULT_PNG_EXPORT_SETTINGS } from "../store/slices/imageExportSlice";
 import { resetNotifications } from "../notifications/notificationStore";
+import { openExportMode } from "./panelKit";
+import { selectActiveExportModePanel } from "../store/sidePanelSelectors";
 
 vi.mock("../wasm/mazeService", async (importActual) => ({
   getFieldPreset: (await importActual<typeof import("../wasm/mazeService")>()).getFieldPreset,
@@ -28,10 +30,9 @@ vi.mock("../wasm/wasmLoader", async (importActual) => ({
 
 beforeEach(() => {
   resetNotifications();
-  // `openExportModeSettings` reset alongside the render-mode fields, so a test that opens a panel never leaks it.
   useMazeStore.setState({
-    ...baseStoreState(), activeRenderMode: null, openRenderModeSettings: null, openExportModeSettings: null,
-    exportModeSettingsCovered: false, pngExportSettings: DEFAULT_PNG_EXPORT_SETTINGS,
+    ...baseStoreState(), openCard: "image_export", activeRenderMode: null,
+    pngExportSettings: DEFAULT_PNG_EXPORT_SETTINGS,
   });
 });
 
@@ -72,7 +73,7 @@ describe("ImageExportFeature", () => {
 
   it("opens the saved mode's settings panel together with the card", () => {
     render(<ImageExportFeature onExportPng={() => Promise.resolve(null)} />);
-    expect(useMazeStore.getState().openExportModeSettings).toBe("digital");
+    expect(openExportMode()).toBe("digital");
     expect(screen.getByText(m["image_export.format.png.digital.canvas"]())).toBeInTheDocument();
   });
 
@@ -82,29 +83,28 @@ describe("ImageExportFeature", () => {
     });
     render(<ImageExportFeature onExportPng={() => Promise.resolve(null)} />);
     expect(useMazeStore.getState().pngExportSettings.outputMode).toBe("print");
-    expect(useMazeStore.getState().openExportModeSettings).toBe("print");
+    expect(openExportMode()).toBe("print");
   });
 
   it("clicking a mode selects it and opens its settings panel in place of the other one", () => {
     render(<ImageExportFeature onExportPng={() => Promise.resolve(null)} />);
     fireEvent.click(screen.getByRole("button", { name: m["image_export.format.png.mode.digital"]() }));
-    expect(useMazeStore.getState().openExportModeSettings).toBe("digital");
+    expect(openExportMode()).toBe("digital");
     expect(screen.getByText(m["image_export.format.png.digital.canvas"]())).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole("button", { name: m["image_export.format.png.mode.print"]() }));
     expect(useMazeStore.getState().pngExportSettings.outputMode).toBe("print");
-    expect(useMazeStore.getState().openExportModeSettings).toBe("print");
+    expect(openExportMode()).toBe("print");
     expect(screen.getByText(m["image_export.format.png.print.density"]())).toBeInTheDocument();
     expect(screen.queryByText(m["image_export.format.png.digital.canvas"]())).toBeNull();
   });
 
-  // GitHub issue #629 follow-up: the export mode panel's on-canvas frame overlay must know when
-  // it's covered by another SidePanel (e.g. the color picker), not just when it's closed — driven
-  // by `SidePanel.onTopChange` into `exportModeSettingsCovered`.
-  it("marks exportModeSettingsCovered while another SidePanel opens on top of the export mode panel", () => {
-    useMazeStore.setState({ activeRenderMode: "vector_by_walls", openExportModeSettings: "digital" });
+  // GitHub issue #629 follow-up: the export mode panel's on-canvas frame overlay must know when it is covered by
+  // another SidePanel (e.g. the color picker), not just when it is closed: `selectActiveExportModePanel` is null then.
+  it("reports the export mode panel as active only while no other SidePanel covers it", () => {
+    useMazeStore.setState({ activeRenderMode: "vector_by_walls", openCard: "image_export" });
     const { rerender } = render(<ImageExportFeature onExportPng={() => Promise.resolve(null)} />);
-    expect(useMazeStore.getState().exportModeSettingsCovered).toBe(false);
+    expect(selectActiveExportModePanel(useMazeStore.getState())).toBe("digital");
 
     rerender(
       <>
@@ -112,10 +112,10 @@ describe("ImageExportFeature", () => {
         <SidePanel title="Overlay" onClose={() => {}} overlay>overlay content</SidePanel>
       </>,
     );
-    expect(useMazeStore.getState().exportModeSettingsCovered).toBe(true);
+    expect(selectActiveExportModePanel(useMazeStore.getState())).toBeNull();
 
     rerender(<ImageExportFeature onExportPng={() => Promise.resolve(null)} />);
-    expect(useMazeStore.getState().exportModeSettingsCovered).toBe(false);
+    expect(selectActiveExportModePanel(useMazeStore.getState())).toBe("digital");
   });
 
 });

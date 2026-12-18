@@ -7,7 +7,7 @@ import { computeInvalidKeys, computeInvalidPresetEndpointKeys, listedInvalidConn
 import { computeIsolatedNodeKeys } from "../../pixi/selectors/presetSelectors";
 import { computePresetInvalidElementCount, computePresetSplitProblemsOf, countPresetSplitProblems, presetWarningCount, type PresetWarningInput } from "../../pixi/selectors/presetWarnings";
 import { presetEndpoint, presetEndpointFromKey, presetEndpointKey, type PresetEndpoint } from "../../domain/presetEndpoint";
-import { resolveFieldAtOf, activeFloorLevel } from "../../store/storeHelpers";
+import { resolveFieldAtOf } from "../../store/storeHelpers";
 import { Button } from "../Button";
 import { ToolIconRow } from "../ToolIconRow";
 import { ui, typography, muted, spacing, indent } from "../../styles/theme";
@@ -19,7 +19,6 @@ import { Stack, Grid } from "../Layout";
 import { CoordinateWarningBubble } from "../CoordinateWarningBubble";
 import { useCoordinateWarningHover } from "../useCoordinateWarningHover";
 import type { CoordinateWarning } from "../../domain/coordinateWarning";
-import { PresetSplitNodesDialog } from "./PresetSplitNodesDialog";
 import { PresetElevatorFloorDialog } from "../dialogs/PresetElevatorFloorDialog";
 import { PresetVerticalDirectionDialog } from "../dialogs/PresetVerticalDirectionDialog";
 import { PresetSplitTargetDialog } from "../dialogs/PresetSplitTargetDialog";
@@ -27,9 +26,9 @@ import { PresetEntityDeleteDialog } from "../dialogs/PresetEntityDeleteDialog";
 import { PresetEntityPickDialog } from "../dialogs/PresetEntityPickDialog";
 import { PresetConnectionSettingsDialog } from "../dialogs/PresetConnectionSettingsDialog";
 import { PresetLockSettingsDialog } from "../dialogs/PresetLockSettingsDialog";
-import { PresetList } from "./PresetList";
 import * as m from "~/paraglide/messages";
-import { useSidePanelOpen } from "../sidePanelStack";
+import { PanelHost } from "../PanelHost";
+import { hasPanelOfKind } from "../../store/sidePanelSelectors";
 import { presetToolShortcut } from "../../pixi/toolShortcuts";
 
 function getEdgeTools(): [PresetConnectionTool, string, string?][] {
@@ -104,8 +103,8 @@ export function PresetConnectionsFeature() {
   const presetElevatorPending = useMazeStore((s) => s.presetElevatorPending);
   const cancelPresetElevatorPlacement = useMazeStore((s) => s.cancelPresetElevatorPlacement);
   const presetSplitPoints = useMazeStore((s) => s.presetSplitPoints);
-  const presetFocusedPoint = useMazeStore((s) => s.presetFocusedPoint);
-  const setPresetFocusedPoint = useMazeStore((s) => s.setPresetFocusedPoint);
+  const presetListOpen = useMazeStore((s) => hasPanelOfKind(s, "preset-list", "preset_connections"));
+  const pushPanel = useMazeStore((s) => s.pushPanel);
   const presetSplitTargetPrompt = useMazeStore((s) => s.presetSplitTargetPrompt);
   const cancelPresetSplitTarget = useMazeStore((s) => s.cancelPresetSplitTarget);
   const presetEntityDeletePrompt = useMazeStore((s) => s.presetEntityDeletePrompt);
@@ -120,7 +119,6 @@ export function PresetConnectionsFeature() {
   const confirmPresetEdit = useMazeStore((s) => s.confirmPresetEdit);
   const cancelPresetEdit = useMazeStore((s) => s.cancelPresetEdit);
   const floors = useMazeStore((s) => s.floors);
-  const activeFloorId = useMazeStore((s) => s.activeFloorId);
   const floorFields = useMazeStore((s) => s.floorFields);
   const tessellationKind = useMazeStore((s) => s.tessellationKind);
   const tessellationParams = useMazeStore((s) => s.tessellationParams);
@@ -132,7 +130,6 @@ export function PresetConnectionsFeature() {
   const lockToolActive = isPresetLockTool(tool);
 
   const [confirmReset, setConfirmReset] = useState(false);
-  const [presetListOpen, setPresetListOpen] = useSidePanelOpen("preset-list", true);
 
   // Nodes locked both in and out AND with no explicit passage preset are fully isolated. This is a
   // project-wide problem: changing the active floor must not hide the warning or alter its count.
@@ -364,7 +361,7 @@ export function PresetConnectionsFeature() {
             variant={presetListOpen ? "toggle-selected" : "toggle"}
             layoutStyle={{ width: "100%" }}
             onClick={() => {
-              setPresetListOpen(true);
+              pushPanel("preset-list", {});
             }}
           >
             {m["preset.list_tool"]()}
@@ -422,15 +419,7 @@ export function PresetConnectionsFeature() {
         />
       )}
 
-      {presetListOpen && <PresetList onClose={() => setPresetListOpen(false)} />}
-
-      {presetFocusedPoint && (
-        <PresetSplitNodesDialog
-          key={`${presetFocusedPoint[0]},${presetFocusedPoint[1]}@${activeFloorLevel({ floors, activeFloorId }) ?? 0}`}
-          point={presetFocusedPoint}
-          onClose={() => setPresetFocusedPoint(null)}
-        />
-      )}
+      <PanelHost feature="preset_connections" />
     </Stack>
   );
 }

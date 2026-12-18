@@ -7,6 +7,7 @@ import { Button } from "../Button";
 import { ConfirmModal } from "../ConfirmModal";
 import { UnregisteredColorRow } from "../ColorRow";
 import { SidePanel } from "../SidePanel";
+import { usePanelCloseConfirm } from "../panelContext";
 import { FlatIconButton } from "../FlatIconButton";
 import { Inline, Stack } from "../Layout";
 import { Bubble, BubbleArrow, BubbleHoverZone, BubbleHoverZones } from "../Bubble";
@@ -26,7 +27,9 @@ import * as m from "~/paraglide/messages";
  *  cells of one manual zone on the active floor. Changes go into a draft, not the zones list, and the
  *  tools can only reach cells that are part of the field. The close cross asks to confirm and then discards the draft (a `replace` discards it silently); "Done" commits it. Sections: Properties (name, colour), Editing (modes,
  *  tools, smoothing, other zones) and Intersections (the zones overlapping it; automatic ones behind a switch). */
-export function ZoneEditPanel({ onDone, onCancel }: { onDone: () => void; onCancel: () => void }) {
+export function ZoneEditPanel() {
+  const onDone = useMazeStore((s) => s.commitZoneEdit);
+  const cancelConfirm = usePanelCloseConfirm();
   const zone = useMazeStore((s) => editedZoneOf(s));
   const storedZones = useMazeStore((s) => s.zones);
   const floors = useMazeStore((s) => s.floors);
@@ -49,7 +52,6 @@ export function ZoneEditPanel({ onDone, onCancel }: { onDone: () => void; onCanc
   const clearCells = useMazeStore((s) => s.clearZoneCells);
   const [dialog, setDialog] = useState<"pick" | "name" | null>(null);
   const [confirmingClear, setConfirmingClear] = useState(false);
-  const [confirmingCancel, setConfirmingCancel] = useState(false);
   const [showAutoCrossing, setShowAutoCrossing] = useState(false);
 
   // The hover belongs to the panel: it must not outlive it.
@@ -70,7 +72,7 @@ export function ZoneEditPanel({ onDone, onCancel }: { onDone: () => void; onCanc
   const automaticColor = !(zone.id in overrides);
 
   return (
-    <SidePanel title={m["zones.edit"]()} stackKey="zone-edit" onClose={() => setConfirmingCancel(true)} onReplace={onCancel}>
+    <SidePanel title={m["zones.edit"]()}>
       <Stack gap="groupGap" style={styles.body}>
         <Stack gap="itemGap">
         <div style={styles.sectionHeader}>{m["zones.properties"]()}</div>
@@ -167,11 +169,11 @@ export function ZoneEditPanel({ onDone, onCancel }: { onDone: () => void; onCanc
           onCancel={() => setConfirmingClear(false)}
         />
       )}
-      {confirmingCancel && (
+      {cancelConfirm.open && (
         <ConfirmModal
           message={m["zones.cancel_confirm"]()}
-          onConfirm={() => { setConfirmingCancel(false); onCancel(); }}
-          onCancel={() => setConfirmingCancel(false)}
+          onConfirm={cancelConfirm.confirm}
+          onCancel={cancelConfirm.dismiss}
         />
       )}
       {dialog === "pick" && <ZoneGroupPickerDialog excludeIds={draftGroupIds} onPick={addToGroup} onClose={() => setDialog(null)} onNew={() => setDialog("name")} />}

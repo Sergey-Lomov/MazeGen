@@ -3,6 +3,7 @@ import { act, cleanup, render, screen } from "@testing-library/react";
 import { HoverInfoPanel } from "../components/HoverInfoPanel";
 import type { MazeScene } from "../pixi/MazeScene";
 import { useMazeStore } from "../store/mazeStore";
+import { exportModePanelStacks } from "./panelKit";
 
 function scene(): MazeScene {
   return {
@@ -19,19 +20,19 @@ afterEach(() => {
   cleanup();
   act(() => useMazeStore.setState({
     openCard: "basic_config",
-    openExportModeSettings: initial.openExportModeSettings,
-    exportModeSettingsCovered: initial.exportModeSettingsCovered,
+    panelStacks: initial.panelStacks,
+    overlays: initial.overlays,
     pngExportSettings: initial.pngExportSettings,
   }));
 });
 
-function setExport(outputMode: "print" | "digital", over: Record<string, unknown> = {}) {
+/** `panelOpen: false` leaves the mode panel out of the stack; `covered: true` puts an overlay panel over it. */
+function setExport(outputMode: "print" | "digital", { panelOpen = true, covered = false }: { panelOpen?: boolean; covered?: boolean } = {}) {
   act(() => useMazeStore.setState({
     openCard: "image_export",
-    openExportModeSettings: outputMode,
-    exportModeSettingsCovered: false,
+    panelStacks: exportModePanelStacks(panelOpen ? outputMode : null),
+    overlays: covered ? [{ uid: "test-overlay", feature: "image_export" }] : [],
     pngExportSettings: { ...initial.pngExportSettings, outputMode },
-    ...over,
   }));
 }
 
@@ -50,13 +51,13 @@ describe("HoverInfoPanel", () => {
   });
 
   it("shows the indicator in print mode when no settings panel is open", () => {
-    setExport("print", { openExportModeSettings: null });
+    setExport("print", { panelOpen: false });
     render(<HoverInfoPanel scene={scene()} />);
     expect(screen.getByLabelText("Reset zoom to 100%")).toHaveTextContent("150%");
   });
 
   it("shows the indicator in print mode when the settings panel is covered", () => {
-    setExport("print", { exportModeSettingsCovered: true });
+    setExport("print", { covered: true });
     render(<HoverInfoPanel scene={scene()} />);
     expect(screen.getByLabelText("Reset zoom to 100%")).toHaveTextContent("150%");
   });

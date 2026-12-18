@@ -10,89 +10,163 @@ Generic resizable panel docked to the canvas's right edge (`SidePanel.tsx`). Por
 every panel docks next to the canvas regardless of where in the component tree it's triggered from
 (issue #237).
 
-Props: `title`, `stackKey?`, `subtitle?`, `onClose`, `warnings?` (dismissible strip, re-opens
-whenever the message set changes), `overlay?`, `onTopChange?`, `onReplace?`, `children`.
+Props: `title`, `subtitle?`, `headerActions?`, `onClose?`, `warnings?` (dismissible strip, re-opens
+whenever the message set changes), `overlay?`, `children`.
 
-### Mount-order stack (issue #629)
+`SidePanel` is controlled by the store (issue #1116). A panel view that `PanelHost` renders belongs to a
+stack entry (read from `PanelEntryContext`); whether it is on top, keeps its flow width or closes is
+derived from that entry's feature stack. Without `onClose`, the close button asks the store
+(`requestClosePanel`). A `SidePanel` outside any entry (the colour and font pickers) is a local overlay
+(see below).
 
-Several independent features may each keep their own `SidePanel` mounted at once with no
-coordination (e.g. `DebugPanel` and `VertexBasedSettingsPanel` both live under the generation card;
-the post-edit "Changes" panel and "Manage split nodes" panel). A module-level stack
-(`panelStack`, keyed by a stable per-instance `Symbol`, not React context — panels mount across
-unrelated, non-nested trees) tracks mount order. Only the most recently mounted instance is shown;
-the rest stay mounted (internal state like scroll position or drafts survives) but are hidden.
-Closing the top one unmounts it and pops it off the stack, revealing the next one down. A panel
-with a `stackKey` can also be moved to the top in place by its control; this preserves its local
-state and means repeatedly pressing a panel control never closes that panel.
+## Per-feature panel stacks (issue #1116)
 
-### Opening modes (issue #1111)
+The right panel is driven by one source of truth: `panelStacks`, a partial record from feature id to an
+ordered list of `PanelEntry` (`store/sidePanelTypes.ts`, actions in `store/slices/sidePanelSlice.ts`). The
+stack of a feature survives leaving the feature and is restored when the feature is opened again (memory
+only: it is not saved in the project file, and loading a project clears every stack). An absent key
+means the feature was never visited; an empty list means the user closed everything, and it stays empty.
 
-Opening a panel is either `push` or `replace` (`SidePanelOpenMode`, `sidePanelStack.ts`). `push` opens
-a child of the current panel: everything beneath stays mounted and returns when the child closes.
-`replace` closes every other live panel through its own `onClose` (`replaceSidePanels`), so no stale
-panel is revealed later and no canvas overlay of a left-behind panel (cut lines, seams, frames) keeps
-showing.
+```
+PanelEntry { uid, kind, params, parentUid | null, lifetime: "durable" | "tool" }
+```
 
-The mode follows where the open comes from, not which panel opens, so one panel can open either way:
-- from outside any panel (a feature card button, a mount-time auto-open, `DebugPanel` switched on from
-  the generation card, `preset-list` starting open) it is `replace` — the default;
-- from a panel's content, or from a canvas interaction that belongs to a panel (a click on a point
-  opening the split-nodes panel over the changes or preset list), it is `push`. The caller states it
-  with `openAsChild(() => open())`; panels opened by the same action in a row (`startNewZone`: the
-  list follows the caller, the editor is always a child) apply it per call.
+- `kind` names the panel; `params` is plain data that identifies it (`{ point }`, `{ mode }`,
+  `{ elementId }`). Callbacks and draft data never go into `params`: drafts stay in their store slices.
+- `parentUid` links an entry to the entry it was opened over.
+- Every panel whose state lives in the store is `durable`: the whole stack of a feature, editors and tool
+  panels included (zone and group editors, split-node panels, glue editor, mirror, connector editor,
+  debug), comes back as it was when the feature is opened again, minus the entries that went stale in
+  between. Leaving a feature changes neither the stack nor the drafts and tool state behind it.
+- A `tool` entry is a panel whose working state lives only in its opener's component (a pick callback:
+  `zone-override-target`, `export-zone-context`). It cannot be rebuilt, so it is removed when its feature
+  is left and when a project loads. A child of a tool entry is a tool entry too, so a durable entry never
+  outlives its tool parent. `lifetime` is decided per kind by that rule alone, never by how it was opened.
 
-`store/sidePanelRaise.ts` and `useSidePanelOpen` read the mode through `openSidePanel(stackKey)`
-(`withSidePanelMode` in `store/sidePanelMode.ts` sets it for the duration of a synchronous call and restores
-it afterwards, also when the call throws; the module lives in `store/` so canvas controllers can use it).
-A panel closes for a `replace` through its `onReplace` prop, which defaults to `onClose`: the editors with a
-draft (zone, zone group, glue) pass the plain discard there, so a `replace` drops the draft silently while their
-own close cross asks for confirmation. The target panel itself is never closed by its own `replace`; panels without a `stackKey` (color and font
-pickers) are closed like any other. Panels that mount from panel content without
-an opening action (glue editor, composition element editor, zone combine, zone override target,
-teleport connector editor, `MirrorPanel`) are children by mount order and need nothing.
+### Registries
 
-Push/pop happen in `useLayoutEffect` (not split across render + cleanup) so the stack stays
-balanced under `StrictMode`'s mount-cleanup-mount effect cycle, and so two panels mounted in the
-same commit both resolve their visibility before first paint (no one-frame flash where neither is
-shown).
+- `store/panelBehavior.ts` (no React): per kind `multiple`, `lifetime`, `display`, `isValid`,
+  `needsConfirm`, `finish`, `onClosed`. The initial stack of a feature (`INITIAL_PANELS`) is here too.
+- `components/panelViews.ts`: per kind the view component. A view takes no props: it reads its entry with
+  `usePanelEntry(kind)` and its data from the store. The store never imports UI.
 
-### Overlay mode
+`components/PanelHost.tsx` (`<PanelHost feature>`) renders a feature's stack bottom to top; hidden entries
+stay mounted, so their own state survives. Each feature that has panels renders one host.
 
-`overlay` renders the panel as `position: absolute; inset: 0` inside the slot instead of docking
-in-flow beside it — used by `ColorPickerPanel` (issue #499) to sit on top of whatever `SidePanel`
-content is already open, sized to the slot rather than its own `width` state. A non-overlay panel
-below the current top one still needs `display: none` to drop out of layout when another *in-flow*
-panel is stacked above it, but stays in flow (`visibility: hidden` only) when only overlays sit
-above it — otherwise the slot has nothing to size itself by and collapses to zero width, taking the
-overlay's `inset: 0` down with it (issue #629 follow-up).
+### Navigation and display are separate
+
+Navigation (how an entry enters the stack), chosen by the opener per action by meaning, not by where the
+button sits:
+- `pushPanel(kind, params)`: a child of the current top (a detail or editor of the current context).
+- `replacePanels(kind, params)`: closes every entry (reason `replace`), then opens `kind` (a feature's root
+  panel).
+- `pushOrRetargetPanel`: pushes, or changes the params of the top when it already is `kind`.
+- `retargetPanel(uid, params)`: changes the params of an entry in place (selecting another composition
+  element on the canvas while an editor is open).
+
+Display is a per-kind attribute: `normal` (docked in flow) or `overlay` (`position: absolute; inset: 0`
+over the content, for the colour and font pickers: issue #499). A non-overlay panel under the top one is
+`display: none` when an in-flow panel is above it, but stays in flow when only overlays sit above it,
+or the slot would collapse to zero width and take the overlay's `inset: 0` with it (issue #629).
+
+Rules:
+- Opening the same entry again (same `kind` and equal `params`) never moves it: everything above it is
+  closed with reason `trim`, so it becomes the top. Pressing a control never closes its own panel, and a
+  parent never ends up above its own editor.
+- A kind that is not `multiple` opened with other params first closes its existing entry (reason
+  `replace`), so one slice draft is never overwritten silently. `multiple` kinds (`composition-element`,
+  the split-node panels) keep one entry per params.
+- Closing an entry closes all its descendants first.
+
+### Close reasons and hooks
+
+`closePanel(uid, reason)` with `reason`: `done`, `cancel`, `replace`, `trim`, `stale`, `leave` (`leave` only for `tool` entries, dropped when their feature is left).
+- `needsConfirm(entry, state)` is asked only for a user-initiated close (`requestClosePanel`: the close
+  button, Escape). The store collects the entry and its descendants, and if any of them asks, it sets
+  `panelCloseRequest` and nothing is closed until `confirmPanelClose` (or `dismissPanelClose`). The zone,
+  zone group and glue editors ask. `replace`, `trim`, `stale` and `leave` never ask and discard silently.
+- `done` is two steps: `finishPanel(uid)` runs the kind's `finish` (the commit); if it returns `false`
+  the entry stays open, otherwise the entry closes with `done`.
+- `onClosed(entry, reason, state)` is cleanup only (cancel a draft, clear a hover or focused point). It
+  never commits and it sees only its own entry.
+
+### Stale entries
+
+`isValid(entry, state)` says whether an entry still has something to show (the element exists, the tool
+is on, the point is valid). `installPanelStaleSync` closes an invalid entry of the open feature with
+reason `stale` as soon as the state changes; entering a feature (`enterFeature`) first removes the
+invalid entries of its restored stack, so a stale panel never mounts. Loading a project clears all stacks.
+
+### Initial stacks
+
+On the first visit of a feature, `ensureInitialStack` applies `INITIAL_PANELS[feature]` (state-dependent,
+may have a side effect): preset connections open `preset-list`, compositions `composition`, post-edit
+`post-edit-changes`, rendering the settings of `activeRenderMode` (none while it is null), export the
+mode panel of the resolved output mode. It runs once per feature: a stack the user emptied stays empty.
+
+### Restorable panel state
+
+`panelUi[uid]` holds what the user would notice losing when the feature is left: the scroll position and
+width of the panel (saved by `SidePanel`), and whatever a panel keeps through `usePanelState(uid, key,
+initial)` (selected tab, expanded section). It is transient, writes for a `uid` that is not in a stack are
+ignored, and it is removed with the entry.
+
+### Overlays: pickers outside the stack
+
+The colour and font pickers are local overlays opened from the state of their owner (`ColorSwatch`,
+`FontButton`). They are never in a stack and never restored, but a `SidePanel` without an entry registers
+itself (`registerOverlay`) so the displayed order is one list: the entries of the open feature followed
+by the registered overlays. The active panel is the last item. `isTop` (`selectIsTopPanel`),
+`keepsFlowWidth` (`selectKeepsFlowWidth`: every item above is an overlay), Escape and the canvas
+"covered" flags all derive from it. Overlays of a feature are dropped when it is left.
+
+### Derived selectors
+
+State that used to be stored mirrors of the panels is derived from the stacks
+(`store/sidePanelSelectors.ts`, `store/focusedPointSelectors.ts`): `selectActivePanelUid`,
+`topEntryOfKind`, `hasPanelOfKind`, `selectActiveExportModePanel`, `selectOpenRenderModeSettings`,
+`selectExportTopologyOpen`, `selectPresetFocusedPoint`, `selectPostEditFocusedPoint`,
+`selectPostEditFocusedPointCovered`. The project file no longer saves `vertexSettingsPanelOpen` or
+`openRenderModeSettings`; legacy keys are ignored on load.
+
+### Panel kinds
+
+| Feature | Kinds |
+|---|---|
+| field setup | `topology`, `topology-glue`, `floors`, `background-image-settings` |
+| zones | `zones`, `zone-groups`, `zone-edit`, `zone-group-edit`, `zone-combine` |
+| preset connections | `preset-list`, `preset-split-nodes` (multiple) |
+| generation | `vertex-based-settings`, `zone-override-target` (tool), `debug` |
+| post-edit | `post-edit-changes`, `post-edit-split-nodes` (multiple), `background-image-settings` |
+| rendering | `image-export-render-mode`, `image-export-teleport-connectors`, `export-zone-context` (tool) |
+| compositions | `composition`, `compositions`, `composition-element` (multiple) |
+| image export | `image-export-mode`, `image-export-topology` |
+| analytics | `analytics-detailed-report` |
+| mirror | `mirror` (closes when the primitive changes or the shape tools end) |
 
 ### Escape to close (issue #631)
 
-Pressing Escape closes the panel — but only when:
-- this instance is the topmost entry on the mount-order stack (`isTop`), and
-- no `Modal` dialog is currently open (`hasOpenModal()`, exported by `Modal.tsx`; a `Modal` also `preventDefault()`s the Escape it handles, since it unmounts before this listener runs) — a dialog
-  stacked on top of the panel must take precedence, leaving the panel open and closing only the
-  dialog, and
-- the keydown event wasn't already handled by content nested inside the panel
-  (`e.defaultPrevented`) — needed because a nested overlay `SidePanel` (`ColorPickerPanel`) or a
-  sibling capture-layer (`ColorEyedropperOverlay`) has its own, narrower Escape behavior and must
-  claim the key first instead of also triggering this panel's `onClose`. React's `stopPropagation`
-  on a synthetic event doesn't reach this native `window` listener, so nested handlers must call
-  `preventDefault()` (bubble-phase Escape listeners) or register in the capture phase (sibling
-  `window`-level listeners, to run deterministically before this one regardless of mount order).
+Escape goes through `claimEscape` at `escapePriority.panel` (see `keyboard-interactions.md`). The top
+displayed item claims it, and a close that needs confirmation shows the confirmation instead of closing.
+It closes the panel only when:
+- this instance is the top displayed item (`isTop`), and
+- no `Modal` dialog is open (`hasOpenModal()`, exported by `Modal.tsx`): a dialog over the panel takes
+  precedence, leaving the panel open and closing only the dialog, and
+- nothing of higher priority claimed the key (a nested overlay such as `ColorPickerPanel`, or a capture
+  layer such as `ColorEyedropperOverlay`, has its own narrower Escape behaviour and claims first).
 
-### `onTopChange`
+### Covered panels
 
-Notified (from a `useEffect`, post-paint) whenever this instance's topmost status changes,
-including on initial mount. Lets a panel react to being covered by another `SidePanel` without
-either panel knowing about the other — e.g. `ManageSplitNodesDialog` clears its on-canvas cell
-outline while covered, the Export card hides its on-canvas frame overlay.
+A panel that another panel covers stays mounted but is not top. What reacts to being covered reads the
+store, not a callback: `selectPostEditFocusedPointCovered` hides the on-canvas cell outline of the
+split-node panel while covered, and the Export card hides its on-canvas frame overlay the same way.
 
 ### Consumers
 
-`ColorPickerPanel` (overlay), `DebugPanel`, `AnalyticsFeature`, `RenderingFeature` (render-mode
-settings, overlay for nested config), `ImageExportFeature` (digital and print settings), `PostEditChangesPanel`, `SplitNodesDialogView`,
-`VertexBasedSettingsPanel`, `MirrorPanel`, `TopologyPanel`, `GlueEditorPanel`, `FloorsPanel`.
+`ColorPickerPanel` (overlay), `FontPickerPanel` (overlay), `DebugPanel`, `AnalyticsFeature`,
+`RenderingFeature` (render-mode settings), `ImageExportFeature` (digital and print settings),
+`PostEditChangesPanel`, `SplitNodesDialogView`, `VertexBasedSettingsPanel`, `MirrorPanel`,
+`TopologyPanel`, `GlueEditorPanel`, `FloorsPanel`, the zone and composition panels.
 
 ### Top-edge hit testing (issue #679)
 

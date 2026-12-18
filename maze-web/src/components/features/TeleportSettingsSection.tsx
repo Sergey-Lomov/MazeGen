@@ -361,6 +361,13 @@ export function TeleportSettingsSection<P extends LinkPath>({
   const edit = useMazeStore((s) => s.teleportConnectorEdit);
   const startTeleportConnectorEdit = useMazeStore((s) => s.startTeleportConnectorEdit);
   const finishTeleportConnectorEdit = useMazeStore((s) => s.finishTeleportConnectorEdit);
+  const pushPanel = useMazeStore((s) => s.pushPanel);
+  const toggleConnectorEdit = () => {
+    if (activeRenderMode === null) return;
+    if (edit?.renderMode === activeRenderMode) { finishTeleportConnectorEdit(); return; }
+    startTeleportConnectorEdit(activeRenderMode);
+    pushPanel("image-export-teleport-connectors", {});
+  };
   // Expand state of the Teleports section's subsections — local and per mount, all collapsed by default.
   const [expanded, setExpanded] = useState<Record<string, boolean>>({});
   const toggle = (id: string) => setExpanded((c) => ({ ...c, [id]: !c[id] }));
@@ -550,7 +557,7 @@ export function TeleportSettingsSection<P extends LinkPath>({
         {connectorDrawn && activeRenderMode && (
           <Button
             variant="secondary"
-            onClick={() => edit?.renderMode === activeRenderMode ? finishTeleportConnectorEdit() : startTeleportConnectorEdit(activeRenderMode)}
+            onClick={toggleConnectorEdit}
           >
             {edit?.renderMode === activeRenderMode
               ? m["image_export.vector_by_walls.teleport_connector_edit_done"]()

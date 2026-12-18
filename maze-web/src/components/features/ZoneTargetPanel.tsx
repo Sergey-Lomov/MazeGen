@@ -110,16 +110,14 @@ export function ZoneTargetPicker({ onPick, groupModes = false, showAutoByDefault
 interface ZoneTargetPanelProps {
   title: string;
   onPick: (target: ZoneOverrideTarget) => void;
-  onClose: () => void;
-  stackKey?: string;
   /** Shown under the list, e.g. a button leaving the zone context. */
   footer?: React.ReactNode;
 }
 
 /** Side panel around the picker, for a zone override. */
-export function ZoneTargetPanel({ title, onPick, onClose, stackKey = "zone-target", footer }: ZoneTargetPanelProps) {
+export function ZoneTargetPanel({ title, onPick, footer }: ZoneTargetPanelProps) {
   return (
-    <SidePanel title={title} stackKey={stackKey} onClose={onClose}>
+    <SidePanel title={title}>
       <ZoneTargetPicker onPick={(target) => onPick(target)} />
       {footer !== undefined && <div style={panelStyles.footer}>{footer}</div>}
     </SidePanel>

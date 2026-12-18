@@ -12,6 +12,7 @@ import { resetNotifications } from "../notifications/notificationStore";
 import { noticeCodes, noticeParams } from "./notificationTestHelpers";
 import { TELEPORT_OUTSIDE_FIELD, VERTICAL_PASSAGE_DRAG_FAILED } from "../notifications/editRefusalNotifications";
 import { formatTargetLabel } from "../domain/targetLabel";
+import { selectPresetFocusedPoint } from "../store/focusedPointSelectors";
 
 vi.mock("../wasm/mazeService", async (importActual) => ({
   getFieldPreset: (await importActual<typeof import("../wasm/mazeService")>()).getFieldPreset,
@@ -121,7 +122,6 @@ beforeEach(() => {
     _nextPresetElevatorId: 1,
     presetConnections: new Map(),
     lockedNodes: new Map(),
-    presetFocusedPoint: null,
     presetSplitPoints: {},
     _nextPresetSplitPointId: 1,
     floorFields: {
@@ -620,7 +620,7 @@ describe("PresetConnectionsController edge, cell, and renderer interactions", ()
 
     useMazeStore.setState({ presetConnectionsTool: "manage_split_nodes" });
     controller.onPointerDown(...cellCenter(1), 0);
-    expect(useMazeStore.getState().presetFocusedPoint).toEqual([1, 0]);
+    expect(selectPresetFocusedPoint(useMazeStore.getState())).toEqual([1, 0]);
   });
 
   it("clears the generation source and lock with right-click", () => {

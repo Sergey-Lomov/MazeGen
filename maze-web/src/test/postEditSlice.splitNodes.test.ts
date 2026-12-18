@@ -1,4 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
+import { openPanelEntry } from "./panelRender";
 import { useMazeStore } from "../store/mazeStore";
 import { TEST_FLOOR_ID } from "./storeTestHelpers";
 import { n, es, node, bridgeFace, seedPostEdit, resetPostEditStore, key01 } from "./postEditSliceKit";
@@ -6,6 +7,8 @@ import { splitEndpoint, edgeKey } from "../domain/postEditEndpoint";
 import { noticeCodes } from "./notificationTestHelpers";
 import { SPLIT_FACE_OWNER_AMBIGUOUS, SPLIT_ROTATION_OUTSIDE_FIELD } from "../notifications/editRefusalNotifications";
 import { fieldOf } from "./fieldConfigFixtures";
+import { selectPostEditFocusedPoint } from "../store/focusedPointSelectors";
+import { hasPanelOfKind } from "../store/sidePanelSelectors";
 
 vi.mock("../wasm/mazeService", async (importActual) =>
   (await import("./postEditSliceMocks")).mazeServiceMock(await importActual<typeof import("../wasm/mazeService")>()));
@@ -198,21 +201,21 @@ describe("mazeStore split-node actions", () => {
   });
 
   it("setPostEditFocusedPoint sets and clears the focused point", () => {
+    useMazeStore.setState({ openCard: "post_edit", postEditTool: "manage_split_nodes", postEditDraftEdges: {} });
     useMazeStore.getState().setPostEditFocusedPoint([1, 1]);
-    expect(useMazeStore.getState().postEditFocusedPoint).toEqual([1, 1]);
+    expect(selectPostEditFocusedPoint(useMazeStore.getState())).toEqual([1, 1]);
     useMazeStore.getState().setPostEditFocusedPoint(null);
-    expect(useMazeStore.getState().postEditFocusedPoint).toBeNull();
+    expect(selectPostEditFocusedPoint(useMazeStore.getState())).toBeNull();
   });
 
-  // GitHub issue #629: `postEditFocusedPoint` ("Manage split nodes") and `postEditChangesOpen`
-  // ("Changes") are independent toggles — either setter used to force-clear the other so only one
-  // could ever be true. Now both may be open at once; which panel is actually visible is decided
-  // by `SidePanel`'s own mount-order stack (`SidePanel.test.tsx`), not by this store coupling.
-  it("setPostEditFocusedPoint and setPostEditChangesOpen no longer clobber each other", () => {
-    useMazeStore.getState().setPostEditFocusedPoint([1, 1]);
-    useMazeStore.getState().setPostEditChangesOpen(true);
-    expect(useMazeStore.getState().postEditFocusedPoint).toEqual([1, 1]);
-    expect(useMazeStore.getState().postEditChangesOpen).toBe(true);
+  // GitHub issue #629: the "Manage split nodes" and "Changes" panels may be open at once; the stack
+  // (`panelStacks`, GitHub issue #1116) decides which one is visible.
+  it("the split-node panel and the Changes panel are both in the stack", () => {
+    useMazeStore.setState({ openCard: "post_edit", postEditTool: "manage_split_nodes", postEditDraftEdges: {} });
+    openPanelEntry("post_edit", "post-edit-split-nodes", { point: [1, 1] });
+    useMazeStore.getState().pushPanel("post-edit-changes", {});
+    expect(selectPostEditFocusedPoint(useMazeStore.getState())).toEqual([1, 1]);
+    expect(hasPanelOfKind(useMazeStore.getState(), "post-edit-changes")).toBe(true);
   });
 
   // Reproduces the reported flow (GitHub issue #548 rotate/compaction follow-up): create a split

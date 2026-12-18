@@ -1,4 +1,5 @@
 import type { MazeState } from "../../store/storeTypes";
+import type { RenderModeId } from "../../store/imageExportTypes";
 import {
   edgeMarkerKey, splitNodeKey, teleportGroupKey,
   type ColorFieldKey, type StaticColorFieldKey, type TeleportGroupColorRole,
@@ -349,17 +350,20 @@ function profileColors(ctx: ColorVisibilityContext): ProjectColorEntry[] {
 }
 
 /** Every color field of the export profile whose settings panel is currently open beside the
- *  canvas (`openRenderModeSettings`), each as a `{ name, color }` entry with a "Section: Role"
+ *  canvas (`openRenderModeSettings`, the mode of the open render-mode panel), each as a `{ name, color }` entry with a "Section: Role"
  *  name — GitHub issue #503. Returns `[]` when no export settings panel is open. Feeds the color
  *  picker's "Project colors" section. */
-export function selectActiveProfileColors(state: MazeState): ProjectColorEntry[] {
+export function selectActiveProfileColors(state: ProfileColorsState): ProjectColorEntry[] {
   const settings = activeProfileSettings(state);
   if (!settings) return [];
   return profileColors(buildColorVisibility({ nodes: state.nodes, edges: state.edges, floors: state.floors, hasGlues: hasAnyGlue(state.floorTopology), edgeMarkerOrder: state.edgeMarkerOrder }, settings));
 }
 
+/** The state the project colors are read from, with the render mode whose settings panel is open (`selectOpenRenderModeSettings`). */
+export type ProfileColorsState = MazeState & { openRenderModeSettings: RenderModeId | null };
+
 /** The export profile whose settings panel is open beside the canvas, or `null`. */
-function activeProfileSettings(state: MazeState): ExportSettings | null {
+function activeProfileSettings(state: ProfileColorsState): ExportSettings | null {
   if (state.openRenderModeSettings === "vector_by_walls") return state.vectorByWallsSettings;
   if (state.openRenderModeSettings === "vector_by_corridors") return state.vectorByCorridorsSettings;
   return null;
@@ -369,7 +373,7 @@ function activeProfileSettings(state: MazeState): ExportSettings | null {
  * cloned settings object: the color editor uses it to run export-warning rules while the user is
  * still dragging, without changing the store until Apply. */
 export function overrideActiveProfileColor(
-  state: MazeState,
+  state: ProfileColorsState,
   fieldKey: string | undefined,
   color: number,
 ): ExportSettings | null {

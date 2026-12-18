@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { createContext, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { Link2, Spline, Waypoints } from "lucide-react";
 import { pathInMode } from "../../domain/renderers/connectorPathEdit";
 import { manualPathMode, parseTeleportConnectorKey, type ManualTeleportConnectorMode } from "../../domain/renderers/teleportConnectorManual";
@@ -23,11 +23,16 @@ import { useModeWarnings } from "./useExportPanelModel";
 import { computeTeleportConnectorWarningsAcrossFloors } from "../../pixi/selectors/exportWarnings";
 import * as m from "~/paraglide/messages";
 
+/** How the connector editor panel moves the canvas to a path; provided by `RenderingFeature` (the scene lives above the panel). */
+export const TeleportFocusContext = createContext<(points: readonly [number, number][]) => void>(() => {});
+const useTeleportFocus = () => useContext(TeleportFocusContext);
+
 const WARNINGS_SECTION_ID = "teleportConnectorEditorWarnings";
 
 /** The manual-connector inventory deliberately reads the common walls copy: writes mirror it to
  * both export modes, so a path appears once regardless of the active renderer. */
-export function TeleportConnectorEditorPanel({ onClose, onFocusPath }: { onClose: () => void; onFocusPath: (points: readonly [number, number][]) => void }) {
+export function TeleportConnectorEditorPanel() {
+  const onFocusPath = useTeleportFocus();
   const settings = useMazeStore((s) => s.vectorByWallsSettings);
   const paths = settings.manualTeleportConnectorPaths ?? {};
   const nodes = useMazeStore((s) => s.nodes);
@@ -94,7 +99,7 @@ export function TeleportConnectorEditorPanel({ onClose, onFocusPath }: { onClose
     setPaths({ ...paths, [key]: pathInMode(current, mode) });
   };
   return (
-    <SidePanel title={m["image_export.teleport_connector_editor.title"]()} stackKey="image-export-teleport-connectors" onClose={() => { hover([]); onClose(); }}>
+    <SidePanel title={m["image_export.teleport_connector_editor.title"]()}>
       <div style={styles.warningsHeader}>
         <SectionHeader
           label={<span className={warnings.length > 0 ? "problem-section-attention" : undefined}>{resolveExportWarningsSectionTitle(warnings.length)}</span>}

@@ -18,6 +18,7 @@ vi.mock("../wasm/wasmLoader", async (importActual) => ({
 import { generateMaze, computeAnalytics } from "../wasm/mazeService";
 import { initWasm } from "../wasm/wasmLoader";
 import { serializeProject } from "../store/projectExport";
+import { panelEntry } from "./panelKit";
 
 beforeEach(() => {
   useMazeStore.setState(baseStoreState());
@@ -49,7 +50,7 @@ describe("mazeStore.loadProject zones (GitHub issue #1048)", () => {
     useMazeStore.setState({
       mazeDirty: false, postEditDirty: false,
       zones: savedZones.zones, zoneGroups: savedZones.groups, nextZoneId: 8, zoneColorOverrides: { 3: 1 },
-      zoneEditDraft: savedZones.zones[0], zoneGroupsPanelOpen: true, hiddenZoneIds: [3],
+      zoneEditDraft: savedZones.zones[0], panelStacks: { zones: [panelEntry("zone-groups", {})] }, hiddenZoneIds: [3],
     });
     const file = serializeProject(useMazeStore.getState());
     delete file.zones;
@@ -60,7 +61,7 @@ describe("mazeStore.loadProject zones (GitHub issue #1048)", () => {
     expect(s.nextZoneId).toBe(1);
     expect(s.zoneColorOverrides).toEqual({});
     expect(s.zoneEditDraft).toBeNull();
-    expect(s.zoneGroupsPanelOpen).toBe(false);
+    expect(s.panelStacks).toEqual({});
     expect(s.hiddenZoneIds).toEqual([]);
   });
 });

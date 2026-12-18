@@ -1,11 +1,12 @@
 import { beforeEach, describe, expect, it } from "vitest";
-import { act, fireEvent, render, screen, within } from "@testing-library/react";
+import { act, fireEvent, screen, within } from "@testing-library/react";
 import { useMazeStore } from "../store/mazeStore";
 import { defaultCompositionState, compositionTransientUi } from "../store/slices/compositionSlice";
 import { CompositionsPanel } from "../components/features/CompositionsPanel";
 import { MAZE_AREA_TYPE_ID } from "../composition/mazeAreaData";
 import { TEXT_TYPE } from "../composition/elementTypes";
 import * as m from "~/paraglide/messages";
+import { renderPanelView } from "./panelRender";
 
 describe("CompositionsPanel rows (GitHub issue #1105)", () => {
   beforeEach(() => {
@@ -15,13 +16,13 @@ describe("CompositionsPanel rows (GitHub issue #1105)", () => {
   it("shows the element count in the second line", () => {
     useMazeStore.getState().addCompositionElement(TEXT_TYPE.id);
     useMazeStore.getState().addCompositionElement(TEXT_TYPE.id);
-    render(<CompositionsPanel onClose={() => {}} />);
+    renderPanelView(CompositionsPanel, "compositions", "compositions", {});
     const row = screen.getByTestId("composition-item");
     expect(within(row).getByText(m["composition.list_elements_count"]({ count: 2 }))).toBeTruthy();
   });
 
   it("marks a composition whose elements have warnings, with no icon otherwise", () => {
-    render(<CompositionsPanel onClose={() => {}} />);
+    renderPanelView(CompositionsPanel, "compositions", "compositions", {});
     expect(document.querySelector("svg.lucide-triangle-alert, svg.lucide-alert-triangle")).toBeNull();
     act(() => useMazeStore.getState().addCompositionElement(MAZE_AREA_TYPE_ID, { data: { floorId: "missing", area: null, offset: { x: 0, y: 0 } } }));
     expect(document.querySelector("svg.lucide-triangle-alert, svg.lucide-alert-triangle")).not.toBeNull();
@@ -29,7 +30,7 @@ describe("CompositionsPanel rows (GitHub issue #1105)", () => {
 
   it("activates a row on click, renames inline (Enter commits, Escape cancels) and duplicates", () => {
     useMazeStore.getState().addComposition();
-    render(<CompositionsPanel onClose={() => {}} />);
+    renderPanelView(CompositionsPanel, "compositions", "compositions", {});
     const rows = () => screen.getAllByTestId("composition-item");
     fireEvent.click(rows()[0]);
     expect(useMazeStore.getState().activeCompositionId).toBe("composition_1");
@@ -52,7 +53,7 @@ describe("CompositionsPanel rows (GitHub issue #1105)", () => {
 
   it("asks before removing, and cannot remove the last composition", () => {
     useMazeStore.getState().addComposition();
-    render(<CompositionsPanel onClose={() => {}} />);
+    renderPanelView(CompositionsPanel, "compositions", "compositions", {});
     const remove = () => within(screen.getAllByTestId("composition-item")[1]).getByRole("button", { name: m["composition.remove_composition"]() });
     fireEvent.click(remove());
     expect(useMazeStore.getState().compositions).toHaveLength(2);
@@ -66,7 +67,7 @@ describe("CompositionsPanel rows (GitHub issue #1105)", () => {
     useMazeStore.getState().addFloor();
     useMazeStore.getState().addComposition();
     useMazeStore.getState().addCompositionElement(TEXT_TYPE.id);
-    render(<CompositionsPanel onClose={() => {}} />);
+    renderPanelView(CompositionsPanel, "compositions", "compositions", {});
     fireEvent.click(screen.getByRole("button", { name: m["composition.reset_compositions"]() }));
     expect(useMazeStore.getState().compositions.some((c) => c.elements.some((e) => e.type === TEXT_TYPE.id))).toBe(true);
     fireEvent.click(screen.getByRole("button", { name: m["common.ok"]() }));

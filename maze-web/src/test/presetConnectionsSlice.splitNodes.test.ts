@@ -4,6 +4,7 @@ import { presetEndpoint, presetEndpointsEqual } from "../domain/presetEndpoint";
 import { fieldOf } from "./fieldConfigFixtures";
 import { noticeCodes } from "./notificationTestHelpers";
 import { setActiveFieldConfig, usePresetStateReset } from "./presetConnectionsSliceKit";
+import { selectPresetFocusedPoint } from "../store/focusedPointSelectors";
 
 vi.mock("../wasm/mazeService", async (importActual) =>
   (await import("./postEditSliceMocks")).mazeServiceMock(await importActual<typeof import("../wasm/mazeService")>()));
@@ -110,10 +111,11 @@ describe("mazeStore preset split nodes, point reset and blueprints", () => {
     });
 
     it("setPresetFocusedPoint sets and clears the focused point", () => {
+      useMazeStore.setState({ openCard: "preset_connections", presetConnectionsTool: "manage_split_nodes" });
       useMazeStore.getState().setPresetFocusedPoint([1, 2]);
-      expect(useMazeStore.getState().presetFocusedPoint).toEqual([1, 2]);
+      expect(selectPresetFocusedPoint(useMazeStore.getState())).toEqual([1, 2]);
       useMazeStore.getState().setPresetFocusedPoint(null);
-      expect(useMazeStore.getState().presetFocusedPoint).toBeNull();
+      expect(selectPresetFocusedPoint(useMazeStore.getState())).toBeNull();
     });
   });
 

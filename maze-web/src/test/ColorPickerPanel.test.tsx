@@ -11,6 +11,7 @@ import type { VectorByWallsSettings } from "../store/storeTypes";
 import { bridgeSplitNodes, bridgeSplitEdges } from "./splitTopologyFixtures";
 import * as m from "~/paraglide/messages";
 import { fieldOf } from "./fieldConfigFixtures";
+import { renderModePanelStacks } from "./panelKit";
 
 // GitHub issue #584: ColorPickerPanel had no test file at all. Covers the colorWarnings memo's full
 // pipeline (field key -> overrideActiveProfileColor -> warnings attached to that field, GitHub issue
@@ -70,7 +71,7 @@ describe("ColorPickerPanel export warnings (GitHub issue #584)", () => {
     useMazeStore.setState({
       ...baseStoreState(),
       showColorWarnings: true,
-      openRenderModeSettings: "vector_by_walls",
+      panelStacks: renderModePanelStacks("vector_by_walls"),
       activeFieldConfig: fieldOf("square", { shape: "rect", cols: 6, rows: 6 }),
       nodes: [{ id: 0, x: 0, y: 0, i: 0 }, { id: 1, x: 1, y: 0, i: 0 }],
       edges: [{ from: 0, to: 1, kind: "basic" as const }],
@@ -181,7 +182,7 @@ describe("ColorPickerPanel label contrast warnings (GitHub issue #707 follow-up)
     useMazeStore.setState({
       ...baseStoreState(),
       showColorWarnings: true,
-      openRenderModeSettings: "vector_by_walls",
+      panelStacks: renderModePanelStacks("vector_by_walls"),
       activeFieldConfig: fieldOf("square", { shape: "rect", cols: 6, rows: 6 }),
       nodes: [{ id: 0, x: 0, y: 0, i: 0 }, { id: 1, x: 1, y: 0, i: 0 }],
       edges: [{ from: 0, to: 1, kind: "basic" as const }],
@@ -211,7 +212,7 @@ describe("ColorPickerPanel Project colors list (GitHub issue #584)", () => {
     useMazeStore.setState({
       ...baseStoreState(),
       showColorWarnings: false,
-      openRenderModeSettings: "vector_by_walls",
+      panelStacks: renderModePanelStacks("vector_by_walls"),
       nodes: [{ id: 0, x: 0, y: 0, i: 0 }, { id: 1, x: 1, y: 0, i: 0 }],
       edges: [{ from: 0, to: 1, kind: "basic" as const }],
       vectorByWallsSettings: baseWallsSettings({ floorColor: 0x2a2a2a, wallColor: 0x0a0a0a }),

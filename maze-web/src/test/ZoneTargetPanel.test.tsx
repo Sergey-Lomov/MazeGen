@@ -21,7 +21,7 @@ describe("zone override target panel (GitHub issue #1038)", () => {
 
   it("lists manual zones only until automatic ones are shown, filters by search and picks a zone", async () => {
     const onPick = vi.fn();
-    render(<ZoneTargetPanel title="Pick" onPick={onPick} onClose={() => {}} />);
+    render(<ZoneTargetPanel title="Pick" onPick={onPick} />);
     expect(screen.getAllByTestId("zone-cell")).toHaveLength(2);
     fireEvent.click(screen.getByLabelText(m["zones.target_show_auto"]()));
     expect(screen.getAllByTestId("zone-cell")).toHaveLength(3);
@@ -33,7 +33,7 @@ describe("zone override target panel (GitHub issue #1038)", () => {
 
   it("lights the group's zones while a group cell is hovered and picks the group", () => {
     const onPick = vi.fn();
-    render(<ZoneTargetPanel title="Pick" onPick={onPick} onClose={() => {}} />);
+    render(<ZoneTargetPanel title="Pick" onPick={onPick} />);
     fireEvent.click(screen.getByRole("button", { name: m["zones.target_mode_groups"]() }));
     const cell = screen.getByTestId("zone-group-cell");
     fireEvent.mouseEnter(cell);

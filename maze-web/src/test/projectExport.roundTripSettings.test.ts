@@ -167,12 +167,10 @@ describe("serializeProject / parseAndValidate round-trip: underlay and settings"
     expect(reparsed.generation.qcExperiment).toBe(false);
   });
 
-  it("defaults generation.vertexSettingsPanelOpen to false for a project file saved before this toggle existed", () => {
-    const state = makeState({ vertexSettingsPanelOpen: true });
-    const serialized = serializeProject(state);
-    const raw = JSON.parse(JSON.stringify(serialized));
-    delete raw.generation.vertexSettingsPanelOpen;
+  it("ignores the retired generation.vertexSettingsPanelOpen key of an older project file (the panel stack is not saved)", () => {
+    const raw = JSON.parse(JSON.stringify(serializeProject(makeState())));
+    raw.generation.vertexSettingsPanelOpen = true;
     const reparsed = parseAndValidate(raw);
-    expect(reparsed.generation.vertexSettingsPanelOpen).toBe(false);
+    expect(reparsed.generation).not.toHaveProperty("vertexSettingsPanelOpen");
   });
 });

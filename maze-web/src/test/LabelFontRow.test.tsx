@@ -5,6 +5,7 @@ import { LabelFontRow } from "../components/features/LabelFontRow";
 import { LinkContextProvider, type LinkContextValue } from "../components/features/LinkContext";
 import { markMsdfFamilyLoaded } from "../domain/renderers/fontChoice";
 import * as m from "~/paraglide/messages";
+import { renderModePanelStacks } from "./panelKit";
 
 // A row's accessible name also holds its badges, so rows are found by their label (the first child).
 const optionByLabel = (label: string) => screen.getAllByRole("option").find((o) => o.firstElementChild?.textContent === label)!;
@@ -60,7 +61,7 @@ async function openPicker(value: { family: string; weight: number } | undefined,
 
 describe("LabelFontRow text warnings (GitHub issue #971)", () => {
   const renderRow = async (warningKinds?: React.ComponentProps<typeof LabelFontRow>["warningKinds"]) => {
-    useMazeStore.setState({ openRenderModeSettings: "vector_by_walls" });
+    useMazeStore.setState({ panelStacks: renderModePanelStacks("vector_by_walls") });
     await act(async () => {
       render(
         <LinkContextProvider value={linkContext}>
@@ -71,7 +72,7 @@ describe("LabelFontRow text warnings (GitHub issue #971)", () => {
     fireEvent.click(screen.getByTestId("font-button"));
     await act(async () => {});
   };
-  afterEach(() => { useMazeStore.setState({ openRenderModeSettings: null }); });
+  afterEach(() => { useMazeStore.setState({ panelStacks: renderModePanelStacks(null) }); });
 
   it("hands the text kinds on to the picker, which then shows its warnings section", async () => {
     await renderRow(["start"]);

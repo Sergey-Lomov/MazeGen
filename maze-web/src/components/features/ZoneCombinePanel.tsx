@@ -33,7 +33,6 @@ export function ZoneCombinePanel() {
   const setOp = useMazeStore((s) => s.setZoneCombineOp);
   const setOther = useMazeStore((s) => s.setZoneCombineOther);
   const apply = useMazeStore((s) => s.applyZoneCombine);
-  const close = useMazeStore((s) => s.cancelZoneCombine);
   const setHover = useMazeStore((s) => s.setHoveredZone);
   const multiFloor = useMazeStore((s) => s.floors.length > 1);
   const floors = useMazeStore((s) => s.floors);
@@ -52,7 +51,7 @@ export function ZoneCombinePanel() {
 
 
   return (
-    <SidePanel title={m["zones.combine_title"]()} stackKey="zone-combine" onClose={close}>
+    <SidePanel title={m["zones.combine_title"]()}>
       <div style={styles.root}>
         <div style={styles.sections}>
           <Stack gap="itemGap">

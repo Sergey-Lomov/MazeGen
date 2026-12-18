@@ -23,7 +23,7 @@ type Creator = StateCreator<MazeStore, [], [], PostEditState & PostEditActions>;
 type CreatorSet = Parameters<Creator>[0];
 type CreatorGet = Parameters<Creator>[1];
 
-export const createPostEditSplitActions = (set: CreatorSet, get: CreatorGet): Pick<PostEditActions, "addSplitNode" | "removeSplitNode" | "cycleActiveSplitNode" | "setActiveSplitNode" | "setPostEditFocusedPoint" | "setPostEditFocusedPointCovered" | "setPostEditHoveredEntity" | "rotateSplitPoint" | "applySplitBlueprint"> => ({
+export const createPostEditSplitActions = (set: CreatorSet, get: CreatorGet): Pick<PostEditActions, "addSplitNode" | "removeSplitNode" | "cycleActiveSplitNode" | "setActiveSplitNode" | "setPostEditFocusedPoint" | "setPostEditHoveredEntity" | "rotateSplitPoint" | "applySplitBlueprint"> => ({
   addSplitNode: (point) => {
     const state = get();
     const level = activeFloorLevel(state);
@@ -89,11 +89,11 @@ export const createPostEditSplitActions = (set: CreatorSet, get: CreatorGet): Pi
     }));
   },
 
-  // A newly (re)opened dialog is never covered on open — `postEditFocusedPointCovered` reset here
-  // rather than left stale from whatever the previously focused point's covered state happened to
-  // be (e.g. reopening the dialog for a different point right after it was covered).
-  setPostEditFocusedPoint: (point) => set({ postEditFocusedPoint: point, postEditFocusedPointCovered: false }),
-  setPostEditFocusedPointCovered: (covered) => set({ postEditFocusedPointCovered: covered }),
+  // The panel entry is the focused point: another point retargets the open panel, none closes it.
+  setPostEditFocusedPoint: (point) => {
+    if (point === null) get().closePanelsOfKind("post-edit-split-nodes");
+    else get().pushOrRetargetPanel("post-edit-split-nodes", { point });
+  },
   setPostEditHoveredEntity: (entity: PostEditHoveredEntity | null) => set({ postEditHoveredEntity: entity }),
 
   rotateSplitPoint: (point, direction) => {

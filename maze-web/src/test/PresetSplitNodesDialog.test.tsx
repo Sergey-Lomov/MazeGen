@@ -34,7 +34,7 @@ describe("PresetSplitNodesDialog", () => {
   it("focuses the edited cell through the shared canvas command", () => {
     const focus = vi.fn();
     setCellFocusApplier(focus);
-    render(<PresetSplitNodesDialog point={[2, 2]} onClose={vi.fn()} />);
+    render(<PresetSplitNodesDialog point={[2, 2]} />);
 
     fireEvent.click(screen.getByRole("button", { name: "Focus cell" }));
 
@@ -42,7 +42,7 @@ describe("PresetSplitNodesDialog", () => {
   });
 
   it("shows a preset generation source in the node's elements", () => {
-    render(<PresetSplitNodesDialog point={[2, 2]} onClose={vi.fn()} />);
+    render(<PresetSplitNodesDialog point={[2, 2]} />);
 
     expect(screen.getByText("Gen source")).toBeInTheDocument();
   });
@@ -54,7 +54,7 @@ describe("PresetSplitNodesDialog", () => {
     ];
     for (const entry of ends) {
       useMazeStore.setState({ presetConnections: new Map([["k", { ...entry, state, source: "user" }]]) });
-      const { unmount } = render(<PresetSplitNodesDialog point={[2, 2]} onClose={vi.fn()} />);
+      const { unmount } = render(<PresetSplitNodesDialog point={[2, 2]} />);
 
       const links = screen.getAllByText(/^<-> \d:\d$/);
       for (const link of links) expect(link.textContent).toContain("<->");

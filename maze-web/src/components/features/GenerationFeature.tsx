@@ -7,7 +7,7 @@ import { ConfirmModal } from "../ConfirmModal";
 import { hasOpenModal } from "../Modal";
 import { isFeatureCardConfirmShortcut } from "../keyboardShortcuts";
 import { blurActiveElement } from "../../pixi/toolShortcuts";
-import { VertexBasedSettingsPanel } from "./VertexBasedSettingsPanel";
+import { PanelHost } from "../PanelHost";
 import { sharedStyles } from "../../styles/shared";
 import { Button } from "../Button";
 import { SettingsIconButton } from "../SettingsIconButton";
@@ -40,7 +40,6 @@ export function GenerationFeature({ canGenerate }: Props) {
   const registryError = useMazeStore((s) => s.registryError);
   const initialConfig = useMazeStore((s) => s.initialConfig);
   const qcExperiment = useMazeStore((s) => s.qcExperiment);
-  const vertexSettingsPanelOpen = useMazeStore((s) => s.vertexSettingsPanelOpen);
   const presetGenSource = useMazeStore((s) => s.presetGenSource);
   const generationSourceMode = useMazeStore((s) => s.generationSourceMode);
 
@@ -51,7 +50,7 @@ export function GenerationFeature({ canGenerate }: Props) {
   const setDebugMode = useMazeStore((s) => s.setDebugMode);
   const setQcExperiment = useMazeStore((s) => s.setQcExperiment);
   const setGenerationSourceMode = useMazeStore((s) => s.setGenerationSourceMode);
-  const setVertexSettingsPanelOpen = useMazeStore((s) => s.setVertexSettingsPanelOpen);
+  const replacePanels = useMazeStore((s) => s.replacePanels);
   const generateAsync = useMazeStore((s) => s.generateAsync);
   const postEditDirty = useMazeStore(selectPostEditDirty);
   const zoneOverrides = useMazeStore((s) => s.zoneOverrides);
@@ -220,7 +219,7 @@ export function GenerationFeature({ canGenerate }: Props) {
           <span style={styles.algorithmLabel}>{getAlgorithmLabel(method)}</span>
           {isVertexBased && (
             <SettingsIconButton title={m["generation.vertex_settings"]()} onClick={() => {
-              setVertexSettingsPanelOpen(true);
+              replacePanels("vertex-based-settings", {});
             }} />
           )}
           <EditIconButton title={m["generation.edit"]()} onClick={() => setAlgorithmDialogOpen(true)} />
@@ -231,9 +230,7 @@ export function GenerationFeature({ canGenerate }: Props) {
         <ZoneOverrideConflictModal params={conflictParams} onClose={() => setConflictInfoOpen(false)} />
       )}
 
-      {isVertexBased && vertexSettingsPanelOpen && (
-        <VertexBasedSettingsPanel onClose={() => setVertexSettingsPanelOpen(false)} />
-      )}
+      <PanelHost feature="generation" />
 
       {/* Debug toggle */}
       <div style={styles.divider} />

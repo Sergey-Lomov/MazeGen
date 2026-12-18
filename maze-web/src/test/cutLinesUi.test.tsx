@@ -7,6 +7,9 @@ import { getCellCenter } from "../domain/tessellationGeometry";
 import type { WireFold, WireTopology } from "../wasm/types";
 import { fieldOf } from "./fieldConfigFixtures";
 import { oneGlue, range } from "./seamFixtures";
+import { exportTopologyPanelStacks } from "./panelKit";
+import { PanelHost } from "../components/PanelHost";
+import { selectExportTopologyOpen } from "../store/sidePanelSelectors";
 
 const { ExportTopologyPanel } = await import("../components/features/ExportTopologyPanel");
 const { ImageExportFeature } = await import("../components/features/ImageExportFeature");
@@ -43,7 +46,7 @@ function setState(topology: WireTopology | undefined, lines: Lines = {}) {
     nodes: cells.map(([x, y], id) => ({ id, x, y, i: 0 })),
     floorTopology: topology ? { [TEST_FLOOR_ID]: topology } : {},
     openCard: "image_export",
-    exportTopologyOpen: true,
+    panelStacks: exportTopologyPanelStacks(true),
     topologyHover: null,
     pngExportSettings: { ...DEFAULT_PNG_EXPORT_SETTINGS, cuts: { lines } },
   } as never);
@@ -220,26 +223,26 @@ describe("ExportTopologyPanel", () => {
     expect(useMazeStore.getState().topologyHover).toBeNull();
   });
 
-  it("clears the hover and the open flag when closed", () => {
+  it("clears the hover and the entry when closed", () => {
     setState(cylinder());
-    render(<ExportTopologyPanel />);
+    render(<PanelHost feature="image_export" />);
     fireEvent.mouseEnter(glueCards()[0]);
     fireEvent.click(document.querySelector("svg.lucide-x")!.closest("button")!);
     expect(useMazeStore.getState().topologyHover).toBeNull();
-    expect(useMazeStore.getState().exportTopologyOpen).toBe(false);
+    expect(selectExportTopologyOpen(useMazeStore.getState())).toBe(false);
   });
 });
 
 describe("export topology panel of the export card", () => {
   it("stays open and shows an empty cut-line panel when glues are gone", () => {
     setState(cylinder());
-    useMazeStore.setState({ exportTopologyOpen: false } as never);
+    useMazeStore.setState({ panelStacks: exportTopologyPanelStacks(false) } as never);
     render(<ImageExportFeature onExportPng={() => Promise.resolve(null)} />);
     expect(screen.queryAllByTestId("topology-glue")).toHaveLength(0);
-    act(() => useMazeStore.getState().setExportTopologyOpen(true));
+    act(() => useMazeStore.getState().pushPanel("image-export-topology", {}));
     expect(screen.queryAllByTestId("topology-glue")).toHaveLength(1);
     act(() => useMazeStore.setState({ floorTopology: {} } as never));
-    expect(useMazeStore.getState().exportTopologyOpen).toBe(true);
+    expect(selectExportTopologyOpen(useMazeStore.getState())).toBe(true);
     expect(screen.queryAllByTestId("topology-glue")).toHaveLength(0);
     expect(screen.getByText(m["topology.no_glues"]())).toBeTruthy();
   });
@@ -264,9 +267,9 @@ describe("CutLineDragController", () => {
     expect(hasManualCutLine(useMazeStore.getState())).toBe(false);
     setState(cylinder(), { [TEST_FLOOR_ID]: { 0: { mode: "manual", offset: 0.5 } } });
     expect(hasManualCutLine(useMazeStore.getState())).toBe(true);
-    useMazeStore.setState({ exportTopologyOpen: false } as never);
+    useMazeStore.setState({ panelStacks: exportTopologyPanelStacks(false) } as never);
     expect(hasManualCutLine(useMazeStore.getState())).toBe(false);
-    useMazeStore.setState({ exportTopologyOpen: true, openCard: "generation" } as never);
+    useMazeStore.setState({ panelStacks: exportTopologyPanelStacks(true), openCard: "generation" } as never);
     expect(hasManualCutLine(useMazeStore.getState())).toBe(false);
   });
 

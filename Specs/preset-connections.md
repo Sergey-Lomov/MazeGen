@@ -375,7 +375,7 @@ Used by `computeInvalidKeys`. Renderer and Controller skip this at render time b
 | `_nextPresetElevatorId` | `number` | Next id to assign to a newly created elevator entry |
 | `presetSplitPoints` | `Record<string, number[]>` | Declared split-node slotIds per point — see "Split nodes" |
 | `presetActiveSplitNode` | `Record<string, PresetEndpoint>` | Which node of a point new preset entries currently target — see "Split nodes" |
-| `presetFocusedPoint` | `[number, number] \| null` | Point currently selected for "Manage split nodes" |
+| (derived) `selectPresetFocusedPoint` | `[number, number] \| null` | Point of the top `preset-split-nodes` entry of the preset stack (GitHub issue #1116) |
 | `presetSplitTargetPrompt` | `{ point; level?; slotIds: number[]; action; queue?; picks? } \| null` | Deferred vertex-tool placement awaiting a split-node pick — see "Split-target prompt"; `queue`/`picks` only for the target-floor/drag actions (GitHub issue #594) |
 
 `presetConnections`, markers, locks, and `defaultEdgeState` reset when tessellation changes with a different kind (`confirmTessellation` with `clearMaze = true`) or when `resetPresetConnections()` is called.
@@ -557,13 +557,13 @@ Both remaps rebuild `presetConnections`' map keys (via `presetEdgeKey`) and ever
 
 ### Declaring split points
 
-The `manage_split_nodes` panel is visible only while `manage_split_nodes` is the active preset tool. Selecting any other preset tool clears `presetFocusedPoint` and unmounts the panel (GitHub issue #699).
+The `manage_split_nodes` panel is visible only while `manage_split_nodes` is the active preset tool. Selecting any other preset tool closes the `preset-split-nodes` entry and unmounts the panel (GitHub issue #699).
 
 `presetSplitPoints: Record<string, number[]>` (keyed `"x,y"`, values are that point's declared slotIds) mirrors post-edit's `postEditDraftSplitPoints` exactly — same slot-minting rule (`max(existing)+1`, or `0` if none yet), same per-point-only uniqueness. `presetActiveSplitNode: Record<string, PresetEndpoint>` mirrors `postEditActiveSplitNode` — which node of a point new preset entries on that point's faces currently target; absence means the original node.
 
 The shared, endpoint-type-agnostic slot-list bookkeeping (`addSlot`/`removeSlot`/`cycleActive`/`setActive`) lives in `domain/splitPointsCore.ts`, used by both this feature and post-edit's own split-node actions — see that module's doc comment and `Specs/post-edit.md`.
 
-**`manage_split_nodes` tool** (`PresetConnectionTool`): left-click on any in-field point opens the "Manage split nodes" panel for that point (`presetFocusedPoint`), reusing the same `SidePanel`-docked shape as post-edit's — see `Specs/post-edit.md`'s "Split Points" section for the UI description (add/remove/set-active affordances, one card per node, fixed footer, diagnostics warnings strip). The preset-stage adapter (`PresetSplitNodesDialog`) has no `NodeId`/confirmed-snapshot concept to resolve against (presets run before generation) — a card's "links" are built directly from `presetConnections`/`presetTeleports`, comparing endpoints structurally (`presetEndpointsEqual`), not resolved ids.
+**`manage_split_nodes` tool** (`PresetConnectionTool`): left-click on any in-field point opens the "Manage split nodes" panel for that point (a `preset-split-nodes` entry), reusing the same `SidePanel`-docked shape as post-edit's — see `Specs/post-edit.md`'s "Split Points" section for the UI description (add/remove/set-active affordances, one card per node, fixed footer, diagnostics warnings strip). The preset-stage adapter (`PresetSplitNodesDialog`) has no `NodeId`/confirmed-snapshot concept to resolve against (presets run before generation) — a card's "links" are built directly from `presetConnections`/`presetTeleports`, comparing endpoints structurally (`presetEndpointsEqual`), not resolved ids.
 
 If its target panel is already open beneath another `SidePanel`, the same tool brings the existing
 panel to the front instead of closing or remounting it.

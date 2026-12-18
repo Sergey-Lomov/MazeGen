@@ -152,7 +152,7 @@ describe("zone editor lifecycle", () => {
   it("leaving the editor any way but Done discards the draft", () => {
     s().addManualZone();
     s().addZoneEditNewGroup("G");
-    s().setZonesPanelOpen(false);
+    s().closePanelsOfKind("zone-edit");
     expect(s().zones).toHaveLength(0);
     expect(s().zoneGroups).toEqual([]);
     expect(s().zoneEditDraft).toBeNull();
@@ -165,7 +165,7 @@ describe("zone editor lifecycle", () => {
     s().setZoneEditId(id);
     expect(s().zones).toHaveLength(1);
     expect(s().zoneEditDraft?.id).toBe(id);
-    s().setZonesPanelOpen(false);
+    s().closePanelsOfKind("zone-edit");
     expect(s().zones).toHaveLength(1);
     expect(s().zoneEditDraft).toBeNull();
   });
@@ -197,14 +197,13 @@ describe("zone editor lifecycle", () => {
     expect(s().zoneGroups[0].zoneIds).toEqual([]);
   });
 
-  it("Done of the zone editor also relinks an open group draft, so the group's Done keeps the zone", () => {
+  it("Done of the zone editor links the zone into the group, and closes the group editor opened over it", () => {
     useMazeStore.setState({ zoneGroups: [{ id: 7, name: "G", zoneIds: [] }], nextZoneGroupId: 8 });
     s().addManualZone();
     s().addZoneEditGroup(7);
     s().setZoneGroupEditId(7);
     s().commitZoneEdit();
-    expect(s().zoneGroupEditDraft?.zoneIds).toEqual([1]);
-    s().commitZoneGroupEdit();
+    expect(s().zoneGroupEditDraft).toBeNull();
     expect(s().zoneGroups[0].zoneIds).toEqual([1]);
   });
 

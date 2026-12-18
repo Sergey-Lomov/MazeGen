@@ -419,10 +419,10 @@ section remains visible with `N = 0`, uses the warning attention color when `N >
 and indents its bubbles like other section content. When `showColorWarnings` is disabled, the whole
 section is hidden.
 
-If the active profile has no color fields (`openRenderModeSettings` null, or an empty list) and
+If the active profile has no color fields (no open render-mode settings panel, or an empty list) and
 `priorityColors` is empty, the section is omitted.
 
-`ColorPickerPanel` selects the raw store inputs (`openRenderModeSettings`,
+`ColorPickerPanel` selects the raw store inputs (the open render mode from `selectOpenRenderModeSettings`,
 `vectorByWallsSettings`, `vectorByCorridorsSettings`, `nodes`, `edges`, `floors`) individually and
 rebuilds the list in a `useMemo` — `selectActiveProfileColors` allocates fresh objects each call,
 so subscribing to it directly would break `useSyncExternalStore`'s identity check (infinite render

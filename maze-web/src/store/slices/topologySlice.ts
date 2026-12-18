@@ -26,7 +26,6 @@ export const initialTopologyState: TopologyState = {
   topologyTwist: false,
   topologyGlueError: null,
   topologyPanelError: null,
-  topologyPanelOpen: false,
   topologyGlueEditor: null,
 };
 
@@ -56,6 +55,7 @@ export const createTopologySlice: StateCreator<MazeStore, [], [], TopologyState 
     const glue = glueId === undefined ? undefined : topology?.groups.find((group) => group.id === glueId);
     if (glueId === undefined || !topology || !glue) {
       set({ ...CLEARED_EDITOR, topologyGlueEditor: { mode: "add" }, topologyTwist: false, topologyGlueError: null });
+      get().pushPanel("topology-glue", {});
       return;
     }
     // An untwisted glue meets a[i] with b[n-1-i] (see core glue_folds), so run B in run order is
@@ -77,11 +77,13 @@ export const createTopologySlice: StateCreator<MazeStore, [], [], TopologyState 
       topologyTwist: twist,
       topologyGlueError: null,
     });
+    get().pushPanel("topology-glue", {});
   },
 
   closeTopologyGlueEditor: () => set({ topologyGlueEditor: null, topologyTwist: false, ...CLEARED_EDITOR }),
 
-  setTopologyPanelOpen: (open) => set(open ? { topologyPanelOpen: true } : { topologyPanelOpen: false, topologyPanelError: null, topologyGlueEditor: null, ...CLEARED_EDITOR }),
+  /** Ends the topology panel's session: its error, hover, glue editor and picked runs. */
+  resetTopologyPanel: () => set({ topologyPanelError: null, topologyGlueEditor: null, topologyTwist: false, ...CLEARED_EDITOR }),
 
   startTopologyPick: (target) => set(target === null
     ? { topologyPick: null, topologyFaceHover: null }

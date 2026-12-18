@@ -4,7 +4,6 @@ import { floorTopologyInfo } from "../../store/topologyInfo";
 import { Button } from "../Button";
 import { ConfirmModal } from "../ConfirmModal";
 import { SidePanel } from "../SidePanel";
-import { GlueEditorPanel } from "./GlueEditorPanel";
 import { GlueCell, glueDotColors } from "./GlueCell";
 import { TopologyProblemBubble } from "./TopologyProblemBubble";
 import { CreaseList } from "./CreaseList";
@@ -16,13 +15,11 @@ import * as m from "~/paraglide/messages";
  * pairs; the panel lists every glue with its pairs (hovering a glue highlights its faces on the
  * canvas) and glues two boundary runs picked on the canvas. All state lives in
  * the store; the canvas side is `TopologyBandRenderer` in `FieldEditorOverlay`. */
-export function TopologyPanel({ onClose }: { onClose: () => void }) {
+export function TopologyPanel() {
   const fieldConfig = useMazeStore((s) => s.floorFields[s.activeFloorId]?.fieldConfig);
   const topology = useMazeStore((s) => s.floorTopology[s.activeFloorId] ?? null);
   const result = useMazeStore((s) => floorTopologyInfo(s, s.activeFloorId));
   const locked = useMazeStore((s) => s.backgroundAutoFillPreview !== null);
-  const clearRuns = useMazeStore((s) => s.clearTopologyRuns);
-  const glueEditor = useMazeStore((s) => s.topologyGlueEditor);
   const openGlueEditor = useMazeStore((s) => s.openTopologyGlueEditor);
   const removeGroup = useMazeStore((s) => s.removeTopologyGroup);
   const clearGroups = useMazeStore((s) => s.clearTopologyGroups);
@@ -31,12 +28,6 @@ export function TopologyPanel({ onClose }: { onClose: () => void }) {
   const panelError = useMazeStore((s) => s.topologyPanelError);
   const mode = useMazeStore((s) => s.topologyMode);
   const setMode = useMazeStore((s) => s.setTopologyMode);
-
-  function close() {
-    setHover(null);
-    clearRuns();
-    onClose();
-  }
 
   const modeSwitch = (
     <Inline gap="itemGap" style={styles.panelBody}>
@@ -55,7 +46,7 @@ export function TopologyPanel({ onClose }: { onClose: () => void }) {
 
   if (mode === "creases") {
     return (
-      <SidePanel title={m["topology.title"]()} stackKey="topology" onClose={close}>
+      <SidePanel title={m["topology.title"]()}>
         {modeSwitch}
         <CreaseList />
       </SidePanel>
@@ -64,7 +55,7 @@ export function TopologyPanel({ onClose }: { onClose: () => void }) {
 
   if (!result.ok) {
     return (
-      <SidePanel title={m["topology.title"]()} stackKey="topology" onClose={close}>
+      <SidePanel title={m["topology.title"]()}>
         {modeSwitch}
         <Stack gap="groupGap" style={styles.panelBody}>
           <TopologyProblemBubble problem={{ code: "internal", message: result.error }} cfg={fieldConfig} />
@@ -78,7 +69,7 @@ export function TopologyPanel({ onClose }: { onClose: () => void }) {
 
   return (
     <>
-    <SidePanel title={m["topology.title"]()} stackKey="topology" onClose={close}>
+    <SidePanel title={m["topology.title"]()}>
       {modeSwitch}
       {panelError !== null && (
         <Stack gap="groupGap" style={styles.panelBody}>
@@ -120,7 +111,6 @@ export function TopologyPanel({ onClose }: { onClose: () => void }) {
         onCancel={() => setDeleteAllOpen(false)}
       />
     )}
-    {glueEditor !== null && <GlueEditorPanel />}
     </>
   );
 }

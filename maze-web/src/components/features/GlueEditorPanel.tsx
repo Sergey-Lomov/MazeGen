@@ -12,6 +12,7 @@ import { ConfirmModal } from "../ConfirmModal";
 import { LabelWithInfo } from "../LabelWithInfo";
 import { Modal } from "../Modal";
 import { SidePanel } from "../SidePanel";
+import { usePanelCloseConfirm } from "../panelContext";
 import { Stack } from "../Layout";
 import { Switch } from "../Switch";
 import { WarningBubble } from "../WarningBubble";
@@ -39,9 +40,8 @@ export function GlueEditorPanel() {
   const setTwist = useMazeStore((s) => s.setTopologyTwist);
   const editor = useMazeStore((s) => s.topologyGlueEditor);
   const confirm = useMazeStore((s) => s.confirmTopologyGlue);
-  const close = useMazeStore((s) => s.closeTopologyGlueEditor);
   const setSideHover = useMazeStore((s) => s.setTopologySideHover);
-  const [confirmingCancel, setConfirmingCancel] = useState(false);
+  const cancelConfirm = usePanelCloseConfirm();
   const [twistInfoOpen, setTwistInfoOpen] = useState(false);
   useEffect(() => () => setSideHover(null), [setSideHover]);
 
@@ -99,7 +99,7 @@ export function GlueEditorPanel() {
 
   return (
     <>
-      <SidePanel title={editedId === null ? m["topology.add_title"]() : m["topology.edit_title"]({ id: String(editedId + 1) })} stackKey="topology-glue" onClose={() => setConfirmingCancel(true)} onReplace={close}>
+      <SidePanel title={editedId === null ? m["topology.add_title"]() : m["topology.edit_title"]({ id: String(editedId + 1) })}>
         <Stack gap="groupGap" style={styles.body}>
           {runBlock("a", m["topology.run_a_title"]({ count: facesA?.length ?? 0 }), facesA)}
           {runBlock("b", m["topology.run_b_title"]({ count: facesB?.length ?? 0 }), facesB)}
@@ -122,11 +122,11 @@ export function GlueEditorPanel() {
           <div style={styles.infoText}>{m["topology.twist_info"]()}</div>
         </Modal>
       )}
-      {confirmingCancel && (
+      {cancelConfirm.open && (
         <ConfirmModal
           message={editedId === null ? m["topology.add_cancel_confirm"]() : m["topology.edit_cancel_confirm"]()}
-          onConfirm={() => { setConfirmingCancel(false); close(); }}
-          onCancel={() => setConfirmingCancel(false)}
+          onConfirm={cancelConfirm.confirm}
+          onCancel={cancelConfirm.dismiss}
         />
       )}
     </>

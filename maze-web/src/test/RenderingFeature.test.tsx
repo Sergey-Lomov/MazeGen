@@ -7,6 +7,10 @@ import { serializeProject, serializeVisualPreset, serializeQualityPreset } from 
 import * as m from "~/paraglide/messages";
 import { resetNotifications } from "../notifications/notificationStore";
 import { errorCards, errorDetails } from "./notificationTestHelpers";
+import { renderModePanelStacks } from "./panelKit";
+import { selectOpenRenderModeSettings } from "../store/sidePanelSelectors";
+
+const openRenderMode = () => selectOpenRenderModeSettings(useMazeStore.getState());
 
 vi.mock("../wasm/mazeService", async (importActual) => ({
   getFieldPreset: (await importActual<typeof import("../wasm/mazeService")>()).getFieldPreset,
@@ -29,8 +33,7 @@ vi.mock("../wasm/wasmLoader", async (importActual) => ({
 beforeEach(() => {
   resetNotifications();
   useMazeStore.setState({
-    ...baseStoreState(), activeRenderMode: null, openRenderModeSettings: null, openExportModeSettings: null,
-    exportModeSettingsCovered: false,
+    ...baseStoreState(), openCard: "rendering", activeRenderMode: null,
   });
 });
 
@@ -40,7 +43,7 @@ describe("RenderingFeature", () => {
     const dialogTitle = () => screen.queryByText(m["image_export.settings_dialog.section_links"]());
 
     function openDialog(resetAction = vi.fn(), panelOpen = true) {
-      useMazeStore.setState({ activeRenderMode: "vector_by_walls", openRenderModeSettings: panelOpen ? "vector_by_walls" : null, resetVectorByWallsSettings: resetAction });
+      useMazeStore.setState({ activeRenderMode: "vector_by_walls", panelStacks: renderModePanelStacks(panelOpen ? "vector_by_walls" : null), resetVectorByWallsSettings: resetAction });
       render(<RenderingFeature />);
       expect(dialogTitle()).toBeNull();
       fireEvent.click(screen.getByRole("button", { name: gearName() }));
@@ -50,18 +53,18 @@ describe("RenderingFeature", () => {
 
     it("the card's Settings button opens the dialog, and closing the panel closes it", () => {
       openDialog();
-      act(() => useMazeStore.getState().setOpenRenderModeSettings(null));
-      act(() => useMazeStore.getState().setOpenRenderModeSettings("vector_by_walls"));
+      act(() => useMazeStore.getState().closePanelsOfKind("image-export-render-mode"));
+      act(() => useMazeStore.getState().replacePanels("image-export-render-mode", { mode: "vector_by_walls" }));
       expect(dialogTitle()).toBeNull();
     });
 
     it("opens the active mode's panel with the dialog when the panel is closed", () => {
-      useMazeStore.setState({ activeRenderMode: "vector_by_walls", openRenderModeSettings: null });
+      useMazeStore.setState({ activeRenderMode: "vector_by_walls" });
       render(<RenderingFeature />);
-      // The mount effect opens the panel; closing it leaves the button to bring it back with the dialog.
-      act(() => useMazeStore.getState().setOpenRenderModeSettings(null));
+      // The first visit opens the panel; closing it leaves the button to bring it back with the dialog.
+      act(() => useMazeStore.getState().closePanelsOfKind("image-export-render-mode"));
       fireEvent.click(screen.getByRole("button", { name: gearName() }));
-      expect(useMazeStore.getState().openRenderModeSettings).toBe("vector_by_walls");
+      expect(openRenderMode()).toBe("vector_by_walls");
       expect(dialogTitle()).toBeInTheDocument();
     });
 
@@ -88,37 +91,37 @@ describe("RenderingFeature", () => {
   });
 
   it("opens the active renderer's settings panel when the feature opens, unless there is no active mode", () => {
-    useMazeStore.setState({ activeRenderMode: "vector_by_walls", openRenderModeSettings: null });
+    useMazeStore.setState({ activeRenderMode: "vector_by_walls" });
     const first = render(<RenderingFeature />);
-    expect(useMazeStore.getState().openRenderModeSettings).toBe("vector_by_walls");
+    expect(openRenderMode()).toBe("vector_by_walls");
     first.unmount();
-    useMazeStore.setState({ activeRenderMode: null, openRenderModeSettings: null });
+    useMazeStore.setState({ activeRenderMode: null, panelStacks: {} });
     render(<RenderingFeature />);
-    expect(useMazeStore.getState().openRenderModeSettings).toBeNull();
+    expect(openRenderMode()).toBeNull();
   });
 
   it("first click on an inactive mode both activates it AND opens its settings panel", () => {
     render(<RenderingFeature />);
     fireEvent.click(screen.getByRole("button", { name: m["image_export.mode.vector_by_walls.label"]() }));
     expect(useMazeStore.getState().activeRenderMode).toBe("vector_by_walls");
-    expect(useMazeStore.getState().openRenderModeSettings).toBe("vector_by_walls");
+    expect(openRenderMode()).toBe("vector_by_walls");
     // Panel content itself renders (Vector by walls's settings panel).
     expect(screen.getByText(m["image_export.vector_by_walls.section_background"]())).toBeInTheDocument();
   });
 
   it("clicking the active mode's switcher item keeps its settings panel open", () => {
-    useMazeStore.setState({ activeRenderMode: "vector_by_walls", openRenderModeSettings: "vector_by_walls" });
+    useMazeStore.setState({ activeRenderMode: "vector_by_walls", panelStacks: renderModePanelStacks("vector_by_walls") });
     render(<RenderingFeature />);
     fireEvent.click(screen.getByRole("button", { name: m["image_export.mode.vector_by_walls.label"]() }));
-    expect(useMazeStore.getState().openRenderModeSettings).toBe("vector_by_walls");
+    expect(openRenderMode()).toBe("vector_by_walls");
     expect(useMazeStore.getState().activeRenderMode).toBe("vector_by_walls");
   });
 
   it("clicking the active mode's switcher item again reopens its settings panel", () => {
-    useMazeStore.setState({ activeRenderMode: "vector_by_walls", openRenderModeSettings: null });
+    useMazeStore.setState({ activeRenderMode: "vector_by_walls", panelStacks: renderModePanelStacks(null) });
     render(<RenderingFeature />);
     fireEvent.click(screen.getByRole("button", { name: m["image_export.mode.vector_by_walls.label"]() }));
-    expect(useMazeStore.getState().openRenderModeSettings).toBe("vector_by_walls");
+    expect(openRenderMode()).toBe("vector_by_walls");
   });
 
   it("uses discoverable icon controls for visual preset actions", () => {

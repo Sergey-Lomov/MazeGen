@@ -94,12 +94,12 @@ describe("zones slice list state", () => {
 
   it("clears the hover when the panel closes or the section switches", () => {
     const s = () => useMazeStore.getState();
-    s().setZonesPanelOpen(true);
+    s().replacePanels("zones", {});
     s().setHoveredZone(1);
     s().setZonesListMode("manual");
     expect(s().hoveredZoneId).toBeNull();
     s().setHoveredZone(1);
-    s().setZonesPanelOpen(false);
+    s().closePanelsOfKind("zones");
     expect(s().hoveredZoneId).toBeNull();
   });
 });

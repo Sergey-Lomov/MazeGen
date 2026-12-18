@@ -18,7 +18,6 @@ import { validateImageExport } from "./validateImageExport";
 /** Drops the editor-only UI state the preset doesn't carry (see `VisualPresetImageExport`). */
 function toPresetImageExport(ie: ProjectFileImageExport): VisualPresetImageExport {
   const {
-    openRenderModeSettings: _open,
     vectorByWallsSectionsExpanded: _wallsExpanded,
     vectorByCorridorsSectionsExpanded: _corridorsExpanded,
     ...rest

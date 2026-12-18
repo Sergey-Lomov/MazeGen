@@ -279,12 +279,6 @@ describe("misc UI state setters", () => {
   it("covers panel / section / warning toggles", () => {
     const st = actions();
     st.setActiveRenderMode("vector_by_walls");
-    st.setOpenRenderModeSettings("vector_by_walls");
-    st.setOpenExportModeSettings("print");
-    st.setExportModeSettingsCovered(true);
-    expect(useMazeStore.getState().exportModeSettingsCovered).toBe(true);
-    st.setOpenExportModeSettings(null);
-    expect(useMazeStore.getState().exportModeSettingsCovered).toBe(false);
     st.setVectorByWallsSectionExpanded("a", true);
     st.setVectorByCorridorsSectionExpanded("b", true);
     st.setLinkIconVisibility("all");

@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { defaultTextData, TEXT_TYPE_ID } from "../composition/textData";
 import { CIRCLE_TYPE_ID, LINE_TYPE_ID, RECTANGLE_TYPE_ID, validateCircleData, validateLineData, validateRectangleData } from "../composition/shapeData";
 import { useMazeStore } from "../store/mazeStore";
+import { editingCompositionElementId } from "./panelKit";
 
 const { prepareCompositionClick, selectCompositionElementAt } = await import("../pixi/imageExport/compositionClick");
 const { CompositionShapeController } = await import("../pixi/imageExport/CompositionShapeController");
@@ -32,7 +33,7 @@ function load(visibleBottom = true): void {
 
 const selected = () => useMazeStore.getState().selectedCompositionElementId;
 
-beforeEach(() => useMazeStore.setState({ autoCompositions: false } as never));
+beforeEach(() => useMazeStore.setState({ autoCompositions: false, openCard: "compositions", panelStacks: {} } as never));
 afterEach(() => useMazeStore.setState({ compositionTool: null, compositionPlacement: null } as never));
 
 describe("canvas click selection (GitHub issue #1102)", () => {
@@ -131,7 +132,7 @@ describe("canvas placement with an element tool picked (GitHub issue #1120)", ()
     const added = last();
     expect(added.type).toBe("circle");
     expect(state.selectedCompositionElementId).toBe(added.id);
-    expect(state.editingCompositionElementId).toBe(added.id);
+    expect(editingCompositionElementId()).toBe(added.id);
     expect(state.compositionTool).toBeNull();
     const data = added.data as { cx: number; cy: number };
     expect(data.cx).toBeCloseTo(500);
@@ -204,9 +205,9 @@ describe("element editing in the store", () => {
     expect(selected()).toBe("line");
     st().selectCompositionElement("rect");
     expect(selected()).toBe("rect");
-    expect(st().editingCompositionElementId).toBe("rect");
+    expect(editingCompositionElementId()).toBe("rect");
     selectCompositionElementAt(viewport, margin, 5000, 5000);
     expect(selected()).toBeNull();
-    expect(st().editingCompositionElementId).toBeNull();
+    expect(editingCompositionElementId()).toBeNull();
   });
 });

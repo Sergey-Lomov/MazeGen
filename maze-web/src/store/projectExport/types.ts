@@ -75,12 +75,10 @@ export interface ProjectFileUi {
   postEditAutoConfirm: boolean;
 }
 
-/** Image Export feature's persisted state (GitHub issue #295) — `activeRenderMode`/
- * `openRenderModeSettings` degrade to `null` on load if they name an unknown/future
- * `RenderModeId` (same "never throw" convention `resolveRenderMode` itself uses). */
+/** Image Export feature's persisted state (GitHub issue #295) — `activeRenderMode`
+ * degrades to `null` on load if it names an unknown/future `RenderModeId` (same "never throw" convention `resolveRenderMode` itself uses). */
 export interface ProjectFileImageExport {
   activeRenderMode: RenderModeId | null;
-  openRenderModeSettings: RenderModeId | null;
   vectorByWallsSettings: VectorByWallsSettings;
   /** Expanded/collapsed state per "Vector by walls" settings section, keyed by section id —
    * mirrors `analytics.sectionsExpanded`. */
@@ -262,9 +260,6 @@ export interface ProjectFile {
       patterns: SplitPattern[];
     };
     qcExperiment: boolean;
-    /** Whether the CustomVertexBased settings side panel was open when saved (GitHub issue #351's
-     * follow-up) — restored on load so the panel reappears in the same state. */
-    vertexSettingsPanelOpen: boolean;
     seedHistory: number[];
     seedHistoryIndex: number;
   };
@@ -348,7 +343,7 @@ export const VISUAL_PRESET_FILE_EXTENSION = ".mazestyle";
 /** `ProjectFileImageExport` minus the per-section expanded/collapsed UI state. The renderer
  *  settings omit maze-bound data (`floorLabel.positionsByFloorId`, `teleportGroupOverrides`) when
  *  saved; loading keeps the target project's values for those. */
-export type VisualPresetImageExport = Omit<ProjectFileImageExport, "openRenderModeSettings" | "vectorByWallsSectionsExpanded" | "vectorByCorridorsSectionsExpanded">;
+export type VisualPresetImageExport = Omit<ProjectFileImageExport, "vectorByWallsSectionsExpanded" | "vectorByCorridorsSectionsExpanded">;
 
 export interface VisualPresetFile {
   kind: typeof VISUAL_PRESET_KIND;

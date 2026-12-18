@@ -102,8 +102,6 @@ export interface PresetConnectionsState {
    * "x,y[:level]". No entry means the point's original node. Mirrors post-edit's
    * `postEditActiveSplitNode`. */
   presetActiveSplitNode: Record<string, PresetEndpoint>;
-  /** The point currently selected for the "Manage split nodes" dialog on the preset stage. */
-  presetFocusedPoint: [number, number] | null;
   /** The link (edge/teleport) currently hovered in the preset "Manage split nodes" panel's link
    *  bubbles (GitHub issue #237) — `null` when nothing is hovered. Drives a canvas highlight the
    *  same way `EdgeHighlightRenderer`'s pointermove-driven hover does, but sourced from the panel
@@ -324,6 +322,7 @@ export interface PresetConnectionsActions {
   removePresetSplitAll: (point: [number, number], level?: number) => void;
   cyclePresetActiveSplitNode: (point: [number, number]) => void;
   setPresetActiveSplitNode: (point: [number, number], endpoint: PresetEndpoint) => void;
+  /** Opens the "Manage split nodes" panel for `point` (null closes it); the panel entry is the one source of the focused point. */
   setPresetFocusedPoint: (point: [number, number] | null) => void;
   setPresetHoveredLink: (link: PresetHoveredLink | null) => void;
   setPresetHoveredEntity: (endpoints: PresetEndpoint[] | null, mode?: PresetEntityHighlightMode) => void;

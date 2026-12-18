@@ -77,8 +77,8 @@ describe("CompositionsFeature (GitHub issue #1120)", () => {
 
   it("removes the selected element on Delete after a confirmation, even with the element list closed", () => {
     useMazeStore.getState().addCompositionElement("text");
-    useMazeStore.getState().setCompositionPanelOpen(false);
     render(<CompositionsFeature />);
+    act(() => useMazeStore.getState().closePanelsOfKind("composition"));
     fireEvent.keyDown(window, { code: "Delete" });
     fireEvent.click(screen.getByRole("button", { name: m["common.ok"]() }));
     expect(elements()).toHaveLength(0);
@@ -105,11 +105,13 @@ describe("CompositionsFeature (GitHub issue #1120)", () => {
   });
 
   it("opens the element list by its button, which is open by default", () => {
-    expect(useMazeStore.getState().compositionPanelOpen).toBe(true);
-    useMazeStore.getState().setCompositionPanelOpen(false);
     render(<CompositionsFeature />);
+    const listOpen = () => (useMazeStore.getState().panelStacks.compositions ?? []).some((e) => e.kind === "composition");
+    expect(listOpen()).toBe(true);
+    act(() => useMazeStore.getState().closePanelsOfKind("composition"));
+    expect(listOpen()).toBe(false);
     fireEvent.click(screen.getByRole("button", { name: m["composition.title"]() }));
-    expect(useMazeStore.getState().compositionPanelOpen).toBe(true);
+    expect(listOpen()).toBe(true);
   });
 
   it("puts the warnings first, then the auto compositions switch, the tools and the buttons", () => {

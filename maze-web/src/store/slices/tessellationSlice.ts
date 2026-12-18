@@ -145,7 +145,6 @@ export const createTessellationSlice: StateCreator<MazeStore, [], [], Tessellati
         // presetConnections/postEditDraftEdges).
         presetSplitPoints: {},
         presetActiveSplitNode: {},
-        presetFocusedPoint: null,
         presetSplitTargetPrompt: null,
         presetEntityDeletePrompt: null,
         presetEntityPickPrompt: null,
@@ -154,7 +153,6 @@ export const createTessellationSlice: StateCreator<MazeStore, [], [], Tessellati
         presetLockSettingsPrompt: null,
         postEditDraftSplitPoints: {},
         postEditActiveSplitNode: {},
-        postEditFocusedPoint: null,
         // Zone cell coordinates belong to the old tessellation, so neither saved manual zones
         // nor an in-progress zone edit can survive a tessellation change.
         ...zonesInitialState,

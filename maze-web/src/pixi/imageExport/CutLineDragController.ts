@@ -5,6 +5,7 @@ import { toViewportCoordinates } from "../../domain/pointerInteraction";
 import { distanceToSegment, offsetForPoint } from "./cutLines";
 import { drawnSideSpans } from "./cutLineSpans";
 import { floorCutLines, type CutLineHandle } from "./exportContent";
+import { selectExportTopologyOpen } from "../../store/sidePanelSelectors";
 
 type MazeState = ReturnType<typeof useMazeStore.getState>;
 
@@ -13,7 +14,7 @@ const GRAB_PX = 8;
 
 /** Whether the export topology panel is open, i.e. cut lines are shown and editable on the canvas. */
 export function cutEditingActive(st: MazeState): boolean {
-  return st.openCard === "image_export" && st.exportTopologyOpen && st.nodes.length > 0;
+  return st.openCard === "image_export" && selectExportTopologyOpen(st) && st.nodes.length > 0;
 }
 
 /** The cut lines of the active floor, in display space. */

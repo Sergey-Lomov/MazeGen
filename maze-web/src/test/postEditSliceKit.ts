@@ -92,7 +92,6 @@ export function resetPostEditStore() {
     postEditElevatorPending: null,
     postEditSplitTargetPrompt: null,
     error: null,
-    postEditFocusedPoint: null,
   });
   // The shared default scenario: generation produced a single directed 0->1 `basic` edge (so a
   // `reset`/`resetPostEdit` restores it as `one_way_forward`), which the user has since upgraded

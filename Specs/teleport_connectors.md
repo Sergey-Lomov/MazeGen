@@ -12,7 +12,7 @@ How a teleport pair's connecting line is drawn on the web canvas, for the `"orth
 
 `maze-web/src/pixi/imageExport/TeleportConnectorEditController.ts` — canvas editor of manual paths.
 `maze-web/src/pixi/sceneTypes.ts` — `isTeleportConnectorEditActive` / `isFloorLabelDragActive`, the predicates deciding whether an export edit mode owns canvas input.
-`maze-web/src/store/exportEditStateSync.ts` — `installExportEditStateSync`, drops the connector edit state when the Rendering card closes, and the floor-label drag when the export card closes.
+`maze-web/src/store/exportEditStateSync.ts` — `installExportEditStateSync`, drops the floor-label drag when the export card closes.
 `maze-web/src/store/teleportConnectorPathSync.ts` — `installTeleportConnectorPathSync`, drops stale manual paths.
 
 ## Connector styles
@@ -119,10 +119,10 @@ only while `isTeleportConnectorEditActive` holds: `teleportConnectorEdit` is set
 `rendering` (the card that hosts the renderer's settings and its editor panel; the export card shows only the resulting connectors) and the active render mode is the edited one. The controller router
 (`MazeScene.getController`), the editor's own pointer handler, its hit plane and the
 Escape/Delete keys all use this one predicate, so switching to another feature hands canvas input
-to that feature. `installExportEditStateSync` additionally drops the edit state when the
-open card changes away from `rendering`, so returning to it starts with editing off. The
-floor-label drag follows the same rule (`isFloorLabelDragActive`: export card, the drag's render
-mode and floor; its state is dropped by the same sync).
+to that feature. The edit state is not touched when the card changes: the editor's panel stays in
+the Rendering stack (GitHub issue #1116) and editing resumes when the card is opened again. The
+floor-label drag follows `isFloorLabelDragActive` (export card, the drag's render mode and floor)
+and, having no panel, is dropped by `installExportEditStateSync` when another card opens.
 
 The connector editor explains these interactions in place: left-click a point to select it or a path
 to insert a point; right-click a point to delete it; and hold the platform modifier while moving a

@@ -70,7 +70,6 @@ export interface ZonesState {
   /** The id the next added group gets. Only grows, so an id of a deleted group is never reused. */
   nextZoneGroupId: number;
   /** Whether the zone groups list side panel is open. */
-  zoneGroupsPanelOpen: boolean;
   /** The section of the groups list that is shown: the automatic groups or the manual ones. */
   zoneGroupsListMode: ZonesListMode;
   /** The group whose zones the group panel lists; `null` while only the groups list shows. */
@@ -92,7 +91,6 @@ export interface ZonesState {
   /** Ids of the zones switched off with the eye icon of their list card. */
   hiddenZoneIds: number[];
   /** Whether the zones list side panel is open. */
-  zonesPanelOpen: boolean;
   /** The section of the zones list that is shown. */
   zonesListMode: ZonesListMode;
   /** How each section of the zones list folds its cards into collapsible sections; the two sections group independently. */
@@ -142,7 +140,6 @@ export interface ZonesActions {
   setExportZoneParams: (mode: ExportOverrideMode, target: ZoneOverrideTarget, changes: Record<string, ExportOverrideValue | null>) => void;
   removeExportZoneOverride: (id: number) => void;
   setExportOverrideContext: (target: ZoneOverrideTarget | null) => void;
-  setZoneGroupsPanelOpen: (open: boolean) => void;
   setZoneGroupsListMode: (mode: ZonesListMode) => void;
   /** Opens a new empty unnamed group in the group panel as a draft; it joins the list on "Done"; does nothing while a new group is being edited. */
   addZoneGroup: () => void;
@@ -159,7 +156,6 @@ export interface ZonesActions {
   removeZoneFromGroup: (groupId: number, zoneId: number) => void;
   setShowAutoZones: (v: boolean) => void;
   setShowManualZones: (v: boolean) => void;
-  setZonesPanelOpen: (open: boolean) => void;
   setZonesListMode: (mode: ZonesListMode) => void;
   setZonesGrouping: (mode: ZonesListMode, grouping: ZonesGrouping) => void;
   /** Opens the zones list grouped by groups, with only this group's section expanded (see `zonesFocusedGroupId`), on

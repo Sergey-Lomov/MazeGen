@@ -1,6 +1,8 @@
 import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { Circle, Grid3x3, Image as ImageIcon, Map as MapIcon, MousePointer2, Route, Slash, Spline, Square, Type } from "lucide-react";
 import { useMazeStore } from "../../store/mazeStore";
+import { PanelHost } from "../PanelHost";
+import { topEntryOfKind } from "../../store/sidePanelSelectors";
 import { Button } from "../Button";
 import { ToggleRow } from "../ToggleRow";
 import { ConfirmModal } from "../ConfirmModal";
@@ -11,9 +13,6 @@ import { isTypingTarget } from "../../pixi/domUtils";
 import { claimEscape, escapePriority } from "../../keyboard/escapeResponder";
 import { placeCompositionElement } from "../../pixi/imageExport/compositionPlacement";
 import { AutoCompositionsInfoModal } from "./CompositionModals";
-import { CompositionPanel } from "./CompositionPanel";
-import { CompositionEditHost } from "./CompositionElementEditPanel";
-import { CompositionsPanel } from "./CompositionsPanel";
 import { CompositionGridSection } from "./CompositionGridSection";
 import { CompositionWarningsCardSection } from "./CompositionWarningsCardSection";
 import { MazeAreaDialog } from "./MazeAreaDialog";
@@ -79,9 +78,7 @@ const ELEMENT_ICONS: Record<string, ReactNode> = {
  *  the grid and snapping settings and the warnings of the active composition. The composition is drawn on the canvas here and on the
  *  Image Export card, and edited only here. */
 export function CompositionsFeature() {
-  const compositionPanelOpen = useMazeStore((s) => s.compositionPanelOpen);
-  const setCompositionPanelOpen = useMazeStore((s) => s.setCompositionPanelOpen);
-  const [compositionsPanelOpen, setCompositionsPanelOpen] = useState(false);
+  const replacePanels = useMazeStore((s) => s.replacePanels);
   const autoCompositions = useMazeStore((s) => s.autoCompositions);
   const setAutoCompositions = useMazeStore((s) => s.setAutoCompositions);
   const tool = useMazeStore((s) => s.compositionTool);
@@ -94,11 +91,10 @@ export function CompositionsFeature() {
   const [autoInfoOpen, setAutoInfoOpen] = useState(false);
   const [autoConfirmOpen, setAutoConfirmOpen] = useState(false);
 
-  // Auto compositions cannot be edited: the picked tool is dropped and the composition list closes when it is turned on.
+  // Auto compositions cannot be edited: the picked tool is dropped and the composition list closes (it is invalid then, `PANEL_BEHAVIOR`) when it is turned on.
   useEffect(() => {
     if (!autoCompositions) return;
     setTool(null);
-    setCompositionsPanelOpen(false);
   }, [autoCompositions, setTool]);
 
   // A tool picked or a placement awaiting its dialog does not outlive the card.
@@ -147,7 +143,7 @@ export function CompositionsFeature() {
       if (e.code !== "Delete" || e.ctrlKey || e.metaKey || e.altKey || e.shiftKey || isTypingTarget(e.target) || hasOpenModal()) return;
       const state = useMazeStore.getState();
       const element = state.compositions.find((c) => c.id === state.activeCompositionId)?.elements.find((x) => x.id === selectedId);
-      if (!element || element.locked || state.editingCompositionElementId !== null) return;
+      if (!element || element.locked || topEntryOfKind(state, "composition-element", "compositions") !== null) return;
       e.preventDefault();
       setPendingRemoveId(selectedId);
     };
@@ -208,7 +204,7 @@ export function CompositionsFeature() {
         layoutStyle={{ width: "100%" }}
         disabled={autoCompositions}
         title={lockedTip}
-        onClick={() => setCompositionPanelOpen(true)}
+        onClick={() => replacePanels("composition", {})}
       >
         {m["composition.title"]()}
       </Button>
@@ -217,7 +213,7 @@ export function CompositionsFeature() {
         layoutStyle={{ width: "100%" }}
         disabled={autoCompositions}
         title={lockedTip}
-        onClick={() => setCompositionsPanelOpen(true)}
+        onClick={() => replacePanels("compositions", {})}
       >
         {m["composition.compositions_title"]()}
       </Button>
@@ -254,9 +250,7 @@ export function CompositionsFeature() {
         />
       )}
 
-      {compositionPanelOpen && <CompositionPanel />}
-      <CompositionEditHost />
-      {compositionsPanelOpen && <CompositionsPanel onClose={() => setCompositionsPanelOpen(false)} />}
+      <PanelHost feature="compositions" />
     </Stack>
   );
 }

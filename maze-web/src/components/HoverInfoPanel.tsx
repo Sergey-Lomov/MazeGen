@@ -9,6 +9,7 @@ import type { FieldPrimitive } from "../store/tessellationTypes";
 import { Tooltip } from "./Tooltip";
 import * as m from "~/paraglide/messages";
 import { EMPTY_FIELD_SIZE_READOUT, formatCellsSize, type FieldSizeReadout } from "../pixi/fieldSizeReadout";
+import { selectActiveExportModePanel } from "../store/sidePanelSelectors";
 
 interface HoverInfoPanelProps {
   scene: MazeScene | null;
@@ -22,8 +23,7 @@ export function HoverInfoPanel({ scene }: HoverInfoPanelProps) {
   // while the sheet layout is on screen.
   const isPrintSheetShown = useMazeStore((s) =>
     s.openCard === "image_export"
-    && s.openExportModeSettings === "print"
-    && !s.exportModeSettingsCovered);
+    && selectActiveExportModePanel(s) === "print");
 
   useEffect(() => {
     if (!scene) { setHover(null); return; }

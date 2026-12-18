@@ -10,6 +10,8 @@ import { DEFAULT_VECTOR_BY_WALLS_LINKS } from "../store/slices/parameterLinksDef
 import { mmToPx, printCellMeasureMm, DPI_BY_DENSITY } from "../domain/imageExport/printFit";
 import { TILE_SIZE } from "../domain/constants";
 import { fieldOf } from "./fieldConfigFixtures";
+import { renderModePanelStacks } from "./panelKit";
+import { selectOpenRenderModeSettings } from "../store/sidePanelSelectors";
 
 vi.mock("../wasm/mazeService", async (importActual) => ({
   getFieldPreset: (await importActual<typeof import("../wasm/mazeService")>()).getFieldPreset,
@@ -32,8 +34,8 @@ vi.mock("../wasm/wasmLoader", async (importActual) => ({
 beforeEach(() => {
   useMazeStore.setState({
     ...baseStoreState(),
+    openCard: "rendering",
     activeRenderMode: null,
-    openRenderModeSettings: null,
     vectorByWallsSectionsExpanded: {},
     vectorByWallsSettings: {
       background: canvas.stage.background,
@@ -140,7 +142,7 @@ describe("mazeStore image export", () => {
   it("starts with the walls render mode and no open settings panel", () => {
     const s = useMazeStore.getInitialState();
     expect(s.activeRenderMode).toBe("vector_by_walls");
-    expect(s.openRenderModeSettings).toBeNull();
+    expect(selectOpenRenderModeSettings(s)).toBeNull();
   });
 
   it("setActiveRenderMode sets the active mode", () => {
@@ -148,23 +150,23 @@ describe("mazeStore image export", () => {
     expect(useMazeStore.getState().activeRenderMode).toBe("vector_by_walls");
   });
 
-  it("setOpenRenderModeSettings sets and clears the open settings panel independently of the active mode", () => {
+  it("the render-mode settings panel opens and closes independently of the active mode", () => {
     useMazeStore.getState().setActiveRenderMode("vector_by_walls");
-    useMazeStore.getState().setOpenRenderModeSettings("vector_by_walls");
-    expect(useMazeStore.getState().openRenderModeSettings).toBe("vector_by_walls");
+    useMazeStore.getState().replacePanels("image-export-render-mode", { mode: "vector_by_walls" });
+    expect(selectOpenRenderModeSettings(useMazeStore.getState())).toBe("vector_by_walls");
     expect(useMazeStore.getState().activeRenderMode).toBe("vector_by_walls");
 
-    useMazeStore.getState().setOpenRenderModeSettings(null);
-    expect(useMazeStore.getState().openRenderModeSettings).toBeNull();
+    useMazeStore.getState().closePanelsOfKind("image-export-render-mode");
+    expect(selectOpenRenderModeSettings(useMazeStore.getState())).toBeNull();
     expect(useMazeStore.getState().activeRenderMode).toBe("vector_by_walls");
   });
 
-  it("reset() restores the default render mode and clears openRenderModeSettings", () => {
+  it("reset() restores the default render mode and leaves the settings panel of that mode as it was", () => {
     useMazeStore.getState().setActiveRenderMode("vector_by_walls");
-    useMazeStore.getState().setOpenRenderModeSettings("vector_by_walls");
+    useMazeStore.setState({ panelStacks: renderModePanelStacks("vector_by_walls") });
     useMazeStore.getState().reset();
     expect(useMazeStore.getState().activeRenderMode).toBe("vector_by_walls");
-    expect(useMazeStore.getState().openRenderModeSettings).toBeNull();
+    expect(selectOpenRenderModeSettings(useMazeStore.getState())).toBe("vector_by_walls");
   });
 });
 
