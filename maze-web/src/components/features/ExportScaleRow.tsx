@@ -9,8 +9,8 @@ export function floorScale(value: number): number {
   return Math.floor(value * 100) / 100;
 }
 
-/** The scale slider both export settings panels open with: bounded slider plus an exact input, and the button that sets the
- *  scale from the panel's own source (the viewport zoom for the digital image, the sheet fit for print). */
+/** The scale slider the print settings panel opens with: bounded slider plus an exact input, and the button that sets the
+ *  scale from the sheet fit. */
 export function ExportScaleRow({ value, onChange, onFit, fitTitle }: {
   value: number;
   onChange: (scale: number) => void;

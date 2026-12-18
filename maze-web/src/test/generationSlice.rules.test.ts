@@ -418,6 +418,16 @@ describe("mazeStore.renameRule / removeRule / toggleRuleDisabled", () => {
     expect(useMazeStore.getState().rules.find((g) => g.id === "g1")?.name).toBe("My custom rule");
   });
 
+  it("renameRule ignores an empty or blank name and trims a valid one", () => {
+    useMazeStore.setState({
+      rules: [makeRule({ id: "g1", name: "Rule 1", kind: "k1", checks: [{ localId: 0, typeId: "check_a", params: {}, disabled: false }], nextLocalCheckId: 1, strategyId: null, strategyParams: {} })],
+    });
+    useMazeStore.getState().renameRule("g1", "   ");
+    expect(useMazeStore.getState().rules[0].name).toBe("Rule 1");
+    useMazeStore.getState().renameRule("g1", "  Padded  ");
+    expect(useMazeStore.getState().rules[0].name).toBe("Padded");
+  });
+
   // GitHub issue #556: a name matching the current-locale default text collapses back to `null`,
   // so it still tracks locale changes like a never-renamed rule instead of freezing that locale's
   // text as a permanent custom name.
@@ -623,6 +633,14 @@ describe("mazeStore stage actions", () => {
     useMazeStore.setState({ stages: [{ id: "s1", name: "Stage 1", ruleIds: [], disabled: false, collapsed: false }] });
     useMazeStore.getState().renameStage("s1", "My stage");
     expect(useMazeStore.getState().stages[0].name).toBe("My stage");
+  });
+
+  it("renameStage ignores an empty or blank name and trims a valid one", () => {
+    useMazeStore.setState({ stages: [{ id: "s1", name: "Stage 1", ruleIds: [], disabled: false, collapsed: false }] });
+    useMazeStore.getState().renameStage("s1", "  ");
+    expect(useMazeStore.getState().stages[0].name).toBe("Stage 1");
+    useMazeStore.getState().renameStage("s1", "  Padded  ");
+    expect(useMazeStore.getState().stages[0].name).toBe("Padded");
   });
 
   it("removeStage removes an empty stage when another stage remains", () => {

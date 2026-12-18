@@ -232,3 +232,12 @@ brightens it like the other rows).
 `SeedHistoryDialog` highlights only the history entry the seed field currently shows (none when the
 typed seed is not in the history). A click jumps to the seed and closes; Up/Down move the highlight
 without jumping and Enter then jumps to the highlighted seed.
+
+## Inline rename
+
+`useInlineRename` + `InlineRenameInput` (`maze-web/src/components/InlineRenameInput.tsx`) are the one way a list entry of a panel is renamed in place: floors, compositions, quality rules and stages. One entry is edited at a time.
+
+- Enter and blur commit; Escape cancels and does not reach the panel or dialog around the field (`preventDefault` + `stopPropagation`); a click in the field does not reach the entry.
+- The name is trimmed. An unchanged name is not committed. An empty one is not committed either: the old name comes back and a field hint (`useFieldHint`) on it says so; the next rename or an accepted one drops the hint.
+- `onCommit` receives a non-empty, trimmed name. The store actions (`renameFloor`, `renameComposition`, `renameRule`, `renameStage`) also ignore a blank name.
+- The owner passes the field look through `style` and renders `rename.hint` once.

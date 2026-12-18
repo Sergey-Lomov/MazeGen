@@ -1,3 +1,4 @@
+import { useState } from "react";
 import { useMazeStore } from "../../store/mazeStore";
 import { SelectRow } from "../SelectRow";
 import { Stack, Inline } from "../Layout";
@@ -5,11 +6,10 @@ import { sharedStyles } from "../../styles/shared";
 import { typography } from "../../styles/theme";
 import { NumberInput } from "../NumberInput";
 import { usePngExportFit } from "./usePngExportFit";
-import { ExportScaleRow, floorScale } from "./ExportScaleRow";
+import { AlertModal } from "../AlertModal";
 import { exportSettingsPanelStyles as styles } from "./exportSettingsPanelStyles";
-import { getCurrentViewportScale } from "../../pixi/viewportScaleBridge";
 import { TILE_SIZE } from "../../domain/constants";
-import type { PngCanvasMode } from "../../store/storeTypes";
+import { DIGITAL_QUALITIES, type DigitalQuality, type PngCanvasMode } from "../../store/storeTypes";
 import * as m from "~/paraglide/messages";
 
 const CANVAS_MODE_OPTIONS: { value: PngCanvasMode; label: string }[] = [
@@ -19,10 +19,12 @@ const CANVAS_MODE_OPTIONS: { value: PngCanvasMode; label: string }[] = [
   { value: "fixed_size", label: m["image_export.format.png.digital.canvas_fixed_size"]() },
 ];
 
+const QUALITY_OPTIONS = DIGITAL_QUALITIES.map((q) => ({ value: String(q), label: `x${q}` }));
+
 const DEFAULT_MARGIN_PX = 20;
 const DEFAULT_MARGIN_CELLS = 1;
 
-/** Settings of the digital PNG: the scale and the canvas (edge to edge, margins or a fixed size). */
+/** Settings of the digital PNG: the quality and the canvas (edge to edge, margins or a fixed size). */
 export function DigitalExportSettingsPanel() {
   const digital = useMazeStore((s) => s.pngExportSettings.digital);
   const setDigitalScale = useMazeStore((s) => s.setDigitalScale);
@@ -30,6 +32,7 @@ export function DigitalExportSettingsPanel() {
   const setDigitalMarginValue = useMazeStore((s) => s.setDigitalMarginValue);
   const setDigitalFixedSize = useMazeStore((s) => s.setDigitalFixedSize);
   const { digitalFit } = usePngExportFit();
+  const [qualityInfoOpen, setQualityInfoOpen] = useState(false);
 
   function handleCanvasModeChange(mode: PngCanvasMode) {
     setDigitalCanvasMode(mode);
@@ -40,11 +43,12 @@ export function DigitalExportSettingsPanel() {
   return (
     <div style={styles.root}>
       <Stack gap="itemGap">
-        <ExportScaleRow
-          value={digital.scale}
-          onChange={setDigitalScale}
-          onFit={() => setDigitalScale(floorScale(getCurrentViewportScale()))}
-          fitTitle={m["image_export.format.png.digital.scale_from_zoom_tooltip"]()}
+        <SelectRow
+          label={m["image_export.format.png.digital.quality"]()}
+          value={String(digital.scale)}
+          options={QUALITY_OPTIONS}
+          onChange={(value) => setDigitalScale(Number(value) as DigitalQuality)}
+          info={() => setQualityInfoOpen(true)}
         />
 
         <div style={styles.paramsBlock}>
@@ -113,6 +117,13 @@ export function DigitalExportSettingsPanel() {
           </Stack>
         </div>
       </Stack>
+      {qualityInfoOpen && (
+        <AlertModal
+          title={m["image_export.format.png.digital.quality"]()}
+          message={m["image_export.format.png.digital.quality_info"]()}
+          onClose={() => setQualityInfoOpen(false)}
+        />
+      )}
     </div>
   );
 }

@@ -89,19 +89,19 @@ export function computeDigitalExportFit(
   }
 
   if (canvasMode === "fixed_size") {
+    // The frame is fixedWidth × fixedHeight at quality x1; the quality only multiplies the raster, so the frame,
+    // its content and their placement (and the overflow) are the same at every quality.
     const raw = contentWorldBounds(cfg, nodes, margin, basis);
-    const contentWidth = raw.width * scale;
-    const contentHeight = raw.height * scale;
-    const { x: contentX, y: contentY } = placeInBox(contentWidth, contentHeight, fixedWidth, fixedHeight, 0, 0, "center");
+    const { x: contentX, y: contentY } = placeInBox(raw.width, raw.height, fixedWidth, fixedHeight, 0, 0, "center");
     return {
-      width: fixedWidth,
-      height: fixedHeight,
-      x: contentX - raw.minX * scale,
-      y: contentY - raw.minY * scale,
+      width: fixedWidth * scale,
+      height: fixedHeight * scale,
+      x: (contentX - raw.minX) * scale,
+      y: (contentY - raw.minY) * scale,
       scale,
-      overflow: contentWidth > fixedWidth || contentHeight > fixedHeight,
-      worldX: raw.minX - contentX / scale,
-      worldY: raw.minY - contentY / scale,
+      overflow: raw.width > fixedWidth || raw.height > fixedHeight,
+      worldX: raw.minX - contentX,
+      worldY: raw.minY - contentY,
     };
   }
 

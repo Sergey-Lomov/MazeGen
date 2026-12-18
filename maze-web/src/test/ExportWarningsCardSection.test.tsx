@@ -41,7 +41,7 @@ describe("ExportWarningsCardSection", () => {
     setBaseState({
       pngExportSettings: {
         ...DEFAULT_PNG_EXPORT_SETTINGS,
-        digital: { scale: 100, canvasMode: "fixed_size", marginValue: 0, fixedWidth: 10, fixedHeight: 10 },
+        digital: { scale: 8, canvasMode: "fixed_size", marginValue: 0, fixedWidth: 10, fixedHeight: 10 },
       },
     });
     renderExpanded();
@@ -54,7 +54,7 @@ describe("ExportWarningsCardSection", () => {
     setBaseState({
       pngExportSettings: {
         ...DEFAULT_PNG_EXPORT_SETTINGS,
-        digital: { scale: 0.1, canvasMode: "fixed_size", marginValue: 0, fixedWidth: 5000, fixedHeight: 5000 },
+        digital: { scale: 1, canvasMode: "fixed_size", marginValue: 0, fixedWidth: 5000, fixedHeight: 5000 },
       },
     });
     renderExpanded();

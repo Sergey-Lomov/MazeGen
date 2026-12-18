@@ -30,7 +30,7 @@ describe("parseAndValidate — imageExport (GitHub issue #295)", () => {
   it("round-trips pngExportSettings", () => {
     const settings = {
       outputMode: "print" as const,
-      digital: { ...DEFAULT_PNG_EXPORT_SETTINGS.digital, scale: 4, canvasMode: "fixed_size" as const, fixedWidth: 800, fixedHeight: 600 },
+      digital: { ...DEFAULT_PNG_EXPORT_SETTINGS.digital, scale: 4 as const, canvasMode: "fixed_size" as const, fixedWidth: 800, fixedHeight: 600 },
       print: { ...DEFAULT_PNG_EXPORT_SETTINGS.print, paperSize: "a3" as const, orientation: "landscape" as const, anchor: "top_left" as const },
       cuts: { lines: { "floor-1": { 0: { mode: "manual" as const, offset: 0.25 }, 1: { mode: "auto" as const, offset: 0 } } } },
     };
@@ -50,6 +50,15 @@ describe("parseAndValidate — imageExport (GitHub issue #295)", () => {
     };
     const reparsed = parseAndValidate(raw);
     expect(reparsed.imageExport.pngExportSettings).toEqual(DEFAULT_PNG_EXPORT_SETTINGS);
+  });
+
+  it("snaps a digital quality outside x1/x2/x4/x8 to the default", () => {
+    const raw = toJson(makeState());
+    raw.imageExport.pngExportSettings.digital.scale = 2.35;
+
+    const reparsed = parseAndValidate(raw);
+
+    expect(reparsed.imageExport.pngExportSettings.digital.scale).toBe(DEFAULT_PNG_EXPORT_SETTINGS.digital.scale);
   });
 
   it("degrades a completely missing pngExportSettings to defaults", () => {

@@ -50,6 +50,17 @@ describe("CompositionsPanel rows (GitHub issue #1105)", () => {
     expect(useMazeStore.getState().compositions).toHaveLength(3);
   });
 
+  it("keeps the name and shows a hint when a rename is left empty", () => {
+    render(<CompositionsPanel onClose={() => {}} />);
+    const name = useMazeStore.getState().compositions[0].name;
+    fireEvent.click(within(screen.getAllByTestId("composition-item")[0]).getByRole("button", { name: m["composition.rename_composition"]() }));
+    const input = screen.getByRole("textbox") as HTMLInputElement;
+    fireEvent.change(input, { target: { value: "   " } });
+    fireEvent.keyDown(input, { key: "Enter" });
+    expect(useMazeStore.getState().compositions[0].name).toBe(name);
+    expect(screen.getByText(m["composition.empty_name_hint"]())).toBeInTheDocument();
+  });
+
   it("asks before removing, and cannot remove the last composition", () => {
     useMazeStore.getState().addComposition();
     render(<CompositionsPanel onClose={() => {}} />);

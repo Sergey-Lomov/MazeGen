@@ -25,10 +25,22 @@ beforeEach(() => {
 describe("DigitalExportSettingsPanel", () => {
   it("defaults to digital mode with a one-cell margin", () => {
     render(<DigitalExportSettingsPanel />);
-    expect(screen.getByText(m["image_export.format.png.digital.scale"]())).toBeInTheDocument();
+    expect(screen.getByText(m["image_export.format.png.digital.quality"]())).toBeInTheDocument();
     expect(screen.getByText(m["image_export.format.png.digital.margin"]())).toBeInTheDocument();
     expect(useMazeStore.getState().pngExportSettings.digital).toMatchObject({ canvasMode: "margin_cells", marginValue: 1 });
     expect(screen.queryByText(m["image_export.format.png.digital.width"]())).not.toBeInTheDocument();
+  });
+
+  it("offers only the fixed qualities x1/x2/x4/x8, writes the picked one and explains it in an info modal", () => {
+    render(<DigitalExportSettingsPanel />);
+    const select = screen.getByDisplayValue("x4") as HTMLSelectElement;
+    expect(Array.from(select.options).map((o) => o.text)).toEqual(["x1", "x2", "x4", "x8"]);
+
+    fireEvent.change(select, { target: { value: "8" } });
+    expect(useMazeStore.getState().pngExportSettings.digital.scale).toBe(8);
+
+    fireEvent.click(screen.getByRole("button", { name: /info/i }));
+    expect(screen.getByText(m["image_export.format.png.digital.quality_info"]())).toBeInTheDocument();
   });
 
   it("shows margin input only for margin_px/margin_cells canvas modes, and sets default margin value on switch", () => {

@@ -17,9 +17,11 @@ export const createGenerationStagesSlice: StateCreator<MazeStore, [], [], Pick<G
     return { stages: [...state.stages, newStage(nextStageIndex(state.stages))] };
   }),
 
-  renameStage: (stageId, name) => set((state) => ({
-    stages: state.stages.map((s) => s.id === stageId ? { ...s, name } : s),
-  })),
+  renameStage: (stageId, name) => set((state) => {
+    const trimmed = name.trim();
+    if (trimmed === "") return {};
+    return { stages: state.stages.map((s) => s.id === stageId ? { ...s, name: trimmed } : s) };
+  }),
 
   // Removes the stage and every rule it holds (cascading delete) — same "explicit, confirmed
   // destructive action" pattern as `removeRule` (RulesColumn gates this behind a ConfirmModal,
