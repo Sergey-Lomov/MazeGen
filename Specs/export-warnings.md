@@ -125,6 +125,10 @@ network.
 - `marker_extension_hits_corridor` — a corridor-colored extension beneath a start or finish marker
   overlaps a rendered corridor that is not incident to that marker's node. The warning highlights
   only the marker cell.
+- `teleport_marker_overlaps_one_way` (GitHub issue #1154) — square tessellation only: a teleport endpoint sits in a cell that also
+  holds a one-way corridor segment (the segment is incident to the teleport's node), so the marker hides about half of its
+  chevron row. Not emitted when the teleport marker draws nothing (`size` and `borderWidth` both 0). Group `teleportMarkerOverlapsOneWay`;
+  hover highlights the passage as the shared boundary of the one-way warnings (`BOUNDARY_WARNING_IDS`).
 - `teleport_marker_invisible` — an exit-only teleport endpoint has no visible border and its
   floor-colored outline fill leaves no visible marker.
 - `teleport_group_ambiguous` — multiple teleport groups resolve to the same visible appearance

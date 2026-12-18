@@ -2376,6 +2376,8 @@
   "image_export.vector_by_corridors.warning_split_gap_may_shrink_description": "The corridor width plus twice the split gap width exceeds 40 px. The gap on split tiles may be reduced.",
   "image_export.vector_by_corridors.warning_marker_extension_hits_corridor": "Marker extension reaches another corridor",
   "image_export.vector_by_corridors.warning_marker_extension_hits_corridor_description": "The corridor-colored extension beneath a start or finish marker reaches another corridor. Reduce marker size, border, gap or extension padding.",
+  "image_export.vector_by_corridors.warning_teleport_marker_overlaps_one_way": "Teleport marker covers a one-way passage",
+  "image_export.vector_by_corridors.warning_teleport_marker_overlaps_one_way_description": "A teleport marker sits in a cell that also holds a one-way passage and hides about half of its arrows, so the passage may be misread. Move the teleport to another cell or reduce the marker size.",
   "image_export.settings_empty": "No settings for this rendering mode yet",
   "image_export.visual_preset.save": "Save style",
   "image_export.visual_preset.load": "Load style",

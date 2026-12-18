@@ -37,7 +37,7 @@ import {
   computeTeleportMarkerInvisibleWarning, computeTeleportMergedWithoutConnectorsWarning, computeTeleportGroupAmbiguousWarning,
   computeTeleportWaypointOverlapWarning, computeElevatorIndistinguishableWarning,
 } from "./exportTeleportWarnings";
-import { computeMarkerExtensionHitsCorridorWarning } from "./exportCorridorWarnings";
+import { computeMarkerExtensionHitsCorridorWarning, computeTeleportMarkerOverlapsOneWayWarning } from "./exportCorridorWarnings";
 import { markersLookAlikeWarningOf, projectMarkerLooks } from "./exportMarkerLookAlike";
 import type { ExportWarning, ExportWarningId, WarningFloor } from "./exportWarnings";
 import { computeNavigationData, type NavigationData } from "../imageExport/navigationData";
@@ -615,6 +615,11 @@ const corridorsMarkerExtension = group<VectorByCorridorsSettings>("markerExtensi
   return maybe(computeMarkerExtensionHitsCorridorWarning(env.corridorSegments, env.corridorFaceLimit, env.nodeById, env.cfg, env.edges, s, env.start, env.finish));
 });
 
+const corridorsTeleportOverlapsOneWay = group<VectorByCorridorsSettings>("teleportMarkerOverlapsOneWay", ["teleport_marker_overlaps_one_way"], (env, s) => (
+  // A marker with no size and no border draws nothing, so it hides nothing.
+  s.teleportMarker.size + s.teleportMarker.borderWidth <= 0 ? [] : maybe(computeTeleportMarkerOverlapsOneWayWarning(env.corridorSegments, env.teleportEdges, env.cfg))
+));
+
 const corridorsCorridorColors = group<VectorByCorridorsSettings>(
   "corridorContrast", ["corridor_low_contrast_background", "one_way_low_contrast_corridor"],
   (env, s) => collect((out) => {
@@ -701,7 +706,7 @@ const corridorsMarkerIndexStopLine = group<VectorByCorridorsSettings>("markerInd
 export const CORRIDORS_WARNING_GROUPS: readonly WarningGroup<VectorByCorridorsSettings>[] = [
   teleportMarkerInvisible, teleportMergedWithoutConnectors, teleportGroupAmbiguous, teleportWaypointOverlap, markersLookAlike, waypointInvisible, corridorsTeleportConnectors,
   ...contrastGroups,
-  corridorsMarkerExtension, corridorsCorridorColors, corridorsTeleportConnectorContrast, corridorsSplitContrast, corridorsSplitGapMayShrink,
+  corridorsMarkerExtension, corridorsTeleportOverlapsOneWay, corridorsCorridorColors, corridorsTeleportConnectorContrast, corridorsSplitContrast, corridorsSplitGapMayShrink,
   corridorsOneWayOverflow,
   textOverflow, corridorsMarkerIndexStopLine, elevatorIndistinguishable, corridorsNavigation,
 ];

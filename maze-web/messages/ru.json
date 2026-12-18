@@ -2366,6 +2366,8 @@
   "image_export.vector_by_corridors.warning_split_gap_may_shrink_description": "Ширина прохода плюс удвоенная ширина зазора на сплитах превышает 40 пикселей. Зазор на сплит-тайлах может быть уменьшен.",
   "image_export.vector_by_corridors.warning_marker_extension_hits_corridor": "Расширение маркера достигает другого коридора",
   "image_export.vector_by_corridors.warning_marker_extension_hits_corridor_description": "Расширение цвета коридора под маркером старта или финиша достигает другого коридора. Уменьшите размер маркера, рамку, зазор или отступ расширения.",
+  "image_export.vector_by_corridors.warning_teleport_marker_overlaps_one_way": "Маркер телепорта перекрывает односторонний проход",
+  "image_export.vector_by_corridors.warning_teleport_marker_overlaps_one_way_description": "Маркер телепорта находится в клетке с односторонним проходом и скрывает примерно половину его стрелок, поэтому проход можно прочитать неверно. Перенесите телепорт в другую клетку или уменьшите размер маркера.",
   "image_export.settings_empty": "У этого режима рендера пока нет настроек",
   "image_export.visual_preset.save": "Сохранить стиль",
   "image_export.visual_preset.load": "Загрузить стиль",
