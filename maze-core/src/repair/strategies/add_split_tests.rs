@@ -203,6 +203,7 @@ fn maze_line_with_route(len: usize) -> Maze<SquareTessellation> {
     maze.meta = crate::meta::MazeMeta {
         start: Some(nodes[0]),
         finish: Some(*nodes.last().unwrap()),
+        ..crate::meta::MazeMeta::empty()
     };
     maze
 }

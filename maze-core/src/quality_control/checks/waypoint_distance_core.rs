@@ -148,6 +148,7 @@ mod tests {
         maze.meta = MazeMeta {
             start: Some(nodes[0]),
             finish: Some(*nodes.last().unwrap()),
+            ..MazeMeta::empty()
         };
         (maze, nodes)
     }
@@ -207,6 +208,7 @@ mod tests {
         maze.meta = MazeMeta {
             start: Some(start_node),
             finish: None,
+            ..MazeMeta::empty()
         };
 
         let distances = WaypointDistances::new(&maze, Waypoint::Start).unwrap();

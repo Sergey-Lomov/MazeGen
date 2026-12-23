@@ -420,6 +420,7 @@ mod distance_cache_tests {
         let meta_with_node1_as_start = MazeMeta {
             start: Some(nodes[1]),
             finish: Some(nodes[3]),
+            ..MazeMeta::empty()
         };
         let with_node1_as_start =
             maze.analysis

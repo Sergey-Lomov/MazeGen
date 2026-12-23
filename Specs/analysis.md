@@ -54,6 +54,8 @@ This closes [issue #20](https://github.com/Sergey-Lomov/MazeGen/issues/20): prev
 - Repair strategies may read `maze.analysis` the same way; must not write maze data (`meta`, `graph`) via analysis.
 - Across repair iterations within `generation::pipeline::build_maze`, every `nav_graph()`/`scc()`/`route_info()` call sees a topology consistent with the graph's current state — no caller needs to construct a fresh `Maze` to force a rebuild.
 
+- `MazeMeta.conditions` (GitHub issue #1156) is not an input of any cached value: the nav graph, routes and analytics treat every passage as available. See `maze-meta.md`, "Limitations".
+
 ## Future Extension
 
 New derived values (shortest paths, reachability matrices, etc.) follow the same lazy-cache pattern: key the cache on whatever subset of `(graph.version(), start, finish, ...)` the value actually depends on, rather than inventing ad hoc invalidation per value.

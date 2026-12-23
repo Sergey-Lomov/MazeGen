@@ -247,6 +247,11 @@ impl Graph {
         self.version += 1;
     }
 
+    /// Whether `id` is a node of the graph. Ignores the scope mask, like `edge` and the mutators.
+    pub fn contains_node(&self, id: NodeId) -> bool {
+        self.outgoing.contains_key(&id)
+    }
+
     pub(crate) fn add_edge(&mut self, from: NodeId, to: NodeId, kind: EdgeKind) -> EdgeId {
         self.debug_assert_unmasked("add_edge");
         debug_assert!(

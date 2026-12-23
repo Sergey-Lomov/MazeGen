@@ -269,12 +269,12 @@ pub enum PresetConnectionStateDto {
 /// original node. `level` (GitHub issue #340) is the endpoint's 0-based `levels_ordered()` index;
 /// `None` means level 0, backward-compatible with every pre-#340 config. Mirrors
 /// `maze-core::generation::PresetEndpoint`.
-#[derive(Deserialize)]
+#[derive(Serialize, Deserialize, Clone, PartialEq, Eq, Debug)]
 pub struct PresetEndpointDto {
     pub point: [i32; 2],
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub slot: Option<u32>,
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub level: Option<u32>,
 }
 

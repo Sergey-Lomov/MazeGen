@@ -335,6 +335,20 @@ pub fn apply_commands_scoped<T: Tessellation>(
                 }
                 _ => {}
             }
+            // A removed edge or node takes its conditions out of the meta right away (GitHub issue
+            // #1156): nothing keeps a dormant condition that a re-added edge could pick up.
+            if matches!(
+                cmd,
+                MutationCommand::RemoveEdge { .. }
+                    | MutationCommand::RemoveEdgeBetween { .. }
+                    | MutationCommand::RemoveEdgeWithReverse { .. }
+                    | MutationCommand::RemoveTeleportWithReverse { .. }
+                    | MutationCommand::RemoveVerticalPassageWithReverse { .. }
+                    | MutationCommand::RemoveNode { .. }
+                    | MutationCommand::ReplacePointNodes { .. }
+            ) {
+                maze.meta.conditions.prune_dangling(&maze.graph);
+            }
         }
         if ok {
             applied += 1;

@@ -35,6 +35,7 @@ fn pipeline_assigns_start_and_finish() {
         RepairLimits::default(),
         None,
         None,
+        Default::default(),
         None,
         None,
     );
@@ -80,6 +81,7 @@ fn preset_start_is_honored_by_farthest_endpoints_before_repair_runs() {
         RepairLimits::default(),
         Some(preset_start),
         None,
+        Default::default(),
         None,
         None,
     );
@@ -113,6 +115,7 @@ fn pipeline_deterministic() {
             RepairLimits::default(),
             None,
             None,
+            Default::default(),
             None,
             None,
         );
@@ -153,6 +156,7 @@ fn pipeline_warns_when_no_strategy_for_issue() {
         RepairLimits::default(),
         None,
         None,
+        Default::default(),
         None,
         None,
     );
@@ -221,6 +225,7 @@ fn no_strategy_rule_with_always_found_issue_does_not_block_convergence() {
         RepairLimits::default(),
         None,
         None,
+        Default::default(),
         None,
         None,
     );
@@ -281,6 +286,7 @@ fn pipeline_warns_when_strategy_always_fails() {
         RepairLimits::default(),
         None,
         None,
+        Default::default(),
         None,
         None,
     );
@@ -305,6 +311,7 @@ fn pipeline_stops_at_max_iterations_cap() {
         limits,
         None,
         None,
+        Default::default(),
         None,
         None,
     );
@@ -346,6 +353,7 @@ fn pipeline_stops_at_time_budget() {
         limits,
         None,
         None,
+        Default::default(),
         None,
         None,
     );
@@ -441,6 +449,7 @@ fn pipeline_merges_issues_from_duplicate_checks_into_one_strategy_call() {
         RepairLimits::default(),
         None,
         None,
+        Default::default(),
         None,
         None,
     );
@@ -515,6 +524,7 @@ fn pipeline_breaks_short_loop_via_min_loop_length() {
         RepairLimits::default(),
         None,
         None,
+        Default::default(),
         None,
         None,
     );
@@ -628,6 +638,7 @@ fn pipeline_merges_invalid_loop_from_two_independent_checks_and_breaks_both_cycl
         RepairLimits::default(),
         None,
         None,
+        Default::default(),
         None,
         None,
     );
@@ -761,6 +772,7 @@ fn pipeline_does_not_false_stop_when_same_rule_reports_different_content_each_it
         RepairLimits::default(),
         None,
         None,
+        Default::default(),
         None,
         None,
     );

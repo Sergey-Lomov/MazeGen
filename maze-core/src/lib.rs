@@ -1,6 +1,7 @@
 pub mod analysis;
 pub mod clock;
 pub mod comparison;
+pub mod conditions;
 pub mod deadline;
 pub mod diag;
 pub mod dsu;
@@ -18,6 +19,11 @@ pub mod space;
 pub mod validation;
 
 pub use analysis::MazeAnalysis;
+pub use conditions::{
+    CmpOp, Condition, ConditionConfigError, ConditionError, ConditionsEditError, ConditionsSpec,
+    ConditionsVersion, EdgeKey, EffectApply, EffectId, MazeConditions, PlayerState,
+    RemovedByCascade, Variable, VariableId, VisitEffect,
+};
 pub use generation::pipeline::{
     GenerationTiming, MAX_REPAIR_ITERATIONS, RepairLimits, TimingEntry, TimingNode, build_maze,
 };
@@ -109,6 +115,7 @@ impl<T: Tessellation> Maze<T> {
     pub fn remove_node_at(&mut self, node: NodeId) {
         self.graph.remove_node(node);
         self.field.remove_node_at(node);
+        self.meta.conditions.prune_dangling(&self.graph);
     }
 
     /// Runs `f` with the graph seen through the scope whose own nodes are `inner` (GitHub issue

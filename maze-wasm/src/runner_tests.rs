@@ -1319,6 +1319,7 @@ mod preset_locked_end_to_end_tests {
             RepairLimits::default(),
             None,
             None,
+            Default::default(),
             None,
             None,
         );
@@ -1479,6 +1480,7 @@ mod preset_locked_end_to_end_tests {
             RepairLimits::default(),
             None,
             None,
+            Default::default(),
             None,
             None,
         );

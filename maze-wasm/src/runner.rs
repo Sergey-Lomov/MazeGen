@@ -326,6 +326,17 @@ pub fn run_generate<T: Tessellation + 'static>(
         }
     }
 
+    let conditions =
+        maze_runner::runner::stages::resolve_conditions(config, &field, &graph, |dto| {
+            preset_state.resolve_endpoint(&field, codec.from_xy, preset_endpoint_dto_to_core(dto))
+        })
+        .map_err(|e| JsValue::from_str(&e))?;
+    let condition_endpoints = maze_runner::runner::stages::condition_endpoints(
+        &conditions,
+        &preset_state,
+        &field,
+        codec.to_xy,
+    );
     let repair_preset_state = preset_state.for_repair(config.qc_experiment);
     let limits = build_repair_limits(config).map_err(|e| JsValue::from_str(&e))?;
     progress(70);
@@ -338,11 +349,18 @@ pub fn run_generate<T: Tessellation + 'static>(
         limits,
         preset_start,
         preset_finish,
+        conditions,
         qc_log.as_mut(),
         debug_node_ledger.as_mut(),
     );
     progress(90);
     timing.initial_build_ms = initial_build_ms;
+    let conditions_config = maze_runner::runner::stages::conditions_output(
+        &maze.meta.conditions,
+        &maze.graph,
+        &condition_endpoints,
+    )
+    .map_err(|e| JsValue::from_str(&e))?;
 
     // Fresh generation has no removal history yet — a node's position within `nodes_at(point)`
     // already equals its real `i` (GitHub issue #236, `NodeDto.i` doc comment).
@@ -402,6 +420,9 @@ pub fn run_generate<T: Tessellation + 'static>(
     let debug_all_nodes_js = debug_all_nodes
         .serialize(&serde_wasm_bindgen::Serializer::json_compatible())
         .map_err(|e| JsValue::from_str(&e.to_string()))?;
+    let conditions_js = conditions_config
+        .serialize(&serde_wasm_bindgen::Serializer::json_compatible())
+        .map_err(|e| JsValue::from_str(&e.to_string()))?;
 
     let qc_tape = qc_log.map(|log| log.finish().encode());
     let (debug_tape, debug_value_names, sources) = merge_debug_sources(
@@ -418,7 +439,8 @@ pub fn run_generate<T: Tessellation + 'static>(
         debug_value_names,
         sources,
         debug_all_nodes_js,
-    );
+    )
+    .with_conditions(conditions_js);
     progress(100);
     Ok(result)
 }
