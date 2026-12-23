@@ -18,6 +18,8 @@ import { Tooltip } from "../Tooltip";
 import { ui, radius, typography, muted, spacing, indent } from "../../styles/theme";
 import { notAllowedCursor } from "../../styles/cursors";
 import { Switch } from "../Switch";
+import { NumberInput } from "../NumberInput";
+import { MIN_SEED, MAX_SEED } from "../../domain/seedRange";
 import { WarningBubble } from "../WarningBubble";
 import { zoneOverrideConflicts, zoneOverrideConflictParams, overrideProblem, emptyParamTargets, zoneOverrideWarningCount } from "../../domain/zoneOverrides";
 import { ZoneIdChips } from "./ZoneProblemChips";
@@ -64,12 +66,9 @@ export function GenerationFeature({ canGenerate }: Props) {
   const conflictParams = zoneOverrideConflictParams(zoneOverrideConflicts(zoneOverrides, zones, zoneGroups));
   const [historyDialogOpen, setHistoryDialogOpen] = useState(false);
   const [pendingAction, setPendingAction] = useState<"generate" | null>(null);
-  const [seedDraft, setSeedDraft] = useState(String(seed));
   const [generationInProgress, setGenerationInProgress] = useState(false);
   const generationToken = useRef(0);
   const generationInProgressRef = useRef(false);
-
-  useEffect(() => { setSeedDraft(String(seed)); }, [seed]);
 
   useEffect(() => () => { generationToken.current += 1; }, []);
 
@@ -178,17 +177,15 @@ export function GenerationFeature({ canGenerate }: Props) {
         <span style={styles.sectionCaption}>{m["generation.seed_section"]()}</span>
         <div style={{ ...styles.row, paddingLeft: indent.tree, gap: spacing.itemGap }}>
           <span style={styles.algorithmLabel}>{m["generation.seed_value"]()}</span>
-          <input
-            type="number"
+          <NumberInput
             name="generation-seed"
             style={{ ...sharedStyles.input, width: 110, minWidth: 0, opacity: randomSeed ? 0.4 : 1 }}
-            value={seedDraft}
+            value={String(seed)}
+            min={MIN_SEED}
+            max={MAX_SEED}
+            integer
             readOnly={randomSeed}
-            onChange={(e) => {
-              setSeedDraft(e.target.value);
-              const parsed = Number(e.target.value);
-              if (Number.isSafeInteger(parsed)) setSeed(parsed);
-            }}
+            onChange={(text) => setSeed(Number(text))}
           />
           <ToolTooltip title={m["generation.seed_history_prev_tooltip"]()} description={seedBackDescription}>
             <FlatIconButton title={m["generation.seed_history_prev_tooltip"]()} withTooltip={false} disabled={!canSeedBack} onClick={seedHistoryBack}>

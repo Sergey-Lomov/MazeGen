@@ -4,6 +4,7 @@ import { initWasm } from "../../wasm/wasmLoader";
 import type { InitialGenerationConfig } from "../../wasm/types";
 import type { MazeStore, GenerationState, GenerationActions, QcRuleState } from "../storeTypes";
 import { debugStaleOf, buildResetDownstreamState } from "../storeHelpers";
+import { randomSeedValue } from "../../domain/seedRange";
 import { chooseFloorLabelModeOnce } from "../floorLabelModeChoice";
 import { resolveCheckKind, defaultParamsFor, newRule, newStage, rulesFromFile } from "./generationSliceHelpers";
 import { generateWithSeed, generateWithSeedAsync } from "./generateConfigBuilder";
@@ -38,7 +39,7 @@ export const createGenerationSlice: StateCreator<MazeStore, [], [], GenerationSt
   const prepareGenerate = () => {
     const state = get();
     let usedSeed = state.seed;
-    if (state.randomSeed) usedSeed = Math.floor(Math.random() * 1_000_000);
+    if (state.randomSeed) usedSeed = randomSeedValue();
     const reuseSameHistorySeed = state.seedAttachedToHistory
       && state.seedHistory.length > 0
       && state.seedHistory[state.seedHistoryIndex] === usedSeed;

@@ -301,7 +301,6 @@ function NestedStrategyEntryRow({ ruleId, path, slotDesc, node, showWeight, perc
                 min={interval.lo}
                 style={styles.weightInput}
                 value={String(interval.hi)}
-                onChange={() => {}}
                 onBlurCommit={onMaxSizeCommit}
                 externalReason={maxSizeAdjustment}
               />

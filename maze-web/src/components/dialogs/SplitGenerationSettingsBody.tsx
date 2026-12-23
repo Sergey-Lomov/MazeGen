@@ -1,5 +1,6 @@
 import React from "react";
 import { Switch } from "../Switch";
+import { NumberInput } from "../NumberInput";
 import { sharedStyles } from "../../styles/shared";
 import { ui, typography, spacing, dialogSpacing } from "../../styles/theme";
 import { SplitPatternListEditor } from "./SplitPatternListEditor";
@@ -34,17 +35,13 @@ export function SplitGenerationSettingsBody({ value, onChange }: Props) {
       {!value.pattern_mode && (
         <div style={styles.row}>
           <span style={styles.label}>{m["generation.split_max_nodes"]()}</span>
-          <input
-            type="number"
+          <NumberInput
             name="split-max-nodes"
             style={sharedStyles.inputSm}
-            value={value.max_split_nodes}
+            value={String(value.max_split_nodes)}
             min={1}
-            step={1}
-            onChange={(e) => {
-              const v = Math.max(1, Math.trunc(Number(e.target.value)));
-              if (Number.isFinite(v)) onChange({ ...value, max_split_nodes: v });
-            }}
+            integer
+            onChange={(text) => onChange({ ...value, max_split_nodes: Number(text) })}
           />
         </div>
       )}

@@ -3228,7 +3228,6 @@
   "input_hint.restored": "Восстановлено последнее допустимое значение.",
   "input_hint.text_truncated": "Текст сокращён до допустимой длины.",
   "input_hint.character_rejected": "Этот символ недопустим.",
-  "input_hint.range_reverted": "Значение приведено к допустимому диапазону {min}–{max}.",
   "input_hint.raised_above_previous": "Увеличено до {value}, так как верхняя граница предыдущего интервала сдвинулась выше.",
   "generation.error_free_field_too_small": "Свободное поле должно содержать минимум 2 ячейки",
   "generation.retry_registry_load": "Повторить",

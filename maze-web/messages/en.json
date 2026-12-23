@@ -3216,7 +3216,6 @@
   "input_hint.restored": "The last valid value was restored.",
   "input_hint.text_truncated": "Text was shortened to fit this field.",
   "input_hint.character_rejected": "This character is not allowed.",
-  "input_hint.range_reverted": "Value was adjusted to the allowed range {min}–{max}.",
   "input_hint.raised_above_previous": "Raised to {value} because the previous interval's upper bound moved up.",
   "generation.error_free_field_too_small": "Free field requires at least 2 cells",
   "generation.retry_registry_load": "Retry",

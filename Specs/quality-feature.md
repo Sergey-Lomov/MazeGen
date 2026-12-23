@@ -477,10 +477,14 @@ of an `interval` param, and an `add_split_config` param's node-count field (but 
 ```ts
 NumberInput(props: {
   value: string                      // committed value, same string encoding as the rest of the param pipeline
-  onChange: (value: string) => void  // fired on every edit with the value to commit
+  onChange?: (value: string) => void // optional; fired once when the field is left (Enter leaves it) with the normalized value, only if it differs from `value`; never while typing
+  onDraftChange?: (text: string) => void // every keystroke, raw text, for a preview that follows typing without committing
   min?: number
   max?: number
   integer?: boolean                  // block the decimal separator + round on blur
+  allowEmpty?: boolean               // an empty field is a committed "" instead of being restored
+  readOnly?: boolean                 // shows and selects the value, takes no edits
+  externalReason?: ...               // owner-supplied adjustment shown as the field hint (e.g. SizeParam)
   disabled?: boolean
   style?: React.CSSProperties
   onClick?: (e) => void
@@ -496,28 +500,33 @@ Behavior:
   focused.
 - **Last-valid tracking (GitHub issue #452).** The component remembers the most recent value that
   parsed as a finite number (seeded from the initial `value`, updated on every valid keystroke
-  and every valid incoming `value`). While the field holds an empty or otherwise unparseable
-  string (`""`, `"-"`, `"1e"`), `onChange` is still called every keystroke but with that **last
-  valid value**, never the raw unparseable string — so a check's numeric param never briefly
-  commits a value core would parse as its (often large) default, which would fire a false
-  analytics error.
-- **Blur normalization.** On blur: an empty/unparseable field is restored to the last valid value
-  (re-committing it only if the field was still showing something else); a parseable value is
-  clamped to `[min, max]` and, for an `integer` field, rounded — the normalized result is
-  committed and written back into the field.
+  and every valid incoming `value`). Nothing is reported while the user types, so an empty or
+  otherwise unparseable string (`""`, `"-"`, `"1e"`) never reaches the owner: a check's numeric
+  param never briefly commits a value core would parse as its (often large) default, which would
+  fire a false analytics error.
+- **Commit on blur or Enter.** `onChange` fires once, when the field is left (Enter blurs it):
+  an empty/unparseable field is restored to the last valid value; a parseable value is clamped to
+  `[min, max]` and, for an `integer` field, rounded; the normalized result is written back into
+  the field and reported only if it differs from the `value` the owner already has. An
+  `allowEmpty` field commits `""` instead of restoring.
+- **`onDraftChange`.** Called on every keystroke with the raw text, for an owner that follows
+  typing without committing it (for example a preview that waits for a pause). Never a
+  substitute for `onChange`.
 - **Decimal-separator guard (GitHub issue #387).** An `integer` field blocks `.`/`,` on both
   keystroke and paste, so a fractional value is never even transiently present.
-- **`onBlurCommit`.** Called on blur with the fully normalized value, for a caller that needs a
-  further cross-field adjustment `NumberInput` can't know about. Used by `ParamFields` for an
-  `interval` param: after each half is normalized on its own, an inverted range (min > max)
-  collapses to a single point at the other endpoint. Deferred to blur (not `onChange`) so both
-  ends can be edited in sequence through a temporarily-inverted state.
+- **`onBlurCommit`.** Called on every blur with the fully normalized value (also when it equals
+  `value`). `onChange` is optional, so an owner that takes the value from `onBlurCommit` alone
+  (the paper and print-size dialogs, the nested strategy's max size) omits it. A pending draft is
+  lost when the field unmounts without a blur.
 
 `ParamFields` no longer carries its own `blockDecimalPoint`/`blockDecimalPaste`/`handleIntegerBlur`
 helpers — that logic lives entirely in `NumberInput` now. The `interval` param's per-half
-`onChange` still assembles the `"lo,hi"` string, and its `onBlurCommit` handlers still own the
-min/max inversion clamp (the only interval-specific piece), but the emptied-half fallback is now
-`NumberInput`'s last-valid restore rather than a fall-back to the param's `min`/`max` bound.
+`onChange` assembles the `"lo,hi"` string and owns the min/max inversion clamp (the only
+interval-specific piece): a min raised above the max, or a max lowered below the min, collapses
+the range to a single point at the other endpoint. Because `onChange` fires only on blur, both
+ends can still be edited in sequence through a temporarily-inverted state. The emptied-half
+fallback is `NumberInput`'s last-valid restore rather than a fall-back to the param's `min`/`max`
+bound.
 
 ## Conditional entity visibility (GitHub issue #349)
 

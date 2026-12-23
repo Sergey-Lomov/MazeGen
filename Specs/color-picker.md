@@ -23,7 +23,7 @@ land (more color models, practicality checks, presets).
 | `OklchModelEditor.tsx` (`components/OklchModelEditor.tsx`) | The OKLCH editing model (#502): a 2D chroma/lightness area (X = C, Y = L inverted) with a draggable crosshair, painted per-pixel from a small `<canvas>` bitmap (every cell its gamut-clamped sRGB color, area not marked; repainted on hue change), a vertical hue strip with a draggable marker, three `GradientSlider`s (L 0-100%, C 0-`OKLCH_MAX_CHROMA`, H 0-360°) with per-channel gradient tracks + paired numeric inputs (C shown to 4 decimals). The C track hatches/dims the region past the sRGB gamut for the current L and H; a centered badge below the sliders is always mounted and swaps between "Converts to sRGB precisely" and "Converts to sRGB imprecisely" (no show/hide reflow) depending on whether the current OKLCH is inside the gamut. OKLCH is held in local state as the source of truth (re-seeded from `color` only on an outside change via `useChannelInputs`); the committed value is always the gamut-clamped sRGB color, so reopening reconstructs OKLCH from the stored RGB and channels may shift slightly after a clamp. Drag plumbing and area geometry are shared with `HslModelEditor` via `usePickerDrag` / `pickerAreaStyles`. |
 | `usePickerDrag.ts` (`components/usePickerDrag.ts`) | Shared pointer-drag plumbing for the `HslModelEditor` / `OklchModelEditor` 2D area + vertical hue strip. `usePickerDrag(onMove)` returns a `ref` to attach and an `onPointerDown` handler that captures the pointer, reports the initial position, and tracks the drag on `window` so it continues outside the element and ends on pointer-up anywhere. `onMove` receives the clamped 0-1 `{ x, y }` fraction along each axis; the editor maps that to its own channel ranges. Keyboard nudging stays per-editor (step sizes differ per model). |
 | `pickerAreaStyles.ts` (`components/pickerAreaStyles.ts`) | Shared geometry (`pickerAreaStyles`, `PICKER_AREA_HEIGHT`) for the two 2D-area editors: the `pickers` row, the `area` box, the `crosshair` disc, the `hueStrip`, the `hueMarker`. Each editor spreads it into its own `styles` and supplies the area / track backgrounds inline (`OklchModelEditor` also adds `overflow: hidden` on `area` to clip its canvas). |
-| `useChannelInputs.ts` (`components/useChannelInputs.ts`) | Shared hook behind every model editor's numeric inputs: per-channel text buffers (`buffers` / `setBuffer` / `clearBuffer`) so an emptied / in-progress field isn't forced back to a number, plus `markSelfEdit(color)` + an optional `onExternalChange(color)` — a `color` prop change the editor didn't cause clears the buffers and runs `onExternalChange` (e.g. HSL re-seeds its derived state). `parseChannelInput(raw, max)` returns the structured `{ raw, value, reason }` normalization result; empty/non-numeric drafts have `value: null`, while range clamps carry their boundary reason. `ColorChannelInput` shows that reason as a field hint on blur (GitHub issue #770). |
+| `useChannelInputs.ts` (`components/useChannelInputs.ts`) | Shared hook behind every model editor: `markSelfEdit(color)` + an optional `onExternalChange(color)` — a `color` prop change the editor didn't cause runs `onExternalChange` (e.g. HSL re-seeds its derived state). The number inputs themselves are `NumberInput`, which shows the range-clamp hint on blur (GitHub issue #770). |
 | `GradientSlider.tsx` (`components/GradientSlider.tsx`) | Reusable `<input type="range">` with a gradient track (`trackBackground`) and a disc thumb whose centre fill is `thumbColor`. Geometry lives in `.gradient-slider` (`global.css`): 8px track / 4px radius; 18px thumb = 10px coloured centre + 2px white ring + 2px panel-colored (`#1b1b1b`) outer edge (a `box-shadow`, since an element has only one `border`). No hover / focus / drag styling — the thumb looks identical in every state; only `:disabled` dims the whole control. `thumbColor` is passed to CSS as the `--thumb-color` custom property. Used for the RGB channel sliders; reusable for any gradient-along-an-axis control. |
 
 `ColorSwatch` / `ColorRow` do **not** know whether `onChange` writes a plain store value or a
@@ -128,11 +128,10 @@ any slider, number input, or the shared hex field updates the working color and 
 other control. Values written through a number input are clamped to 0-255; `rgbToColor` clamps and
 rounds again on pack.
 
-Each number input keeps a local text buffer so an emptied field isn't immediately forced back to a
-number while the user is retyping. The buffer is dropped when the field blurs, and when the color
-changes from outside this editor (the hex field, or another channel) — the shared `useChannelInputs`
-hook tells the editor's own commits (`markSelfEdit`) apart from outside changes so an in-progress
-value isn't wiped. Applying commits the working color exactly as in #499.
+Each number input is a `NumberInput`: typing recolors nothing, the value is committed (clamped, rounded) once the field is
+left, and an emptied field goes back to the shown value. The shared `useChannelInputs` hook tells the editor's own commits
+(`markSelfEdit`) apart from changes of the color from outside this editor (the hex field, or another channel). Applying
+commits the working color exactly as in #499.
 
 Other models each add their own button and editor in their own #498 sub-issue.
 
@@ -140,7 +139,7 @@ Other models each add their own button and editor in their own #498 sub-issue.
 
 A color can carry an opacity (0 to 1), optional per call site: `ColorSwatch`, `ColorRow` and `ColorPickerPanel` take an `alpha` prop, and only a call site that passes it gets the row. Today those are the composition elements' colors (`Specs/composition.md`, "Color opacity"); every renderer parameter's picker is unchanged and has no opacity.
 
-With `alpha` set the panel shows `AlphaEditor` under the model editor: a `GradientSlider` (0 to 100, the track a ramp of the working color from transparent to opaque over a checkerboard) and a percent input (`ColorChannelInput`, same buffering as the channel inputs). Every swatch of a translucent color (the swatch, the preview, recent colors, tools, project colors) is drawn by `colorWithAlphaBackground`: split along the diagonal, the top-left half the color without opacity, the bottom-right half the color as it looks, over a checkerboard; an opaque color is plain. Its tooltip adds the opacity in percent (`colorWithAlphaLabel`). The opacity is independent of the color model and of the hex field, which stays `#RRGGBB`.
+With `alpha` set the panel shows `AlphaEditor` under the model editor: a `GradientSlider` (0 to 100, the track a ramp of the working color from transparent to opaque over a checkerboard) and a percent input (`NumberInput`, committed on blur like the channel inputs). Every swatch of a translucent color (the swatch, the preview, recent colors, tools, project colors) is drawn by `colorWithAlphaBackground`: split along the diagonal, the top-left half the color without opacity, the bottom-right half the color as it looks, over a checkerboard; an opaque color is plain. Its tooltip adds the opacity in percent (`colorWithAlphaLabel`). The opacity is independent of the color model and of the hex field, which stays `#RRGGBB`.
 
 Callbacks: with `alpha`, `onApply` and `onPreview` get the opacity as a second argument and `ColorSwatch.onChange` follows; Cancel previews the opening color and opacity again. Without `alpha` they are called with the color alone, as before. The project-colors list (opaque colors) and the eyedropper set the color only and keep the working opacity; a recent color or a tool swatch sets its own opacity too (see below); project color warnings ignore it.
 
@@ -163,8 +162,7 @@ Selected via its own toggle button next to **RGB**. `HslModelEditor` renders, to
   is achromatic; the S track (0-100) sweeps grey → fully saturated; the L track (0-100) is a
   three-stop black → working color → white.
 - **Three numeric inputs** — H 0-360, S 0-100, L 0-100, paired with the sliders. Same
-  `useChannelInputs` text-buffer behavior as the RGB inputs (emptied field not forced back mid-edit;
-  buffer dropped on blur and on an outside color change). Values are clamped to range; a typed
+  `NumberInput` behavior as the RGB inputs (committed on blur, an emptied field restored). Values are clamped to range; a typed
   range clamp gets a field-anchored hint on blur. Slider and gamut clamps do not show hints.
 
 HSL is held in `HslModelEditor`'s own state as the source of truth — packing to RGB and reading it

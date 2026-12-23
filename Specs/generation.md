@@ -272,6 +272,8 @@ When a placement rule prevents a chance-driven roll, the vertex-based debug tape
 
 ## Seed-history navigation
 
+The seed field is a `NumberInput`: an integer from `MIN_SEED` to `MAX_SEED` (0 to 999,999, `domain/seedRange.ts`), committed once when the field is left, clamped with a hint; it is read-only while "Random" is on. The random seed is drawn from the same range (`randomSeedValue`). A seed outside the range in an old project or history entry still loads and generates as stored; it is clamped (and the clamped seed stored) when the field is left, even without typing, because leaving the field normalizes its value.
+
 The seed field's previous/next history buttons use the shared tool-tooltip layout: the primary line identifies the action (for example, "Previous seed") and a tertiary second line identifies the destination seed (for example, "Seed: 42"). At a history boundary, each disabled button instead gives a tertiary explanation that there is no earlier or later seed. This makes the current position clear without opening the Seed History dialog (GitHub issue #780).
 
 ## Generation progress feedback

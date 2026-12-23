@@ -132,7 +132,7 @@ export function PaperLayoutDialog({ config, extended = false, onApply, onClose }
               value={cellSize}
               min={minEnteredMm}
               style={styles.input}
-              onChange={(text) => { cellSizeDraft.current = text; }}
+              onDraftChange={(text) => { cellSizeDraft.current = text; }}
               onBlurCommit={commitCellSize}
             />
             <span style={typography.caption}>mm</span>

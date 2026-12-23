@@ -234,7 +234,7 @@ export function FieldPrintSizingDialog({ config, hasMultipleFloors, onApply, onC
               value={cellSizeText}
               min={minEnteredMm}
               style={styles.input}
-              onChange={(text) => {
+              onDraftChange={(text) => {
                 cellSizeDraft.current = text;
                 clearTimeout(cellSizeIdleTimer.current);
                 // A value that is still being typed (unreadable, under the minimum) waits for the field to be left.

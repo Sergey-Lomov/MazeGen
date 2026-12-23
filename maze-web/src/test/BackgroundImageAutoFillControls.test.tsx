@@ -84,6 +84,7 @@ describe("BackgroundImageAutoFillControls", () => {
     expect(input).toHaveAttribute("min", "0");
     expect(input).toHaveAttribute("max", "100");
     fireEvent.change(input, { target: { value: "3" } });
+    fireEvent.blur(input);
 
     await waitFor(() => expect(autoFillStub.buildPreview).toHaveBeenLastCalledWith(
       expect.anything(), expect.anything(), expect.anything(), expect.anything(), 0.03,

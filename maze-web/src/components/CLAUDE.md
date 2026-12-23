@@ -17,8 +17,8 @@ All take `resetButton`, `disabled`, `info` where it makes sense.
 | Label + color | `ColorRow` (non-project color: `UnregisteredColorRow`) |
 | Row with a parameter-link status icon | `features/LinkedRows.tsx` (`LinkedSelectRow`, `LinkedSliderRow`, `LinkedToggleRow`, ...), never the plain row plus a hand-made icon |
 | Generation/check/strategy params | `features/ParamFields` |
-| Number input committed on blur, out-of-range reverts (field size) | `features/SizeParam` (not a copy of `NumberInput`, which commits per edit and clamps) |
-| Number / text / search input | `NumberInput`, `TextInput`, `SearchInput` (not a raw `<input>`) |
+| Number input | `NumberInput` (not a raw `<input type="number">`): commits once on blur/Enter, clamps, never per keystroke; `onDraftChange` only for a preview that follows typing; labeled field size: `features/SizeParam` |
+| Text / search input | `TextInput`, `SearchInput` (not a raw `<input>`) |
 | Label with an info action | `LabelWithInfo` |
 | Why an input was rejected or corrected | `FieldHint` + `inputNormalization.ts` |
 
@@ -69,7 +69,7 @@ All take `resetButton`, `disabled`, `info` where it makes sense.
 - `useThrottledChange`, `useSettledValue`: expensive consumers of a dragged slider.
 - `useDelayedIndicator`: progress indicator without blinking.
 - `dialogs/valueSlot.tsx`: placeholder for a value that is not calculated yet.
-- `usePickerDrag`, `useChannelInputs`: color picker internals only.
+- `usePickerDrag`, `useChannelInputs`: color picker internals only (its number fields are plain `NumberInput`).
 
 ## Keeping this file true
 

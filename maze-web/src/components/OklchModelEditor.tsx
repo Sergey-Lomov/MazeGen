@@ -14,8 +14,7 @@ import {
 } from "./colorFormat";
 import { GradientSlider } from "./GradientSlider";
 import { useChannelInputs } from "./useChannelInputs";
-import { ColorChannelInput } from "./ColorChannelInput";
-import type { NormalizerResult } from "./inputNormalization";
+import { NumberInput } from "./NumberInput";
 import { usePickerDrag } from "./usePickerDrag";
 import { pickerAreaStyles } from "./pickerAreaStyles";
 import * as m from "~/paraglide/messages";
@@ -113,7 +112,7 @@ export function OklchModelEditor({ color, onChange }: Props) {
     oklchRef.current = seeded;
     setOklch(seeded);
   }, []);
-  const { buffers, markSelfEdit, setBuffer, clearBuffer } = useChannelInputs<Channel>(color, reseed);
+  const { markSelfEdit } = useChannelInputs(color, reseed);
 
   const commit = useCallback(
     (next: Partial<Oklch>) => {
@@ -131,11 +130,6 @@ export function OklchModelEditor({ color, onChange }: Props) {
     commit({ [ch]: value });
   }
 
-  function handleInput(ch: Channel, result: NormalizerResult<number | null>) {
-    setBuffer(ch, result.raw);
-    if (result.value !== null) commitChannel(ch, result.value);
-  }
-
   // --- 2D area (chroma X, lightness Y — Y inverted so lighter is at the top) ---
   const canvasRef = useRef<HTMLCanvasElement>(null);
 
@@ -146,11 +140,9 @@ export function OklchModelEditor({ color, onChange }: Props) {
   const { ref: areaRef, onPointerDown: onAreaPointerDown } = usePickerDrag(
     useCallback(
       ({ x, y }) => {
-        clearBuffer("c");
-        clearBuffer("l");
         commit({ c: x * OKLCH_MAX_CHROMA, l: (1 - y) * 100 });
       },
-      [commit, clearBuffer],
+      [commit],
     ),
   );
 
@@ -178,10 +170,9 @@ export function OklchModelEditor({ color, onChange }: Props) {
   const { ref: hueRef, onPointerDown: onHuePointerDown } = usePickerDrag(
     useCallback(
       ({ y }) => {
-        clearBuffer("h");
         commit({ h: y * 360 });
       },
-      [commit, clearBuffer],
+      [commit],
     ),
   );
 
@@ -276,17 +267,16 @@ export function OklchModelEditor({ color, onChange }: Props) {
             style={styles.slider}
             trackBackground={trackBackgrounds[key]}
             thumbColor={hex}
-            onChange={(v) => { clearBuffer(key); commitChannel(key, v); }}
+            onChange={(v) => commitChannel(key, v)}
           />
-          <ColorChannelInput
+          <NumberInput
             name={`oklch-${key}`}
+            min={0}
             max={max}
-            step={step}
-            value={buffers[key] ?? oklch[key].toFixed(decimals)}
+            value={oklch[key].toFixed(decimals)}
             ariaLabel={`${label()} value`}
             style={styles.number}
-            onInput={(result) => handleInput(key, result)}
-            onBlur={() => clearBuffer(key)}
+            onChange={(text) => commitChannel(key, Number(text))}
           />
         </div>
       ))}

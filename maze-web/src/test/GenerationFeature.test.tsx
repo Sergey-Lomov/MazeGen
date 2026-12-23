@@ -3,6 +3,7 @@ import { render, screen, fireEvent, act } from "@testing-library/react";
 import { GenerationFeature } from "../components/features/GenerationFeature";
 import { useMazeStore } from "../store/mazeStore";
 import * as m from "~/paraglide/messages";
+import { MAX_SEED } from "../domain/seedRange";
 import { getTooltipAnchor, getTooltipControl } from "./tooltipTestUtils";
 
 describe("GenerationFeature debug mode toggle", () => {
@@ -263,5 +264,28 @@ describe("GenerationFeature: zone override warnings (GitHub issue #1034)", () =>
     fireEvent.click(screen.getByText(m["common.warnings"]({ count: "1" })));
     expect(screen.getByText(m["generation.zone_override_no_zones_warning"]())).toBeInTheDocument();
     expect(screen.queryByTestId("zone-problem-chip")).not.toBeInTheDocument();
+  });
+});
+
+describe("GenerationFeature — seed field", () => {
+  const seedInput = () => document.querySelector('input[name="generation-seed"]') as HTMLInputElement;
+
+  it("sets the seed once the field is left, clamped to the range random seeds are drawn from", () => {
+    useMazeStore.setState({ seed: 42, randomSeed: false });
+    render(<GenerationFeature canGenerate={true} />);
+    const input = seedInput();
+    fireEvent.focus(input);
+    fireEvent.change(input, { target: { value: "7" } });
+    expect(useMazeStore.getState().seed).toBe(42);
+    fireEvent.change(input, { target: { value: "5000000" } });
+    fireEvent.blur(input);
+    expect(useMazeStore.getState().seed).toBe(MAX_SEED);
+  });
+
+  it("is read-only while the seed is random", () => {
+    useMazeStore.setState({ seed: 42, randomSeed: true });
+    render(<GenerationFeature canGenerate={true} />);
+    expect(seedInput().readOnly).toBe(true);
+    expect(seedInput().value).toBe("42");
   });
 });

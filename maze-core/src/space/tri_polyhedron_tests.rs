@@ -25,11 +25,7 @@ fn variants(nets: u32) -> Vec<(u32, u32)> {
 }
 
 fn params(side: u32, net: u32, mode: u32) -> Vec<(&'static str, u32)> {
-    vec![
-        ("side", side),
-        ("net", net),
-        ("mode", mode),
-    ]
+    vec![("side", side), ("net", net), ("mode", mode)]
 }
 
 fn cells_of(key: &str, side: u32, net: u32, mode: u32) -> Vec<TriPoint> {
@@ -289,36 +285,16 @@ fn shape_presets_define_no_folds() {
 fn polyhedra_reject_oversized_and_unknown_parameters() {
     let tessellation = TriTessellation;
     for (key, _, _, nets) in POLYHEDRA {
-        assert!(
-            tessellation
-                .build_preset(key, &params(0, 0, 0))
-                .is_err()
-        );
-        assert!(
-            tessellation
-                .build_preset(key, &params(201, 0, 0))
-                .is_err()
-        );
+        assert!(tessellation.build_preset(key, &params(0, 0, 0)).is_err());
+        assert!(tessellation.build_preset(key, &params(201, 0, 0)).is_err());
         assert!(
             tessellation
                 .build_preset_folds(key, &params(201, 0, 0))
                 .is_err()
         );
-        assert!(
-            tessellation
-                .build_preset(key, &params(200, 0, 0))
-                .is_ok()
-        );
-        assert!(
-            tessellation
-                .build_preset(key, &params(2, 0, 2))
-                .is_err()
-        );
-        assert!(
-            tessellation
-                .build_preset(key, &params(2, nets, 0))
-                .is_err()
-        );
+        assert!(tessellation.build_preset(key, &params(200, 0, 0)).is_ok());
+        assert!(tessellation.build_preset(key, &params(2, 0, 2)).is_err());
+        assert!(tessellation.build_preset(key, &params(2, nets, 0)).is_err());
         assert!(tessellation.build_preset(key, &[("side", 2)]).is_err());
         assert_eq!(tessellation.preset_param_max(key, "side"), Some(200));
         assert_eq!(tessellation.preset_param_max(key, "mode"), Some(1));

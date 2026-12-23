@@ -47,6 +47,7 @@ describe("SliderRow", () => {
     expect(input).toHaveAttribute("min", "0");
     expect(input).toHaveStyle({ height: "22px" });
     fireEvent.change(input, { target: { value: "72.5" } });
+    fireEvent.blur(input);
     expect(onChange).toHaveBeenLastCalledWith(72.5);
   });
 
@@ -71,6 +72,7 @@ describe("SliderRow", () => {
     expect(input).toHaveAttribute("min", "0");
     expect(input).toHaveAttribute("max", "100");
     fireEvent.change(input, { target: { value: "150" } });
+    fireEvent.blur(input);
     expect(onChange).toHaveBeenLastCalledWith(1);
   });
 

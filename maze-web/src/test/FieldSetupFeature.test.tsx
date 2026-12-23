@@ -125,14 +125,16 @@ describe("FieldSetupFeature — floors panel field copy", () => {
     expect(useMazeStore.getState().floorFields.floor_2.fieldConfig).toEqual(fieldOf("square", { shape: "rect", cols: 7, rows: 9 }));
   });
 
-  it("explains an out-of-range field size on blur, even when it restores the stored value", () => {
+  it("clamps an out-of-range field size on blur, commits it once and explains it", () => {
     render(<FieldSetupFeature />);
     const width = screen.getByRole("spinbutton", { name: m["field.width"]() });
     fireEvent.change(width, { target: { value: "999" } });
+    expect((useMazeStore.getState().floorFields[TEST_FLOOR_ID].fieldConfig!.shape as { cols: number }).cols).toBe(10);
     fireEvent.blur(width);
-    expect(width).toHaveValue(10);
+    expect(width).toHaveValue("200");
+    expect((useMazeStore.getState().floorFields[TEST_FLOOR_ID].fieldConfig!.shape as { cols: number }).cols).toBe(200);
     expect(screen.getByTestId("field-hint")).toHaveTextContent(
-      m["input_hint.range_reverted"]({ min: "1", max: "200" }),
+      m["input_hint.clamped_max"]({ min: "1", max: "200" }),
     );
   });
 

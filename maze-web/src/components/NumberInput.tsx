@@ -5,11 +5,14 @@ import { inputHintReason, isParseableNumber, normalizeNumberCommit, type InputNo
 interface Props {
   /** Current committed value as a string (the same encoding the rest of the param pipeline uses). */
   value: string;
-  /** Fired on every edit with the value to commit. While the field is transiently empty this is
-   * still called, but with the last valid value rather than the empty string (GitHub issue #452) —
-   * so a check's numeric param never briefly commits "" and gets bounced to its (often large)
-   * default, which would fire a false analytics error. */
-  onChange: (value: string) => void;
+  /** Fired once when the field is left (Enter leaves it) with the normalized value (restored to the last valid one when
+   * emptied, rounded, clamped), and only if that differs from `value`. Nothing is reported while the user is typing: a
+   * consumer never sees an intermediate "1" of "15", and a half-typed or empty field never commits (GitHub issue #452).
+   * Omit it when the owner takes the value from `onBlurCommit` instead. */
+  onChange?: (value: string) => void;
+  /** Fired on every keystroke with the raw text, for an owner that follows typing without committing it (a preview that
+   * waits for a pause); never a substitute for `onChange`. */
+  onDraftChange?: (text: string) => void;
   min?: number;
   max?: number;
   /** Integer field — keeps decimal-separator drafts visible but uncommitted, and rounds + clamps
@@ -19,6 +22,8 @@ interface Props {
    * one — for optional numbers such as an unbounded limit. */
   allowEmpty?: boolean;
   disabled?: boolean;
+  /** Shows the value and lets it be selected and copied, but not edited. */
+  readOnly?: boolean;
   name?: string;
   id?: string;
   ariaLabel?: string;
@@ -46,7 +51,7 @@ interface Props {
 // last valid value. Integer fields additionally reject decimal separators and round+clamp on
 // blur; float fields only clamp. Rejected drafts stay visible like TextInput drafts and are never
 // committed, so the field hint explains why the typed character was not accepted.
-export function NumberInput({ value, onChange, min, max, integer, allowEmpty, disabled, name = "number-input", id, ariaLabel, autoFocus, style, onClick, onBlurCommit, externalReason, externalError }: Props) {
+export function NumberInput({ value, onChange, onDraftChange, min, max, integer, allowEmpty, disabled, readOnly, name = "number-input", id, ariaLabel, autoFocus, style, onClick, onBlurCommit, externalReason, externalError }: Props) {
   const hint = useFieldHint();
   const inputRef = useRef<HTMLInputElement | null>(null);
   const errorShownRef = useRef(false);
@@ -63,6 +68,14 @@ export function NumberInput({ value, onChange, min, max, integer, allowEmpty, di
     // Only mirror an incoming prop change into the field when the user isn't editing it.
     if (!focusedRef.current) setDraft(value);
   }, [value]);
+
+  // After a blur the owner has had its say: show what it holds even when `value` did not change (it may have adjusted the
+  // committed number, e.g. an interval collapsing to a point, or ignored it).
+  const [blurTick, setBlurTick] = useState(0);
+  useEffect(() => {
+    if (blurTick > 0 && !focusedRef.current) setDraft(value);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- re-sync after each blur only
+  }, [blurTick]);
 
   useEffect(() => {
     if (externalReason) hint.show(inputHintReason(externalReason));
@@ -85,13 +98,16 @@ export function NumberInput({ value, onChange, min, max, integer, allowEmpty, di
     // eslint-disable-next-line react-hooks/exhaustive-deps -- react to each new error object only
   }, [externalError]);
 
+  // The value the owner already has; a commit that leaves it unchanged is not reported.
+  const sameAsValue = (next: string) => next === value || (isParseableNumber(next) && isParseableNumber(value) && Number(next) === Number(value));
+
   function handleChange(e: React.ChangeEvent<HTMLInputElement>) {
     const raw = e.target.value;
     setDraft(raw);
+    onDraftChange?.(raw);
     if (allowEmpty && raw.trim() === "") {
       lastValidRef.current = "";
       hint.dismiss();
-      onChange("");
       return;
     }
     const separatorRejected = Boolean(integer && /[.,]/.test(raw));
@@ -106,33 +122,31 @@ export function NumberInput({ value, onChange, min, max, integer, allowEmpty, di
           : null,
     };
     if (!isParseableNumber(result.raw) || separatorRejected) {
-      // Empty, or a transient non-number the field allows mid-edit ("-", "1e", "."): keep
-      // showing it, but commit the last valid value so downstream never sees an unparseable
-      // string that would bounce to the param's (often large) default and fire a false
-      // analytics error (GitHub issue #452).
-      onChange(result.value);
+      // Empty, or a transient non-number the field allows mid-edit ("-", "1e", "."): keep showing it; blur restores the
+      // last valid value, so downstream never sees an unparseable string (GitHub issue #452).
       if (result.reason) hint.show(inputHintReason(result.reason));
       return;
     }
     hint.dismiss();
     lastValidRef.current = result.value;
-    onChange(result.value);
   }
 
   function handleBlur() {
     focusedRef.current = false;
     if (allowEmpty && draft.trim() === "") {
       setDraft("");
-      onChange("");
+      if (value !== "") onChange?.("");
       onBlurCommit?.("");
+      setBlurTick((n) => n + 1);
       return;
     }
     const result = normalizeNumberCommit(draft, lastValidRef.current, { min, max, integer });
     if (result.value !== draft) setDraft(result.value);
     lastValidRef.current = result.value;
-    onChange(result.value);
+    if (!sameAsValue(result.value)) onChange?.(result.value);
     onBlurCommit?.(result.value);
     if (result.reason) hint.show(inputHintReason(result.reason));
+    setBlurTick((n) => n + 1);
   }
 
   function handleKeyDown(e: React.KeyboardEvent<HTMLInputElement>) {
@@ -176,6 +190,7 @@ export function NumberInput({ value, onChange, min, max, integer, allowEmpty, di
         max={max}
         step={integer ? 1 : 0.1}
         disabled={disabled}
+        readOnly={readOnly}
         aria-describedby={hint.describedBy}
         onFocus={() => { focusedRef.current = true; }}
         onChange={handleChange}

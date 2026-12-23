@@ -531,7 +531,9 @@ describe("BackgroundImageToggle", () => {
     expect(screen.getByText("Fit underlay to page")).toBeInTheDocument();
     expect(screen.queryByText("Cell size")).not.toBeInTheDocument();
     fireEvent.click(getTooltipControl("Landscape"));
-    fireEvent.change(document.querySelector('input[name="background-print-margin-horizontal"]')!, { target: { value: "7" } });
+    const marginInput = document.querySelector('input[name="background-print-margin-horizontal"]')!;
+    fireEvent.change(marginInput, { target: { value: "7" } });
+    fireEvent.blur(marginInput);
     fireEvent.click(screen.getByRole("button", { name: "Confirm" }));
     expect(useMazeStore.getState().showPaperLayout).toBe(false);
     expect(useMazeStore.getState().pngExportSettings.print).toMatchObject({ orientation: "landscape", marginHMm: 7, marginVMm: 5 });

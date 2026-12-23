@@ -1,11 +1,10 @@
-import { useState } from "react";
 import type React from "react";
 import { sharedStyles } from "../styles/shared";
 import { typography, spacing } from "../styles/theme";
 import { colorToHex } from "./colorFormat";
 import { CHECKERBOARD_BACKGROUND } from "./alphaSwatch";
 import { GradientSlider } from "./GradientSlider";
-import { ColorChannelInput } from "./ColorChannelInput";
+import { NumberInput } from "./NumberInput";
 import * as m from "~/paraglide/messages";
 
 interface Props {
@@ -20,8 +19,6 @@ interface Props {
  *  carries an alpha (`ColorPickerPanel`'s `alpha`). */
 export function AlphaEditor({ color, alpha, onChange }: Props) {
   const percent = Math.round(alpha * 100);
-  // What is being typed, kept only while the opacity is still the one it produced: a change from elsewhere (a recent color, a tool) drops it.
-  const [buffer, setBuffer] = useState<{ raw: string; at: number } | null>(null);
   const label = m["color_picker.channel.alpha"]();
   return (
     <div style={styles.row} data-testid="color-picker-alpha">
@@ -34,20 +31,17 @@ export function AlphaEditor({ color, alpha, onChange }: Props) {
         style={styles.slider}
         trackBackground={`linear-gradient(to right, ${colorToHex(color)}00, ${colorToHex(color)}), ${CHECKERBOARD_BACKGROUND}`}
         thumbColor={colorToHex(color)}
-        onChange={(v) => { setBuffer(null); onChange(v / 100); }}
+        onChange={(v) => onChange(v / 100)}
       />
-      <ColorChannelInput
+      <NumberInput
         name="alpha"
+        min={0}
         max={100}
-        step={1}
-        value={buffer && buffer.at === percent ? buffer.raw : String(percent)}
+        integer
+        value={String(percent)}
         ariaLabel={`${label} value`}
         style={styles.number}
-        onInput={(result) => {
-          setBuffer({ raw: result.raw, at: result.value !== null ? Math.round(result.value) : percent });
-          if (result.value !== null) onChange(result.value / 100);
-        }}
-        onBlur={() => setBuffer(null)}
+        onChange={(text) => onChange(Number(text) / 100)}
       />
     </div>
   );

@@ -168,7 +168,9 @@ describe("ColorSwatch", () => {
     render(<ColorSwatch color={0x000000} onChange={onChange} />);
     openPicker();
     fireEvent.change(screen.getByLabelText("R value"), { target: { value: "255" } });
+    fireEvent.blur(screen.getByLabelText("R value"));
     fireEvent.change(screen.getByLabelText("G value"), { target: { value: "128" } });
+    fireEvent.blur(screen.getByLabelText("G value"));
     const callsBeforeApply = onChange.mock.calls.length;
     fireEvent.click(screen.getByText(applyLabel()));
     expect(onChange.mock.calls.length).toBe(callsBeforeApply); // no extra commit
@@ -217,7 +219,9 @@ describe("ColorSwatch", () => {
     render(<ColorSwatch color={0x000000} onChange={() => {}} onPreview={onPreview} />);
     openPicker();
     fireEvent.change(screen.getByLabelText("R value"), { target: { value: "255" } });
+    fireEvent.blur(screen.getByLabelText("R value"));
     fireEvent.change(screen.getByLabelText("G value"), { target: { value: "128" } });
+    fireEvent.blur(screen.getByLabelText("G value"));
     expect(onPreview).toHaveBeenNthCalledWith(1, 0xff0000);
     expect(onPreview).toHaveBeenNthCalledWith(2, 0xff8000);
   });
@@ -256,7 +260,9 @@ describe("ColorSwatch", () => {
     render(<ColorSwatch color={0x123456} onChange={() => {}} onPreview={onPreview} />);
     openPicker();
     fireEvent.change(screen.getByLabelText("R value"), { target: { value: "10" } });
+    fireEvent.blur(screen.getByLabelText("R value"));
     fireEvent.change(screen.getByLabelText("G value"), { target: { value: "200" } });
+    fireEvent.blur(screen.getByLabelText("G value"));
     fireEvent.change(screen.getByLabelText(hexLabel()), { target: { value: "#abcdef" } });
     fireEvent.click(screen.getByText(cancelLabel()));
     expect(onPreview).toHaveBeenLastCalledWith(0x123456);
@@ -322,6 +328,7 @@ describe("ColorSwatch", () => {
     render(<ColorSwatch color={0x000000} onChange={onChange} onPreview={() => {}} />);
     openPicker();
     fireEvent.change(screen.getByLabelText("R value"), { target: { value: "255" } });
+    fireEvent.blur(screen.getByLabelText("R value"));
     expect(screen.getByTestId("color-picker-preview").style.background).toContain("rgb(255, 0, 0)");
     expect((screen.getByLabelText(hexLabel()) as HTMLInputElement).value).toBe("#ff0000");
     expect(onChange).not.toHaveBeenCalled();
@@ -364,8 +371,10 @@ describe("ColorSwatch", () => {
     render(<ColorSwatch color={0x000000} onChange={onChange} onPreview={() => {}} />);
     openPicker();
     fireEvent.change(screen.getByLabelText("R value"), { target: { value: "999" } });
+    fireEvent.blur(screen.getByLabelText("R value"));
     expect((screen.getByLabelText(hexLabel()) as HTMLInputElement).value).toBe("#ff0000");
     fireEvent.change(screen.getByLabelText("G value"), { target: { value: "-5" } });
+    fireEvent.blur(screen.getByLabelText("G value"));
     expect((screen.getByLabelText(hexLabel()) as HTMLInputElement).value).toBe("#ff0000");
   });
 
@@ -421,6 +430,7 @@ describe("ColorSwatch", () => {
     openPicker();
     selectHsl();
     fireEvent.change(screen.getByLabelText("H value"), { target: { value: "120" } });
+    fireEvent.blur(screen.getByLabelText("H value"));
     expect((screen.getByLabelText(hexLabel()) as HTMLInputElement).value).toBe("#00ff00");
     expect(screen.getByTestId("color-picker-preview").style.background).toContain("rgb(0, 255, 0)");
     expect(onChange).not.toHaveBeenCalled();
@@ -463,8 +473,10 @@ describe("ColorSwatch", () => {
     openPicker();
     selectHsl();
     fireEvent.change(screen.getByLabelText("S value"), { target: { value: "999" } });
+    fireEvent.blur(screen.getByLabelText("S value"));
     expect((screen.getByLabelText(hexLabel()) as HTMLInputElement).value).toBe("#ff0000");
     fireEvent.change(screen.getByLabelText("L value"), { target: { value: "-5" } });
+    fireEvent.blur(screen.getByLabelText("L value"));
     expect((screen.getByLabelText(hexLabel()) as HTMLInputElement).value).toBe("#000000");
   });
 
@@ -594,6 +606,7 @@ describe("ColorSwatch", () => {
     openPicker();
     selectOklch();
     fireEvent.change(screen.getByLabelText("L value"), { target: { value: "0" } });
+    fireEvent.blur(screen.getByLabelText("L value"));
     expect((screen.getByLabelText(hexLabel()) as HTMLInputElement).value).toBe("#000000");
     expect(onChange).not.toHaveBeenCalled();
     fireEvent.click(screen.getByText(applyLabel()));
@@ -646,8 +659,10 @@ describe("ColorSwatch", () => {
     openPicker();
     selectOklch();
     fireEvent.change(screen.getByLabelText("L value"), { target: { value: "999" } });
+    fireEvent.blur(screen.getByLabelText("L value"));
     expect((screen.getByLabelText(hexLabel()) as HTMLInputElement).value).toBe("#ffffff");
     fireEvent.change(screen.getByLabelText("L value"), { target: { value: "-5" } });
+    fireEvent.blur(screen.getByLabelText("L value"));
     expect((screen.getByLabelText(hexLabel()) as HTMLInputElement).value).toBe("#000000");
   });
 
@@ -670,8 +685,10 @@ describe("ColorSwatch", () => {
     expect(badge.dataset.outOfGamut).toBe("false");
     // Push chroma far past what green at this L can hold in sRGB.
     fireEvent.change(screen.getByLabelText("C value"), { target: { value: "0.4" } });
+    fireEvent.blur(screen.getByLabelText("C value"));
     expect(screen.getByTestId("color-picker-oklch-gamut-badge").dataset.outOfGamut).toBe("true");
     fireEvent.change(screen.getByLabelText("C value"), { target: { value: "0" } });
+    fireEvent.blur(screen.getByLabelText("C value"));
     expect(screen.getByTestId("color-picker-oklch-gamut-badge").dataset.outOfGamut).toBe("false");
   });
 
@@ -1202,8 +1219,11 @@ describe("ColorSwatch live-preview throttle", () => {
     render(<ColorSwatch color={0x000000} onChange={() => {}} onPreview={onPreview} />);
     fireEvent.click(screen.getByRole("button"));
     fireEvent.change(screen.getByLabelText("R value"), { target: { value: "255" } });
+    fireEvent.blur(screen.getByLabelText("R value"));
     fireEvent.change(screen.getByLabelText("G value"), { target: { value: "128" } });
+    fireEvent.blur(screen.getByLabelText("G value"));
     fireEvent.change(screen.getByLabelText("B value"), { target: { value: "64" } });
+    fireEvent.blur(screen.getByLabelText("B value"));
     expect(onPreview).not.toHaveBeenCalled(); // still pending
     flushFrame();
     expect(onPreview).toHaveBeenCalledTimes(1);
