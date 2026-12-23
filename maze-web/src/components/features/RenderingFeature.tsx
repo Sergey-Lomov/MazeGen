@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type CSSProperties } from "react";
+import { useRef, useState, type CSSProperties } from "react";
 import { useMazeStore } from "../../store/mazeStore";
 import type { RenderModeId } from "../../store/mazeStore";
 import { Settings } from "lucide-react";
@@ -7,16 +7,17 @@ import { FlatIconButton } from "../FlatIconButton";
 import { LoadIconButton } from "../LoadIconButton";
 import { SaveIconButton } from "../SaveIconButton";
 import { Stack } from "../Layout";
-import { SidePanel } from "../SidePanel";
 import { inset, spacing } from "../../styles/theme";
-import { RENDER_MODES, resolveRenderMode } from "./imageExportRegistry";
+import { RENDER_MODES } from "./imageExportRegistry";
 import { RenderingWarningsSection } from "./RenderingWarningsSection";
 import { FileNameModal, timestampedBaseName } from "../FileNameModal";
 import { readJsonFile } from "../jsonFile";
 import { registerNotificationCode } from "../../notifications/notificationRegistry";
 import { notify } from "../../notifications/notificationStore";
 import { downloadVisualPresetFile, saveJsonInPlace, serializeVisualPreset, parseVisualPreset, visualPresetFileAccept, FileKindMismatchError, VISUAL_PRESET_FILE_EXTENSION } from "../../store/projectExport";
-import { TeleportConnectorEditorPanel } from "./TeleportConnectorEditorPanel";
+import { TeleportFocusContext } from "./TeleportConnectorEditorPanel";
+import { PanelHost } from "../PanelHost";
+import { topEntryOfKind } from "../../store/sidePanelSelectors";
 import * as m from "~/paraglide/messages";
 
 const VISUAL_PRESET_LOAD_SOURCE = "visual_preset_load";
@@ -30,39 +31,29 @@ for (const code of Object.values(VISUAL_PRESET_LOAD_CODES)) {
   registerNotificationCode(code, { severity: "error", message: () => m[code]() });
 }
 
+export { RenderModeView } from "./RenderModeView";
+
 /** The Rendering card (GitHub issue #1121): the render modes with their settings panels, the warnings of the active mode's
  *  parameters, and the save/load of the visual style. Its picture is drawn by `RenderingRenderer`, not the Image Export one. */
 export function RenderingFeature({ onFocusTeleportConnector = () => {} }: { onFocusTeleportConnector?: (points: readonly [number, number][]) => void }) {
   const activeRenderMode = useMazeStore((s) => s.activeRenderMode);
   const setActiveRenderMode = useMazeStore((s) => s.setActiveRenderMode);
-  const openRenderModeSettings = useMazeStore((s) => s.openRenderModeSettings);
-  const setOpenRenderModeSettings = useMazeStore((s) => s.setOpenRenderModeSettings);
-  const teleportConnectorEdit = useMazeStore((s) => s.teleportConnectorEdit);
-  const finishTeleportConnectorEdit = useMazeStore((s) => s.finishTeleportConnectorEdit);
+  const replacePanels = useMazeStore((s) => s.replacePanels);
+  const setPanelUi = useMazeStore((s) => s.setPanelUi);
   const loadVisualPreset = useMazeStore((s) => s.loadVisualPreset);
   const presetInputRef = useRef<HTMLInputElement>(null);
   const [styleSaveOpen, setStyleSaveOpen] = useState(false);
-  // The mode whose Settings dialog is open (GitHub issue #1096). The dialog belongs to that mode's panel: when the panel
-  // closes or another mode's opens, the dialog is closed with it.
-  const [settingsDialogMode, setSettingsDialogMode] = useState<RenderModeId | null>(null);
-  useEffect(() => { setSettingsDialogMode((mode) => (mode === openRenderModeSettings ? mode : null)); }, [openRenderModeSettings]);
-
-  // Opening the feature shows the active renderer's settings panel at once, unless a panel is already open.
-  useEffect(() => {
-    const state = useMazeStore.getState();
-    if (state.activeRenderMode !== null && state.openRenderModeSettings === null) state.setOpenRenderModeSettings(state.activeRenderMode);
-  }, []);
-
   function handleClick(mode: RenderModeId) {
     if (mode !== activeRenderMode) setActiveRenderMode(mode);
-    setOpenRenderModeSettings(mode);
+    replacePanels("image-export-render-mode", { mode });
   }
 
   // The Settings button belongs to the active mode: it opens the mode's panel when it is not open, with the dialog over it.
   function handleSettingsClick() {
     if (activeRenderMode === null) return;
-    setSettingsDialogMode(activeRenderMode);
-    setOpenRenderModeSettings(activeRenderMode);
+    replacePanels("image-export-render-mode", { mode: activeRenderMode });
+    const entry = topEntryOfKind(useMazeStore.getState(), "image-export-render-mode");
+    if (entry) setPanelUi(entry.uid, "settingsOpen", true);
   }
 
   function handlePresetFileChange(e: React.ChangeEvent<HTMLInputElement>) {
@@ -88,10 +79,6 @@ export function RenderingFeature({ onFocusTeleportConnector = () => {} }: { onFo
       loadVisualPreset(preset);
     });
   }
-
-  // A stale openRenderModeSettings (e.g. a removed/renamed mode from a loaded project) resolves
-  // to null just like "nothing open" — the panel simply doesn't render for it.
-  const openMode = openRenderModeSettings ? resolveRenderMode(openRenderModeSettings) : null;
 
   return (
     <Stack gap="itemGap">
@@ -141,19 +128,9 @@ export function RenderingFeature({ onFocusTeleportConnector = () => {} }: { onFo
         />
       )}
 
-      {teleportConnectorEdit && <TeleportConnectorEditorPanel onClose={finishTeleportConnectorEdit} onFocusPath={onFocusTeleportConnector} />}
-
-      {openMode && (
-        <SidePanel
-          title={openMode.label()}
-          stackKey="image-export-render-mode"
-          onClose={() => setOpenRenderModeSettings(null)}
-        >
-          {openMode.SettingsPanel ? <openMode.SettingsPanel settingsOpen={settingsDialogMode === openMode.id} onSettingsClose={() => setSettingsDialogMode(null)} /> : (
-            <span>{m["image_export.settings_empty"]()}</span>
-          )}
-        </SidePanel>
-      )}
+      <TeleportFocusContext.Provider value={onFocusTeleportConnector}>
+        <PanelHost feature="rendering" />
+      </TeleportFocusContext.Provider>
     </Stack>
   );
 }

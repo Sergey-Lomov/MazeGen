@@ -36,6 +36,7 @@ const WARNING_MESSAGES: Partial<Record<ExportWarningId, () => string>> = {
   one_way_arrows_overflow_corridor: m["image_export.vector_by_corridors.warning_one_way_arrows_overflow"],
   split_gap_may_shrink: m["image_export.vector_by_corridors.warning_split_gap_may_shrink"],
   marker_extension_hits_corridor: m["image_export.vector_by_corridors.warning_marker_extension_hits_corridor"],
+  teleport_marker_overlaps_one_way: m["image_export.vector_by_corridors.warning_teleport_marker_overlaps_one_way"],
   elevator_indistinguishable: m["image_export.vector_by_walls.warning_elevator_indistinguishable"],
   markers_look_alike: m["image_export.warning.markers_look_alike"],
   start_invisible: m["image_export.warning.start_invisible"],
@@ -129,6 +130,7 @@ const WARNING_DESCRIPTIONS: Partial<Record<ExportWarningId, () => string>> = {
   one_way_arrows_overflow_corridor: m["image_export.vector_by_corridors.warning_one_way_arrows_overflow_description"],
   split_gap_may_shrink: m["image_export.vector_by_corridors.warning_split_gap_may_shrink_description"],
   marker_extension_hits_corridor: m["image_export.vector_by_corridors.warning_marker_extension_hits_corridor_description"],
+  teleport_marker_overlaps_one_way: m["image_export.vector_by_corridors.warning_teleport_marker_overlaps_one_way_description"],
   elevator_indistinguishable: m["image_export.vector_by_walls.warning_elevator_indistinguishable_description"],
   // Needs the alike pairs; `resolveExportWarningDescription` builds it from `markerPairs`.
   markers_look_alike: () => "",

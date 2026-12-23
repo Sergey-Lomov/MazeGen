@@ -1080,7 +1080,6 @@ export function validateImageExport(v: unknown, path: string): ProjectFileImageE
   );
   return {
     activeRenderMode: optRenderModeId(obj, "activeRenderMode"),
-    openRenderModeSettings: optRenderModeId(obj, "openRenderModeSettings"),
     vectorByWallsSettings: validateVectorByWallsSettings(obj?.vectorByWallsSettings, `${path}.vectorByWallsSettings`, vectorByWallsLinks),
     vectorByWallsSectionsExpanded: obj?.vectorByWallsSectionsExpanded != null
       ? assertBoolRecord(obj.vectorByWallsSectionsExpanded, `${path}.vectorByWallsSectionsExpanded`)

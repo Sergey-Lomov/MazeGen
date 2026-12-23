@@ -401,8 +401,12 @@ function coversObstacle(at: readonly [number, number], w: number, h: number, obs
   return obstacles.some((o) => {
     if ("points" in o) {
       const [left, top, right, bottom] = [at[0] - w / 2, at[1] - h / 2, at[0] + w / 2, at[1] + h / 2];
+      const near = { left: left - o.reach, top: top - o.reach, right: right + o.reach, bottom: bottom + o.reach };
       for (let i = 0; i + 3 < o.points.length; i += 2) {
-        if (segmentNearRect(o.points[i], o.points[i + 1], o.points[i + 2], o.points[i + 3], left, top, right, bottom, o.reach)) return true;
+        const ax = o.points[i], ay = o.points[i + 1], bx = o.points[i + 2], by = o.points[i + 3];
+        // A segment whose bounding box misses the rectangle grown by the reach cannot touch it.
+        if (Math.max(ax, bx) < near.left || Math.min(ax, bx) > near.right || Math.max(ay, by) < near.top || Math.min(ay, by) > near.bottom) continue;
+        if (segmentNearRect(ax, ay, bx, by, left, top, right, bottom, o.reach)) return true;
       }
       return false;
     }

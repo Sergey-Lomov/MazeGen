@@ -24,6 +24,7 @@ vi.mock("../wasm/wasmLoader", async (importActual) => ({
 import { generateMaze, computeAnalytics } from "../wasm/mazeService";
 import { initWasm } from "../wasm/wasmLoader";
 import { ruleStrategyToConfig } from "../store/slices/generateConfigBuilder";
+import { hasPanelOfKind } from "../store/sidePanelSelectors";
 
 beforeEach(() => {
   useMazeStore.setState(baseStoreState());
@@ -121,19 +122,21 @@ describe("mazeStore.setGenerationMethod", () => {
   it("closes the vertex settings panel when switching away from custom_vertex_based", () => {
     useMazeStore.setState({
       initialConfig: { method: "custom_vertex_based", depth_first: 0.1, corridor_chance: 0.1, branching: 0.1, directionality: 0.1 },
-      vertexSettingsPanelOpen: true,
+      openCard: "generation",
     });
+    useMazeStore.getState().replacePanels("vertex-based-settings", {});
     useMazeStore.getState().setGenerationMethod("recursive_backtracker");
-    expect(useMazeStore.getState().vertexSettingsPanelOpen).toBe(false);
+    expect(hasPanelOfKind(useMazeStore.getState(), "vertex-based-settings")).toBe(false);
   });
 
-  it("leaves the vertex settings panel open when switching to custom_vertex_based", () => {
+  it("leaves the vertex settings panel open while custom_vertex_based is the method", () => {
     useMazeStore.setState({
-      initialConfig: { method: "recursive_backtracker" },
-      vertexSettingsPanelOpen: true,
+      initialConfig: { method: "custom_vertex_based" },
+      openCard: "generation",
     });
+    useMazeStore.getState().replacePanels("vertex-based-settings", {});
     useMazeStore.getState().setGenerationMethod("custom_vertex_based");
-    expect(useMazeStore.getState().vertexSettingsPanelOpen).toBe(true);
+    expect(hasPanelOfKind(useMazeStore.getState(), "vertex-based-settings")).toBe(true);
   });
 });
 

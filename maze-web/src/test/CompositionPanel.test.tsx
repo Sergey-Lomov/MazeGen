@@ -2,18 +2,18 @@ import { beforeEach, describe, expect, it } from "vitest";
 import { render, screen, within, fireEvent, act } from "@testing-library/react";
 import { useMazeStore } from "../store/mazeStore";
 import { defaultCompositionState, compositionTransientUi } from "../store/slices/compositionSlice";
-import { CompositionPanel } from "../components/features/CompositionPanel";
-import { CompositionEditHost } from "../components/features/CompositionElementEditPanel";
+import { PanelHost } from "../components/PanelHost";
+import { editingCompositionElementId } from "./panelKit";
 import * as m from "~/paraglide/messages";
 
 describe("CompositionPanel (GitHub issue #1099)", () => {
   beforeEach(() => {
-    useMazeStore.setState({ ...defaultCompositionState(), ...compositionTransientUi });
+    useMazeStore.setState({ ...defaultCompositionState(), ...compositionTransientUi, openCard: "compositions", panelStacks: {} });
   });
 
   it("lists elements top-most first as list cells and marks only the selected one as current", () => {
     for (let i = 0; i < 2; i++) useMazeStore.getState().addCompositionElement("text");
-    render(<><CompositionPanel /><CompositionEditHost /></>);
+    render(<PanelHost feature="compositions" />);
     const rows = screen.getAllByTestId("composition-row");
     expect(rows.map((r) => r.getAttribute("data-element-id"))).toEqual(["element_2", "element_1"]);
     expect(within(rows[0]).queryByTestId("list-cell-current")).not.toBeNull();
@@ -25,7 +25,7 @@ describe("CompositionPanel (GitHub issue #1099)", () => {
   it("marks an area whose floor is gone with a warning", () => {
     useMazeStore.getState().addCompositionElement("maze_area", { data: { floorId: "gone", area: null, offset: { x: 0, y: 0 } } });
     useMazeStore.getState().addCompositionElement("text");
-    render(<><CompositionPanel /><CompositionEditHost /></>);
+    render(<PanelHost feature="compositions" />);
     const [textRow, areaRow] = screen.getAllByTestId("composition-row");
     expect(within(areaRow).queryByText(m["composition.area.problem.floor_missing"]())).not.toBeNull();
     expect(within(textRow).queryByText(m["composition.area.problem.floor_missing"]())).toBeNull();
@@ -33,7 +33,7 @@ describe("CompositionPanel (GitHub issue #1099)", () => {
 
   it("opens the edit panel from the edit action: renames and edits the text, color and font of a text", () => {
     useMazeStore.getState().addCompositionElement("text");
-    render(<><CompositionPanel /><CompositionEditHost /></>);
+    render(<PanelHost feature="compositions" />);
     fireEvent.click(screen.getByRole("button", { name: m["composition.edit"]() }));
     expect(screen.getByText(m["composition.edit_title"]())).not.toBeNull();
     fireEvent.change(document.querySelector(`input[name="${m["composition.edit.name"]()}"]`)!, { target: { value: "Caption" } });
@@ -73,7 +73,7 @@ describe("CompositionPanel (GitHub issue #1099)", () => {
   it("applies every edit at once and keeps it however the panel is closed", () => {
     useMazeStore.getState().addCompositionElement("text");
     const element = () => useMazeStore.getState().compositions[0].elements[0];
-    render(<><CompositionPanel /><CompositionEditHost /></>);
+    render(<PanelHost feature="compositions" />);
     fireEvent.click(screen.getByRole("button", { name: m["composition.edit"]() }));
     fireEvent.change(document.querySelector(`input[name="${m["composition.edit.name"]()}"]`)!, { target: { value: "Caption" } });
     fireEvent.change(document.querySelector("textarea[name=composition-element-text]")!, { target: { value: "Changed" } });
@@ -89,7 +89,7 @@ describe("CompositionPanel (GitHub issue #1099)", () => {
     useMazeStore.getState().addCompositionElement("text");
     useMazeStore.getState().addCompositionElement("text");
     const count = () => useMazeStore.getState().compositions[0].elements.length;
-    render(<><CompositionPanel /><CompositionEditHost /></>);
+    render(<PanelHost feature="compositions" />);
     const open = () => fireEvent.click(within(screen.getAllByTestId("composition-row")[0]).getByRole("button", { name: m["composition.edit"]() }));
 
     open();
@@ -108,22 +108,22 @@ describe("CompositionPanel (GitHub issue #1099)", () => {
 
   it("ignores the Delete hotkey while another panel is on top of the edit panel or a button has focus", () => {
     useMazeStore.getState().addCompositionElement("text");
-    render(<><CompositionPanel /><CompositionEditHost /></>);
+    render(<PanelHost feature="compositions" />);
     fireEvent.click(screen.getByRole("button", { name: m["composition.edit"]() }));
     const removeAsked = () => screen.queryByText(m["composition.confirm_remove"]({ name: useMazeStore.getState().compositions[0].elements[0].name })) !== null;
 
-    useMazeStore.setState({ compositionEditOnTop: false });
+    act(() => useMazeStore.getState().pushPanel("compositions", {}));
     fireEvent.keyDown(window, { code: "Delete" });
     expect(removeAsked()).toBe(false);
 
-    useMazeStore.setState({ compositionEditOnTop: true });
+    act(() => useMazeStore.getState().closePanelsOfKind("compositions"));
     fireEvent.keyDown(screen.getByRole("button", { name: m["composition.remove"]() }), { code: "Delete" });
     expect(removeAsked()).toBe(false);
   });
 
   it("closes the edit panel on Escape without dropping the selection", () => {
     useMazeStore.getState().addCompositionElement("text");
-    render(<><CompositionPanel /><CompositionEditHost /></>);
+    render(<PanelHost feature="compositions" />);
     fireEvent.click(screen.getByRole("button", { name: m["composition.edit"]() }));
     fireEvent.keyDown(window, { key: "Escape" });
     expect(screen.queryByText(m["composition.edit_title"]())).toBeNull();
@@ -132,7 +132,7 @@ describe("CompositionPanel (GitHub issue #1099)", () => {
 
   it("offers only the name for a maze area", () => {
     useMazeStore.getState().addCompositionElement("maze_area", { data: { floorId: useMazeStore.getState().floors[0].id, area: null, offset: { x: 0, y: 0 } } });
-    render(<><CompositionPanel /><CompositionEditHost /></>);
+    render(<PanelHost feature="compositions" />);
     fireEvent.click(screen.getByRole("button", { name: m["composition.edit"]() }));
     expect(document.querySelector("textarea")).toBeNull();
     expect(screen.queryByTestId("composition-text-weight")).toBeNull();
@@ -140,7 +140,7 @@ describe("CompositionPanel (GitHub issue #1099)", () => {
 
   it("moves, hides and locks through the row actions, and a locked row cannot be edited, moved or deleted", () => {
     for (let i = 0; i < 2; i++) useMazeStore.getState().addCompositionElement("text");
-    render(<><CompositionPanel /><CompositionEditHost /></>);
+    render(<PanelHost feature="compositions" />);
     const elements = () => useMazeStore.getState().compositions[0].elements;
     const topRow = () => screen.getAllByTestId("composition-row")[0];
     const action = (name: string) => within(topRow()).getByRole("button", { name }) as HTMLButtonElement;
@@ -162,7 +162,7 @@ describe("CompositionPanel (GitHub issue #1099)", () => {
 
   it("deletes only after the confirmation", () => {
     useMazeStore.getState().addCompositionElement("text");
-    render(<><CompositionPanel /><CompositionEditHost /></>);
+    render(<PanelHost feature="compositions" />);
     const elements = () => useMazeStore.getState().compositions[0].elements;
     fireEvent.click(screen.getByRole("button", { name: m["composition.remove"]() }));
     expect(elements()).toHaveLength(1);
@@ -176,21 +176,21 @@ describe("CompositionPanel (GitHub issue #1099)", () => {
 
 describe("closing the composition panel", () => {
   it("keeps the selection, which belongs to the card, and ends the element editing", () => {
-    useMazeStore.setState({ ...defaultCompositionState(), ...compositionTransientUi });
+    useMazeStore.setState({ ...defaultCompositionState(), ...compositionTransientUi, openCard: "compositions", panelStacks: {} });
     useMazeStore.getState().addCompositionElement("text");
-    useMazeStore.setState({ compositionPanelOpen: true });
+    useMazeStore.getState().replacePanels("composition", {});
     expect(useMazeStore.getState().selectedCompositionElementId).not.toBeNull();
     useMazeStore.getState().startCompositionElementEdit("element_1");
-    useMazeStore.getState().setCompositionPanelOpen(false);
+    expect(editingCompositionElementId()).toBe("element_1");
+    useMazeStore.getState().closePanelsOfKind("composition");
     expect(useMazeStore.getState().selectedCompositionElementId).toBe("element_1");
-    expect(useMazeStore.getState().editingCompositionElementId).toBeNull();
-    expect(useMazeStore.getState().compositionPanelOpen).toBe(false);
+    expect(editingCompositionElementId()).toBeNull();
   });
 });
 
 describe("selecting while an element is being edited (GitHub issue #1120)", () => {
   beforeEach(() => {
-    useMazeStore.setState({ ...defaultCompositionState(), ...compositionTransientUi });
+    useMazeStore.setState({ ...defaultCompositionState(), ...compositionTransientUi, openCard: "compositions", panelStacks: {} });
     useMazeStore.getState().addCompositionElement("rectangle");
     useMazeStore.getState().addCompositionElement("rectangle");
   });
@@ -200,10 +200,10 @@ describe("selecting while an element is being edited (GitHub issue #1120)", () =
     store().startCompositionElementEdit("element_1");
     store().selectCompositionElement("element_2");
     expect(store().selectedCompositionElementId).toBe("element_2");
-    expect(store().editingCompositionElementId).toBe("element_2");
+    expect(editingCompositionElementId()).toBe("element_2");
     store().selectCompositionElement(null);
     expect(store().selectedCompositionElementId).toBeNull();
-    expect(store().editingCompositionElementId).toBeNull();
+    expect(editingCompositionElementId()).toBeNull();
   });
 
   it("closes the panel for a locked element but still selects it, and does not open one when none was open", () => {
@@ -212,15 +212,15 @@ describe("selecting while an element is being edited (GitHub issue #1120)", () =
     store().startCompositionElementEdit("element_1");
     store().selectCompositionElement("element_2");
     expect(store().selectedCompositionElementId).toBe("element_2");
-    expect(store().editingCompositionElementId).toBeNull();
+    expect(editingCompositionElementId()).toBeNull();
     store().selectCompositionElement("element_1");
-    expect(store().editingCompositionElementId).toBeNull();
+    expect(editingCompositionElementId()).toBeNull();
   });
 
   it("keeps the edits made on the canvas when the panel moves to another element", () => {
     const store = () => useMazeStore.getState();
     const widthOf = (id: string) => (store().compositions[0].elements.find((e) => e.id === id)!.data as { width: number }).width;
-    render(<CompositionEditHost />);
+    render(<PanelHost feature="compositions" />);
     act(() => store().startCompositionElementEdit("element_1"));
     act(() => store().updateCompositionElementData("element_1", { ...(store().compositions[0].elements[0].data as object), width: 333 }));
     act(() => store().selectCompositionElement("element_2"));

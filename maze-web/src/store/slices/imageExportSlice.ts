@@ -189,19 +189,16 @@ function pruneUnchanged(cur: unknown, patch: object): object {
 export const imageExportTransientUi = {
   floorLabelDrag: null,
   teleportConnectorEdit: null,
+  teleportConnectorDragging: false,
   hoveredTeleportNodeIds: null,
   hoveredTeleportCells: null,
   hoveredExportWarningKey: null,
   navigationSizeDraft: null,
-  openExportModeSettings: null,
-  exportModeSettingsCovered: false,
-  exportTopologyOpen: false,
 } satisfies Partial<ImageExportState>;
 
 const buildImageExportSlice = (set: GuardedSet): ImageExportState & ImageExportActions => ({
   activeRenderMode: "vector_by_walls",
   ...imageExportTransientUi,
-  openRenderModeSettings: null,
   vectorByWallsSectionsExpanded: {},
   showColorWarnings: true,
   linkIconVisibility: "linked",
@@ -290,8 +287,9 @@ const buildImageExportSlice = (set: GuardedSet): ImageExportState & ImageExportA
     };
   }),
   startTeleportConnectorEdit: (renderMode) => set({ teleportConnectorEdit: { renderMode, selected: null, hoveredKey: null }, floorLabelDrag: null }),
-  finishTeleportConnectorEdit: () => set({ teleportConnectorEdit: null }),
+  finishTeleportConnectorEdit: () => set({ teleportConnectorEdit: null, teleportConnectorDragging: false }),
   setTeleportConnectorEditSelection: (selected) => set((s) => s.teleportConnectorEdit ? { teleportConnectorEdit: { ...s.teleportConnectorEdit, selected } } : {}),
+  setTeleportConnectorEditDragging: (dragging) => set((s) => (s.teleportConnectorDragging === dragging ? {} : { teleportConnectorDragging: dragging })),
   setTeleportConnectorEditHoveredKey: (hoveredKey) => set((s) => {
     if (!s.teleportConnectorEdit || s.teleportConnectorEdit.hoveredKey === hoveredKey) return {};
     return { teleportConnectorEdit: { ...s.teleportConnectorEdit, hoveredKey } };
@@ -300,12 +298,6 @@ const buildImageExportSlice = (set: GuardedSet): ImageExportState & ImageExportA
     vectorByWallsSettings: markLinked({ ...s.vectorByWallsSettings, manualTeleportConnectorPaths: paths }),
     vectorByCorridorsSettings: markLinked({ ...s.vectorByCorridorsSettings, manualTeleportConnectorPaths: paths }),
   })),
-  setOpenRenderModeSettings: (mode) => set({ openRenderModeSettings: mode }),
-  setExportTopologyOpen: (open) => set({ exportTopologyOpen: open }),
-  // A newly (re)opened panel is never covered on open — reset here rather than left stale from
-  // whatever the previously open format's covered state happened to be.
-  setOpenExportModeSettings: (mode) => set({ openExportModeSettings: mode, exportModeSettingsCovered: false }),
-  setExportModeSettingsCovered: (covered) => set({ exportModeSettingsCovered: covered }),
   setPngOutputMode: (mode) => set((s) => ({ pngExportSettings: { ...s.pngExportSettings, outputMode: mode } })),
   setDigitalScale: (scale) =>
     set((s) => ({ pngExportSettings: { ...s.pngExportSettings, digital: { ...s.pngExportSettings.digital, scale } } })),

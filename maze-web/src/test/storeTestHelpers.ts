@@ -9,6 +9,7 @@ import { derivedStateToLegacyFields, nextSplitSlotIdCounters } from "../store/sl
 import { buildPostEditBaseline } from "../store/slices/postEditBaselineBuilders";
 import { parsePostEditIdNumber } from "../domain/postEditIdFormat";
 import { fieldOf } from "./fieldConfigFixtures";
+import { sidePanelTransientUi } from "../store/slices/sidePanelSlice";
 
 export { emptyFreePoints };
 
@@ -162,6 +163,7 @@ export const mockGenerateMazeResult = { snapshot: mockSnapshot, debugTape: undef
 
 export function baseStoreState() {
   return {
+    ...sidePanelTransientUi,
     seed: 42,
     randomSeed: false,
     lastUsedSeed: null,

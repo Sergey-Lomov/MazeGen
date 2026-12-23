@@ -273,7 +273,7 @@ also do not receive a highlight perimeter.
 - `cellHover`: cell-tool cursor, style 1.1;
 - `splitPanelTarget`: the cell currently edited by the Preset split nodes panel, using a thin,
   transparent-fill violet external frame (`-getCellHighlightInset()`) above the grid; its external
-  geometry keeps it clear of walls and split geometry. It follows `presetFocusedPoint`
+  geometry keeps it clear of walls and split geometry. It follows `selectPresetFocusedPoint` (the `preset-split-nodes` entry)
   and clears when the panel closes (GitHub issue #606);
 - `hover`: wall/edge cursor, edge or boundary highlight;
 - `linkHover`: panel link bubble, style 1.7;
@@ -299,7 +299,7 @@ rather than staying fixed on the origin cell or being cleared until the drag end
 - `cellHover`: cell-tool cursor, style 1.1;
 - `splitPanelTarget`: the cell currently edited by the Manage split nodes panel, using the same
   thin, transparent-fill violet external frame (`-getCellHighlightInset()`) above the grid; its
-  external geometry keeps it clear of walls and split geometry. It follows `postEditFocusedPoint`
+  external geometry keeps it clear of walls and split geometry. It follows `selectPostEditFocusedPoint` (the `post-edit-split-nodes` entry)
   and clears when the panel closes (GitHub issue #606);
 - `hover`: cursor edge/wall highlight;
 - `linkHover`: same-floor link bubble, style 1.7;

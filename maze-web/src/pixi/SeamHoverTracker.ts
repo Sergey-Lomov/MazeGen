@@ -3,6 +3,7 @@ import { useMazeStore } from "../store/mazeStore";
 import type { MazeState } from "../store/storeTypes";
 import { arrowContains, pairAt, type SeamArrow } from "../domain/selectors/seamArrows";
 import { selectSeamArrowData } from "./seamArrowSync";
+import { selectExportTopologyOpen } from "../store/sidePanelSelectors";
 
 /// The pointer reach around an arrow, relative to its width.
 const HIT_SLACK_SHARE = 0.5;
@@ -43,7 +44,7 @@ export function seamArrowsShown(state: MazeState): boolean {
     case "analytics":
       return true;
     case "image_export":
-      return state.exportTopologyOpen;
+      return selectExportTopologyOpen(state);
     case "generation":
       return state.showMaze && state._generatedNodes.length > 0;
     default:

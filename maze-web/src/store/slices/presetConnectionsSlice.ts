@@ -47,7 +47,6 @@ export const presetConnectionsTransientUi = {
   presetVerticalPassagePending: null,
   presetElevatorPending: null,
   presetActiveSplitNode: {},
-  presetFocusedPoint: null,
   presetHoveredLink: null,
   presetHoveredEntity: null,
   presetHoveredEntityMode: "inset" as const,
@@ -115,7 +114,6 @@ export const createPresetConnectionsSlice: StateCreator<MazeStore, [], [], Prese
       presetMoveRequest: null,
       presetConnectionSettingsPrompt: null,
       presetLockSettingsPrompt: null,
-      ...(tool !== "manage_split_nodes" ? { presetFocusedPoint: null } : {}),
     };
   }),
 
@@ -221,7 +219,6 @@ export const createPresetConnectionsSlice: StateCreator<MazeStore, [], [], Prese
     _nextPresetSplitPointId: 1,
     presetEntityOrder: [],
     presetActiveSplitNode: {},
-    presetFocusedPoint: null,
     presetHoveredLink: null,
     presetHoveredEntity: null,
     presetSplitTargetPrompt: null,

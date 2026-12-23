@@ -8,16 +8,10 @@ const { isTeleportConnectorEditActive, isFloorLabelDragActive } = await import("
 const edit = { renderMode: "vector_by_walls" as const, selected: null, hoveredKey: null };
 
 describe("installExportEditStateSync", () => {
-  it("drops the edit state when another card opens, so returning to export starts with editing off", () => {
+  it("keeps the edit state when another card opens, so returning to rendering resumes editing", () => {
     useMazeStore.setState({ openCard: "rendering", activeRenderMode: "vector_by_walls", teleportConnectorEdit: edit });
     useMazeStore.getState().setOpenCard("post_edit");
-    expect(useMazeStore.getState().teleportConnectorEdit).toBeNull();
-    useMazeStore.getState().setOpenCard("rendering");
-    expect(useMazeStore.getState().teleportConnectorEdit).toBeNull();
-  });
-
-  it("keeps the edit state while the Rendering card stays open", () => {
-    useMazeStore.setState({ openCard: "rendering", activeRenderMode: "vector_by_walls", teleportConnectorEdit: edit });
+    expect(useMazeStore.getState().teleportConnectorEdit).toEqual(edit);
     useMazeStore.getState().setOpenCard("rendering");
     expect(useMazeStore.getState().teleportConnectorEdit).toEqual(edit);
   });
@@ -31,10 +25,11 @@ describe("connector editing belongs to the Rendering card (GitHub issue #1121)",
     expect(isTeleportConnectorEditActive({ ...state, openCard: "compositions" })).toBe(false);
   });
 
-  it("is dropped when the Rendering card closes, even for the export card", () => {
+  it("survives the Rendering card closing, without claiming input on the export card", () => {
     useMazeStore.setState({ openCard: "rendering", activeRenderMode: "vector_by_walls", teleportConnectorEdit: edit });
     useMazeStore.getState().setOpenCard("image_export");
-    expect(useMazeStore.getState().teleportConnectorEdit).toBeNull();
+    expect(useMazeStore.getState().teleportConnectorEdit).toEqual(edit);
+    expect(isTeleportConnectorEditActive(useMazeStore.getState())).toBe(false);
   });
 });
 

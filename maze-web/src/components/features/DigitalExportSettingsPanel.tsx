@@ -3,10 +3,11 @@ import { useMazeStore } from "../../store/mazeStore";
 import { SelectRow } from "../SelectRow";
 import { Stack, Inline } from "../Layout";
 import { sharedStyles } from "../../styles/shared";
-import { typography } from "../../styles/theme";
+import { spacing, typography } from "../../styles/theme";
 import { NumberInput } from "../NumberInput";
-import { usePngExportFit } from "./usePngExportFit";
+import { pngTextureLimitExcess, usePngExportFit } from "./usePngExportFit";
 import { AlertModal } from "../AlertModal";
+import { PngTextureLimitErrorBubble } from "./PngOverflowWarningBubble";
 import { exportSettingsPanelStyles as styles } from "./exportSettingsPanelStyles";
 import { TILE_SIZE } from "../../domain/constants";
 import { DIGITAL_QUALITIES, type DigitalQuality, type PngCanvasMode } from "../../store/storeTypes";
@@ -32,6 +33,7 @@ export function DigitalExportSettingsPanel() {
   const setDigitalMarginValue = useMazeStore((s) => s.setDigitalMarginValue);
   const setDigitalFixedSize = useMazeStore((s) => s.setDigitalFixedSize);
   const { digitalFit } = usePngExportFit();
+  const textureLimit = pngTextureLimitExcess("digital", digitalFit, null);
   const [qualityInfoOpen, setQualityInfoOpen] = useState(false);
 
   function handleCanvasModeChange(mode: PngCanvasMode) {
@@ -112,6 +114,11 @@ export function DigitalExportSettingsPanel() {
                     {m["image_export.format.png.result.cell_size_px"]({ size: (TILE_SIZE * digital.scale).toFixed(1) })}
                   </span>
                 </Stack>
+                {textureLimit && (
+                  <div style={{ marginTop: spacing.sectionGap }}>
+                    <PngTextureLimitErrorBubble excess={textureLimit} />
+                  </div>
+                )}
               </>
             )}
           </Stack>

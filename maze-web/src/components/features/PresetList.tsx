@@ -29,7 +29,6 @@ import { SettingsListCellAction } from "../SettingsListCellAction";
 import { ToolGlyph } from "./ToolGlyph";
 import type { ToolGlyphKey } from "../../pixi/renderers/toolGlyphs";
 import * as m from "~/paraglide/messages";
-import { openAsChild } from "../sidePanelStack";
 
 export const PRESET_LIST_TYPES = [
   "wall", "passage", "undefined", "one_way", "start", "finish", "gen_source",
@@ -367,7 +366,7 @@ function endpointFromKey(key: string): PresetEndpoint | null {
   return { point: [x, y], ...(slotId === undefined ? {} : { slotId }), ...(level === undefined ? {} : { level }) };
 }
 
-export function PresetList({ onClose }: { onClose: () => void }) {
+export function PresetList() {
   const { locale } = useLocale();
   const presetConnections = useMazeStore((s) => s.presetConnections);
   const presetStart = useMazeStore((s) => s.presetStart);
@@ -483,7 +482,7 @@ export function PresetList({ onClose }: { onClose: () => void }) {
   };
 
   return (
-    <SidePanel title={m["preset.list"]()} stackKey="preset-list" onClose={onClose}>
+    <SidePanel title={m["preset.list"]()}>
       <div style={styles.filterSection}>
         <SectionHeader
           label={m["preset.list_filters"]({ active: activeFilterCount, total: visibleFilterDefinitions.length })}
@@ -542,7 +541,7 @@ export function PresetList({ onClose }: { onClose: () => void }) {
                 if (cell.control?.kind !== "split") return;
                 navigateToFloor(cell.control.endpoint.level ?? 0);
                 const { point } = cell.control.endpoint;
-                openAsChild(() => setPresetFocusedPoint(point));
+                setPresetFocusedPoint(point);
               }}
               onDelete={() => removePresetPointEntity(cell.descriptor)}
               onHoverCell={() => {

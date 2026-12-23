@@ -5,6 +5,8 @@ import { resolveFieldConfig } from "../domain/tessellationCells";
 import { baseStoreState, emptyFreePoints, freeFieldEditState, hexPredefinedState, trianglePredefinedState, TEST_FLOOR_ID, baseFloorFieldConfig } from "./storeTestHelpers";
 import { fieldOf } from "./fieldConfigFixtures";
 import { fakeTessellationShapes } from "./tessellationShapesFake";
+import { selectPresetFocusedPoint, selectPostEditFocusedPoint } from "../store/focusedPointSelectors";
+import { panelEntry } from "./panelKit";
 
 vi.mock("../wasm/mazeService", async (importActual) => ({
   getFieldPreset: (await importActual<typeof import("../wasm/mazeService")>()).getFieldPreset,
@@ -610,13 +612,15 @@ describe("mazeStore.setHexOrientation", () => {
   it("closes an open split-node panel (GitHub issue #235 follow-up) — its face indices meant something else under the old orientation", () => {
     useMazeStore.setState(hexPredefinedState({
       floorFieldOverrides: { fieldConfig: fieldOf("hex", { shape: "parallelogram", cols: 8, rows: 6 }, "flat_top") },
-      presetFocusedPoint: [1, 1],
-      postEditFocusedPoint: [2, 2],
+      panelStacks: {
+        preset_connections: [panelEntry("preset-split-nodes", { point: [1, 1] })],
+        post_edit: [panelEntry("post-edit-split-nodes", { point: [2, 2] })],
+      },
     }));
     useMazeStore.getState().setHexOrientation("pointy_top");
     const s = useMazeStore.getState();
-    expect(s.presetFocusedPoint).toBeNull();
-    expect(s.postEditFocusedPoint).toBeNull();
+    expect(selectPresetFocusedPoint(s)).toBeNull();
+    expect(selectPostEditFocusedPoint(s)).toBeNull();
   });
 });
 

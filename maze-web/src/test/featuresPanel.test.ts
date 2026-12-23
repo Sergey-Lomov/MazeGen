@@ -211,6 +211,14 @@ describe("computeImageExportCard", () => {
   });
 });
 
+describe("computeImageExportCard texture limit (GitHub issue #1150)", () => {
+  it("is critical and outranks warnings", () => {
+    const card = computeImageExportCard(true, { label: () => "Vector by walls" }, 2, true);
+    expect(card.status).toBe("critical");
+    expect(card.comment).toBe(m["status.png_texture_limit"]());
+  });
+});
+
 describe("computeImageExportCard warnings", () => {
   it("warns with the walkthrough warning count (GitHub issue #1103)", () => {
     const card = computeImageExportCard(true, { label: () => "Vector by walls" }, 2);

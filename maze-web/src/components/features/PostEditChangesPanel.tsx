@@ -60,7 +60,7 @@ const ROW_ACTION_ICON_SIZE = 16;
  *  entries is out of scope for this ticket. Docks via the shared `SidePanel`, same as "Manage split
  *  nodes" — the two never show at once (`setPostEditChangesOpen`/`setPostEditFocusedPoint` close each
  *  other). */
-export function PostEditChangesPanel({ onClose }: { onClose: () => void }) {
+export function PostEditChangesPanel() {
   // Which entity id bubble is currently hovered (GitHub issue #573) — highlights every OTHER row
   // referencing the same entity id, purely within this panel's own list (never the canvas — that's
   // `postEditHoveredEntity`'s job, still driven by the row/bubble hover handlers below). Local, not
@@ -117,7 +117,7 @@ export function PostEditChangesPanel({ onClose }: { onClose: () => void }) {
   };
 
   return (
-    <SidePanel title={m["post_edit.changes_title"]()} stackKey="post-edit-changes" onClose={onClose}>
+    <SidePanel title={m["post_edit.changes_title"]()}>
       <div style={styles.filterRow}>
         <SearchInput
           name="post-edit-entity-filter"

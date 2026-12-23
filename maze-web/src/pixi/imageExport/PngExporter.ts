@@ -6,6 +6,7 @@ import { createModeRenderer } from "./modeRendererFactory";
 import { computeDigitalExportFit } from "../../domain/imageExport/exportFit";
 import { computePrintExportFit } from "../../domain/imageExport/printFit";
 import { NO_MARGIN } from "./exportContent";
+import { deviceMaxTextureSize, textureLimitExcess } from "../../domain/imageExport/textureLimit";
 import { compositionBounds } from "./compositionBounds";
 import { buildCompositionExportScene } from "./compositionExportScene";
 import type { PngExportSettings } from "../../store/storeTypes";
@@ -64,6 +65,9 @@ export class PngExporter {
         ? toDigitalShapedFit(computePrintExportFit(state.activeFieldConfig, floorNodes, NO_MARGIN, settings.print, basis))
         : computeDigitalExportFit(state.activeFieldConfig, floorNodes, NO_MARGIN, settings.digital, basis);
       if (fit.width <= 0 || fit.height <= 0) return null;
+      // The UI blocks this (GitHub issue #1150); a texture above the device limit would come out empty or cropped.
+      const excess = textureLimitExcess(fit.width, fit.height, deviceMaxTextureSize());
+      if (excess) throw new Error(`Output ${excess.width}x${excess.height} px exceeds the device texture limit of ${excess.limit} px`);
 
       // The screen transform, as `MazeScene.syncLayersToViewport` applies to its live layers, is set on the scene itself.
       sceneRoot.position.set(fit.x, fit.y);

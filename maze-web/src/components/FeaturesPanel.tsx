@@ -20,7 +20,7 @@ import { PostEditFeature } from "./features/PostEditFeature";
 import { AnalyticsFeature } from "./features/AnalyticsFeature";
 import { RenderingFeature } from "./features/RenderingFeature";
 import { useRenderingWarningCount } from "./features/RenderingWarningsSection";
-import { useExportCardWarningCount } from "./features/ExportWarningsCardSection";
+import { useExportBlockedByTextureLimit, useExportCardWarningCount } from "./features/ExportWarningsCardSection";
 import { ImageExportFeature } from "./features/ImageExportFeature";
 import { CompositionsFeature } from "./features/CompositionsFeature";
 import { useCompositionWarnings } from "./features/CompositionWarningsCardSection";
@@ -199,9 +199,10 @@ export function computeRenderingCard(hasNodes: boolean, resolvedRenderMode: { la
 }
 
 /// The export needs a render mode as the rendering does. The warning count is the one of the card's Warnings section.
-export function computeImageExportCard(hasNodes: boolean, resolvedRenderMode: { label: () => string } | null, warningCount = 0): ImageExportCardData {
+export function computeImageExportCard(hasNodes: boolean, resolvedRenderMode: { label: () => string } | null, warningCount = 0, textureLimitExceeded = false): ImageExportCardData {
   if (!hasNodes) return { status: "unavailable", comment: m["status.post_edit_unavailable"]() };
   if (resolvedRenderMode === null) return { status: "warning", comment: m["status.render_mode_not_selected"]() };
+  if (textureLimitExceeded) return { status: "critical", comment: m["status.png_texture_limit"]() };
   if (warningCount > 0) return { status: "warning", comment: m["status.warnings_count"]({ count: warningCount }) };
   return { status: "set", comment: m["status.renderer"]({ mode: resolvedRenderMode.label() }) };
 }
@@ -293,6 +294,7 @@ export function FeaturesPanel({ onRefit, onExportPng, onFocusTeleportConnector }
   const compositionCount = useMazeStore((s) => s.compositions.length);
   const renderingWarningTotal = useRenderingWarningCount();
   const exportCardWarningTotal = useExportCardWarningCount();
+  const exportTextureLimitExceeded = useExportBlockedByTextureLimit();
   const showFullyPresetLockedIssues = useMazeStore((s) => s.showFullyPresetLockedIssues);
   const loadProject = useMazeStore((s) => s.loadProject);
 
@@ -413,7 +415,7 @@ export function FeaturesPanel({ onRefit, onExportPng, onFocusTeleportConnector }
 
   const resolvedRenderMode = activeRenderMode !== null ? resolveRenderMode(activeRenderMode) : null;
   const renderingCard = computeRenderingCard(nodes.length > 0, resolvedRenderMode, renderingWarningTotal);
-  const imageExportCard = computeImageExportCard(nodes.length > 0, resolvedRenderMode, exportCardWarningTotal);
+  const imageExportCard = computeImageExportCard(nodes.length > 0, resolvedRenderMode, exportCardWarningTotal, exportTextureLimitExceeded);
   const compositionsCard = computeCompositionsCard(nodes.length > 0, compositionWarningTotal, autoCompositions, compositionCount);
 
   // No checks beats an unbounded repair loop — both are "warning", but having nothing to check

@@ -3,6 +3,7 @@ import { useMazeStore } from "../store/mazeStore";
 import { presetEndpoint } from "../domain/presetEndpoint";
 import { buildPresetPointEntities } from "../domain/pointEntities";
 import { usePresetStateReset } from "./presetConnectionsSliceKit";
+import { selectPresetFocusedPoint } from "../store/focusedPointSelectors";
 
 vi.mock("../wasm/mazeService", async (importActual) =>
   (await import("./postEditSliceMocks")).mazeServiceMock(await importActual<typeof import("../wasm/mazeService")>()));
@@ -73,11 +74,11 @@ describe("preset move and settings tools (GitHub issue #748)", () => {
   });
 
   it("settings on a split tile opens the split-node panel for that point", () => {
-    useMazeStore.setState({ presetSplitPoints: { "1,1": [0] } });
+    useMazeStore.setState({ openCard: "preset_connections", presetSplitPoints: { "1,1": [0] } });
     useMazeStore.getState().requestPresetEntityPick([1, 1], undefined, "settings");
     const s = useMazeStore.getState();
     expect(s.presetConnectionsTool).toBe("manage_split_nodes");
-    expect(s.presetFocusedPoint).toEqual([1, 1]);
+    expect(selectPresetFocusedPoint(s)).toEqual([1, 1]);
   });
 
   it("setPresetTeleportDirection and setPresetVerticalPassageDirection switch type and direction", () => {

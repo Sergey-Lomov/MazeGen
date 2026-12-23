@@ -27,7 +27,7 @@ vi.mock("../components/BackgroundImageToggle", () => ({
 }));
 
 beforeEach(() => {
-  useMazeStore.setState({ ...baseStoreState(), backgroundAutoFillPreview: null });
+  useMazeStore.setState({ ...baseStoreState(), openCard: "field_setup", backgroundAutoFillPreview: null });
 });
 
 function openFloorsPanel() {

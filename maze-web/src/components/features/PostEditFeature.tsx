@@ -9,8 +9,8 @@ import { ToggleRow } from "../ToggleRow";
 import { BackgroundImageToggle } from "../BackgroundImageToggle";
 import { IssuesBlock } from "../IssuesBlock";
 import { Stack } from "../Layout";
-import { ManageSplitNodesDialog } from "./ManageSplitNodesDialog";
-import { PostEditChangesPanel } from "./PostEditChangesPanel";
+import { PanelHost } from "../PanelHost";
+import { hasPanelOfKind } from "../../store/sidePanelSelectors";
 import { AutoConfirmInfoModal, AutoCompactInfoModal } from "./PostEditModals";
 import { PostEditElevatorFloorDialog } from "../dialogs/PostEditElevatorFloorDialog";
 import { PostEditVerticalDirectionDialog } from "../dialogs/PostEditVerticalDirectionDialog";
@@ -76,8 +76,6 @@ export function PostEditFeature() {
   const resetPostEdit       = useMazeStore((s) => s.resetPostEdit);
   const postEditAnalytics   = useMazeStore((s) => s.postEditAnalytics);
   const postEditRefreshError = useMazeStore((s) => s.postEditRefreshError);
-  const postEditFocusedPoint = useMazeStore((s) => s.postEditFocusedPoint);
-  const setPostEditFocusedPoint = useMazeStore((s) => s.setPostEditFocusedPoint);
   const openCard = useMazeStore((s) => s.openCard);
   const floors = useMazeStore((s) => s.floors);
   const postEditVerticalPassagePending = useMazeStore((s) => s.postEditVerticalPassagePending);
@@ -94,16 +92,8 @@ export function PostEditFeature() {
   const cancelPostEditEntityDelete = useMazeStore((s) => s.cancelPostEditEntityDelete);
   const postEditResetPrompt = useMazeStore((s) => s.postEditResetPrompt);
   const cancelPostEditReset = useMazeStore((s) => s.cancelPostEditReset);
-  const postEditChangesOpen = useMazeStore((s) => s.postEditChangesOpen);
-  const setPostEditChangesOpen = useMazeStore((s) => s.setPostEditChangesOpen);
-
-  // The "Manage split nodes" dialog closes when leaving the post-edit card — it has no meaning
-  // once the user is looking at a different feature (see GitHub issue #221's plan, §6.2).
-  useEffect(() => {
-    if (openCard !== "post_edit" && postEditFocusedPoint !== null) {
-      setPostEditFocusedPoint(null);
-    }
-  }, [openCard, postEditFocusedPoint, setPostEditFocusedPoint]);
+  const postEditChangesOpen = useMazeStore((s) => hasPanelOfKind(s, "post-edit-changes", "post_edit"));
+  const pushPanel = useMazeStore((s) => s.pushPanel);
 
   // A deferred split-target prompt (GitHub issue #474) has no meaning once the user leaves the
   // post-edit card — drop it, same as the "Manage split nodes" panel above.
@@ -137,14 +127,6 @@ export function PostEditFeature() {
       cancelPostEditReset();
     }
   }, [openCard, postEditResetPrompt, cancelPostEditReset]);
-
-  // The "Changes" panel closes when leaving the post-edit card, same as the other post-edit
-  // panels above — it has no meaning once the user is looking at a different feature.
-  useEffect(() => {
-    if (openCard !== "post_edit" && postEditChangesOpen) {
-      setPostEditChangesOpen(false);
-    }
-  }, [openCard, postEditChangesOpen, setPostEditChangesOpen]);
 
   const [confirmReset, setConfirmReset] = useState(false);
   const [autoConfirmInfoOpen, setAutoConfirmInfoOpen] = useState(false);
@@ -216,7 +198,7 @@ export function PostEditFeature() {
             variant={postEditChangesOpen ? "toggle-selected" : "toggle"}
             layoutStyle={{ width: "100%" }}
             onClick={() => {
-              setPostEditChangesOpen(true);
+              pushPanel("post-edit-changes", {});
             }}
           >
             {m["post_edit.changes_tool"]()}
@@ -267,17 +249,7 @@ export function PostEditFeature() {
       {autoConfirmInfoOpen && <AutoConfirmInfoModal onClose={() => setAutoConfirmInfoOpen(false)} />}
       {autoCompactInfoOpen && <AutoCompactInfoModal onClose={() => setAutoCompactInfoOpen(false)} />}
 
-      {postEditChangesOpen && (
-        <PostEditChangesPanel onClose={() => setPostEditChangesOpen(false)} />
-      )}
-
-      {postEditFocusedPoint && (
-        <ManageSplitNodesDialog
-          key={`${postEditFocusedPoint[0]},${postEditFocusedPoint[1]}`}
-          point={postEditFocusedPoint}
-          onClose={() => setPostEditFocusedPoint(null)}
-        />
-      )}
+      <PanelHost feature="post_edit" />
     </Stack>
   );
 }

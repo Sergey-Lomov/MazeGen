@@ -24,6 +24,7 @@ import { buildColorVisibility } from "../../pixi/selectors/projectColorsSelector
 import type { TextFitContextValue } from "./TextFitContext";
 import { useTeleportGroupsAndCollisions } from "./TeleportSettingsSection";
 import { useTextMetricsKey } from "./useTextMetricsKey";
+import { useMazeStoreHeldWhileConnectorDrag } from "./useHeldWhileConnectorDrag";
 
 type FloorEntry = ReturnType<typeof useMazeStore.getState>["floors"][number];
 
@@ -105,8 +106,8 @@ export function useZoneModeWarnings<S extends ExportSettings>(mode: ExportOverri
 /** The mode settings and warning rule of the active render mode, for the cards that follow it (null with no mode). */
 function useActiveModeRules() {
   const mode = useMazeStore((s) => s.activeRenderMode);
-  const walls = useMazeStore((s) => (s.activeRenderMode === "vector_by_walls" ? s.vectorByWallsSettings : null));
-  const corridors = useMazeStore((s) => (s.activeRenderMode === "vector_by_corridors" ? s.vectorByCorridorsSettings : null));
+  const walls = useMazeStoreHeldWhileConnectorDrag((s) => (s.activeRenderMode === "vector_by_walls" ? s.vectorByWallsSettings : null));
+  const corridors = useMazeStoreHeldWhileConnectorDrag((s) => (s.activeRenderMode === "vector_by_corridors" ? s.vectorByCorridorsSettings : null));
   if (mode === "vector_by_walls" && walls) return { mode: "walls" as const, settings: walls as ExportSettings, compute: computeVectorByWallsWarningsAcrossFloors as ComputeWarnings<ExportSettings> };
   if (mode === "vector_by_corridors" && corridors) return { mode: "corridors" as const, settings: corridors as ExportSettings, compute: computeVectorByCorridorsWarningsAcrossFloors as ComputeWarnings<ExportSettings> };
   return null;

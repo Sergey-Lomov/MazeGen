@@ -18,6 +18,8 @@ export interface NavigationRenderData {
  *  shape in a palette color, a symbol marking a framed shape per index in one color. */
 export class NavigationRenderer {
   private readonly bodyLayer: Container;
+  /** The one Graphics of the shape markings, reused and cleared per render: a fresh one per render leaked memory on every redraw. */
+  private readonly shapes = new Graphics();
 
   constructor(bodyContainer: Container) {
     this.bodyLayer = new Container();
@@ -25,7 +27,8 @@ export class NavigationRenderer {
   }
 
   clear(): void {
-    this.bodyLayer.removeChildren().forEach((c) => c.destroy({ children: true }));
+    this.bodyLayer.removeChildren().forEach((c) => { if (c !== this.shapes) c.destroy({ children: true }); });
+    this.shapes.clear();
   }
 
   render(data: NavigationRenderData): void {
@@ -40,7 +43,7 @@ export class NavigationRenderer {
     const rounded = style.cornerStyle === "round";
 
     // Shape markings share one Graphics: ring, border and fill are drawn in order, so each label still covers the ones before it.
-    const shapes = asShape ? new Graphics() : null;
+    const shapes = asShape ? this.shapes : null;
     if (shapes) this.bodyLayer.addChild(shapes);
 
     for (const label of data.labels) {
@@ -65,6 +68,7 @@ export class NavigationRenderer {
 
   destroy(): void {
     this.clear();
+    this.shapes.destroy();
     this.bodyLayer.destroy({ children: true });
   }
 }

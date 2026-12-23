@@ -26,6 +26,7 @@ import { hasAnyGlue } from "../selectors/colorFieldRegistry";
 import { buildSplitHostKeys, shiftMarkerIndexLabels } from "../../domain/selectors/mazeSelectors/markerLayout";
 import { MarkerIndexRenderer, type MarkerIndexRenderData } from "../renderers/MarkerIndexRenderer";
 import { NavigationRenderer, type NavigationRenderData } from "../renderers/NavigationRenderer";
+import { NavigationDeferral } from "../renderers/NavigationDeferral";
 import { computeNavigationData, type NavigationInput } from "./navigationData";
 import type { NavigationSettings, NavigationSizeDraft } from "../../store/storeTypes";
 import { wallsOneWayObstacles, alignmentMarkObstacles } from "./navigationObstacles";
@@ -321,7 +322,9 @@ export class VectorByWallsRenderer {
   getTeleportConnectorPaths(): readonly import("../renderers/teleportConnectorRouting").ConnectorEditPath[] {
     // The base renderer can be in a backdrop-only pass while a cut sheet is displayed. Refreshing
     // its plan here keeps the editor independent of that presentation pass.
-    this.renderAll(this.source());
+    const state = this.source();
+    // Hit tests and the overlay ask for the paths many times per pointer move; the plan is rebuilt only when its inputs changed.
+    if (!this.renderedFrom(state)) this.renderAll(state);
     return this.teleports.renderers.flatMap((renderer) => renderer.getConnectorPaths());
   }
   private readonly mazeContent: Container;
@@ -389,6 +392,7 @@ export class VectorByWallsRenderer {
   private navigationPreview: ((navigation: NavigationSettings) => void) | null = null;
   /** The navigation layer currently shows a previewed value, so the committed one must be drawn again once the preview ends. */
   private navigationPreviewed = false;
+  private readonly navigationDeferral = new NavigationDeferral();
   private readonly rerenderLoadedFont = () => {
     this.marginMemo.clear();
     this.renderedInputs = null;
@@ -508,7 +512,9 @@ export class VectorByWallsRenderer {
         state.zoneGroups !== prev.zoneGroups;
 
       const settingsChanged = state.vectorByWallsSettings !== prev.vectorByWallsSettings;
-      if ((dataChanged || settingsChanged) && modeRendererCardOpen(state.openCard, this.card)) {
+      // The navigation layer skipped by a drag is redrawn once the drag ends (GitHub issue #1149).
+      const navigationReleased = this.navigationDeferral.released(state.teleportConnectorDragging);
+      if ((dataChanged || settingsChanged || navigationReleased) && modeRendererCardOpen(state.openCard, this.card)) {
         this.renderAll(state);
       } else if (this.source === liveState && state.navigationSizeDraft !== prev.navigationSizeDraft && modeRendererCardOpen(state.openCard, this.card)) {
         this.previewNavigation(state.navigationSizeDraft, state.vectorByWallsSettings.navigation);
@@ -958,7 +964,9 @@ export class VectorByWallsRenderer {
       this.navigation.render(data ?? { labels: [], style: navigationSettings, floorColor: global.floorColor });
       return data;
     };
-    const navigationData = drawNavigation(global.navigation);
+    // Labels are not rebuilt while a connector is dragged: they stay in place and are redrawn on release (GitHub issue #1149).
+    const navigationDeferred = this.navigationDeferral.begin(state.teleportConnectorDragging);
+    const navigationData = navigationDeferred ? null : drawNavigation(global.navigation);
 
     // A vertical connection belongs to the cell of its node.
     variants.partition(layout.verticalMarkers, (marker) => cellOfNode(marker.fromNode));
@@ -984,7 +992,7 @@ export class VectorByWallsRenderer {
         ? verticalData.flatMap((vertical, variant) => buildSeamCopySources({ markerIndex: markerIndexData[variant] ?? null, navigation: variant === 0 ? navigation : null, vertical, waypoints: variant === 0 ? waypointData : null }))
         : [],
     );
-    renderSeamCopies(navigationData);
+    if (!navigationDeferred) renderSeamCopies(navigationData);
     this.navigationPreviewed = false;
     this.navigationPreview = (navigationSettings) => renderSeamCopies(drawNavigation(navigationSettings));
 

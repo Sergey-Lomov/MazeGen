@@ -12,7 +12,7 @@ How a teleport pair's connecting line is drawn on the web canvas, for the `"orth
 
 `maze-web/src/pixi/imageExport/TeleportConnectorEditController.ts` — canvas editor of manual paths.
 `maze-web/src/pixi/sceneTypes.ts` — `isTeleportConnectorEditActive` / `isFloorLabelDragActive`, the predicates deciding whether an export edit mode owns canvas input.
-`maze-web/src/store/exportEditStateSync.ts` — `installExportEditStateSync`, drops the connector edit state when the Rendering card closes, and the floor-label drag when the export card closes.
+`maze-web/src/store/exportEditStateSync.ts` — `installExportEditStateSync`, drops the floor-label drag when the export card closes.
 `maze-web/src/store/teleportConnectorPathSync.ts` — `installTeleportConnectorPathSync`, drops stale manual paths.
 
 ## Connector styles
@@ -119,10 +119,10 @@ only while `isTeleportConnectorEditActive` holds: `teleportConnectorEdit` is set
 `rendering` (the card that hosts the renderer's settings and its editor panel; the export card shows only the resulting connectors) and the active render mode is the edited one. The controller router
 (`MazeScene.getController`), the editor's own pointer handler, its hit plane and the
 Escape/Delete keys all use this one predicate, so switching to another feature hands canvas input
-to that feature. `installExportEditStateSync` additionally drops the edit state when the
-open card changes away from `rendering`, so returning to it starts with editing off. The
-floor-label drag follows the same rule (`isFloorLabelDragActive`: export card, the drag's render
-mode and floor; its state is dropped by the same sync).
+to that feature. The edit state is not touched when the card changes: the editor's panel stays in
+the Rendering stack (GitHub issue #1116) and editing resumes when the card is opened again. The
+floor-label drag follows `isFloorLabelDragActive` (export card, the drag's render mode and floor)
+and, having no panel, is dropped by `installExportEditStateSync` when another card opens.
 
 The connector editor explains these interactions in place: left-click a point to select it or a path
 to insert a point; right-click a point to delete it; and hold the platform modifier while moving a
@@ -146,6 +146,23 @@ as in the export settings panel, produced by `computeTeleportConnectorWarningsAc
 `teleportConnectors` warning group (through the shared per-group cache) and `useModeWarnings` feeds it, so the
 list is recomputed from the current settings and updates as paths change. Hovering one
 highlights the offending parts. The warnings cover all connectors of the project.
+While a control point is dragged (`teleportConnectorDragging`, GitHub issue #1149) the
+settings subscribers of the editor panel, the Rendering card (settings panel, warning lists) and the zone
+overrides hold their last settings (`useMazeStoreHeldWhileConnectorDrag`) and catch up once on release:
+each pointer move rewrites the manual paths, and re-rendering those panels and re-checking every connector per move made the drag lag.
+Only the canvas follows the pointer during the drag.
+The flag is set on pointer down and cleared on release, cancel, `finishTeleportConnectorEdit` and controller destroy.
+On the canvas side during the drag:
+
+- Pointer moves are coalesced: only the latest one per animation frame is applied (flushed on release); a cancel drops the pending one.
+- Each applied step writes the paths once and redraws the overlay once; store-change redraws of the overlay are limited to one per frame
+  and skipped when the last drawn state is current.
+- `getTeleportConnectorPaths` rebuilds the render plan only when its inputs changed since the last render. The scene reads the paths
+  from the renderer instance that draws the active card (the Rendering card or the image export), not from a second one.
+- The navigation layer is not rebuilt: its labels stay in place (the dragged connector's own label keeps its old spot) and are
+  redrawn once on release. The first render always draws it.
+- `NavigationRenderer` keeps one shape `Graphics` for color/symbol markings and clears it per render, instead of creating one per
+  render (that leaked heap on every drag step).
 
 ## Bend axes
 

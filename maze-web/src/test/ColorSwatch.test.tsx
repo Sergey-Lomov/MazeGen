@@ -10,6 +10,7 @@ import { DEFAULT_VECTOR_BY_CORRIDORS_SETTINGS } from "../store/slices/imageExpor
 import * as m from "~/paraglide/messages";
 import { fieldOf } from "./fieldConfigFixtures";
 import { getTooltipControl, getTooltipControls } from "./tooltipTestUtils";
+import { renderModePanelStacks } from "./panelKit";
 
 function swatchHex(swatch: HTMLButtonElement): string {
   const anchor = swatch.closest<HTMLElement>("[data-testid='tooltip-anchor']");
@@ -66,32 +67,32 @@ describe("ColorSwatch", () => {
 
   it("shows the collapsible empty export-warnings section only when color warnings are enabled", () => {
     const previous = useMazeStore.getState().showColorWarnings;
-    const previousOpenMode = useMazeStore.getState().openRenderModeSettings;
-    useMazeStore.setState({ showColorWarnings: true, openRenderModeSettings: null });
+    const previousStacks = useMazeStore.getState().panelStacks;
+    useMazeStore.setState({ showColorWarnings: true, panelStacks: renderModePanelStacks(null) });
     render(<ColorSwatch color={0x336699} onChange={() => {}} />);
     openPicker();
     const title = m["image_export.vector_by_walls.section_warnings"]({ count: "0" });
     expect(screen.getByText(title)).toBeInTheDocument();
     fireEvent.click(screen.getByText(title));
     expect(screen.getByText(m["picker.no_export_warnings"]())).toBeInTheDocument();
-    act(() => useMazeStore.setState({ showColorWarnings: previous, openRenderModeSettings: previousOpenMode }));
+    act(() => useMazeStore.setState({ showColorWarnings: previous, panelStacks: previousStacks }));
   });
 
   it("hides the export-warnings section when color warnings are disabled", () => {
     const previous = useMazeStore.getState().showColorWarnings;
-    const previousOpenMode = useMazeStore.getState().openRenderModeSettings;
-    act(() => useMazeStore.setState({ showColorWarnings: false, openRenderModeSettings: null }));
+    const previousStacks = useMazeStore.getState().panelStacks;
+    act(() => useMazeStore.setState({ showColorWarnings: false, panelStacks: renderModePanelStacks(null) }));
     render(<ColorSwatch color={0x336699} onChange={() => {}} />);
     openPicker();
     expect(screen.queryByTestId("color-picker-export-warnings")).toBeNull();
-    act(() => useMazeStore.setState({ showColorWarnings: previous, openRenderModeSettings: previousOpenMode }));
+    act(() => useMazeStore.setState({ showColorWarnings: previous, panelStacks: previousStacks }));
   });
 
   it("shows split-color warnings for the color currently edited in the picker", () => {
     const previous = useMazeStore.getState();
     useMazeStore.setState({
       showColorWarnings: true,
-      openRenderModeSettings: "vector_by_corridors",
+      panelStacks: renderModePanelStacks("vector_by_corridors"),
       activeFieldConfig: fieldOf("square", { shape: "rect", cols: 6, rows: 6 }),
       floors: [{ id: "floor_1", title: "Floor 1" }],
       nodes: [

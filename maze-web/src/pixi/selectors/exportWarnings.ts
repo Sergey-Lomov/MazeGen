@@ -82,6 +82,9 @@ export type ExportWarningId =
   /** "Vector by corridors" only (GitHub issue #802) — a marker's corridor-colored widen patch
    *  reaches a corridor segment that does not belong to the marker's own node. */
   | "marker_extension_hits_corridor"
+  /** "Vector by corridors" only, square tessellation (GitHub issue #1154) — a teleport endpoint sits in a cell that
+   *  also holds a one-way passage; the marker covers about half of its chevron row. */
+  | "teleport_marker_overlaps_one_way"
   /** PNG export canvas-fit warnings (not maze-content geometry) — built locally by
    *  `ExportWarningsCardSection` from `computeDigitalExportFit`/`computePrintExportFit`'s own result,
    *  not through `computeVectorByWallsWarnings`. Carry no `nodes`/`edges` (canvas-level, not
@@ -503,5 +506,5 @@ export function computeVectorByCorridorsWarnings(
 /** Warnings about a one-way passage itself: highlighted by the mode renderer as the passage's shared boundary (not as coordinate targets) (walls) or
  *  its two cells (corridors) rather than as plain cell regions. */
 export const BOUNDARY_WARNING_IDS: ReadonlySet<string> = new Set([
-  "one_way_low_contrast_corridor", "one_way_arrows_overflow_corridor", "teleport_connector_covers_one_way",
+  "one_way_low_contrast_corridor", "one_way_arrows_overflow_corridor", "teleport_connector_covers_one_way", "teleport_marker_overlaps_one_way",
 ]);

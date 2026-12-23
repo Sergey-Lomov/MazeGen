@@ -17,10 +17,11 @@ import { Tooltip } from "./Tooltip";
 import { FlatIconButton } from "./FlatIconButton";
 import { pushRecentColor, subscribe, getSnapshot, getServerSnapshot } from "./recentColorsStore";
 import { useMazeStore } from "../store/mazeStore";
-import { overrideActiveProfileColor, selectActiveProfileColors, type ColorField, type ProjectColorEntry } from "../pixi/selectors/projectColorsSelector";
+import { overrideActiveProfileColor, selectActiveProfileColors, type ColorField, type ProfileColorsState, type ProjectColorEntry } from "../pixi/selectors/projectColorsSelector";
 import { computeActiveModeWarnings } from "../pixi/selectors/activeModeWarnings";
 import { PickerWarningsSection } from "./PickerWarningsSection";
 import type { MazeState } from "../store/storeTypes";
+import { selectOpenRenderModeSettings } from "../store/sidePanelSelectors";
 import * as m from "~/paraglide/messages";
 import type React from "react";
 
@@ -108,7 +109,7 @@ export function ColorPickerPanel({ color, alpha, onApply, onClose, onPreview, on
   // (GitHub issue #503). Selected as its raw inputs and rebuilt via `useMemo` — `selectActiveProfileColors`
   // allocates a fresh array (and fresh entry objects) each call, so subscribing to it directly
   // would loop `useSyncExternalStore`.
-  const openMode = useMazeStore((s: MazeState) => s.openRenderModeSettings);
+  const openMode = useMazeStore(selectOpenRenderModeSettings);
   const wallsSettings = useMazeStore((s: MazeState) => s.vectorByWallsSettings);
   const corridorsSettings = useMazeStore((s: MazeState) => s.vectorByCorridorsSettings);
   const nodes = useMazeStore((s: MazeState) => s.nodes);
@@ -128,7 +129,7 @@ export function ColorPickerPanel({ color, alpha, onApply, onClose, onPreview, on
       edges,
       floors,
       floorTopology,
-    } as MazeState);
+    } as ProfileColorsState);
     // Drop the edited field's own row.
     const isSelf = (key: string) => field !== undefined && key === field.key;
     // A priority color naming a field whose settings section is currently hidden (e.g. one-way
@@ -145,7 +146,7 @@ export function ColorPickerPanel({ color, alpha, onApply, onClose, onPreview, on
 
   const colorWarnings = useMemo(() => {
     if (!showColorWarnings || !field || !openMode) return [];
-    const snapshot = { openRenderModeSettings: openMode, vectorByWallsSettings: wallsSettings, vectorByCorridorsSettings: corridorsSettings, nodes, edges, floors, floorTopology, activeFieldConfig: cfg, start, finish } as MazeState;
+    const snapshot = { openRenderModeSettings: openMode, vectorByWallsSettings: wallsSettings, vectorByCorridorsSettings: corridorsSettings, nodes, edges, floors, floorTopology, activeFieldConfig: cfg, start, finish } as ProfileColorsState;
     const overridden = overrideActiveProfileColor(snapshot, field.key, working);
     if (!overridden || !cfg) return [];
     const warnings = computeActiveModeWarnings(openMode, overridden as MazeState["vectorByWallsSettings"], { nodes, edges, floors, floorTopology, cfg, start, finish });

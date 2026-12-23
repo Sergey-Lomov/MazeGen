@@ -11,6 +11,7 @@ import { hasAnyGlue } from "../selectors/colorFieldRegistry";
 import { buildSplitHostKeys, buildGroupBridgeMarkers, shiftMarkerIndexLabels } from "../../domain/selectors/mazeSelectors/markerLayout";
 import { MarkerIndexRenderer, type MarkerIndexRenderData } from "../renderers/MarkerIndexRenderer";
 import { NavigationRenderer, type NavigationRenderData } from "../renderers/NavigationRenderer";
+import { NavigationDeferral } from "../renderers/NavigationDeferral";
 import { computeNavigationData, corridorLineAnchors, type NavigationInput } from "./navigationData";
 import { corridorsOneWayObstacles, alignmentMarkObstacles } from "./navigationObstacles";
 import { SeamCopyRenderer } from "../renderers/SeamCopyRenderer";
@@ -77,7 +78,9 @@ type SplitOneWayStyle = { color: number; thickness: number; width: number; join:
  * comment. */
 export class VectorByCorridorsRenderer implements ModeRenderer {
   getTeleportConnectorPaths(): readonly import("../renderers/teleportConnectorRouting").ConnectorEditPath[] {
-    this.renderAll(this.source());
+    const state = this.source();
+    // Hit tests and the overlay ask for the paths many times per pointer move; the plan is rebuilt only when its inputs changed.
+    if (!this.renderedFrom(state)) this.renderAll(state);
     return this.teleports.renderers.flatMap((renderer) => renderer.getConnectorPaths());
   }
   private readonly glueTabRenderer: GlueTabRenderer;
@@ -156,6 +159,7 @@ export class VectorByCorridorsRenderer implements ModeRenderer {
   private navigationPreview: ((navigation: NavigationSettings) => void) | null = null;
   /** The navigation layer currently shows a previewed value, so the committed one must be drawn again once the preview ends. */
   private navigationPreviewed = false;
+  private readonly navigationDeferral = new NavigationDeferral();
   private readonly rerenderLoadedFont = () => {
     this.marginMemo.clear();
     this.renderedInputs = null;
@@ -309,7 +313,9 @@ export class VectorByCorridorsRenderer implements ModeRenderer {
         state.exportZoneOverrides !== prev.exportZoneOverrides ||
         state.zones !== prev.zones ||
         state.zoneGroups !== prev.zoneGroups;
-      if ((dataChanged || settingsChanged) && modeRendererCardOpen(state.openCard, this.card)) {
+      // The navigation layer skipped by a drag is redrawn once the drag ends (GitHub issue #1149).
+      const navigationReleased = this.navigationDeferral.released(state.teleportConnectorDragging);
+      if ((dataChanged || settingsChanged || navigationReleased) && modeRendererCardOpen(state.openCard, this.card)) {
         this.renderAll(state);
       } else if (this.source === liveState && state.navigationSizeDraft !== prev.navigationSizeDraft && modeRendererCardOpen(state.openCard, this.card)) {
         this.previewNavigation(state.navigationSizeDraft, state.vectorByCorridorsSettings.navigation);
@@ -769,7 +775,9 @@ export class VectorByCorridorsRenderer implements ModeRenderer {
       this.navigation.render(data ?? { labels: [], style: navigationSettings, floorColor: settings.color });
       return data;
     };
-    const navigationData = drawNavigation(settings.navigation);
+    // Labels are not rebuilt while a connector is dragged: they stay in place and are redrawn on release (GitHub issue #1149).
+    const navigationDeferred = this.navigationDeferral.begin(state.teleportConnectorDragging);
+    const navigationData = navigationDeferred ? null : drawNavigation(settings.navigation);
 
     // A vertical connection belongs to the cell of its node.
     const verticalData = variants.list.map((style, variant) => ({
@@ -786,7 +794,7 @@ export class VectorByCorridorsRenderer implements ModeRenderer {
     // A glued face cuts the plates and badges; what they lose is drawn on the other side (GitHub issue #981).
     const glued = this.updateSeamTrim(state, nodes);
     const renderSeamCopies = (navigation: NavigationRenderData | null): void => this.seamCopies.render(cfg, glued ? verticalData.flatMap((vertical, variant) => buildSeamCopySources({ markerIndex: markerIndexData[variant] ?? null, navigation: variant === 0 ? navigation : null, vertical, waypoints: variant === 0 ? waypointData : null })) : []);
-    renderSeamCopies(navigationData);
+    if (!navigationDeferred) renderSeamCopies(navigationData);
     this.navigationPreviewed = false;
     this.navigationPreview = (navigationSettings) => renderSeamCopies(drawNavigation(navigationSettings));
 

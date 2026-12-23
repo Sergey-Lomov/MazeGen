@@ -600,6 +600,37 @@ describe("computeVectorByCorridorsWarnings", () => {
       expect(warnings.some((item) => item.id === "marker_extension_hits_corridor")).toBe(true);
     });
 
+    it("flags a teleport in a cell with a one-way passage on a square tessellation (GitHub issue #1154)", () => {
+      const nodes = [n(0, 0, 0), n(1, 1, 0), n(2, 0, 5), n(3, 5, 5)];
+      const edges = [e(0, 1), teleport(0, 2), teleport(2, 0)];
+      const warnings = computeVectorByCorridorsWarnings(nodes, edges, squareCfg, baseCorridorsSettings(), null, null);
+      const warning = warnings.find((item) => item.id === "teleport_marker_overlaps_one_way");
+
+      expect(warning?.nodes.slice().sort()).toEqual([0, 1]);
+      expect(warning?.edges).toEqual([[0, 1]]);
+    });
+
+    it("does not flag a teleport away from the one-way passage, or a two-way one", () => {
+      const nodes = [n(0, 0, 0), n(1, 1, 0), n(2, 0, 5), n(3, 1, 5)];
+      const away = computeVectorByCorridorsWarnings(nodes, [e(0, 1), teleport(2, 3), teleport(3, 2)], squareCfg, baseCorridorsSettings(), null, null);
+      const twoWay = computeVectorByCorridorsWarnings(nodes, [e(0, 1), e(1, 0), teleport(0, 2), teleport(2, 0)], squareCfg, baseCorridorsSettings(), null, null);
+
+      expect(away.some((item) => item.id === "teleport_marker_overlaps_one_way")).toBe(false);
+      expect(twoWay.some((item) => item.id === "teleport_marker_overlaps_one_way")).toBe(false);
+    });
+
+    it("does not flag a teleport with a one-way passage off a square tessellation, or with an undrawn teleport marker (GitHub issue #1154)", () => {
+      const nodes = [n(0, 0, 0), n(1, 1, 0), n(2, 0, 5), n(3, 5, 5)];
+      const edges = [e(0, 1), teleport(0, 2), teleport(2, 0)];
+      const hexCfg = fieldOf("hex", { shape: "custom", points: [[0, 0], [1, 0], [0, 5], [5, 5]] });
+      const hex = computeVectorByCorridorsWarnings(nodes, edges, hexCfg, baseCorridorsSettings(), null, null);
+      const hidden = baseCorridorsSettings({ teleportMarker: { ...baseCorridorsSettings().teleportMarker, size: 0, borderWidth: 0 } });
+      const undrawn = computeVectorByCorridorsWarnings(nodes, edges, squareCfg, hidden, null, null);
+
+      expect(hex.some((item) => item.id === "teleport_marker_overlaps_one_way")).toBe(false);
+      expect(undrawn.some((item) => item.id === "teleport_marker_overlaps_one_way")).toBe(false);
+    });
+
     it("does not flag the corridor attached to the marker itself", () => {
       const nodes = [n(0, 0, 0), n(1, 1, 0)];
       const settings = baseCorridorsSettings({ markerWidenPadding: 34 });

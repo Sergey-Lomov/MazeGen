@@ -7,8 +7,12 @@ type DebugSliceKeys =
   | "setDebugAutoPlayDelay" | "setHoveredDebugRef" | "toggleDebugValue" | "toggleKruskalDsuGroups"
   | "setDebugSearchQuery";
 
-export const createGenerationDebugSlice: StateCreator<MazeStore, [], [], Pick<GenerationActions, DebugSliceKeys>> = (set) => ({
-  setDebugMode: (v) => set(v ? { debugMode: true } : { debugMode: false, debugStale: false, hoveredDebugRef: null, debugValueToggles: new Set(), showKruskalDsuGroups: false, debugSearchQuery: "", debugFocusNodeIndex: null }),
+export const createGenerationDebugSlice: StateCreator<MazeStore, [], [], Pick<GenerationActions, DebugSliceKeys>> = (set, get) => ({
+  // The debug panel is the root of the generation card while debug mode is on; it closes itself when the mode ends (`isValid`).
+  setDebugMode: (v) => {
+    set(v ? { debugMode: true } : { debugMode: false, debugStale: false, hoveredDebugRef: null, debugValueToggles: new Set(), showKruskalDsuGroups: false, debugSearchQuery: "", debugFocusNodeIndex: null });
+    if (v) get().replacePanels("debug", {});
+  },
   // GitHub issue #350: every playback path (autoplay, next/prev, scrubber, tree row click) goes
   // through this one action, so auto-switching the active floor to match the step being shown
   // lives here rather than being duplicated at each caller. `resolveStepFloorIndex` returns `null`

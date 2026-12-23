@@ -252,7 +252,12 @@ export class MazeScene {
     });
     this.teleportConnectorEditController = new TeleportConnectorEditController(
       () => this.viewport,
-      () => { const mode = useMazeStore.getState().activeRenderMode; return mode ? this.imageExportRenderer.getTeleportConnectorPaths(mode) : []; },
+      // The paths come from the instance that is drawn: the other one is not kept current while its card is closed, so asking it would redraw it per call.
+      () => {
+        const { activeRenderMode: mode, openCard } = useMazeStore.getState();
+        if (!mode) return [];
+        return openCard === "rendering" ? this.renderingRenderer.getTeleportConnectorPaths(mode) : this.imageExportRenderer.getTeleportConnectorPaths(mode);
+      },
       {
         start: (x, y) => this.interaction.defaultPan.begin(x, y),
         move: (x, y) => this.interaction.defaultPan.move(x, y),
@@ -373,7 +378,7 @@ export class MazeScene {
 
     // Renderers react to store updates by editing Pixi objects, which the scheduler's render-group
     // hooks already pick up; this explicit request is the safety net for any update path they miss.
-    this.unsubscribeRender = useMazeStore.subscribe(() => { this.renderScheduler.requestRender(); this.teleportConnectorEditController.render(); });
+    this.unsubscribeRender = useMazeStore.subscribe(() => { this.renderScheduler.requestRender(); this.teleportConnectorEditController.requestRender(); });
     // The active floor's cut lines, creases and connector editing sit on its picture: hidden while a composition is drawn (GitHub issue #1099).
     const syncCompositionMaze = (state: ReturnType<typeof useMazeStore.getState>): void => { this.cutLinesContainer.visible = !compositionActive(state); };
     syncCompositionMaze(useMazeStore.getState());
