@@ -9,6 +9,7 @@ import { initialTopologyState } from "./slices/topologySlice";
 import { zonesTransientUi } from "./slices/zonesSlice";
 import { coordinateWarningTransientUi } from "./slices/coordinateWarningSlice";
 import { compositionTransientUi } from "./slices/compositionSlice";
+import { scenarioTransientUi } from "./slices/scenarioSlice";
 import type { MazeState } from "./storeTypes";
 
 /** Resting value of every UI mode, pending placement, prompt, hover and open panel (GitHub issue #946).
@@ -29,4 +30,5 @@ export const TRANSIENT_UI_STATE = {
   ...zonesTransientUi,
   ...coordinateWarningTransientUi,
   ...compositionTransientUi,
+  ...scenarioTransientUi,
 } satisfies Partial<MazeState>;

@@ -22,6 +22,7 @@ import { RenderingFeature } from "./features/RenderingFeature";
 import { useRenderingWarningCount } from "./features/RenderingWarningsSection";
 import { useExportBlockedByTextureLimit, useExportCardWarningCount } from "./features/ExportWarningsCardSection";
 import { ImageExportFeature } from "./features/ImageExportFeature";
+import { ScenarioFeature } from "./features/ScenarioFeature";
 import { CompositionsFeature } from "./features/CompositionsFeature";
 import { useCompositionWarnings } from "./features/CompositionWarningsCardSection";
 import { resolveRenderMode } from "./features/imageExportRegistry";
@@ -296,6 +297,7 @@ export function FeaturesPanel({ onRefit, onExportPng, onFocusTeleportConnector }
   const exportCardWarningTotal = useExportCardWarningCount();
   const exportTextureLimitExceeded = useExportBlockedByTextureLimit();
   const showFullyPresetLockedIssues = useMazeStore((s) => s.showFullyPresetLockedIssues);
+  const scenarioComponentCount = useMazeStore((s) => s.scenarioComponents.length);
   const loadProject = useMazeStore((s) => s.loadProject);
 
   const fileInputRef = useRef<HTMLInputElement>(null);
@@ -466,6 +468,15 @@ export function FeaturesPanel({ onRefit, onExportPng, onFocusTeleportConnector }
         onOpen={() => handleToggle("zones")}
       >
         <ZonesFeature />
+      </FeatureCard>
+      <FeatureCard
+        title={m["scenario_map.title"]()}
+        status="set"
+        subtitle={m["scenario_map.subtitle_count"]({ count: scenarioComponentCount })}
+        expanded={openCard === "scenario_map"}
+        onOpen={() => handleToggle("scenario_map")}
+      >
+        <ScenarioFeature />
       </FeatureCard>
       <FeatureCard
         title={m["preset.title"]()}

@@ -2,6 +2,7 @@ import type { MazeState } from "../mazeStore";
 import { CURRENT_VERSION, PROJECT_FILE_EXTENSION, type ProjectFile, type ProjectFilePostEdit, type ProjectFileFloorField, type ProjectFileImageExport, type ProjectFileQuality } from "./types";
 import { decodePoint } from "../../domain/tessellationProjection";
 import { isAutoGroupId } from "../../domain/autoZones";
+import { scenarioMapOf } from "../slices/scenarioSlice";
 import { linksMatchDefaults } from "../slices/parameterLinksEngine";
 import { DEFAULT_VECTOR_BY_WALLS_LINKS, DEFAULT_VECTOR_BY_CORRIDORS_LINKS } from "../slices/parameterLinksDefaults";
 
@@ -156,6 +157,7 @@ export function serializeProject(state: MazeState): ProjectFile {
       nextElementNumber: state.nextElementNumber,
       autoCompositions: state.autoCompositions,
     },
+    scenario: scenarioMapOf(state),
     floors: {
       floors: state.floors,
       nextFloorNumber: state.nextFloorNumber,

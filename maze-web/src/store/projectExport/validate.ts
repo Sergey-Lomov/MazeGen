@@ -29,6 +29,7 @@ import {
 } from "./validateSections";
 import { validateZones } from "./validateZones";
 import { validateCompositions } from "./validateCompositions";
+import { validateScenario } from "./validateScenario";
 import { validateImageExport } from "./validateImageExport";
 import type { BackgroundImageLayerMode } from "../tessellationTypes";
 
@@ -218,7 +219,7 @@ export function parseAndValidate(raw: unknown): ProjectFile {
 
   // ui (optional section — defaults for old files)
   const uiObj = optSection(migrated, "ui", "ui");
-  const validFeatureIds: FeatureId[] = ["basic_config", "field_setup", "zones", "preset_connections", "quality", "generation", "post_edit", "analytics", "rendering", "compositions", "image_export"];
+  const validFeatureIds: FeatureId[] = ["basic_config", "field_setup", "zones", "preset_connections", "quality", "generation", "post_edit", "analytics", "rendering", "compositions", "image_export", "scenario_map"];
   const ui: ProjectFileUi = {
     showPresetOrigin: optBool(uiObj, "showPresetOrigin", false),
     showPresetLocks: optBool(uiObj, "showPresetLocks", true),
@@ -327,6 +328,7 @@ export function parseAndValidate(raw: unknown): ProjectFile {
     backgroundImageCropping,
     imageExport: validateImageExport(migrated.imageExport, "imageExport"),
     compositions: validateCompositions(migrated.compositions, "compositions"),
+    ...(migrated.scenario != null ? { scenario: validateScenario(migrated.scenario, "scenario") } : {}),
     floors,
   };
 }

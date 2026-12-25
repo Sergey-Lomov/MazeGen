@@ -17,6 +17,7 @@ import { createFloorsSlice } from "./slices/floorsSlice";
 import { createTopologySlice } from "./slices/topologySlice";
 import { createZonesSlice } from "./slices/zonesSlice";
 import { createCoordinateWarningSlice } from "./slices/coordinateWarningSlice";
+import { createScenarioSlice, scenarioProjectState } from "./slices/scenarioSlice";
 import { createCompositionSlice, defaultCompositionState } from "./slices/compositionSlice";
 import { matchesAutoCompositions } from "../composition/floorCompositions";
 import { TRANSIENT_UI_STATE } from "./transientUiState";
@@ -67,6 +68,7 @@ export const useMazeStore = create<MazeStore>()((...a) => {
   ...createZonesSlice(...a),
   ...createCoordinateWarningSlice(...a),
   ...createCompositionSlice(...a),
+  ...createScenarioSlice(...a),
   // The first floor exists only now (its id is random), so the new project's composition is seeded here.
   ...defaultCompositionState(floorsSlice.floors),
 
@@ -307,6 +309,8 @@ export const useMazeStore = create<MazeStore>()((...a) => {
       nextCompositionNumber: file.compositions.nextCompositionNumber,
       nextElementNumber: file.compositions.nextElementNumber,
       autoCompositions: file.compositions.autoCompositions ?? matchesAutoCompositions(file.compositions, file.floors.floors),
+      // scenario map (GitHub issue #1158); a file without one gets the default map
+      ...scenarioProjectState(file.scenario),
       // floors
       floors: file.floors.floors,
       nextFloorNumber: file.floors.nextFloorNumber,

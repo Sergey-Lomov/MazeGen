@@ -7,6 +7,7 @@ import { loadMsdfFont } from "./pixi/renderers/msdfFont";
 import { FeaturesPanel } from "./components/FeaturesPanel";
 import { MirrorPanel } from "./components/features/MirrorPanel";
 import { QualityCanvas } from "./components/features/QualityCanvas";
+import { ScenarioCanvas } from "./components/features/ScenarioCanvas";
 import { DebugPanel } from "./components/DebugPanel";
 import { HoverInfoPanel } from "./components/HoverInfoPanel";
 import { NoExportRendererHint } from "./components/NoExportRendererHint";
@@ -33,7 +34,7 @@ const PANEL_WIDTH = 260;
 /** Feature cards the floor switcher stays hidden for (GitHub issue #336): "Basic configuration"
  *  (tessellation is floor-independent), "Floors" (configures the floor set itself), and "Quality
  *  control" (spans the whole maze, not scoped to one floor). */
-const FLOOR_SWITCHER_HIDDEN_CARDS: ReadonlySet<FeatureId> = new Set(["basic_config", "quality"]);
+const FLOOR_SWITCHER_HIDDEN_CARDS: ReadonlySet<FeatureId> = new Set(["basic_config", "quality", "scenario_map"]);
 
 export function App() {
   useLocale(); // re-render entire tree on locale change
@@ -48,6 +49,9 @@ export function App() {
   const openCard = useMazeStore((s) => s.openCard);
   const generationOpen = openCard === "generation";
   const qualityOpen = openCard === "quality";
+  const scenarioOpen = openCard === "scenario_map";
+  // Quality control and the scenario map draw their own view in place of the maze canvas.
+  const mazeCanvasHidden = qualityOpen || scenarioOpen;
   const floorCount = useMazeStore((s) => s.floors.length);
   const compositionCount = useMazeStore((s) => s.compositions.length);
   // The Compositions and Image Export cards scope the canvas by composition (GitHub issues #1105, #1120), so the floor switcher gives way to the composition one.
@@ -160,10 +164,11 @@ export function App() {
         />
       </div>
       <div style={styles.canvasColumn}>
-        <div ref={canvasRef} style={{ ...styles.canvas, display: qualityOpen ? "none" : undefined }} />
+        <div ref={canvasRef} style={{ ...styles.canvas, display: mazeCanvasHidden ? "none" : undefined }} />
         {qualityOpen && <QualityCanvas />}
-        {!qualityOpen && <HoverInfoPanel scene={ready ? sceneRef.current : null} />}
-        {!qualityOpen && <NoExportRendererHint />}
+        {scenarioOpen && <ScenarioCanvas />}
+        {!mazeCanvasHidden && <HoverInfoPanel scene={ready ? sceneRef.current : null} />}
+        {!mazeCanvasHidden && <NoExportRendererHint />}
         {showFloorSwitcher && <FloorSwitcher />}
         {showCompositionSwitcher && <CompositionSwitcher />}
         <BackgroundActivityStack />

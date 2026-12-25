@@ -65,6 +65,7 @@ export const TESSELLATION_CONFIG_BY_CARD: Record<FeatureId, ConfigResolver> = {
   rendering: (st) => st.activeFieldConfig,
   compositions: (st) => st.activeFieldConfig,
   image_export: (st) => st.activeFieldConfig,
+  scenario_map: (st) => st.activeFieldConfig,
 };
 
 export function shouldCancelFieldEditGesture(args: {
