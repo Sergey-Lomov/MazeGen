@@ -226,12 +226,12 @@ describe("activity rules", () => {
   const ALL_FLAGS: ParamActivityContext = {
     hasOneWays: true, hasTeleports: true, hasCrossFloorTeleports: true, hasTwoWayPassages: true, hasOneWayPassages: true,
     hasElevators: true, hasVerticalSection: true, hasMarkerIndexSource: true, hasMultipleFloors: true, hasAreaSpread: true, hasSeams: true,
-    hasSplits: true, hasGlues: true, hasCreases: true, hasProgressVariables: true, hasSeveralProgressVariables: true,
+    hasSplits: true, hasGlues: true, hasCreases: true, hasScenarioVariables: true, hasSeveralScenarioVariables: true,
   };
   const NO_FLAGS: ParamActivityContext = {
     hasOneWays: false, hasTeleports: false, hasCrossFloorTeleports: false, hasTwoWayPassages: false, hasOneWayPassages: false,
     hasElevators: false, hasVerticalSection: false, hasMarkerIndexSource: false, hasMultipleFloors: false, hasAreaSpread: false, hasSeams: false,
-    hasSplits: false, hasGlues: false, hasCreases: false, hasProgressVariables: false, hasSeveralProgressVariables: false,
+    hasSplits: false, hasGlues: false, hasCreases: false, hasScenarioVariables: false, hasSeveralScenarioVariables: false,
   };
   const floorLabel = { enabled: true, labelMode: "index", backgroundShape: "rectangle" } as const;
   const toggles = { startOpening: { mode: "both" }, finishOpening: { mode: "both" }, teleportArrowMode: "periodic", splitSpecialShapes: true, join: "round", renderStyle: "contour", teleportGroupCustomization: true, showCutLines: true, cutLinesGlueColor: false, edgeMarkers: { mode: "all" }, glueTabs: { showTabs: true, lineWidth: 1 }, creases: { showCreases: true, mode: "lines" }, navigation: { mode: "node", indexing: "minimal", marking: "decimal", positioning: "offset", backgroundShape: "rectangle" } } as const;

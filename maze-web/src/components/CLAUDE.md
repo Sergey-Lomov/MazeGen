@@ -12,7 +12,7 @@ All take `resetButton`, `disabled`, `info` where it makes sense.
 |---|---|
 | Label + switch | `ToggleRow` |
 | Label + slider + numeric input | `SliderRow` |
-| Rows whose labels are long paths and must stay one line tall (label cut with an ellipsis, a narrow slider row falls back to the exact input) | wrap them in `InlineRowLabels`; example: `features/ProgressOverridesSection` |
+| Rows whose labels are long paths and must stay one line tall (label cut with an ellipsis, a narrow slider row falls back to the exact input) | wrap them in `InlineRowLabels`; example: `features/ScenarioOverridesSection` |
 | Label + dropdown | `SelectRow` (not a raw `<select>`) |
 | Label + text field | `TextFieldRow` |
 | Label + color | `ColorRow` (non-project color: `UnregisteredColorRow`) |
@@ -56,7 +56,7 @@ All take `resetButton`, `disabled`, `info` where it makes sense.
 | Other icon-only button | `FlatIconButton`; tool buttons: `ToolIconButton`, `ToolIconRow` |
 | Collapse chevron | `CollapseButton`; collapsible section: `SectionHeader`; sub-group: `features/CollapsibleSubGroup` |
 | Copy to clipboard | `CopyButton` |
-| Pick-and-close list of entries under nested headings, taken ones grey with a tooltip | `SelectableList` + `SelectableRow` (`indented` levels) + `Tooltip`; example: `features/ProgressOverridePickerDialog` |
+| Pick-and-close list of entries under nested headings, taken ones grey with a tooltip | `SelectableList` + `SelectableRow` (`indented` levels) + `Tooltip`; example: `features/ScenarioOverridePickerDialog` |
 | Non-collapsible titled group of rows inside a section | `features/StaticSubGroup` |
 
 ## Containers

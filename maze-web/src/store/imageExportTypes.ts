@@ -1,8 +1,8 @@
 import type { WaypointOpeningMode } from "../domain/waypointOpeningMode";
 import type { MarkerShape, OneWayPattern, VerticalArrowStyle, TeleportGroupOverride, CornerStyle, TeleportConnectorStyle, TeleportCurveDirection, TeleportArrowMode, RandomWallColorMode } from "../domain/renderers/types";
 import type { MarkerLayoutMode } from "../domain/selectors/mazeSelectors/markerLayout";
-import type { ProgressPictogram } from "../domain/progressPictograms";
-import type { ProgressSignTarget } from "../domain/progressSignTargets";
+import type { ScenarioPictogram } from "../domain/scenarioPictograms";
+import type { ScenarioSignTarget } from "../domain/scenarioSignTargets";
 import type { IndexLabelStyle } from "../domain/renderers/indexLabel";
 import type { LabelFont } from "../domain/renderers/fontChoice";
 import type { FieldConfig } from "../fieldConfig";
@@ -871,13 +871,13 @@ export interface NavigationSettings extends TextStyleFields, TextPlateStyle {
   manualShapes: MarkerShape[];
 }
 
-/** The look of one progress variable's event marker (GitHub issue #1157): the shared `MarkerAppearance` plus a pictogram
- *  drawn inside. `fillColor`, `borderColor` and `pictogramColor` are ignored while `ProgressValueSettings.signColored` names them. */
-export interface ProgressMarkerStyle extends MarkerAppearance, SizeAdaptationField {
+/** The look of one scenario variable's event marker (GitHub issue #1157): the shared `MarkerAppearance` plus a pictogram
+ *  drawn inside. `fillColor`, `borderColor` and `pictogramColor` are ignored while `ScenarioValueSettings.signColored` names them. */
+export interface ScenarioMarkerStyle extends MarkerAppearance, SizeAdaptationField {
   /** Off: the marker body (fill, border, gap ring) is not drawn; the pictogram and the labels still are, positioned as if it were. */
   showBody: boolean;
   /** `"none"` (the default) draws no pictogram. */
-  pictogram: ProgressPictogram;
+  pictogram: ScenarioPictogram;
   /** The pictogram is filled with `pictogramColor` as well as stroked in it. */
   pictogramFilled: boolean;
   /** Line width of the stroked pictogram, in the icon's own 24-unit grid (so it scales with `pictogramSize`); used while the pictogram is not filled. */
@@ -889,7 +889,7 @@ export interface ProgressMarkerStyle extends MarkerAppearance, SizeAdaptationFie
 
 /** The value-change label of an event marker: the delta. The sign of a change is shown in the text (`signInText`) and/or as the color of
  *  the elements in `signColored`. Common to every variable. */
-export interface ProgressValueSettings extends TextStyleFields, TextPlateStyle {
+export interface ScenarioValueSettings extends TextStyleFields, TextPlateStyle {
   /** Draw the value label (the colors the sign takes over are separate). */
   enabled: boolean;
   /** The plate is as wide as the shown text needs (never narrower than it is high) instead of `width`. */
@@ -901,7 +901,7 @@ export interface ProgressValueSettings extends TextStyleFields, TextPlateStyle {
   /** The colors that are the sign's instead of their own: `positiveColor` for a positive change, `negativeColor` for a negative one. A list of targets,
    *  deliberately not linkable (opt-out confirmed by the user, GitHub issue #1157; see `NOT_LINKABLE` in the link schema test): which elements the sign
    *  colors is a per-project choice, and the rows it hides follow it. Unaffected by `hideSingleSign`. */
-  signColored: ProgressSignTarget[];
+  signColored: ScenarioSignTarget[];
   positiveColor: number;
   negativeColor: number;
   /** Draw no sign in the text of a variable while every event of that variable has the same sign. */
@@ -911,7 +911,7 @@ export interface ProgressValueSettings extends TextStyleFields, TextPlateStyle {
 }
 
 /** The repeatability label of an event marker: the infinity symbol, drawn for an event applied on every visit. Common to every variable. */
-export interface ProgressRepeatSettings extends TextStyleFields, TextPlateStyle {
+export interface ScenarioRepeatSettings extends TextStyleFields, TextPlateStyle {
   enabled: boolean;
   /** The plate is as wide as the symbol needs (never narrower than it is high) instead of `width`. */
   autoWidth: boolean;
@@ -920,15 +920,15 @@ export interface ProgressRepeatSettings extends TextStyleFields, TextPlateStyle 
 
 /** A `patchVectorByWallsScenarioNodeEvents` patch: any marker-group field, any field of the value / repeatability labels, and the whole
  *  `variableOverrides` record (replaced, not merged). */
-export type ScenarioNodeEventsPatch = Partial<ProgressMarkerStyle> & {
-  value?: Partial<ProgressValueSettings>;
-  repeat?: Partial<ProgressRepeatSettings>;
+export type ScenarioNodeEventsPatch = Partial<ScenarioMarkerStyle> & {
+  value?: Partial<ScenarioValueSettings>;
+  repeat?: Partial<ScenarioRepeatSettings>;
   variableOverrides?: ScenarioNodeEventSettings["variableOverrides"];
 };
 
 /** The look of a label (value or repeatability) a variable can override (GitHub issue #1157): its position, text style and backplate. What decides whether and what
  *  the label says (`enabled`, the sign in the text, the single sign/value hiding, the sign colors) is common to every variable. */
-export type ProgressLabelStyle = Omit<TextStyleFields, "textAlignment"> & TextPlateStyle & {
+export type ScenarioLabelStyle = Omit<TextStyleFields, "textAlignment"> & TextPlateStyle & {
   autoWidth: boolean;
   position: AnchorPosition;
 };
@@ -936,20 +936,20 @@ export type ProgressLabelStyle = Omit<TextStyleFields, "textAlignment"> & TextPl
 /** What one variable overrides of the common settings (GitHub issue #1157): any field of the marker group but `gapWidth` (the gap ring is common to all
  *  variables) and of the look of the two labels. A field is overridden while it is present: a row of the variable's "Overrides" block. `signColored` decides per
  *  color whether the sign colors it for this variable: `true` by the sign, `false` the variable's own color (even where the common list has it by sign); an
- *  absent key follows `ProgressValueSettings.signColored`. */
-export type ProgressVariableOverride = Partial<Omit<ProgressMarkerStyle, "gapWidth">> & {
-  value?: Partial<ProgressLabelStyle>;
-  repeat?: Partial<ProgressLabelStyle>;
-  signColored?: Partial<Record<ProgressSignTarget, boolean>>;
+ *  absent key follows `ScenarioValueSettings.signColored`. */
+export type ScenarioVariableOverride = Partial<Omit<ScenarioMarkerStyle, "gapWidth">> & {
+  value?: Partial<ScenarioLabelStyle>;
+  repeat?: Partial<ScenarioLabelStyle>;
+  signColored?: Partial<Record<ScenarioSignTarget, boolean>>;
 };
 
-/** "Scenario" > "Events" (GitHub issue #1157): markers of the events the maze's nodes apply to the progress variables,
- *  drawn only by Vector by walls. The marker group (`ProgressMarkerStyle`) is the common one; `variableOverrides` holds the
+/** "Scenario" > "Events" (GitHub issue #1157): markers of the events the maze's nodes apply to the scenario variables,
+ *  drawn only by Vector by walls. The marker group (`ScenarioMarkerStyle`) is the common one; `variableOverrides` holds the
  *  per-variable overrides of its fields, keyed by variable id, an unset field following the common group. See `Specs/scenario-node-events.md`. */
-export interface ScenarioNodeEventSettings extends ProgressMarkerStyle {
-  value: ProgressValueSettings;
-  repeat: ProgressRepeatSettings;
-  variableOverrides: Record<string, ProgressVariableOverride>;
+export interface ScenarioNodeEventSettings extends ScenarioMarkerStyle {
+  value: ScenarioValueSettings;
+  repeat: ScenarioRepeatSettings;
+  variableOverrides: Record<string, ScenarioVariableOverride>;
 }
 
 /** "Vector by walls" mode's own settings (GitHub issue #289, floor color added in #290) —

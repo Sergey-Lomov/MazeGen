@@ -127,7 +127,7 @@ function useZoneOverrideRestore(linkTarget: string | null): { onOpen: () => void
 }
 
 type ColorRowProps = React.ComponentProps<typeof ColorRow>;
-/** `signToggle` (GitHub issue #1157): the color can be taken over by the sign of a progress effect. The switch joins the row's trailing controls, and while it is on
+/** `signToggle` (GitHub issue #1157): the color can be taken over by the sign of a scenario effect. The switch joins the row's trailing controls, and while it is on
  *  the row (whose schema condition is off then) is replaced by the label and the switch alone. A zone context has no such switch. */
 export function LinkedColorRow<P extends LinkPath>({ linkTarget, unsupportedHint, signToggle, ...rest }: ColorRowProps & { linkTarget: P | null; unsupportedHint?: string; signToggle?: SignToggle }) {
   const { links, onSetLinkEnabled } = useLinkContext<P>();

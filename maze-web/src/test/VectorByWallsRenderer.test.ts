@@ -8,7 +8,7 @@ import type { VectorByWallsSettings } from "../store/storeTypes";
 import { buildTeleportEdges } from "../domain/selectors/mazeSelectors";
 import { DEFAULT_VECTOR_BY_WALLS_LINKS } from "../store/slices/parameterLinksDefaults";
 import { useMazeStore } from "../store/mazeStore";
-import { DEFAULT_FLOOR_LABEL_SETTINGS, DEFAULT_NAVIGATION_SETTINGS, DEFAULT_PROGRESS_EFFECT_SETTINGS } from "../store/slices/imageExportDefaults";
+import { DEFAULT_FLOOR_LABEL_SETTINGS, DEFAULT_NAVIGATION_SETTINGS, DEFAULT_SCENARIO_NODE_EVENT_SETTINGS } from "../store/slices/imageExportDefaults";
 import { fieldOf } from "./fieldConfigFixtures";
 
 // Minimal stand-in for Pixi v8's `Bounds` (`getRequiredExportMargin`'s pixel-accurate path only
@@ -222,7 +222,7 @@ function baseSettings(overrides: Partial<VectorByWallsSettings> = {}): VectorByW
     splitNodeColors: [],
     splitSpecialShapes: false,
     navigation: DEFAULT_NAVIGATION_SETTINGS,
-    scenarioNodeEvents: DEFAULT_PROGRESS_EFFECT_SETTINGS,
+    scenarioNodeEvents: DEFAULT_SCENARIO_NODE_EVENT_SETTINGS,
     markerIndex: { enabled: false, labelStyle: "roman", height: 14, offset: 0, cornerRadius: 1.2, width: 16, textSize: 10, textMargin: 1, gap: 0, fillColor: 0xf0c900, textColor: 0x333333, borderColor: 0x444444, borderColorFromMarker: false, borderWidthFromMarker: false, borderWidth: 0, textFont: { family: "", weight: 700 }, coverage: { singleFloorTeleport: true, crossFloorTeleport: true, verticalPassage: true, elevator: true } },
     cornerStyle: "round",
     markerSize: 0.16,

@@ -1,114 +1,136 @@
 import { describe, it, expect } from "vitest";
-import type { ConditionsConfig, NodeDto } from "../wasm/types";
+import type { ScenarioConfig, NodeDto } from "../wasm/types";
 import {
-  anchoredBoxCenter, progressLabelPlan, progressLabelTexts, progressMarkerLabels, progressSign, resolveScenarioNodeEvents,
+  anchoredBoxCenter, scenarioLabelPlan, scenarioLabelTexts, scenarioMarkerLabels, scenarioSign, resolveScenarioNodeEvents, listScenarioNodeEvents,
   type ScenarioNodeEvent,
 } from "../domain/selectors/mazeSelectors/scenarioNodeEvents";
 import { applyMarkerLayout } from "../domain/selectors/mazeSelectors/markerLayout";
 import {
-  mergeScenarioNodeEvents, overriddenProgressFields, PROGRESS_MARKER_FIELDS, PROGRESS_OVERRIDE_FIELDS, resolveProgressStyle, resolveProgressVariable, withoutProgressOverride, withProgressOverride,
+  mergeScenarioNodeEvents, overriddenScenarioFields, SCENARIO_MARKER_FIELDS, SCENARIO_OVERRIDE_FIELDS, resolveScenarioStyle, resolveScenarioVariable, withoutScenarioOverride, withScenarioOverride,
 } from "../store/scenarioNodeEventStyle";
-import { DEFAULT_PROGRESS_EFFECT_SETTINGS, DEFAULT_VECTOR_BY_WALLS_SETTINGS } from "../store/slices/imageExportDefaults";
+import { DEFAULT_SCENARIO_NODE_EVENT_SETTINGS, DEFAULT_VECTOR_BY_WALLS_SETTINGS } from "../store/slices/imageExportDefaults";
 import { validateScenarioNodeEventSettings } from "../store/projectExport/validateImageExport";
-import { buildProgressDrawables, footprintsOfEvents, progressFootprintRadius } from "../pixi/imageExport/scenarioNodeEventData";
-import { computeProgressWarnings } from "../pixi/selectors/exportProgressWarnings";
-import { progressLabelFrame, progressLabelPlateWidth, progressMarkerBoxRadius } from "../pixi/renderers/ScenarioNodeEventRenderer";
+import { buildScenarioDrawables, footprintsOfEvents, scenarioFootprintRadius } from "../pixi/imageExport/scenarioNodeEventData";
+import { computeScenarioWarnings } from "../pixi/selectors/exportScenarioWarnings";
+import { scenarioLabelFrame, scenarioLabelPlateWidth, scenarioMarkerBoxRadius } from "../pixi/renderers/ScenarioNodeEventRenderer";
 import { maxFittingFontSize, minFittingPlateWidth, textOverflows, UNBOUNDED_PLATE_WIDTH, type TextFitItem } from "../pixi/textFit";
 import { plainLabelFont } from "../domain/renderers/fontChoice";
 import { buildColorVisibility } from "../pixi/selectors/colorFieldRegistry";
 import { isPathActive } from "../store/parameterLinksActivity";
-import { explicitPathData, pictogramSvg } from "../pixi/renderers/progressPictogramSvg";
-import { PROGRESS_PICTOGRAMS } from "../domain/progressPictograms";
+import { explicitPathData, pictogramSvg } from "../pixi/renderers/scenarioPictogramSvg";
+import { SCENARIO_PICTOGRAMS } from "../domain/scenarioPictograms";
 import type { ScenarioNodeEventSettings, VectorByWallsSettings } from "../store/imageExportTypes";
-import { isSignShownByColor, isSignTargetDrawn, progressElementColors, progressVariableSignColored, PROGRESS_SIGN_TARGETS, type ProgressSignTarget, type SignTargetView } from "../domain/progressSignTargets";
+import { isSignShownByColor, isSignTargetDrawn, scenarioElementColors, scenarioVariableSignColored, SCENARIO_SIGN_TARGETS, type ScenarioSignTarget, type SignTargetView } from "../domain/scenarioSignTargets";
 
 const node = (id: number, x: number, y: number, level = 0) => ({ id, x, y, level }) as NodeDto;
 const event = (nodeId: number, variable: number, delta: number, repeatable = false): ScenarioNodeEvent => ({ nodeId, variable, delta, repeatable });
-const D = DEFAULT_PROGRESS_EFFECT_SETTINGS;
-const by = (...targets: ProgressSignTarget[]): ProgressSignTarget[] => targets;
+const D = DEFAULT_SCENARIO_NODE_EVENT_SETTINGS;
+const by = (...targets: ScenarioSignTarget[]): ScenarioSignTarget[] => targets;
+
+describe("listScenarioNodeEvents", () => {
+  it("lists every node event of every entry in order, repeatable for every_visit only, without resolving nodes", () => {
+    const scenario: ScenarioConfig = {
+      variables: [{ id: 0, initial: 0 }, { id: 1, initial: 0 }],
+      node_events: [
+        { node: { point: [9, 9] }, events: [{ var: 0, delta: 2, apply: "every_visit" }, { var: 1, delta: -1, apply: "first_visit" }] },
+        { node: { point: [0, 0], level: 1 }, events: [{ var: 0, delta: 1, apply: "first_visit" }] },
+      ],
+    };
+    expect(listScenarioNodeEvents(scenario)).toEqual([
+      { variable: 0, delta: 2, repeatable: true }, { variable: 1, delta: -1, repeatable: false }, { variable: 0, delta: 1, repeatable: false },
+    ]);
+  });
+
+  it("is empty without a scenario or without node events, and ignores passage events", () => {
+    expect(listScenarioNodeEvents(null)).toEqual([]);
+    expect(listScenarioNodeEvents(undefined)).toEqual([]);
+    const onlyPassage = { variables: [{ id: 0, initial: 0 }], passage_events: [{ from: { point: [0, 0] }, to: { point: [1, 0] }, events: [{ var: 0, delta: 5, apply: "every_visit" }] }] } as unknown as ScenarioConfig;
+    expect(listScenarioNodeEvents(onlyPassage)).toEqual([]);
+  });
+});
 
 describe("resolveScenarioNodeEvents", () => {
   const nodes = [node(1, 0, 0), node(2, 1, 0), node(3, 0, 0, 1)];
 
-  it("resolves the node effects of the conditions to events on nodes, one event per visit effect, repeatable for every_visit only", () => {
-    const conditions: ConditionsConfig = {
+  it("resolves the node events of the scenario to events on nodes, one event per scenario event, repeatable for every_visit only", () => {
+    const scenario: ScenarioConfig = {
       variables: [{ id: 0, initial: 0 }],
-      node_effects: [
-        { node: { point: [0, 0] }, effects: [{ var: 0, delta: 2, apply: "every_visit" }, { var: 0, delta: -1, apply: "first_visit" }] },
-        { node: { point: [0, 0], level: 1 }, effects: [{ var: 0, delta: 1, apply: "first_visit" }] },
+      node_events: [
+        { node: { point: [0, 0] }, events: [{ var: 0, delta: 2, apply: "every_visit" }, { var: 0, delta: -1, apply: "first_visit" }] },
+        { node: { point: [0, 0], level: 1 }, events: [{ var: 0, delta: 1, apply: "first_visit" }] },
       ],
     };
-    expect(resolveScenarioNodeEvents(conditions, nodes, {})).toEqual([
+    expect(resolveScenarioNodeEvents(scenario, nodes, {})).toEqual([
       event(1, 0, 2, true), event(1, 0, -1, false), event(3, 0, 1, false),
     ]);
   });
 
-  it("skips an endpoint that is not in the maze and ignores passage effects", () => {
-    const conditions = {
+  it("skips an endpoint that is not in the maze and ignores passage events", () => {
+    const scenario = {
       variables: [{ id: 0, initial: 0 }],
-      node_effects: [{ node: { point: [9, 9] }, effects: [{ var: 0, delta: 1, apply: "every_visit" }] }],
-      passage_effects: [{ from: { point: [0, 0] }, to: { point: [1, 0] }, effects: [{ var: 0, delta: 5, apply: "every_visit" }] }],
-    } as unknown as ConditionsConfig;
-    expect(resolveScenarioNodeEvents(conditions, nodes, {})).toEqual([]);
+      node_events: [{ node: { point: [9, 9] }, events: [{ var: 0, delta: 1, apply: "every_visit" }] }],
+      passage_events: [{ from: { point: [0, 0] }, to: { point: [1, 0] }, events: [{ var: 0, delta: 5, apply: "every_visit" }] }],
+    } as unknown as ScenarioConfig;
+    expect(resolveScenarioNodeEvents(scenario, nodes, {})).toEqual([]);
     expect(resolveScenarioNodeEvents(null, nodes, {})).toEqual([]);
   });
 });
 
-describe("progress labels", () => {
+describe("scenario labels", () => {
   const options = { signInText: true, hideSingleSign: false, hideSingleValue: false, showValue: true, showRepeat: true };
   const of = (variable: number, delta: number, repeatable = false) => ({ variable, delta, repeatable });
 
-  it("progressSign counts zero as positive", () => {
-    expect([progressSign(-1), progressSign(0), progressSign(3)]).toEqual(["negative", "positive", "positive"]);
+  it("scenarioSign counts zero as positive", () => {
+    expect([scenarioSign(-1), scenarioSign(0), scenarioSign(3)]).toEqual(["negative", "positive", "positive"]);
   });
 
   it("plan: single sign / single value (exactly 1) over the events of each variable", () => {
-    expect([...progressLabelPlan([])]).toEqual([]);
-    expect(progressLabelPlan([of(0, 1), of(0, 1)]).get(0)).toEqual({ singleSign: true, singleValue: true });
-    expect(progressLabelPlan([of(0, 2), of(0, 2)]).get(0)).toEqual({ singleSign: true, singleValue: false });
-    expect(progressLabelPlan([of(0, 1), of(0, -1)]).get(0)).toEqual({ singleSign: false, singleValue: true });
+    expect([...scenarioLabelPlan([])]).toEqual([]);
+    expect(scenarioLabelPlan([of(0, 1), of(0, 1)]).get(0)).toEqual({ singleSign: true, singleValue: true });
+    expect(scenarioLabelPlan([of(0, 2), of(0, 2)]).get(0)).toEqual({ singleSign: true, singleValue: false });
+    expect(scenarioLabelPlan([of(0, 1), of(0, -1)]).get(0)).toEqual({ singleSign: false, singleValue: true });
   });
 
   it("each variable is judged by its own events", () => {
-    const plan = progressLabelPlan([of(0, 1), of(0, 2), of(1, -1), of(1, -3), of(2, 1), of(2, -1)]);
+    const plan = scenarioLabelPlan([of(0, 1), of(0, 2), of(1, -1), of(1, -3), of(2, 1), of(2, -1)]);
     expect(plan.get(0)).toEqual({ singleSign: true, singleValue: false });
     expect(plan.get(1)).toEqual({ singleSign: true, singleValue: false });
     expect(plan.get(2)).toEqual({ singleSign: false, singleValue: true });
     const hide = { ...options, hideSingleSign: true, hideSingleValue: true };
-    expect(progressMarkerLabels(of(0, 2), plan, hide).value).toBe("2");
-    expect(progressMarkerLabels(of(1, -3), plan, hide).value).toBe("3");
-    expect(progressMarkerLabels(of(2, -1), plan, hide).value).toBe("-");
+    expect(scenarioMarkerLabels(of(0, 2), plan, hide).value).toBe("2");
+    expect(scenarioMarkerLabels(of(1, -3), plan, hide).value).toBe("3");
+    expect(scenarioMarkerLabels(of(2, -1), plan, hide).value).toBe("-");
   });
 
   it("a variable with only positive events hides its sign although another one has negative events", () => {
-    const plan = progressLabelPlan([of(0, 2), of(0, 3), of(1, 2), of(1, -2)]);
+    const plan = scenarioLabelPlan([of(0, 2), of(0, 3), of(1, 2), of(1, -2)]);
     const hide = { ...options, hideSingleSign: true };
-    expect(progressMarkerLabels(of(0, 2), plan, hide).value).toBe("2");
-    expect(progressMarkerLabels(of(1, 2), plan, hide).value).toBe("+2");
-    expect(progressMarkerLabels(of(1, -2), plan, hide).value).toBe("-2");
+    expect(scenarioMarkerLabels(of(0, 2), plan, hide).value).toBe("2");
+    expect(scenarioMarkerLabels(of(1, 2), plan, hide).value).toBe("+2");
+    expect(scenarioMarkerLabels(of(1, -2), plan, hide).value).toBe("-2");
   });
 
   it("text shows sign and value; the sign in text can be turned off", () => {
-    const plan = progressLabelPlan([of(0, 3), of(0, -2)]);
-    expect(progressMarkerLabels(of(0, 3), plan, options)).toEqual({ value: "+3", signed: true, repeat: null });
-    expect(progressMarkerLabels(of(0, -2, true), plan, options)).toEqual({ value: "-2", signed: true, repeat: "∞" });
-    expect(progressMarkerLabels(of(0, -2), plan, { ...options, signInText: false })).toEqual({ value: "2", signed: false, repeat: null });
+    const plan = scenarioLabelPlan([of(0, 3), of(0, -2)]);
+    expect(scenarioMarkerLabels(of(0, 3), plan, options)).toEqual({ value: "+3", signed: true, repeat: null });
+    expect(scenarioMarkerLabels(of(0, -2, true), plan, options)).toEqual({ value: "-2", signed: true, repeat: "∞" });
+    expect(scenarioMarkerLabels(of(0, -2), plan, { ...options, signInText: false })).toEqual({ value: "2", signed: false, repeat: null });
   });
 
   it("hide single sign / value drop only what is single across the variable's events", () => {
-    const same = progressLabelPlan([of(0, 1), of(0, 1)]);
+    const same = scenarioLabelPlan([of(0, 1), of(0, 1)]);
     const hide = { ...options, hideSingleSign: true, hideSingleValue: true };
-    expect(progressMarkerLabels(of(0, 1), same, hide)).toEqual({ value: null, signed: false, repeat: null });
-    expect(progressMarkerLabels(of(0, 1), same, { ...hide, hideSingleValue: false })).toEqual({ value: "1", signed: false, repeat: null });
-    expect(progressMarkerLabels(of(0, 1), same, { ...hide, hideSingleSign: false })).toEqual({ value: "+", signed: true, repeat: null });
-    const mixed = progressLabelPlan([of(0, 1), of(0, -1)]);
-    expect(progressMarkerLabels(of(0, -1), mixed, hide)).toEqual({ value: "-", signed: true, repeat: null });
+    expect(scenarioMarkerLabels(of(0, 1), same, hide)).toEqual({ value: null, signed: false, repeat: null });
+    expect(scenarioMarkerLabels(of(0, 1), same, { ...hide, hideSingleValue: false })).toEqual({ value: "1", signed: false, repeat: null });
+    expect(scenarioMarkerLabels(of(0, 1), same, { ...hide, hideSingleSign: false })).toEqual({ value: "+", signed: true, repeat: null });
+    const mixed = scenarioLabelPlan([of(0, 1), of(0, -1)]);
+    expect(scenarioMarkerLabels(of(0, -1), mixed, hide)).toEqual({ value: "-", signed: true, repeat: null });
   });
 
   it("the value and repeat switches drop their label; a hidden value writes no sign", () => {
-    const plan = progressLabelPlan([of(0, 2)]);
-    expect(progressMarkerLabels(of(0, 2, true), plan, { ...options, showValue: false })).toEqual({ value: null, signed: false, repeat: "∞" });
-    expect(progressMarkerLabels(of(0, 2, true), plan, { ...options, showRepeat: false }).repeat).toBeNull();
+    const plan = scenarioLabelPlan([of(0, 2)]);
+    expect(scenarioMarkerLabels(of(0, 2, true), plan, { ...options, showValue: false })).toEqual({ value: null, signed: false, repeat: "∞" });
+    expect(scenarioMarkerLabels(of(0, 2, true), plan, { ...options, showRepeat: false }).repeat).toBeNull();
   });
 
   it("anchoredBoxCenter puts the label's center on the corner, side middle or center of the marker's square", () => {
@@ -119,15 +141,15 @@ describe("progress labels", () => {
     expect(anchoredBoxCenter("center", [10, 10], 5)).toEqual([10, 10]);
   });
 
-  it("progressLabelTexts lists each distinct text a label shows", () => {
+  it("scenarioLabelTexts lists each distinct text a label shows", () => {
     const events = [of(0, 2, true), of(0, 2), of(0, -1, true)];
-    expect(progressLabelTexts(events, options)).toEqual({ value: ["+2", "-1"], repeat: ["∞"] });
-    expect(progressLabelTexts(events, { ...options, signInText: false })).toEqual({ value: ["2", "1"], repeat: ["∞"] });
-    expect(progressLabelTexts([], options)).toEqual({ value: [], repeat: [] });
+    expect(scenarioLabelTexts(events, options)).toEqual({ value: ["+2", "-1"], repeat: ["∞"] });
+    expect(scenarioLabelTexts(events, { ...options, signInText: false })).toEqual({ value: ["2", "1"], repeat: ["∞"] });
+    expect(scenarioLabelTexts([], options)).toEqual({ value: [], repeat: [] });
   });
 });
 
-describe("progress marker style", () => {
+describe("scenario marker style", () => {
   const settings = { scenarioNodeEvents: D, links: DEFAULT_VECTOR_BY_WALLS_SETTINGS.links };
 
   it("mergeScenarioNodeEvents merges the labels field by field and replaces the overrides", () => {
@@ -141,7 +163,7 @@ describe("progress marker style", () => {
   });
 
   it("a variable without overrides gets the common marker group", () => {
-    const style = resolveProgressStyle(settings, 0);
+    const style = resolveScenarioStyle(settings, 0);
     expect(style.shape).toBe(D.shape);
     expect(style.fillColor).toBe(D.fillColor);
     expect(style.pictogram).toBe("none");
@@ -149,12 +171,12 @@ describe("progress marker style", () => {
 
   it("an override wins; a field linked to an overridden source derives from the variable's own source", () => {
     const withOverride = { ...settings, scenarioNodeEvents: { ...D, variableOverrides: { "2": { fillColor: 0xff0000, size: 30, shape: "star" as const } } } };
-    const style = resolveProgressStyle(withOverride, 2);
+    const style = resolveScenarioStyle(withOverride, 2);
     expect(style.shape).toBe("star");
     expect(style.fillColor).toBe(0xff0000);
     expect(style.borderColor).not.toBe(D.borderColor);
     expect(style.pictogramSize).toBe(28);
-    expect(resolveProgressStyle(withOverride, 1).fillColor).toBe(D.fillColor);
+    expect(resolveScenarioStyle(withOverride, 1).fillColor).toBe(D.fillColor);
   });
 });
 
@@ -216,7 +238,7 @@ describe("progress drawables", () => {
   const markers = [{ ...event(1, 0, 2), pos: [0, 0] as [number, number] }, { ...event(2, 0, -3), pos: [10, 0] as [number, number] }];
 
   it("a sign-colored border takes the sign's color; the value keeps its sign in the text", () => {
-    const [plus, minus] = buildProgressDrawables(markers, progressLabelPlan(markers), settings);
+    const [plus, minus] = buildScenarioDrawables(markers, scenarioLabelPlan(markers), settings);
     expect(plus.style.borderColor).toBe(D.value.positiveColor);
     expect(minus.style.borderColor).toBe(D.value.negativeColor);
     expect(plus.style.borderWidth).toBe(2);
@@ -226,21 +248,21 @@ describe("progress drawables", () => {
   });
 
   it("without sign colors every element keeps its own color", () => {
-    const [plus] = buildProgressDrawables(markers, progressLabelPlan(markers), withValue({}));
+    const [plus] = buildScenarioDrawables(markers, scenarioLabelPlan(markers), withValue({}));
     expect(plus.borderBySign).toBe(false);
-    expect(plus.style.borderColor).toBe(resolveProgressStyle(withValue({}), 0).borderColor);
-    expect(plus.colors).toEqual(progressElementColors(D, plus.style, "positive"));
+    expect(plus.style.borderColor).toBe(resolveScenarioStyle(withValue({}), 0).borderColor);
+    expect(plus.colors).toEqual(scenarioElementColors(D, plus.style, "positive"));
   });
 
   it("each sign-colored element gets the color of the event's sign, the others stay", () => {
-    const all = withValue({ signColored: by(...PROGRESS_SIGN_TARGETS) });
-    const [plus, minus] = buildProgressDrawables(markers, progressLabelPlan(markers), all);
-    for (const target of PROGRESS_SIGN_TARGETS) {
+    const all = withValue({ signColored: by(...SCENARIO_SIGN_TARGETS) });
+    const [plus, minus] = buildScenarioDrawables(markers, scenarioLabelPlan(markers), all);
+    for (const target of SCENARIO_SIGN_TARGETS) {
       expect(plus.colors[target], target).toBe(D.value.positiveColor);
       expect(minus.colors[target], target).toBe(D.value.negativeColor);
     }
     expect([plus.style.fillColor, plus.style.borderColor, plus.style.pictogramColor]).toEqual([D.value.positiveColor, D.value.positiveColor, D.value.positiveColor]);
-    const some = buildProgressDrawables(markers, progressLabelPlan(markers), withValue({ signColored: by("valueText", "repeatPlateFill") }))[1];
+    const some = buildScenarioDrawables(markers, scenarioLabelPlan(markers), withValue({ signColored: by("valueText", "repeatPlateFill") }))[1];
     expect(some.colors.valueText).toBe(D.value.negativeColor);
     expect(some.colors.repeatPlateFill).toBe(D.value.negativeColor);
     expect(some.colors.valuePlateFill).toBe(D.value.fillColor);
@@ -251,15 +273,15 @@ describe("progress drawables", () => {
   it("a hidden single sign hides it in the text only: the sign colors stay", () => {
     const hidden = withValue({ signColored: by("markerBorder"), hideSingleSign: true });
     const same = markers.map((marker) => ({ ...marker, delta: Math.abs(marker.delta) }));
-    const [first] = buildProgressDrawables(same, progressLabelPlan(same), hidden);
+    const [first] = buildScenarioDrawables(same, scenarioLabelPlan(same), hidden);
     expect(first.labels.signed).toBe(false);
     expect(first.style.borderColor).toBe(D.value.positiveColor);
     expect(first.borderBySign).toBe(true);
   });
 
   it("footprints cover fill, border and gap and scale as a whole", () => {
-    const drawables = buildProgressDrawables(markers, progressLabelPlan(markers), settings);
-    expect(progressFootprintRadius(drawables[0])).toBe(drawables[0].style.size / 2 + 2 + drawables[0].style.gapWidth);
+    const drawables = buildScenarioDrawables(markers, scenarioLabelPlan(markers), settings);
+    expect(scenarioFootprintRadius(drawables[0])).toBe(drawables[0].style.size / 2 + 2 + drawables[0].style.gapWidth);
     const [footprint] = footprintsOfEvents(drawables, markers);
     expect(footprint.outsetScales).toBe(true);
     expect(footprint.outset).toBe(2 + drawables[0].style.gapWidth);
@@ -272,29 +294,29 @@ describe("per-variable marker group", () => {
 
   it("the gap ring is common: a variable's own gap width is ignored", () => {
     const settings = settingsOf({ "1": { fillColor: 0x112233, gapWidth: 9 } as never });
-    expect(resolveProgressStyle(settings, 1).gapWidth).toBe(3);
-    expect(resolveProgressStyle(settings, 1).fillColor).toBe(0x112233);
-    expect(resolveProgressStyle(settings, 0).gapWidth).toBe(3);
+    expect(resolveScenarioStyle(settings, 1).gapWidth).toBe(3);
+    expect(resolveScenarioStyle(settings, 1).fillColor).toBe(0x112233);
+    expect(resolveScenarioStyle(settings, 0).gapWidth).toBe(3);
     const read = validateScenarioNodeEventSettings({ variableOverrides: { "1": { gapWidth: 9, fillColor: 0x112233 } } }, "p", D);
     expect(read.variableOverrides["1"]).toEqual({ fillColor: 0x112233 });
-    expect(PROGRESS_MARKER_FIELDS).not.toContain("gapWidth");
+    expect(SCENARIO_MARKER_FIELDS).not.toContain("gapWidth");
   });
 
   it("a variable decides on its own whether the sign colors a marker color; absent, it follows the common list", () => {
     const common = settingsOf({}, { signColored: by("markerFill", "valueText") }).scenarioNodeEvents;
-    expect(progressVariableSignColored(common, 1)).toEqual(by("markerFill", "valueText"));
+    expect(scenarioVariableSignColored(common, 1)).toEqual(by("markerFill", "valueText"));
     const decided = settingsOf({ "1": { signColored: { markerFill: false, pictogram: true } } }, { signColored: by("markerFill", "valueText") }).scenarioNodeEvents;
-    expect(progressVariableSignColored(decided, 1)).toEqual(by("pictogram", "valueText"));
-    expect(progressVariableSignColored(decided, 2)).toEqual(by("markerFill", "valueText"));
+    expect(scenarioVariableSignColored(decided, 1)).toEqual(by("pictogram", "valueText"));
+    expect(scenarioVariableSignColored(decided, 2)).toEqual(by("markerFill", "valueText"));
     // A variable decides on the colors of the labels as well.
-    expect(progressVariableSignColored(settingsOf({ "1": { signColored: { markerBorder: true } } }).scenarioNodeEvents, 1)).toEqual(by("markerBorder"));
+    expect(scenarioVariableSignColored(settingsOf({ "1": { signColored: { markerBorder: true } } }).scenarioNodeEvents, 1)).toEqual(by("markerBorder"));
   });
 
   it("the drawables of a variable take its own decision: its own color where the common group is by sign, the sign's where it is not", () => {
     const markers = [{ ...event(1, 0, 2), pos: [0, 0] as [number, number] }, { ...event(2, 1, 2), pos: [0, 0] as [number, number] }];
-    const plan = progressLabelPlan(markers);
+    const plan = scenarioLabelPlan(markers);
     const own = 0x123456;
-    const [first, second] = buildProgressDrawables(markers, plan, settingsOf({ "1": { fillColor: own, signColored: { markerFill: false, markerBorder: true } } }, { signColored: by("markerFill") }));
+    const [first, second] = buildScenarioDrawables(markers, plan, settingsOf({ "1": { fillColor: own, signColored: { markerFill: false, markerBorder: true } } }, { signColored: by("markerFill") }));
     expect(first.style.fillColor).toBe(D.value.positiveColor);
     expect(first.borderBySign).toBe(false);
     expect(second.style.fillColor).toBe(own);
@@ -305,8 +327,8 @@ describe("per-variable marker group", () => {
   it("the sign of a variable shown only by its own sign-colored element is not undetermined, a variable without one is", () => {
     const events = [event(1, 0, 2), event(2, 0, -1), event(3, 1, 2), event(4, 1, -1)];
     const settings = settingsOf({ "1": { signColored: { markerFill: true } } }, { signInText: false, signColored: [] });
-    const colors = buildColorVisibility({ nodes: [], edges: [], floors: [], hasGlues: false, progressVariableCount: 2 } as never, settings);
-    const warned = computeProgressWarnings(events, new Set([1, 2, 3, 4]), settings, colors).find((w) => w.id === "progress_sign_undetermined");
+    const colors = buildColorVisibility({ nodes: [], edges: [], floors: [], hasGlues: false, scenarioVariableCount: 2 } as never, settings);
+    const warned = computeScenarioWarnings(events, new Set([1, 2, 3, 4]), settings, colors).find((w) => w.id === "scenario_sign_undetermined");
     expect(warned?.nodes).toEqual([1, 2]);
   });
 
@@ -314,8 +336,8 @@ describe("per-variable marker group", () => {
     const events = [event(1, 0, 2), event(2, 1, 2)];
     const warned = (variableOverrides: ScenarioNodeEventSettings["variableOverrides"]) => {
       const settings = settingsOf(variableOverrides);
-      const colors = buildColorVisibility({ nodes: [], edges: [], floors: [], hasGlues: false, progressVariableCount: 2 } as never, settings);
-      return computeProgressWarnings(events, new Set([1, 2]), settings, colors).some((w) => w.id === "progress_markers_indistinguishable");
+      const colors = buildColorVisibility({ nodes: [], edges: [], floors: [], hasGlues: false, scenarioVariableCount: 2 } as never, settings);
+      return computeScenarioWarnings(events, new Set([1, 2]), settings, colors).some((w) => w.id === "scenario_markers_indistinguishable");
     };
     expect(warned({})).toBe(true);
     expect(warned({ "1": { signColored: { markerFill: true } } })).toBe(false);
@@ -323,7 +345,7 @@ describe("per-variable marker group", () => {
 
   it("the sign colors' rows exist while some variable colors an element by the sign, whatever the common group says", () => {
     const active = (variableOverrides: object, signColored: string[] = []) =>
-      isPathActive("scenarioNodeEvents.value.positiveColor" as never, "walls", { hasProgressVariables: true } as never, { scenarioNodeEvents: { ...D, variableOverrides, value: { ...D.value, signColored } } } as never);
+      isPathActive("scenarioNodeEvents.value.positiveColor" as never, "walls", { hasScenarioVariables: true } as never, { scenarioNodeEvents: { ...D, variableOverrides, value: { ...D.value, signColored } } } as never);
     expect(active({})).toBe(false);
     expect(active({ "1": { signColored: { markerFill: true } } })).toBe(true);
     expect(active({ "1": { signColored: { markerFill: false } } })).toBe(false);
@@ -343,44 +365,44 @@ describe("per-variable label overrides", () => {
 
   it("a variable's override of a label field wins and the other variables keep the common label", () => {
     const settings = settingsOf({ "1": { value: { textSize: 21, position: "center" }, repeat: { fillColor: 0x445566 } } });
-    const look = resolveProgressVariable(settings, 1);
+    const look = resolveScenarioVariable(settings, 1);
     expect(look.value.textSize).toBe(21);
     expect(look.value.position).toBe("center");
     expect(look.repeat.fillColor).toBe(0x445566);
     expect(look.value.enabled).toBe(D.value.enabled);
-    const other = resolveProgressVariable(settings, 0);
+    const other = resolveScenarioVariable(settings, 0);
     expect(other.value).toEqual(D.value);
     expect(other.repeat).toEqual(D.repeat);
   });
 
   it("the repeatability label follows the variable's own value label through the enabled links", () => {
     const settings = settingsOf({ "1": { value: { textSize: 21 } } });
-    expect(resolveProgressVariable(settings, 1).repeat.textSize).toBe(21);
-    expect(resolveProgressVariable(settings, 0).repeat.textSize).toBe(D.repeat.textSize);
+    expect(resolveScenarioVariable(settings, 1).repeat.textSize).toBe(21);
+    expect(resolveScenarioVariable(settings, 0).repeat.textSize).toBe(D.repeat.textSize);
     const unlinked = { ...settings, links: settings.links.map((link) => (link.target === "scenarioNodeEvents.repeat.textSize" ? { ...link, enabled: false } : link)) };
-    expect(resolveProgressVariable(unlinked, 1).repeat.textSize).toBe(D.repeat.textSize);
+    expect(resolveScenarioVariable(unlinked, 1).repeat.textSize).toBe(D.repeat.textSize);
   });
 
   it("the resolved value label carries the variable's own sign decisions, the drawables its own labels", () => {
     const settings = settingsOf({ "1": { value: { position: "top_left" }, signColored: { valueText: true } } });
-    expect(resolveProgressVariable(settings, 1).value.signColored).toEqual(by("valueText"));
-    expect(resolveProgressVariable(settings, 0).value.signColored).toEqual(D.value.signColored);
+    expect(resolveScenarioVariable(settings, 1).value.signColored).toEqual(by("valueText"));
+    expect(resolveScenarioVariable(settings, 0).value.signColored).toEqual(D.value.signColored);
     const markers = [{ ...event(1, 0, 2), pos: [0, 0] as [number, number] }, { ...event(2, 1, 2), pos: [0, 0] as [number, number] }];
-    const [first, second] = buildProgressDrawables(markers, progressLabelPlan(markers), settings);
+    const [first, second] = buildScenarioDrawables(markers, scenarioLabelPlan(markers), settings);
     expect(first.valueLabel.position).toBe(D.value.position);
     expect(second.valueLabel.position).toBe("top_left");
     expect(second.colors.valueText).toBe(D.value.positiveColor);
   });
 
   it("adding an override puts a field in, removing it takes the field, its group and the sign decision out", () => {
-    const added = withProgressOverride(withProgressOverride(undefined, "value.fillColor", 0x112233), "borderWidth", 3);
+    const added = withScenarioOverride(withScenarioOverride(undefined, "value.fillColor", 0x112233), "borderWidth", 3);
     expect(added).toEqual({ borderWidth: 3, value: { fillColor: 0x112233 } });
-    expect(overriddenProgressFields(added)).toEqual(["borderWidth", "value.fillColor"]);
+    expect(overriddenScenarioFields(added)).toEqual(["borderWidth", "value.fillColor"]);
     const decided = { ...added, signColored: { valuePlateFill: true, markerFill: false } };
-    expect(withoutProgressOverride(decided, "value.fillColor")).toEqual({ borderWidth: 3, signColored: { markerFill: false } });
-    expect(withoutProgressOverride({ borderWidth: 3 }, "borderWidth")).toEqual({});
-    expect(PROGRESS_OVERRIDE_FIELDS).toContain("repeat.skew");
-    expect(PROGRESS_OVERRIDE_FIELDS).not.toContain("value.enabled");
+    expect(withoutScenarioOverride(decided, "value.fillColor")).toEqual({ borderWidth: 3, signColored: { markerFill: false } });
+    expect(withoutScenarioOverride({ borderWidth: 3 }, "borderWidth")).toEqual({});
+    expect(SCENARIO_OVERRIDE_FIELDS).toContain("repeat.skew");
+    expect(SCENARIO_OVERRIDE_FIELDS).not.toContain("value.enabled");
   });
 
   it("a saved project's label overrides keep the present fields of the overridable ones only", () => {
@@ -394,15 +416,15 @@ describe("per-variable label overrides", () => {
   it("the overlap of the two labels is judged per variable", () => {
     const settings = settingsOf({ "1": { repeat: { position: "center" }, value: { position: "center" } } }, { repeat: { ...D.repeat, position: "top_left" }, value: { ...D.value, position: "bottom_right" }, size: 40 });
     const events = [event(1, 0, 2, true), event(2, 1, 2, true)];
-    const colors = buildColorVisibility({ nodes: [], edges: [], floors: [], hasGlues: false, progressVariableCount: 2 } as never, settings);
-    const overlap = computeProgressWarnings(events, new Set([1, 2]), settings, colors).find((w) => w.id === "progress_labels_overlap");
+    const colors = buildColorVisibility({ nodes: [], edges: [], floors: [], hasGlues: false, scenarioVariableCount: 2 } as never, settings);
+    const overlap = computeScenarioWarnings(events, new Set([1, 2]), settings, colors).find((w) => w.id === "scenario_labels_overlap");
     expect(overlap?.nodes).toEqual([2]);
   });
 });
 
 describe("sign-colored elements", () => {
   const style = { fillColor: 0x111111, borderColor: 0x222222, pictogramColor: 0x333333 };
-  const progress = (signColored: ProgressSignTarget[], value: Partial<typeof D.value> = {}) =>
+  const progress = (signColored: ScenarioSignTarget[], value: Partial<typeof D.value> = {}) =>
     ({ value: { ...D.value, signColored, positiveColor: 0xaa0000, negativeColor: 0x00bb00, ...value }, repeat: D.repeat });
   const view = (patch: Partial<SignTargetView> = {}): SignTargetView => ({
     showBody: true, borderWidth: 2, pictogram: "key", pictogramSize: 10,
@@ -411,18 +433,18 @@ describe("sign-colored elements", () => {
   const labels = { value: "+2", repeat: null as string | null };
 
   it("only the listed targets take the sign's color, each its own sign's", () => {
-    const colors = progressElementColors(progress(by("markerFill", "valuePlateBorder")), style, "negative");
+    const colors = scenarioElementColors(progress(by("markerFill", "valuePlateBorder")), style, "negative");
     expect(colors).toMatchObject({ markerFill: 0x00bb00, valuePlateBorder: 0x00bb00, markerBorder: 0x222222, pictogram: 0x333333, valueText: D.value.textColor, repeatPlateFill: D.repeat.fillColor });
-    expect(progressElementColors(progress(by("markerFill")), style, "positive").markerFill).toBe(0xaa0000);
-    expect(progressElementColors(progress([]), style, "positive")).toEqual({
+    expect(scenarioElementColors(progress(by("markerFill")), style, "positive").markerFill).toBe(0xaa0000);
+    expect(scenarioElementColors(progress([]), style, "positive")).toEqual({
       markerFill: 0x111111, markerBorder: 0x222222, pictogram: 0x333333, valueText: D.value.textColor,
       valuePlateFill: D.value.fillColor, valuePlateBorder: D.value.borderColor, repeatPlateFill: D.repeat.fillColor, repeatPlateBorder: D.repeat.borderColor,
     });
   });
 
   it("an element is drawn only while what it needs is on", () => {
-    const drawn = (target: ProgressSignTarget, patch?: Partial<SignTargetView>) => isSignTargetDrawn(target, view(patch));
-    for (const target of PROGRESS_SIGN_TARGETS) expect(drawn(target), target).toBe(true);
+    const drawn = (target: ScenarioSignTarget, patch?: Partial<SignTargetView>) => isSignTargetDrawn(target, view(patch));
+    for (const target of SCENARIO_SIGN_TARGETS) expect(drawn(target), target).toBe(true);
     expect(drawn("markerFill", { showBody: false })).toBe(false);
     expect(drawn("markerBorder", { showBody: false })).toBe(true);
     expect(drawn("markerBorder", { borderWidth: 0 })).toBe(false);
@@ -438,7 +460,7 @@ describe("sign-colored elements", () => {
   });
 
   it("the sign reaches the viewer through a color only when a colored element is drawn and the two colors differ", () => {
-    const shown = (signColored: ProgressSignTarget[], patch?: Partial<SignTargetView>, text = labels, value: Partial<typeof D.value> = {}) =>
+    const shown = (signColored: ScenarioSignTarget[], patch?: Partial<SignTargetView>, text = labels, value: Partial<typeof D.value> = {}) =>
       isSignShownByColor(progress(signColored, value), view(patch), text);
     expect(shown([])).toBe(false);
     expect(shown(by("markerFill"))).toBe(true);
@@ -449,7 +471,7 @@ describe("sign-colored elements", () => {
   });
 
   it("a label's element counts only for an event that has that label", () => {
-    const shown = (target: ProgressSignTarget, text: { value: string | null; repeat: string | null }) => isSignShownByColor(progress(by(target)), view(), text);
+    const shown = (target: ScenarioSignTarget, text: { value: string | null; repeat: string | null }) => isSignShownByColor(progress(by(target)), view(), text);
     expect(shown("valueText", { value: "+2", repeat: null })).toBe(true);
     expect(shown("valueText", { value: null, repeat: "∞" })).toBe(false);
     expect(shown("repeatPlateFill", { value: "+2", repeat: null })).toBe(false);
@@ -467,7 +489,7 @@ describe("pictograms", () => {
   });
 
   it("no pictogram path leaves a command with more than one argument set", () => {
-    for (const id of PROGRESS_PICTOGRAMS.filter((p) => p !== "none")) {
+    for (const id of SCENARIO_PICTOGRAMS.filter((p) => p !== "none")) {
       const svg = pictogramSvg(id, 0x336699)!;
       for (const [, d] of svg.matchAll(/ d="([^"]*)"/g)) {
         for (const [, letter, rest] of d.matchAll(/([a-zA-Z])([^a-zA-Z]*)/g)) {
@@ -493,7 +515,7 @@ describe("pictograms", () => {
   });
 
   it("the line width row is active only for a stroked, chosen icon", () => {
-    const active = (patch: Partial<typeof D>) => isPathActive("scenarioNodeEvents.pictogramStrokeWidth", "walls", { hasProgressVariables: true } as never, { scenarioNodeEvents: { ...D, ...patch } } as never);
+    const active = (patch: Partial<typeof D>) => isPathActive("scenarioNodeEvents.pictogramStrokeWidth", "walls", { hasScenarioVariables: true } as never, { scenarioNodeEvents: { ...D, ...patch } } as never);
     expect(active({ pictogram: "none" })).toBe(false);
     expect(active({ pictogram: "key", pictogramFilled: true })).toBe(false);
     expect(active({ pictogram: "key", pictogramFilled: false })).toBe(true);
@@ -501,13 +523,13 @@ describe("pictograms", () => {
 
   it("every pictogram but none has SVG source in the given color", () => {
     expect(pictogramSvg("none", 0)).toBeNull();
-    for (const id of PROGRESS_PICTOGRAMS.filter((p) => p !== "none")) {
+    for (const id of SCENARIO_PICTOGRAMS.filter((p) => p !== "none")) {
       expect(pictogramSvg(id, 0x336699), id).toContain("#336699");
     }
   });
 
   it("no pictogram leaves currentColor or repeats an attribute on an element (the Pixi SVG parser cannot read them)", () => {
-    for (const id of PROGRESS_PICTOGRAMS.filter((p) => p !== "none")) {
+    for (const id of SCENARIO_PICTOGRAMS.filter((p) => p !== "none")) {
       for (const filled of [false, true]) {
         const svg = pictogramSvg(id, 0x336699, filled)!;
         expect(svg, id).not.toContain("currentColor");
@@ -520,26 +542,26 @@ describe("pictograms", () => {
   });
 });
 
-describe("computeProgressWarnings", () => {
+describe("computeScenarioWarnings", () => {
   const settingsWith = (patch: Partial<VectorByWallsSettings["scenarioNodeEvents"]>): VectorByWallsSettings => ({
     ...DEFAULT_VECTOR_BY_WALLS_SETTINGS, scenarioNodeEvents: { ...D, ...patch },
   });
   const colorsOf = (settings: VectorByWallsSettings) =>
-    buildColorVisibility({ nodes: [], edges: [], floors: [], hasGlues: false, progressVariableCount: 2 } as never, settings);
+    buildColorVisibility({ nodes: [], edges: [], floors: [], hasGlues: false, scenarioVariableCount: 2 } as never, settings);
   const run = (events: ScenarioNodeEvent[], settings: VectorByWallsSettings, floorNodes: number[] = events.map((e) => e.nodeId)) =>
-    computeProgressWarnings(events, new Set(floorNodes), settings, colorsOf(settings));
+    computeScenarioWarnings(events, new Set(floorNodes), settings, colorsOf(settings));
   const ids = (warnings: { id: string }[]) => warnings.map((w) => w.id);
   const mixed = [event(1, 0, 2), event(2, 0, -1)];
 
-  const computeProgressWarningsOf = (events: ScenarioNodeEvent[], settings: VectorByWallsSettings) => run(events, settings);
+  const computeScenarioWarningsOf = (events: ScenarioNodeEvent[], settings: VectorByWallsSettings) => run(events, settings);
 
   it("a hidden label raises no label warnings", () => {
     const repeating = [event(1, 0, 2, true), event(2, 0, -1, true)];
     const fillEqText = (patch: Partial<VectorByWallsSettings["scenarioNodeEvents"]>) => ids(run(repeating, settingsWith({ value: { ...D.value, textColor: D.value.fillColor }, repeat: { ...D.repeat, textColor: D.repeat.fillColor }, ...patch })));
-    expect(fillEqText({})).toEqual(expect.arrayContaining(["progress_value_low_contrast", "progress_repeat_low_contrast"]));
+    expect(fillEqText({})).toEqual(expect.arrayContaining(["scenario_value_low_contrast", "scenario_repeat_low_contrast"]));
     const hidden = fillEqText({ value: { ...D.value, textColor: D.value.fillColor, enabled: false }, repeat: { ...D.repeat, textColor: D.repeat.fillColor, enabled: false } });
-    expect(hidden).not.toContain("progress_value_low_contrast");
-    expect(hidden).not.toContain("progress_repeat_low_contrast");
+    expect(hidden).not.toContain("scenario_value_low_contrast");
+    expect(hidden).not.toContain("scenario_repeat_low_contrast");
   });
   it("no events, no warnings", () => {
     expect(run([], settingsWith({}))).toEqual([]);
@@ -548,24 +570,24 @@ describe("computeProgressWarnings", () => {
   it("labels at the same position overlap, at distant positions they do not", () => {
     const repeatable = [event(1, 0, 2, true)];
     const same = settingsWith({ repeat: { ...D.repeat, position: D.value.position } });
-    expect(ids(run(repeatable, same))).toContain("progress_labels_overlap");
+    expect(ids(run(repeatable, same))).toContain("scenario_labels_overlap");
     const apart = settingsWith({ repeat: { ...D.repeat, position: "top_left" }, value: { ...D.value, position: "bottom_right" }, size: 40 });
-    expect(ids(run(repeatable, apart))).not.toContain("progress_labels_overlap");
-    expect(ids(run([event(1, 0, 2)], same))).not.toContain("progress_labels_overlap");
+    expect(ids(run(repeatable, apart))).not.toContain("scenario_labels_overlap");
+    expect(ids(run([event(1, 0, 2)], same))).not.toContain("scenario_labels_overlap");
   });
 
   it("the labels overlap when their texts do, not when only their plates do", () => {
     const repeatable = [event(1, 0, 2, true)];
     const wide = { backgroundShape: "capsule" as const, autoWidth: false, width: 80, height: 30, textSize: 6 };
     const apartTexts = settingsWith({ value: { ...D.value, ...wide, position: "top_left" }, repeat: { ...D.repeat, ...wide, position: "top_right" } });
-    expect(ids(run(repeatable, apartTexts))).not.toContain("progress_labels_overlap");
+    expect(ids(run(repeatable, apartTexts))).not.toContain("scenario_labels_overlap");
     // The same plates at the same place overlap, texts included.
     const sameSpot = settingsWith({ value: { ...D.value, ...wide, position: "top_left" }, repeat: { ...D.repeat, ...wide, position: "top_left" } });
-    expect(ids(run(repeatable, sameSpot))).toContain("progress_labels_overlap");
+    expect(ids(run(repeatable, sameSpot))).toContain("scenario_labels_overlap");
   });
 
   it("variables with the same marker style are indistinguishable, whatever their events say; a variable's own look tells them apart", () => {
-    const warnedNodes = (events: ScenarioNodeEvent[], settings: VectorByWallsSettings) => run(events, settings).find((w) => w.id === "progress_markers_indistinguishable")?.nodes;
+    const warnedNodes = (events: ScenarioNodeEvent[], settings: VectorByWallsSettings) => run(events, settings).find((w) => w.id === "scenario_markers_indistinguishable")?.nodes;
     const twoVariables = [event(1, 0, 2), event(2, 1, 2)];
     expect(warnedNodes(twoVariables, settingsWith({}))).toEqual([1, 2]);
     // The labels are common to all variables, so different values do not help.
@@ -578,37 +600,37 @@ describe("computeProgressWarnings", () => {
   });
 
   it("a label larger than its plate overflows; a label without a plate never does", () => {
-    expect(ids(run(mixed, settingsWith({ value: { ...D.value, backgroundShape: "capsule", textSize: 40 } })))).toContain("progress_label_overflow");
-    expect(ids(run(mixed, settingsWith({ value: { ...D.value, backgroundShape: "capsule", textSize: 6 } })))).not.toContain("progress_label_overflow");
-    expect(ids(run(mixed, settingsWith({ value: { ...D.value, backgroundShape: "none", textSize: 40 } })))).not.toContain("progress_label_overflow");
+    expect(ids(run(mixed, settingsWith({ value: { ...D.value, backgroundShape: "capsule", textSize: 40 } })))).toContain("scenario_label_overflow");
+    expect(ids(run(mixed, settingsWith({ value: { ...D.value, backgroundShape: "capsule", textSize: 6 } })))).not.toContain("scenario_label_overflow");
+    expect(ids(run(mixed, settingsWith({ value: { ...D.value, backgroundShape: "none", textSize: 40 } })))).not.toContain("scenario_label_overflow");
   });
 
   it("warns only for the nodes of the judged floor", () => {
     const warned = run([event(1, 0, 2), event(2, 1, 2)], settingsWith({}), [2]);
-    expect(warned.find((w) => w.id === "progress_markers_indistinguishable")?.nodes).toEqual([2]);
+    expect(warned.find((w) => w.id === "scenario_markers_indistinguishable")?.nodes).toEqual([2]);
   });
 
   it("a marker without a border is judged against the floor, with one against its border, and the border against the floor", () => {
     const floor = DEFAULT_VECTOR_BY_WALLS_SETTINGS.floorColor;
     const warned = (patch: Parameters<typeof settingsWith>[0]) => ids(run(mixed, settingsWith(patch)));
     const noBorder = warned({ fillColor: floor, borderWidth: 0 });
-    expect(noBorder).toContain("progress_marker_low_contrast");
-    expect(noBorder).not.toContain("progress_marker_border_low_contrast");
-    expect(noBorder).not.toContain("progress_border_floor_low_contrast");
+    expect(noBorder).toContain("scenario_marker_low_contrast");
+    expect(noBorder).not.toContain("scenario_marker_border_low_contrast");
+    expect(noBorder).not.toContain("scenario_border_floor_low_contrast");
     const bordered = warned({ fillColor: floor, borderColor: floor, borderWidth: 2 });
-    expect(bordered).not.toContain("progress_marker_low_contrast");
-    expect(bordered).toContain("progress_marker_border_low_contrast");
-    expect(bordered).toContain("progress_border_floor_low_contrast");
+    expect(bordered).not.toContain("scenario_marker_low_contrast");
+    expect(bordered).toContain("scenario_marker_border_low_contrast");
+    expect(bordered).toContain("scenario_border_floor_low_contrast");
     const fillOnly = warned({ fillColor: 0x336699, borderColor: 0x336699, borderWidth: 2 });
-    expect(fillOnly).toContain("progress_marker_border_low_contrast");
-    expect(fillOnly).not.toContain("progress_border_floor_low_contrast");
+    expect(fillOnly).toContain("scenario_marker_border_low_contrast");
+    expect(fillOnly).not.toContain("scenario_border_floor_low_contrast");
     const borderOnly = warned({ fillColor: 0x336699, borderColor: floor, borderWidth: 2 });
-    expect(borderOnly).not.toContain("progress_marker_border_low_contrast");
-    expect(borderOnly).toContain("progress_border_floor_low_contrast");
+    expect(borderOnly).not.toContain("scenario_marker_border_low_contrast");
+    expect(borderOnly).toContain("scenario_border_floor_low_contrast");
     // Without the body there is no fill to judge.
     const noBody = warned({ showBody: false, pictogram: "key", fillColor: floor, borderColor: floor, borderWidth: 2 });
-    expect(noBody).not.toContain("progress_marker_border_low_contrast");
-    expect(noBody).not.toContain("progress_border_floor_low_contrast");
+    expect(noBody).not.toContain("scenario_marker_border_low_contrast");
+    expect(noBody).not.toContain("scenario_border_floor_low_contrast");
   });
 
   it("a sign-colored border is judged by the sign's colors instead of its own: against the marker fill and against the floor", () => {
@@ -617,49 +639,49 @@ describe("computeProgressWarnings", () => {
     const warned = (patch: Partial<typeof D.value>, rest: Parameters<typeof settingsWith>[0] = {}) =>
       ids(run(mixed, settingsWith({ borderWidth: 2, borderColor: floor, fillColor: fill, ...rest, value: { ...D.value, signColored: by("markerBorder"), hideSingleSign: false, ...patch } })));
     const onFloor = warned({ positiveColor: floor, negativeColor: floor });
-    expect(onFloor).toContain("progress_border_floor_low_contrast");
-    expect(onFloor).not.toContain("progress_marker_border_low_contrast");
-    expect(onFloor).not.toContain("progress_marker_low_contrast");
+    expect(onFloor).toContain("scenario_border_floor_low_contrast");
+    expect(onFloor).not.toContain("scenario_marker_border_low_contrast");
+    expect(onFloor).not.toContain("scenario_marker_low_contrast");
     const onFill = warned({ positiveColor: fill, negativeColor: fill });
-    expect(onFill).toContain("progress_marker_border_low_contrast");
-    expect(onFill).not.toContain("progress_border_floor_low_contrast");
+    expect(onFill).toContain("scenario_marker_border_low_contrast");
+    expect(onFill).not.toContain("scenario_border_floor_low_contrast");
     // Each sign's color is judged: one bad color is enough.
-    expect(warned({ positiveColor: 0x336699, negativeColor: floor })).toContain("progress_border_floor_low_contrast");
+    expect(warned({ positiveColor: 0x336699, negativeColor: floor })).toContain("scenario_border_floor_low_contrast");
     // The border's own color (the floor's) is not what is drawn.
-    expect(warned({ positiveColor: 0x336699, negativeColor: 0x336699 })).not.toContain("progress_border_floor_low_contrast");
+    expect(warned({ positiveColor: 0x336699, negativeColor: 0x336699 })).not.toContain("scenario_border_floor_low_contrast");
     // Without the body the sign ring still meets the floor.
-    expect(warned({ positiveColor: floor, negativeColor: floor }, { showBody: false, pictogram: "key" })).toContain("progress_border_floor_low_contrast");
+    expect(warned({ positiveColor: floor, negativeColor: floor }, { showBody: false, pictogram: "key" })).toContain("scenario_border_floor_low_contrast");
     // A hidden value does not touch the marker's sign colors.
-    expect(warned({ enabled: false, positiveColor: floor, negativeColor: floor })).toContain("progress_border_floor_low_contrast");
+    expect(warned({ enabled: false, positiveColor: floor, negativeColor: floor })).toContain("scenario_border_floor_low_contrast");
   });
 
   it("sign-colored fill, icon and label elements are judged by the sign's colors too", () => {
     const floor = DEFAULT_VECTOR_BY_WALLS_SETTINGS.floorColor;
     const fillByFloor = ids(run(mixed, settingsWith({ borderWidth: 0, value: { ...D.value, signColored: by("markerFill"), positiveColor: floor, negativeColor: floor } })));
-    expect(fillByFloor).toContain("progress_marker_low_contrast");
+    expect(fillByFloor).toContain("scenario_marker_low_contrast");
     const iconOnFill = ids(run(mixed, settingsWith({ pictogram: "key", pictogramColor: 0xffffff, value: { ...D.value, signColored: by("pictogram"), positiveColor: D.fillColor, negativeColor: D.fillColor } })));
-    expect(iconOnFill).toContain("progress_pictogram_low_contrast");
+    expect(iconOnFill).toContain("scenario_pictogram_low_contrast");
     // The value's text by sign against its own plate: only the event whose sign color equals the plate warns.
     const plate = 0x112233;
-    const textBySign = computeProgressWarningsOf(mixed, settingsWith({ value: { ...D.value, signColored: by("valueText"), fillColor: plate, positiveColor: plate, negativeColor: 0xfedcba } }));
-    expect(textBySign.find((w) => w.id === "progress_value_low_contrast")?.nodes).toEqual([1]);
+    const textBySign = computeScenarioWarningsOf(mixed, settingsWith({ value: { ...D.value, signColored: by("valueText"), fillColor: plate, positiveColor: plate, negativeColor: 0xfedcba } }));
+    expect(textBySign.find((w) => w.id === "scenario_value_low_contrast")?.nodes).toEqual([1]);
     // The plate by sign against its own text color.
-    const plateBySign = computeProgressWarningsOf(mixed, settingsWith({ value: { ...D.value, signColored: by("valuePlateFill"), textColor: 0x112233, positiveColor: 0x112233, negativeColor: 0xfedcba } }));
-    expect(plateBySign.find((w) => w.id === "progress_value_low_contrast")?.nodes).toEqual([1]);
+    const plateBySign = computeScenarioWarningsOf(mixed, settingsWith({ value: { ...D.value, signColored: by("valuePlateFill"), textColor: 0x112233, positiveColor: 0x112233, negativeColor: 0xfedcba } }));
+    expect(plateBySign.find((w) => w.id === "scenario_value_low_contrast")?.nodes).toEqual([1]);
   });
 
   it("without the body the marker color is not judged, the icon, the sign border and the labels sit on the floor", () => {
     const floor = DEFAULT_VECTOR_BY_WALLS_SETTINGS.floorColor;
     const hidden = settingsWith({ showBody: false, fillColor: floor, pictogram: "key", pictogramColor: floor });
     const warned = ids(run(mixed, hidden));
-    expect(warned).not.toContain("progress_marker_low_contrast");
-    expect(warned).toContain("progress_pictogram_floor_low_contrast");
-    expect(warned).not.toContain("progress_pictogram_low_contrast");
-    expect(ids(run(mixed, settingsWith({ showBody: true, borderWidth: 0, fillColor: floor, pictogram: "key", pictogramColor: floor })))).toContain("progress_marker_low_contrast");
+    expect(warned).not.toContain("scenario_marker_low_contrast");
+    expect(warned).toContain("scenario_pictogram_floor_low_contrast");
+    expect(warned).not.toContain("scenario_pictogram_low_contrast");
+    expect(ids(run(mixed, settingsWith({ showBody: true, borderWidth: 0, fillColor: floor, pictogram: "key", pictogramColor: floor })))).toContain("scenario_marker_low_contrast");
   });
 
   it("warns about a marker with neither body nor icon, even with a sign-colored border", () => {
-    const invisible = (patch: Parameters<typeof settingsWith>[0]) => ids(run(mixed, settingsWith(patch))).includes("progress_marker_invisible");
+    const invisible = (patch: Parameters<typeof settingsWith>[0]) => ids(run(mixed, settingsWith(patch))).includes("scenario_marker_invisible");
     expect(invisible({ showBody: true })).toBe(false);
     expect(invisible({ showBody: false })).toBe(true);
     expect(invisible({ showBody: false, pictogram: "key" })).toBe(false);
@@ -669,16 +691,16 @@ describe("computeProgressWarnings", () => {
 
   it("labels of a marker without a body are anchored to the icon", () => {
     const style = { size: 20, showBody: false, pictogram: "key" as const, pictogramSize: 10 };
-    expect(progressMarkerBoxRadius(style, 3, 1)).toBe(5);
-    expect(progressMarkerBoxRadius({ ...style, pictogram: "none" }, 3, 1)).toBe(13);
-    expect(progressMarkerBoxRadius({ ...style, showBody: true }, 3, 2)).toBe(26);
+    expect(scenarioMarkerBoxRadius(style, 3, 1)).toBe(5);
+    expect(scenarioMarkerBoxRadius({ ...style, pictogram: "none" }, 3, 1)).toBe(13);
+    expect(scenarioMarkerBoxRadius({ ...style, showBody: true }, 3, 2)).toBe(26);
   });
 
   it("an icon close to the marker fill warns about the marker, one close to the floor (no body) about the floor", () => {
     const fill = D.fillColor;
     const onBody = ids(run(mixed, settingsWith({ pictogram: "key", pictogramColor: fill })));
-    expect(onBody).toContain("progress_pictogram_low_contrast");
-    expect(onBody).not.toContain("progress_pictogram_floor_low_contrast");
+    expect(onBody).toContain("scenario_pictogram_low_contrast");
+    expect(onBody).not.toContain("scenario_pictogram_floor_low_contrast");
   });
 
   it("a label's text color close to its plate warns per label, without a plate about the floor", () => {
@@ -686,19 +708,19 @@ describe("computeProgressWarnings", () => {
     const floor = DEFAULT_VECTOR_BY_WALLS_SETTINGS.floorColor;
     const plated = (label: "value" | "repeat") => ({ ...D[label], backgroundShape: "capsule" as const, textColor: 0x123456, fillColor: 0x123456 });
     const both = ids(run(repeating, settingsWith({ value: { ...D.value, ...plated("value") }, repeat: { ...D.repeat, ...plated("repeat") } })));
-    expect(both).toContain("progress_value_low_contrast");
-    expect(both).not.toContain("progress_value_floor_low_contrast");
-    expect(both).toContain("progress_repeat_low_contrast");
+    expect(both).toContain("scenario_value_low_contrast");
+    expect(both).not.toContain("scenario_value_floor_low_contrast");
+    expect(both).toContain("scenario_repeat_low_contrast");
     const repeatOnly = ids(run(repeating, settingsWith({ value: { ...D.value, textColor: 0x123456, fillColor: 0xffffff }, repeat: { ...D.repeat, ...plated("repeat") } })));
-    expect(repeatOnly).not.toContain("progress_value_low_contrast");
-    expect(repeatOnly).toContain("progress_repeat_low_contrast");
+    expect(repeatOnly).not.toContain("scenario_value_low_contrast");
+    expect(repeatOnly).toContain("scenario_repeat_low_contrast");
     const plateless = ids(run(repeating, settingsWith({
       value: { ...D.value, backgroundShape: "none", textColor: floor }, repeat: { ...D.repeat, backgroundShape: "none", textColor: floor },
     })));
-    expect(plateless).toContain("progress_value_floor_low_contrast");
-    expect(plateless).toContain("progress_repeat_floor_low_contrast");
-    expect(plateless).not.toContain("progress_value_low_contrast");
-    expect(plateless).not.toContain("progress_repeat_low_contrast");
+    expect(plateless).toContain("scenario_value_floor_low_contrast");
+    expect(plateless).toContain("scenario_repeat_floor_low_contrast");
+    expect(plateless).not.toContain("scenario_value_low_contrast");
+    expect(plateless).not.toContain("scenario_repeat_low_contrast");
   });
 
   describe("the text of a label without a plate is compared with what is under it", () => {
@@ -717,7 +739,7 @@ describe("computeProgressWarnings", () => {
           fillColor: backdrop === "marker" ? text : floor, pictogramColor: backdrop === "pictogram" ? text : floor,
           [label]: { ...D[label], backgroundShape: "none", position: spot.position, textColor: text },
         });
-        return ids(run(repeating, settings)).includes(`progress_${label}_${backdrop}_low_contrast` as never);
+        return ids(run(repeating, settings)).includes(`scenario_${label}_${backdrop}_low_contrast` as never);
       });
     const key = { pictogram: "key" as const };
 
@@ -746,13 +768,13 @@ describe("computeProgressWarnings", () => {
         value: { ...D.value, backgroundShape: "capsule", position: "center", textColor: far, fillColor: floor },
       });
       const warned = ids(run(repeating, settings));
-      for (const backdrop of ["floor", "marker", "pictogram"]) expect(warned).not.toContain(`progress_value_${backdrop}_low_contrast`);
+      for (const backdrop of ["floor", "marker", "pictogram"]) expect(warned).not.toContain(`scenario_value_${backdrop}_low_contrast`);
     });
   });
 
   it("a marker color equal to the floor warns", () => {
     const floor = DEFAULT_VECTOR_BY_WALLS_SETTINGS.floorColor;
-    expect(ids(run(mixed, settingsWith({ fillColor: floor, borderWidth: 0 })))).toContain("progress_marker_low_contrast");
+    expect(ids(run(mixed, settingsWith({ fillColor: floor, borderWidth: 0 })))).toContain("scenario_marker_low_contrast");
   });
 });
 
@@ -777,7 +799,7 @@ describe("label plate auto width", () => {
   });
 
   it("the plate is the narrowest that holds the text, never narrower than it is high", () => {
-    const widthOf = (text: string) => progressLabelPlateWidth(text, plate);
+    const widthOf = (text: string) => scenarioLabelPlateWidth(text, plate);
     expect(widthOf("+")).toBeGreaterThanOrEqual(plate.height);
     expect(widthOf("+12")).toBeGreaterThan(widthOf("+"));
     expect(widthOf("+123")).toBeGreaterThan(widthOf("+12"));
@@ -789,16 +811,16 @@ describe("label plate auto width", () => {
   });
 
   it("without auto width, or without a plate, the configured width is kept", () => {
-    expect(progressLabelPlateWidth("+123", { ...plate, autoWidth: false, width: 33 })).toBe(33);
-    expect(progressLabelPlateWidth("+123", { ...plate, backgroundShape: "none", width: 33 })).toBe(33);
+    expect(scenarioLabelPlateWidth("+123", { ...plate, autoWidth: false, width: 33 })).toBe(33);
+    expect(scenarioLabelPlateWidth("+123", { ...plate, backgroundShape: "none", width: 33 })).toBe(33);
   });
 
   it("works for every plate shape and the frame carries the width through the marker scale", () => {
     for (const backgroundShape of ["rectangle", "parallelogram", "capsule"] as const) {
       const label = { ...plate, backgroundShape };
-      const width = progressLabelPlateWidth("+12", label);
+      const width = scenarioLabelPlateWidth("+12", label);
       expect(textOverflows({ ...itemOf("+12", label), plateWidth: width }, label.textSize), backgroundShape).toBe(false);
-      expect(progressLabelFrame("+12", label, 2)).toEqual({ width: width * 2, height: label.height * 2 });
+      expect(scenarioLabelFrame("+12", label, 2)).toEqual({ width: width * 2, height: label.height * 2 });
     }
   });
 
@@ -816,9 +838,9 @@ describe("label plate auto width", () => {
     }
     const low = { ...plate, height: 4, textSize: 40 };
     expect(minFittingPlateWidth(itemOf("+12", low), low.textSize, low.height)).toBeGreaterThan(low.height);
-    // The width is exactly what progressLabelPlateWidth gives for the label.
+    // The width is exactly what scenarioLabelPlateWidth gives for the label.
     const label = { ...plate, textMargin: 3 };
-    const width = progressLabelPlateWidth("+12", label);
+    const width = scenarioLabelPlateWidth("+12", label);
     expect(widthAt(3)).toBe(width);
   });
 
@@ -832,15 +854,15 @@ describe("label plate auto width", () => {
     const events = [event(1, 0, 123)];
     const run = (value: typeof D.value) => {
       const settings = { ...DEFAULT_VECTOR_BY_WALLS_SETTINGS, scenarioNodeEvents: { ...D, value } } as VectorByWallsSettings;
-      return computeProgressWarnings(events, new Set([1]), settings, buildColorVisibility({ nodes: [], edges: [], floors: [], hasGlues: false, progressVariableCount: 2 } as never, settings)).map((w) => w.id);
+      return computeScenarioWarnings(events, new Set([1]), settings, buildColorVisibility({ nodes: [], edges: [], floors: [], hasGlues: false, scenarioVariableCount: 2 } as never, settings)).map((w) => w.id);
     };
-    expect(run({ ...D.value, autoWidth: true })).not.toContain("progress_label_overflow");
-    expect(run({ ...D.value, autoWidth: false, width: 16 })).toContain("progress_label_overflow");
+    expect(run({ ...D.value, autoWidth: true })).not.toContain("scenario_label_overflow");
+    expect(run({ ...D.value, autoWidth: false, width: 16 })).toContain("scenario_label_overflow");
   });
 
   it("the width row is shown only while the width is not automatic", () => {
     const active = (path: string, patch: object) =>
-      isPathActive(path as never, "walls", { hasProgressVariables: true } as never, { scenarioNodeEvents: { ...D, value: { ...D.value, ...patch }, repeat: { ...D.repeat, ...patch } } } as never);
+      isPathActive(path as never, "walls", { hasScenarioVariables: true } as never, { scenarioNodeEvents: { ...D, value: { ...D.value, ...patch }, repeat: { ...D.repeat, ...patch } } } as never);
     for (const label of ["value", "repeat"]) {
       expect(active(`scenarioNodeEvents.${label}.width`, { autoWidth: true }), label).toBe(false);
       expect(active(`scenarioNodeEvents.${label}.width`, { autoWidth: false }), label).toBe(true);
@@ -864,22 +886,22 @@ describe("sign indication", () => {
 
   it("the sign in text is independent of the sign colors", () => {
     const options = { signInText: true, hideSingleSign: false, hideSingleValue: false, showValue: true, showRepeat: true };
-    const plan = progressLabelPlan([of(0, 2), of(0, -2)]);
-    expect(progressMarkerLabels(of(0, -2), plan, options)).toMatchObject({ value: "-2", signed: true });
-    expect(progressMarkerLabels(of(0, -2), plan, { ...options, signInText: false })).toMatchObject({ value: "2", signed: false });
-    expect(progressMarkerLabels(of(0, 2), plan, { ...options, showValue: false })).toMatchObject({ value: null, signed: false });
-    const single = progressLabelPlan([of(0, 2), of(0, 3)]);
-    expect(progressMarkerLabels(of(0, 2), single, { ...options, hideSingleSign: true })).toMatchObject({ value: "2", signed: false });
+    const plan = scenarioLabelPlan([of(0, 2), of(0, -2)]);
+    expect(scenarioMarkerLabels(of(0, -2), plan, options)).toMatchObject({ value: "-2", signed: true });
+    expect(scenarioMarkerLabels(of(0, -2), plan, { ...options, signInText: false })).toMatchObject({ value: "2", signed: false });
+    expect(scenarioMarkerLabels(of(0, 2), plan, { ...options, showValue: false })).toMatchObject({ value: null, signed: false });
+    const single = scenarioLabelPlan([of(0, 2), of(0, 3)]);
+    expect(scenarioMarkerLabels(of(0, 2), single, { ...options, hideSingleSign: true })).toMatchObject({ value: "2", signed: false });
   });
 
-  describe("progress_sign_undetermined", () => {
+  describe("scenario_sign_undetermined", () => {
     const run = (events: ScenarioNodeEvent[], value: Partial<typeof D.value>, rest: Partial<typeof D> = {}) => {
       const settings = { ...DEFAULT_VECTOR_BY_WALLS_SETTINGS, scenarioNodeEvents: { ...D, borderWidth: 2, ...rest, value: { ...D.value, ...value } } } as VectorByWallsSettings;
-      return computeProgressWarnings(events, new Set(events.map((e) => e.nodeId)), settings, buildColorVisibility({ nodes: [], edges: [], floors: [], hasGlues: false, progressVariableCount: 2 } as never, settings));
+      return computeScenarioWarnings(events, new Set(events.map((e) => e.nodeId)), settings, buildColorVisibility({ nodes: [], edges: [], floors: [], hasGlues: false, scenarioVariableCount: 2 } as never, settings));
     };
-    const nodes = (events: ScenarioNodeEvent[], value: Partial<typeof D.value>, rest: Partial<typeof D> = {}) => run(events, value, rest).find((w) => w.id === "progress_sign_undetermined")?.nodes;
+    const nodes = (events: ScenarioNodeEvent[], value: Partial<typeof D.value>, rest: Partial<typeof D> = {}) => run(events, value, rest).find((w) => w.id === "scenario_sign_undetermined")?.nodes;
     const mixedSigns = [event(1, 0, 2), event(2, 0, -1)];
-    const off = { signInText: false, signColored: [] as ProgressSignTarget[] };
+    const off = { signInText: false, signColored: [] as ScenarioSignTarget[] };
 
     it("warns when the sign is neither in the text nor shown by a color and the signs differ", () => {
       expect(nodes(mixedSigns, off)).toEqual([1, 2]);
@@ -921,10 +943,10 @@ describe("sign indication", () => {
 
   describe("rows that lose their meaning are hidden", () => {
     const active = (path: string, value: object = {}, rest: object = {}, repeat: object = {}) =>
-      isPathActive(path as never, "walls", { hasProgressVariables: true } as never, { scenarioNodeEvents: { ...D, ...rest, value: { ...D.value, ...value }, repeat: { ...D.repeat, ...repeat } } } as never);
+      isPathActive(path as never, "walls", { hasScenarioVariables: true } as never, { scenarioNodeEvents: { ...D, ...rest, value: { ...D.value, ...value }, repeat: { ...D.repeat, ...repeat } } } as never);
 
     it("an element's own color is hidden while the sign colors it", () => {
-      const cases: [string, ProgressSignTarget, object, object][] = [
+      const cases: [string, ScenarioSignTarget, object, object][] = [
         ["scenarioNodeEvents.fillColor", "markerFill", {}, {}],
         ["scenarioNodeEvents.borderColor", "markerBorder", {}, {}],
         ["scenarioNodeEvents.pictogramColor", "pictogram", {}, { pictogram: "key" }],
@@ -945,7 +967,7 @@ describe("sign indication", () => {
     });
 
     it("the repeatability text color is never the sign's", () => {
-      expect(active("scenarioNodeEvents.repeat.textColor", { signColored: [...PROGRESS_SIGN_TARGETS] })).toBe(true);
+      expect(active("scenarioNodeEvents.repeat.textColor", { signColored: [...SCENARIO_SIGN_TARGETS] })).toBe(true);
     });
 
     it("the positive and negative colors exist while a drawn element is colored by the sign", () => {
@@ -981,7 +1003,7 @@ describe("sign indication", () => {
 
 describe("label switches", () => {
   const active = (path: string, patch: { value?: Partial<typeof D.value>; repeat?: Partial<typeof D.repeat> }) =>
-    isPathActive(path as never, "walls", { hasProgressVariables: true } as never, { scenarioNodeEvents: { ...D, value: { ...D.value, ...patch.value }, repeat: { ...D.repeat, ...patch.repeat } } } as never);
+    isPathActive(path as never, "walls", { hasScenarioVariables: true } as never, { scenarioNodeEvents: { ...D, value: { ...D.value, ...patch.value }, repeat: { ...D.repeat, ...patch.repeat } } } as never);
 
   it("a hidden value label hides all its rows but the switch, the sign ones included", () => {
     const off = { value: { enabled: false, signColored: by("valueText", "valuePlateFill") } };

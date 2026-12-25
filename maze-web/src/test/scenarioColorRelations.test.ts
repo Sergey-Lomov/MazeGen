@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { progressColorEntries, relatedProgressColors, type ProgressColorKey } from "../components/features/progressColorRelations";
+import { scenarioColorEntries, relatedScenarioColors, type ScenarioColorKey } from "../components/features/scenarioColorRelations";
 import { PC, selectActiveProfileColors } from "../pixi/selectors/projectColorsSelector";
 import { DEFAULT_VECTOR_BY_WALLS_SETTINGS } from "../store/slices/imageExportDefaults";
 
@@ -8,18 +8,18 @@ const source = {
   value: { textColor: 4, fillColor: 5, borderColor: 6, positiveColor: 7, negativeColor: 8 },
   repeat: { textColor: 9, fillColor: 10, borderColor: 11 },
 };
-const entries = progressColorEntries(source);
+const entries = scenarioColorEntries(source);
 const floor = PC.tilesFloor.at(100);
 const background = PC.bgFill.at(101);
-const keysOf = (self: ProgressColorKey) => relatedProgressColors(self, entries, [background, floor]).map((entry) => entry.key);
-const key = (k: ProgressColorKey) => entries[k].key;
+const keysOf = (self: ScenarioColorKey) => relatedScenarioColors(self, entries, [background, floor]).map((entry) => entry.key);
+const key = (k: ScenarioColorKey) => entries[k].key;
 
 describe("related colors of the scenario node event markers", () => {
   it("every color lists every other one, and never itself", () => {
-    for (const self of Object.keys(entries) as ProgressColorKey[]) {
+    for (const self of Object.keys(entries) as ScenarioColorKey[]) {
       const listed = keysOf(self);
       expect(listed, self).not.toContain(key(self));
-      for (const other of Object.keys(entries) as ProgressColorKey[]) if (other !== self) expect(listed, `${self} lists ${other}`).toContain(key(other));
+      for (const other of Object.keys(entries) as ScenarioColorKey[]) if (other !== self) expect(listed, `${self} lists ${other}`).toContain(key(other));
     }
   });
 
@@ -41,7 +41,7 @@ describe("related colors of the scenario node event markers", () => {
   });
 
   it("the floor is always last", () => {
-    for (const self of Object.keys(entries) as ProgressColorKey[]) expect(keysOf(self).at(-1), self).toBe(floor.key);
+    for (const self of Object.keys(entries) as ScenarioColorKey[]) expect(keysOf(self).at(-1), self).toBe(floor.key);
   });
 });
 
@@ -49,9 +49,9 @@ describe("the project colors list", () => {
   it("lists every color of the scenario node event markers while the maze has variables (the pickers' related colors come from it)", () => {
     const rows = selectActiveProfileColors({
       openRenderModeSettings: "vector_by_walls", vectorByWallsSettings: { ...DEFAULT_VECTOR_BY_WALLS_SETTINGS, scenarioNodeEvents: { ...DEFAULT_VECTOR_BY_WALLS_SETTINGS.scenarioNodeEvents, pictogram: "key" } }, vectorByCorridorsSettings: DEFAULT_VECTOR_BY_WALLS_SETTINGS,
-      nodes: [], edges: [], floors: [], floorTopology: {}, progressConditions: { variables: [{ id: 0 }, { id: 1 }] },
+      nodes: [], edges: [], floors: [], floorTopology: {}, scenario: { variables: [{ id: 0 }, { id: 1 }] },
     } as never).map((row) => row.key);
-    for (const field of ["progressFill", "progressBorder", "progressPictogram", "progressValueText", "progressValueFill", "progressRepeatText", "progressRepeatFill"] as const) {
+    for (const field of ["scenarioFill", "scenarioBorder", "scenarioPictogram", "scenarioValueText", "scenarioValueFill", "scenarioRepeatText", "scenarioRepeatFill"] as const) {
       expect(rows, field).toContain(PC[field].key);
     }
   });

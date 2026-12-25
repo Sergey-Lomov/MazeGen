@@ -3,21 +3,21 @@
     { "from": { "point": [0, 0] }, "to": { "point": [1, 0] }, "state": "passage" },
     { "from": { "point": [1, 0] }, "to": { "point": [2, 0] }, "state": "one_way_forward" }
   ],
-  "conditions": {
+  "scenario": {
     "variables": [
       { "id": 0, "initial": 0 },
       { "id": 1, "initial": 3 }
     ],
-    "node_effects": [
+    "node_events": [
       {
         "node": { "point": [1, 0] },
-        "effects": [
+        "events": [
           { "var": 0, "delta": 1, "apply": "every_visit" },
           { "var": 1, "delta": -1, "apply": "first_visit" }
         ]
       }
     ],
-    "passages": [
+    "passage_conditions": [
       {
         "from": { "point": [1, 0] },
         "to": { "point": [2, 0] },

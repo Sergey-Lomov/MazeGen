@@ -59,7 +59,7 @@ export function waypointDisks(markers: readonly MarkerData[], scaler: MarkerScal
   });
 }
 
-/** The circle bounding a progress event marker: its corners, border and gap ring, or its widest label if that reaches further. */
+/** The circle bounding a scenario event marker: its corners, border and gap ring, or its widest label if that reaches further. */
 export function scenarioNodeEventDisks(data: ScenarioNodeEventRenderData): SeamDisk[] {
   const scaler = data.scaler ?? NO_MARKER_SCALING;
   return data.markers.map(({ marker, style, labels, valueLabel, repeatLabel }) => {

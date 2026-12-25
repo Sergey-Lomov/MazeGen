@@ -910,7 +910,7 @@ describe("ColorSwatch", () => {
     fireEvent.change(scaleSelect(), { target: { value: "c" } });
     [, stepSlider] = divergenceSliders();
     expect(Number(stepSlider.max)).toBe(0.4);
-    fireEvent.click(stepSlider.parentElement!.querySelector('button[aria-label="Click for exact input"]')!);
+    fireEvent.click(stepSlider.parentElement!.parentElement!.querySelector('button[aria-label="Click for exact input"]')!);
     expect(screen.getByRole("spinbutton", { name: `${m["color_picker.tools.step"]()} value` })).toHaveAttribute("max", "0.4");
 
     fireEvent.change(typeSelect(), { target: { value: "range_split" } });

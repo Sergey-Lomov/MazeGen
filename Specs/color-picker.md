@@ -268,7 +268,7 @@ color when no `teleport` edge; connector color when `teleportConnectorStyle === 
 colors without a cross-floor teleport; split slot `i` when `i >= slotCount`; per-group teleport
 overrides unless `teleportGroupCustomization`; vertical colors per two-way/one-way/elevator presence
 and `verticalStyle`; start/finish text when `textEnabled === false`; elevator floor-badge colors
-unless `elevatorBadges.enabled`; the navigation colors (`navigationFill`/`navigationText`/`navigationBorder` for text marking, `navigationSymbol` for symbol marking, GitHub issue #1137; none while `navigation.mode` is `none`); the progress variable effect colors (`progressFill`/`progressBorder`/`progressPictogram`, `progressValueText/Fill/Border`, `progressPositive`/`progressNegative` only while a drawn element is colored by the sign (a color the sign has taken over is not listed itself), `progressRepeatText/Fill/Border`, GitHub issue #1157; none while the maze has no progress variable, plate colors only while their plate shape is not `none`; per-variable override colors are not listed); the marker-index section when the maze has no teleport / vertical passage / elevator edge (`markerIndexAvailable`, GitHub issue #730 — independent of coverage) or the layer is off, its border when
+unless `elevatorBadges.enabled`; the navigation colors (`navigationFill`/`navigationText`/`navigationBorder` for text marking, `navigationSymbol` for symbol marking, GitHub issue #1137; none while `navigation.mode` is `none`); the scenario variable effect colors (`scenarioFill`/`scenarioBorder`/`scenarioPictogram`, `scenarioValueText/Fill/Border`, `scenarioPositive`/`scenarioNegative` only while a drawn element is colored by the sign (a color the sign has taken over is not listed itself), `scenarioRepeatText/Fill/Border`, GitHub issue #1157; none while the maze has no scenario variable, plate colors only while their plate shape is not `none`; per-variable override colors are not listed); the marker-index section when the maze has no teleport / vertical passage / elevator edge (`markerIndexAvailable`, GitHub issue #730 — independent of coverage) or the layer is off, its border when
 `borderColorFromMarker` is on.
 
 **Every consumer goes through the registry, and bypassing it does not compile:**
@@ -305,7 +305,7 @@ unless `elevatorBadges.enabled`; the navigation colors (`navigationFill`/`naviga
 entry whose field `key` is not in the bottom group's active-key set — one filter covers all call
 sites, so a call site may pass a sibling color that turns out inactive without leaking it.
 
-**Progressive disclosure.** Initially only the top group shows, plus a `Показать все` /
+**Scenarioive disclosure.** Initially only the top group shows, plus a `Показать все` /
 `Show all` secondary button (standard `Button` style, like Analytics' "Подробный отчёт"). Click
 reveals the divider + bottom group + a `Скрыть не связанные цвета` / `Hide unrelated colors`
 button at the end that collapses it again. Button absent when the bottom group is empty.

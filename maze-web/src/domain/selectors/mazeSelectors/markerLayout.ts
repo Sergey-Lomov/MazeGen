@@ -198,7 +198,7 @@ function scaleMarkerData(m: MarkerData, scale: number): MarkerData {
 type Slot = { kind: "marker" | "teleport" | "vertical" | "event"; index: number; radius: number };
 
 /** Applies the marker positioning layer. Markers sharing a host (same node position) get distinct
- *  slots in this order: start/finish, the teleport point, vertical markers, progress event markers. Pure — inputs are not
+ *  slots in this order: start/finish, the teleport point, vertical markers, scenario event markers. Pure — inputs are not
  *  mutated, untouched items are returned by reference. Cross-floor teleport badge ends are left in
  *  place (they carry their own collision relocation, issue #480). A teleport point shared by several
  *  edges (one node, many teleports) is one slot and moves as one. */

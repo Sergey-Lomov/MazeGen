@@ -281,7 +281,7 @@ export function buildMarkerIndexEndpointResolver(args: {
 }
 
 /** Runs the marker positioning layer (GitHub issue #735) for an export renderer — arranges start/
- *  finish, teleport, vertical-connection and progress event markers sharing one host (see `applyMarkerLayout`). */
+ *  finish, teleport, vertical-connection and scenario event markers sharing one host (see `applyMarkerLayout`). */
 export function layoutExportMarkers(args: {
   markers: MarkerData[];
   teleportEdges: TeleportEdge[];

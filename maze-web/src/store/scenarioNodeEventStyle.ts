@@ -1,46 +1,46 @@
 import type { ParamLink } from "./parameterLinks";
 import type {
-  ScenarioNodeEventSettings, ScenarioNodeEventsPatch, ProgressLabelStyle, ProgressMarkerStyle, ProgressRepeatSettings, ProgressValueSettings, ProgressVariableOverride, VectorByWallsSettings,
+  ScenarioNodeEventSettings, ScenarioNodeEventsPatch, ScenarioLabelStyle, ScenarioMarkerStyle, ScenarioRepeatSettings, ScenarioValueSettings, ScenarioVariableOverride, VectorByWallsSettings,
 } from "./imageExportTypes";
 import { applyLinkChain } from "./slices/parameterLinksEngine";
-import { progressVariableSignColored, type ProgressSignTarget } from "../domain/progressSignTargets";
+import { scenarioVariableSignColored, type ScenarioSignTarget } from "../domain/scenarioSignTargets";
 
-// The progress variables' event markers (GitHub issue #1157): merging of a settings patch and the per-variable
+// The scenario variables' event markers (GitHub issue #1157): merging of a settings patch and the per-variable
 // resolution of the marker group and the two labels. See `Specs/scenario-node-events.md`.
 
 /** The fields of the marker group, the ones a variable can override. The gap ring (`gapWidth`) is common to all variables. */
-export const PROGRESS_MARKER_FIELDS = [
+export const SCENARIO_MARKER_FIELDS = [
   "shape", "cornerStyle", "fillColor", "borderColor", "borderWidth", "size", "sizeAdaptation", "showBody", "pictogram", "pictogramFilled", "pictogramStrokeWidth", "pictogramColor", "pictogramSize",
-] as const satisfies readonly (keyof ProgressMarkerStyle)[];
+] as const satisfies readonly (keyof ScenarioMarkerStyle)[];
 
-export type ProgressMarkerField = (typeof PROGRESS_MARKER_FIELDS)[number];
+export type ScenarioMarkerField = (typeof SCENARIO_MARKER_FIELDS)[number];
 
 /** The fields of a label's look a variable can override, the same for the value and the repeatability label. */
-export const PROGRESS_LABEL_FIELDS = [
+export const SCENARIO_LABEL_FIELDS = [
   "position", "textFont", "textSize", "textMargin", "textColor", "backgroundShape", "autoWidth", "width", "height", "cornerRadius", "skew", "gap", "borderWidth", "fillColor", "borderColor",
-] as const satisfies readonly (keyof ProgressLabelStyle)[];
+] as const satisfies readonly (keyof ScenarioLabelStyle)[];
 
-export type ProgressLabelField = (typeof PROGRESS_LABEL_FIELDS)[number];
+export type ScenarioLabelField = (typeof SCENARIO_LABEL_FIELDS)[number];
 
-export const PROGRESS_LABEL_KINDS = ["value", "repeat"] as const;
-export type ProgressLabelKind = (typeof PROGRESS_LABEL_KINDS)[number];
+export const SCENARIO_LABEL_KINDS = ["value", "repeat"] as const;
+export type ScenarioLabelKind = (typeof SCENARIO_LABEL_KINDS)[number];
 
 /** A parameter a variable can override: a marker field (`fillColor`) or a field of a label (`value.fillColor`, `repeat.position`); the same text as the
  *  parameter's path in the settings, without the `scenarioNodeEvents.` prefix. */
-export type ProgressOverrideField = ProgressMarkerField | `${ProgressLabelKind}.${ProgressLabelField}`;
+export type ScenarioOverrideField = ScenarioMarkerField | `${ScenarioLabelKind}.${ScenarioLabelField}`;
 
 /** Every overridable parameter, in the order of the panel: the marker group, the value label, the repeatability label. */
-export const PROGRESS_OVERRIDE_FIELDS: readonly ProgressOverrideField[] = [
-  ...PROGRESS_MARKER_FIELDS,
-  ...PROGRESS_LABEL_KINDS.flatMap((kind) => PROGRESS_LABEL_FIELDS.map((field) => `${kind}.${field}` as ProgressOverrideField)),
+export const SCENARIO_OVERRIDE_FIELDS: readonly ScenarioOverrideField[] = [
+  ...SCENARIO_MARKER_FIELDS,
+  ...SCENARIO_LABEL_KINDS.flatMap((kind) => SCENARIO_LABEL_FIELDS.map((field) => `${kind}.${field}` as ScenarioOverrideField)),
 ];
 
 /** The part of the panel a parameter belongs to. */
-export const progressOverrideGroup = (field: ProgressOverrideField): "marker" | ProgressLabelKind =>
+export const scenarioOverrideGroup = (field: ScenarioOverrideField): "marker" | ScenarioLabelKind =>
   field.startsWith("value.") ? "value" : field.startsWith("repeat.") ? "repeat" : "marker";
 
 /** The color the sign can take over, for the parameters that are such a color; the repeatability text color is not one. */
-export const PROGRESS_OVERRIDE_SIGN_TARGET: Partial<Record<ProgressOverrideField, ProgressSignTarget>> = {
+export const SCENARIO_OVERRIDE_SIGN_TARGET: Partial<Record<ScenarioOverrideField, ScenarioSignTarget>> = {
   fillColor: "markerFill", borderColor: "markerBorder", pictogramColor: "pictogram",
   "value.textColor": "valueText", "value.fillColor": "valuePlateFill", "value.borderColor": "valuePlateBorder",
   "repeat.fillColor": "repeatPlateFill", "repeat.borderColor": "repeatPlateBorder",
@@ -61,39 +61,39 @@ export function mergeScenarioNodeEvents(cur: ScenarioNodeEventSettings, patch: S
 }
 
 /** The key of a variable in `ScenarioNodeEventSettings.variableOverrides`. */
-export const progressVariableKey = (variable: number): string => String(variable);
+export const scenarioVariableKey = (variable: number): string => String(variable);
 
 /** The marker group of the common settings: every field a variable can override. */
-export function commonProgressStyle(settings: Pick<VectorByWallsSettings, "scenarioNodeEvents">): ProgressMarkerStyle {
+export function commonScenarioStyle(settings: Pick<VectorByWallsSettings, "scenarioNodeEvents">): ScenarioMarkerStyle {
   const e = settings.scenarioNodeEvents;
-  return { ...Object.fromEntries(PROGRESS_MARKER_FIELDS.map((field) => [field, e[field]])), gapWidth: e.gapWidth } as unknown as ProgressMarkerStyle;
+  return { ...Object.fromEntries(SCENARIO_MARKER_FIELDS.map((field) => [field, e[field]])), gapWidth: e.gapWidth } as unknown as ScenarioMarkerStyle;
 }
 
 /** The common value of `field`. */
-export function commonOverrideValue(progress: Pick<ScenarioNodeEventSettings, ProgressMarkerField | "value" | "repeat">, field: ProgressOverrideField): unknown {
-  const group = progressOverrideGroup(field);
-  if (group === "marker") return progress[field as ProgressMarkerField];
-  return progress[group][field.slice(group.length + 1) as ProgressLabelField];
+export function commonOverrideValue(scenario: Pick<ScenarioNodeEventSettings, ScenarioMarkerField | "value" | "repeat">, field: ScenarioOverrideField): unknown {
+  const group = scenarioOverrideGroup(field);
+  if (group === "marker") return scenario[field as ScenarioMarkerField];
+  return scenario[group][field.slice(group.length + 1) as ScenarioLabelField];
 }
 
 /** What the variable overrides `field` with, or `undefined` while it does not. */
-export function progressOverrideValue(override: ProgressVariableOverride | undefined, field: ProgressOverrideField): unknown {
+export function scenarioOverrideValue(override: ScenarioVariableOverride | undefined, field: ScenarioOverrideField): unknown {
   if (!override) return undefined;
-  const group = progressOverrideGroup(field);
-  if (group === "marker") return override[field as ProgressMarkerField];
-  return override[group]?.[field.slice(group.length + 1) as ProgressLabelField];
+  const group = scenarioOverrideGroup(field);
+  if (group === "marker") return override[field as ScenarioMarkerField];
+  return override[group]?.[field.slice(group.length + 1) as ScenarioLabelField];
 }
 
 /** Whether the variable overrides `field`. */
-export const isProgressOverridden = (override: ProgressVariableOverride | undefined, field: ProgressOverrideField): boolean => progressOverrideValue(override, field) !== undefined;
+export const isScenarioOverridden = (override: ScenarioVariableOverride | undefined, field: ScenarioOverrideField): boolean => scenarioOverrideValue(override, field) !== undefined;
 
 /** The parameters the variable overrides, in the order of the panel. */
-export const overriddenProgressFields = (override: ProgressVariableOverride | undefined): ProgressOverrideField[] =>
-  PROGRESS_OVERRIDE_FIELDS.filter((field) => isProgressOverridden(override, field));
+export const overriddenScenarioFields = (override: ScenarioVariableOverride | undefined): ScenarioOverrideField[] =>
+  SCENARIO_OVERRIDE_FIELDS.filter((field) => isScenarioOverridden(override, field));
 
 /** `override` with `field` set to `value`. */
-export function withProgressOverride(override: ProgressVariableOverride | undefined, field: ProgressOverrideField, value: unknown): ProgressVariableOverride {
-  const group = progressOverrideGroup(field);
+export function withScenarioOverride(override: ScenarioVariableOverride | undefined, field: ScenarioOverrideField, value: unknown): ScenarioVariableOverride {
+  const group = scenarioOverrideGroup(field);
   if (group === "marker") return { ...override, [field]: value };
   const name = field.slice(group.length + 1);
   return { ...override, [group]: { ...override?.[group], [name]: value } };
@@ -101,18 +101,18 @@ export function withProgressOverride(override: ProgressVariableOverride | undefi
 
 /** `override` without `field` (and, for a color the sign can take over, without the variable's decision about it); label groups and the whole override that
  *  become empty are dropped. */
-export function withoutProgressOverride(override: ProgressVariableOverride | undefined, field: ProgressOverrideField): ProgressVariableOverride {
+export function withoutScenarioOverride(override: ScenarioVariableOverride | undefined, field: ScenarioOverrideField): ScenarioVariableOverride {
   if (!override) return {};
-  const next: ProgressVariableOverride = { ...override };
-  const group = progressOverrideGroup(field);
-  if (group === "marker") delete next[field as ProgressMarkerField];
+  const next: ScenarioVariableOverride = { ...override };
+  const group = scenarioOverrideGroup(field);
+  if (group === "marker") delete next[field as ScenarioMarkerField];
   else {
     const label = { ...next[group] };
-    delete label[field.slice(group.length + 1) as ProgressLabelField];
+    delete label[field.slice(group.length + 1) as ScenarioLabelField];
     if (Object.keys(label).length === 0) delete next[group];
     else next[group] = label;
   }
-  const target = PROGRESS_OVERRIDE_SIGN_TARGET[field];
+  const target = SCENARIO_OVERRIDE_SIGN_TARGET[field];
   if (target && next.signColored && target in next.signColored) {
     const { [target]: _dropped, ...rest } = next.signColored;
     if (Object.keys(rest).length === 0) delete next.signColored;
@@ -122,50 +122,50 @@ export function withoutProgressOverride(override: ProgressVariableOverride | und
 }
 
 /** Whether `override` holds nothing. */
-export const isProgressOverrideEmpty = (override: ProgressVariableOverride): boolean => Object.keys(override).length === 0;
+export const isScenarioOverrideEmpty = (override: ScenarioVariableOverride): boolean => Object.keys(override).length === 0;
 
 /** The look of one variable's events as resolved: its marker group and its two labels, with the common values where it overrides nothing. */
-export interface ProgressVariableLook {
-  style: ProgressMarkerStyle;
-  value: ProgressValueSettings;
+export interface ScenarioVariableLook {
+  style: ScenarioMarkerStyle;
+  value: ScenarioValueSettings;
   /** The sign-colored targets of the variable (`value.signColored`) are its own, with its decisions applied. */
-  repeat: ProgressRepeatSettings;
+  repeat: ScenarioRepeatSettings;
 }
 
 /** The look of `variable`: the common settings with the variable's own overrides on top. A field the variable does not override but that follows another
  *  overridable field through an enabled link (the border color follows the fill, the pictogram size the marker size, the repeatability label follows the value
  *  label, ...) is derived from the variable's own resolved source, through the link's modifiers, so a variable with its own fill gets the matching border. A field
  *  without such a link keeps the common value. */
-export function resolveProgressVariable(settings: Pick<VectorByWallsSettings, "scenarioNodeEvents" | "links">, variable: number): ProgressVariableLook {
+export function resolveScenarioVariable(settings: Pick<VectorByWallsSettings, "scenarioNodeEvents" | "links">, variable: number): ScenarioVariableLook {
   const e = settings.scenarioNodeEvents;
-  const override = e.variableOverrides[progressVariableKey(variable)];
-  if (!override) return { style: commonProgressStyle(settings), value: e.value, repeat: e.repeat };
-  const incoming = new Map<ProgressOverrideField, { source: ProgressOverrideField; link: ParamLink<string> }>();
-  const known = new Set<string>(PROGRESS_OVERRIDE_FIELDS);
+  const override = e.variableOverrides[scenarioVariableKey(variable)];
+  if (!override) return { style: commonScenarioStyle(settings), value: e.value, repeat: e.repeat };
+  const incoming = new Map<ScenarioOverrideField, { source: ScenarioOverrideField; link: ParamLink<string> }>();
+  const known = new Set<string>(SCENARIO_OVERRIDE_FIELDS);
   for (const link of settings.links as ParamLink<string>[]) {
     if (!link.enabled || !link.target.startsWith(PREFIX) || !link.source.startsWith(PREFIX)) continue;
     const target = link.target.slice(PREFIX.length);
     const source = link.source.slice(PREFIX.length);
-    if (known.has(target) && known.has(source)) incoming.set(target as ProgressOverrideField, { source: source as ProgressOverrideField, link });
+    if (known.has(target) && known.has(source)) incoming.set(target as ScenarioOverrideField, { source: source as ScenarioOverrideField, link });
   }
-  const resolved = new Map<ProgressOverrideField, unknown>();
-  const resolve = (field: ProgressOverrideField): unknown => {
+  const resolved = new Map<ScenarioOverrideField, unknown>();
+  const resolve = (field: ScenarioOverrideField): unknown => {
     if (resolved.has(field)) return resolved.get(field);
-    const own = progressOverrideValue(override, field);
+    const own = scenarioOverrideValue(override, field);
     const via = incoming.get(field);
     const value = own !== undefined ? own : via ? applyLinkChain(via.link, resolve(via.source)) : commonOverrideValue(e, field);
     resolved.set(field, value);
     return value;
   };
-  const label = <T extends ProgressValueSettings | ProgressRepeatSettings>(kind: ProgressLabelKind, common: T): T =>
-    ({ ...common, ...Object.fromEntries(PROGRESS_LABEL_FIELDS.map((field) => [field, resolve(`${kind}.${field}`)])) }) as T;
+  const label = <T extends ScenarioValueSettings | ScenarioRepeatSettings>(kind: ScenarioLabelKind, common: T): T =>
+    ({ ...common, ...Object.fromEntries(SCENARIO_LABEL_FIELDS.map((field) => [field, resolve(`${kind}.${field}`)])) }) as T;
   return {
-    style: { ...Object.fromEntries(PROGRESS_MARKER_FIELDS.map((field) => [field, resolve(field)])), gapWidth: e.gapWidth } as unknown as ProgressMarkerStyle,
-    value: { ...label("value", e.value), signColored: progressVariableSignColored(e, variable) },
+    style: { ...Object.fromEntries(SCENARIO_MARKER_FIELDS.map((field) => [field, resolve(field)])), gapWidth: e.gapWidth } as unknown as ScenarioMarkerStyle,
+    value: { ...label("value", e.value), signColored: scenarioVariableSignColored(e, variable) },
     repeat: label("repeat", e.repeat),
   };
 }
 
-/** The marker look of `variable` (see `resolveProgressVariable`). */
-export const resolveProgressStyle = (settings: Pick<VectorByWallsSettings, "scenarioNodeEvents" | "links">, variable: number): ProgressMarkerStyle =>
-  resolveProgressVariable(settings, variable).style;
+/** The marker look of `variable` (see `resolveScenarioVariable`). */
+export const resolveScenarioStyle = (settings: Pick<VectorByWallsSettings, "scenarioNodeEvents" | "links">, variable: number): ScenarioMarkerStyle =>
+  resolveScenarioVariable(settings, variable).style;

@@ -123,14 +123,14 @@ pub fn build_maze<T: Tessellation>(
     limits: RepairLimits,
     preset_start: Option<crate::ids::NodeId>,
     preset_finish: Option<crate::ids::NodeId>,
-    conditions: crate::conditions::MazeConditions,
+    scenario: crate::scenario::MazeScenario,
     event_log: Option<&mut EventLog<QcEvent>>,
     debug_state: Option<&mut super::DebugGenerationState<T>>,
 ) -> (Maze<T>, Vec<Box<dyn Issue>>, GenerationTiming) {
     let mut maze = Maze::new(field, graph);
     maze.meta.start = preset_start;
     maze.meta.finish = preset_finish;
-    maze.meta.conditions = conditions;
+    maze.meta.scenario = scenario;
     let mut rng = MazeRng::seed_from_u64(seed);
     let (issues, timing) = qc_engine.run_full(
         &mut maze,

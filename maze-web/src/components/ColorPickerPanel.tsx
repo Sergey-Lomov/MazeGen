@@ -120,7 +120,7 @@ export function ColorPickerPanel({ color, alpha, onApply, onClose, onPreview, on
   const cfg = useMazeStore((s: MazeState) => s.activeFieldConfig);
   const start = useMazeStore((s: MazeState) => s.start);
   const finish = useMazeStore((s: MazeState) => s.finish);
-  const progressConditions = useMazeStore((s: MazeState) => s.progressConditions);
+  const scenario = useMazeStore((s: MazeState) => s.scenario);
   const splitPoints = useMazeStore((s: MazeState) => s.postEditDraftSplitPoints);
   const projectColorGroups = useMemo(() => {
     const all = selectActiveProfileColors({
@@ -131,7 +131,7 @@ export function ColorPickerPanel({ color, alpha, onApply, onClose, onPreview, on
       edges,
       floors,
       floorTopology,
-      progressConditions,
+      scenario,
     } as ProfileColorsState);
     // Drop the edited field's own row.
     const isSelf = (key: string) => field !== undefined && key === field.key;
@@ -145,17 +145,17 @@ export function ColorPickerPanel({ color, alpha, onApply, onClose, onPreview, on
       ? [{ key: DEFAULT_ROW_KEY, name: m["color_picker.project_colors_default"](), color: defaultColor }, ...priority]
       : priority;
     return buildProjectColorGroups(withDefault, all.filter((e) => !isSelf(e.key)));
-  }, [openMode, wallsSettings, corridorsSettings, nodes, edges, floors, floorTopology, progressConditions, priorityColors, defaultColor, field]);
+  }, [openMode, wallsSettings, corridorsSettings, nodes, edges, floors, floorTopology, scenario, priorityColors, defaultColor, field]);
 
   const colorWarnings = useMemo(() => {
     if (!showColorWarnings || !field || !openMode) return [];
-    const snapshot = { openRenderModeSettings: openMode, vectorByWallsSettings: wallsSettings, vectorByCorridorsSettings: corridorsSettings, nodes, edges, floors, floorTopology, progressConditions, activeFieldConfig: cfg, start, finish } as ProfileColorsState;
+    const snapshot = { openRenderModeSettings: openMode, vectorByWallsSettings: wallsSettings, vectorByCorridorsSettings: corridorsSettings, nodes, edges, floors, floorTopology, scenario, activeFieldConfig: cfg, start, finish } as ProfileColorsState;
     const overridden = overrideActiveProfileColor(snapshot, field.key, working);
     if (!overridden || !cfg) return [];
-    const warnings = computeActiveModeWarnings(openMode, overridden as MazeState["vectorByWallsSettings"], { nodes, edges, floors, floorTopology, cfg, start, finish, progress: { conditions: progressConditions, splitPoints } });
+    const warnings = computeActiveModeWarnings(openMode, overridden as MazeState["vectorByWallsSettings"], { nodes, edges, floors, floorTopology, cfg, start, finish, scenario: { scenario, splitPoints } });
     // The preview ran with the working color, so any warning attached to this field is about it.
     return warnings.filter((warning) => warning.fields?.includes(field.key));
-  }, [showColorWarnings, field, openMode, wallsSettings, corridorsSettings, nodes, edges, floors, floorTopology, progressConditions, splitPoints, cfg, start, finish, working]);
+  }, [showColorWarnings, field, openMode, wallsSettings, corridorsSettings, nodes, edges, floors, floorTopology, scenario, splitPoints, cfg, start, finish, working]);
 
   /** The color in effect when the picker opened. Captured once — with live preview (#513) the
    *  `color` prop tracks each previewed change (the call site's `onChange` also writes the store),

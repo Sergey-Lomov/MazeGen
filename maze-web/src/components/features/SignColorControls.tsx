@@ -6,7 +6,7 @@ import { Inline } from "../Layout";
 import * as m from "~/paraglide/messages";
 import { RowLabelText, useInlineLabelStyle } from "../InlineRowLabels";
 
-/** The "by sign" switch of a color row of the progress effect markers (GitHub issue #1157): while it is on, the color of the row's element is the
+/** The "by sign" switch of a color row of the scenario effect markers (GitHub issue #1157): while it is on, the color of the row's element is the
  *  sign's (the positive or the negative color) and the row's own picker is hidden. */
 export interface SignToggle {
   /** The element's color is taken from the sign. */
@@ -21,7 +21,7 @@ export function SignToggleButton({ toggle }: { toggle: SignToggle | undefined })
   if (!toggle || !toggle.exists) return null;
   return (
     <FlatIconButton
-      title={toggle.on ? m["image_export.progress.by_sign_disable"]() : m["image_export.progress.by_sign_enable"]()}
+      title={toggle.on ? m["image_export.scenario.by_sign_disable"]() : m["image_export.scenario.by_sign_enable"]()}
       active={toggle.on}
       size="compact"
       onClick={toggle.onToggle}
@@ -38,7 +38,7 @@ export function SignOnlyRow({ label, toggle, trailing }: { label: string; toggle
   return (
     <Inline gap="groupGap" style={styles.row}>
       <span style={{ ...styles.label, ...inlineLabel }} title={inlineLabel ? label : undefined}><RowLabelText>{label}</RowLabelText></span>
-      <span style={styles.note}>{m["image_export.progress.by_sign"]()}</span>
+      <span style={styles.note}>{m["image_export.scenario.by_sign"]()}</span>
       <SignToggleButton toggle={toggle} />
       {trailing}
     </Inline>

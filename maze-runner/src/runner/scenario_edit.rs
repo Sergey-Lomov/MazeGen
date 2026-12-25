@@ -1,28 +1,28 @@
 //! Wire layer of conditions authoring (GitHub issue #1156, `Specs/maze-meta.md`, "Editing API"):
-//! one stateless, transactional edit of a `ConditionsConfigDto`, which `maze-wasm` exports.
+//! one stateless, transactional edit of a `ScenarioConfigDto`, which `maze-wasm` exports.
 //!
 //! The caller sends the whole current config and one op; core does all validation and the result
 //! is the whole new config, or an error with a stable code. Nothing here knows the field or the
 //! graph, so whether a node or a passage exists is not checked: that stays with the run's
-//! `MazeConditions::resolve`. Ops are meant to run one after another, each on the config the
+//! `MazeScenario::resolve`. Ops are meant to run one after another, each on the config the
 //! previous one returned: two ops sent on the same config both start from it, and the second
 //! answer drops the first one's change.
 
-use crate::conditions_dto::{
-    ConditionDto, ConditionsConfigDto, EdgeKindDto, EffectApplyDto, EndpointKey, edge_kind,
+use crate::scenario_dto::{
+    ConditionDto, ScenarioConfigDto, EdgeKindDto, ScenarioEventApplyDto, EndpointKey, edge_kind,
     edge_kind_dto,
 };
 use crate::config_dto::PresetEndpointDto;
 use maze_core::{
-    ConditionConfigError, ConditionsEditError, ConditionsSpec, EdgeKey, EffectApply, EffectId,
-    VariableId,
+    ScenarioConfigError, ScenarioEditError, ScenarioSpec, EdgeKey, ScenarioEventApply, ScenarioEventId,
+    ScenarioVarId,
 };
 use serde::{Deserialize, Serialize};
 
 /// One edit; applied as a whole or not at all.
 #[derive(Debug, Clone, Deserialize)]
 #[serde(tag = "type", rename_all = "snake_case")]
-pub enum ConditionsOp {
+pub enum ScenarioOp {
     AddVariable {
         initial: i32,
     },
@@ -30,33 +30,33 @@ pub enum ConditionsOp {
         id: u32,
         initial: i32,
     },
-    /// Takes the variable's effects and every passage condition that mentions it with it.
+    /// Takes the variable's events and every passage condition that mentions it with it.
     RemoveVariable {
         id: u32,
     },
-    AddEffect {
+    AddEvent {
         node: PresetEndpointDto,
         var: u32,
         delta: i32,
-        apply: EffectApplyDto,
+        apply: ScenarioEventApplyDto,
     },
-    /// An effect of a passage, applied when the passage is taken, before the target node's effects.
-    /// Ids come from the same counter as node effects, and `update_effect` / `remove_effect` take
+    /// An event of a passage, applied when the passage is taken, before the target node's events.
+    /// Ids come from the same counter as node events, and `update_event` / `remove_event` take
     /// either kind.
-    AddPassageEffect {
+    AddPassageEvent {
         from: PresetEndpointDto,
         to: PresetEndpointDto,
         kind: EdgeKindDto,
         var: u32,
         delta: i32,
-        apply: EffectApplyDto,
+        apply: ScenarioEventApplyDto,
     },
-    UpdateEffect {
+    UpdateEvent {
         id: u32,
         delta: i32,
-        apply: EffectApplyDto,
+        apply: ScenarioEventApplyDto,
     },
-    RemoveEffect {
+    RemoveEvent {
         id: u32,
     },
     /// Adds the condition, or replaces the one the passage has.
@@ -74,9 +74,9 @@ pub enum ConditionsOp {
 }
 
 #[derive(Debug, Clone, Deserialize)]
-pub struct ConditionsEditRequest {
-    pub conditions: ConditionsConfigDto,
-    pub op: ConditionsOp,
+pub struct ScenarioEditRequest {
+    pub scenario: ScenarioConfigDto,
+    pub op: ScenarioOp,
 }
 
 /// A directed passage as the wire names it.
@@ -88,40 +88,40 @@ pub struct PassageKeyDto {
 }
 
 #[derive(Serialize)]
-pub struct ConditionsEditResult {
+pub struct ScenarioEditResult {
     /// The whole new config, canonical: take it instead of the one that was sent.
-    pub conditions: ConditionsConfigDto,
+    pub scenario: ScenarioConfigDto,
     /// The variable `add_variable` created.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub variable: Option<u32>,
-    /// The effect `add_effect` / `add_passage_effect` created.
+    /// The event `add_event` / `add_passage_event` created.
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub effect: Option<u32>,
+    pub event: Option<u32>,
     /// What `remove_variable` took along.
-    pub removed_effects: Vec<u32>,
+    pub removed_events: Vec<u32>,
     pub removed_passages: Vec<PassageKeyDto>,
 }
 
 /// Why an edit was refused, in a form the client can translate. Serialized as JSON into the error
-/// string of `conditions_edit`.
+/// string of `scenario_edit`.
 #[derive(Debug, Clone, Serialize, PartialEq, Eq)]
 #[serde(tag = "code", rename_all = "snake_case")]
-pub enum ConditionsErrorDto {
+pub enum ScenarioErrorDto {
     TooManyVariables,
-    TooManyEffects,
+    TooManyEvents,
     TooManyPassages,
     TooManyConditionNodes,
     DuplicateVariable {
         var: u32,
     },
-    DuplicateEffect {
+    DuplicateEvent {
         id: u32,
     },
     DuplicatePassage,
     UnknownVariable {
         var: u32,
     },
-    UnknownEffect {
+    UnknownEvent {
         id: u32,
     },
     UnknownPassage,
@@ -132,22 +132,22 @@ pub enum ConditionsErrorDto {
     InvalidCondition {
         message: String,
     },
-    /// The config sent does not convert (a malformed condition inside it, exhausted effect ids).
+    /// The config sent does not convert (a malformed condition inside it, exhausted event ids).
     InvalidConfig {
         message: String,
     },
 }
 
-impl From<ConditionConfigError> for ConditionsErrorDto {
-    fn from(error: ConditionConfigError) -> Self {
-        use ConditionConfigError as C;
+impl From<ScenarioConfigError> for ScenarioErrorDto {
+    fn from(error: ScenarioConfigError) -> Self {
+        use ScenarioConfigError as C;
         match error {
             C::TooManyVariables => Self::TooManyVariables,
-            C::TooManyEffects => Self::TooManyEffects,
+            C::TooManyEvents => Self::TooManyEvents,
             C::TooManyPassages => Self::TooManyPassages,
             C::TooManyConditionNodes => Self::TooManyConditionNodes,
             C::DuplicateVariable(v) => Self::DuplicateVariable { var: v.0 },
-            C::DuplicateEffect(e) => Self::DuplicateEffect { id: e.0 },
+            C::DuplicateEvent(e) => Self::DuplicateEvent { id: e.0 },
             C::DuplicatePassage => Self::DuplicatePassage,
             C::UnknownVariable(v) => Self::UnknownVariable { var: v.0 },
             C::ConditionTooDeep => Self::ConditionTooDeep,
@@ -160,21 +160,21 @@ impl From<ConditionConfigError> for ConditionsErrorDto {
     }
 }
 
-impl From<ConditionsEditError> for ConditionsErrorDto {
-    fn from(error: ConditionsEditError) -> Self {
+impl From<ScenarioEditError> for ScenarioErrorDto {
+    fn from(error: ScenarioEditError) -> Self {
         match error {
-            ConditionsEditError::Invalid(error) => error.into(),
-            ConditionsEditError::UnknownEffect(id) => Self::UnknownEffect { id: id.0 },
-            ConditionsEditError::UnknownPassage => Self::UnknownPassage,
-            ConditionsEditError::IdsExhausted => Self::IdsExhausted,
+            ScenarioEditError::Invalid(error) => error.into(),
+            ScenarioEditError::UnknownEvent(id) => Self::UnknownEvent { id: id.0 },
+            ScenarioEditError::UnknownPassage => Self::UnknownPassage,
+            ScenarioEditError::IdsExhausted => Self::IdsExhausted,
         }
     }
 }
 
-fn apply_of(apply: EffectApplyDto) -> EffectApply {
+fn apply_of(apply: ScenarioEventApplyDto) -> ScenarioEventApply {
     match apply {
-        EffectApplyDto::EveryVisit => EffectApply::EveryVisit,
-        EffectApplyDto::FirstVisit => EffectApply::FirstVisit,
+        ScenarioEventApplyDto::EveryVisit => ScenarioEventApply::EveryVisit,
+        ScenarioEventApplyDto::FirstVisit => ScenarioEventApply::FirstVisit,
     }
 }
 
@@ -199,50 +199,50 @@ fn key_dto(key: &EdgeKey<EndpointKey>) -> PassageKeyDto {
 }
 
 /// Applies one edit and returns the resulting config. The error is the JSON of a
-/// `ConditionsErrorDto`.
-pub fn conditions_edit(request: &ConditionsEditRequest) -> Result<ConditionsEditResult, String> {
+/// `ScenarioErrorDto`.
+pub fn scenario_edit(request: &ScenarioEditRequest) -> Result<ScenarioEditResult, String> {
     apply(request).map_err(|dto| serde_json::to_string(&dto).expect("an error serializes to JSON"))
 }
 
-fn apply(request: &ConditionsEditRequest) -> Result<ConditionsEditResult, ConditionsErrorDto> {
-    let mut spec: ConditionsSpec<EndpointKey> = request
-        .conditions
+fn apply(request: &ScenarioEditRequest) -> Result<ScenarioEditResult, ScenarioErrorDto> {
+    let mut spec: ScenarioSpec<EndpointKey> = request
+        .scenario
         .to_key_spec()
-        .map_err(|message| ConditionsErrorDto::InvalidConfig { message })?;
+        .map_err(|message| ScenarioErrorDto::InvalidConfig { message })?;
     let mut variable = None;
-    let mut effect = None;
-    let mut removed_effects = Vec::new();
+    let mut event = None;
+    let mut removed_events = Vec::new();
     let mut removed_passages = Vec::new();
 
     match &request.op {
-        ConditionsOp::AddVariable { initial } => {
+        ScenarioOp::AddVariable { initial } => {
             variable = Some(spec.add_variable(*initial)?.0);
         }
-        ConditionsOp::SetVariableInitial { id, initial } => {
-            spec.set_variable_initial(VariableId(*id), *initial)?;
+        ScenarioOp::SetVariableInitial { id, initial } => {
+            spec.set_variable_initial(ScenarioVarId(*id), *initial)?;
         }
-        ConditionsOp::RemoveVariable { id } => {
-            let removed = spec.remove_variable(VariableId(*id))?;
-            removed_effects = removed.effects.iter().map(|e| e.0).collect();
+        ScenarioOp::RemoveVariable { id } => {
+            let removed = spec.remove_variable(ScenarioVarId(*id))?;
+            removed_events = removed.events.iter().map(|e| e.0).collect();
             removed_passages = removed.passages.iter().map(key_dto).collect();
         }
-        ConditionsOp::AddEffect {
+        ScenarioOp::AddEvent {
             node,
             var,
             delta,
             apply,
         } => {
-            effect = Some(
-                spec.add_effect(
+            event = Some(
+                spec.add_event(
                     EndpointKey::from_dto(node),
-                    VariableId(*var),
+                    ScenarioVarId(*var),
                     *delta,
                     apply_of(*apply),
                 )?
                 .0,
             );
         }
-        ConditionsOp::AddPassageEffect {
+        ScenarioOp::AddPassageEvent {
             from,
             to,
             kind,
@@ -250,21 +250,21 @@ fn apply(request: &ConditionsEditRequest) -> Result<ConditionsEditResult, Condit
             delta,
             apply,
         } => {
-            effect = Some(
-                spec.add_passage_effect(
+            event = Some(
+                spec.add_passage_event(
                     passage_key(from, to, *kind),
-                    VariableId(*var),
+                    ScenarioVarId(*var),
                     *delta,
                     apply_of(*apply),
                 )?
                 .0,
             );
         }
-        ConditionsOp::UpdateEffect { id, delta, apply } => {
-            spec.update_effect(EffectId(*id), *delta, apply_of(*apply))?;
+        ScenarioOp::UpdateEvent { id, delta, apply } => {
+            spec.update_event(ScenarioEventId(*id), *delta, apply_of(*apply))?;
         }
-        ConditionsOp::RemoveEffect { id } => spec.remove_effect(EffectId(*id))?,
-        ConditionsOp::SetPassageCondition {
+        ScenarioOp::RemoveEvent { id } => spec.remove_event(ScenarioEventId(*id))?,
+        ScenarioOp::SetPassageCondition {
             from,
             to,
             kind,
@@ -272,23 +272,23 @@ fn apply(request: &ConditionsEditRequest) -> Result<ConditionsEditResult, Condit
         } => {
             let condition = condition
                 .to_condition()
-                .map_err(|message| ConditionsErrorDto::InvalidCondition { message })?;
+                .map_err(|message| ScenarioErrorDto::InvalidCondition { message })?;
             spec.set_passage_condition(passage_key(from, to, *kind), condition)?;
         }
-        ConditionsOp::RemovePassageCondition { from, to, kind } => {
+        ScenarioOp::RemovePassageCondition { from, to, kind } => {
             spec.remove_passage_condition(&passage_key(from, to, *kind))?;
         }
     }
 
-    Ok(ConditionsEditResult {
-        conditions: ConditionsConfigDto::from_spec(&spec),
+    Ok(ScenarioEditResult {
+        scenario: ScenarioConfigDto::from_spec(&spec),
         variable,
-        effect,
-        removed_effects,
+        event,
+        removed_events,
         removed_passages,
     })
 }
 
 #[cfg(test)]
-#[path = "conditions_edit_tests.rs"]
-mod conditions_edit_tests;
+#[path = "scenario_edit_tests.rs"]
+mod scenario_edit_tests;

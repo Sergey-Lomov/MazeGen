@@ -1,7 +1,7 @@
 use super::*;
 use crate::config_dto::PresetEndpointDto;
 use maze_core::graph::EdgeKind;
-use maze_core::{Condition, EdgeKey, VariableId};
+use maze_core::{Condition, EdgeKey, ScenarioVarId};
 
 fn compare(var: u32, value: i32) -> ConditionNodeDto {
     ConditionNodeDto::Compare {
@@ -32,7 +32,7 @@ fn a_lone_comparison_converts() {
     assert_eq!(
         got,
         Condition::Compare {
-            var: VariableId(3),
+            var: ScenarioVarId(3),
             op: maze_core::CmpOp::Ne,
             value: -2
         }
@@ -61,7 +61,7 @@ fn every_wire_op_and_edge_kind_maps_to_its_core_counterpart() {
         assert_eq!(
             got,
             Condition::Compare {
-                var: VariableId(0),
+                var: ScenarioVarId(0),
                 op: core,
                 value: 0
             }
@@ -95,7 +95,7 @@ fn composite_trees_convert_in_child_order() {
     .to_condition()
     .unwrap();
     let leaf = |var, value| Condition::Compare {
-        var: VariableId(var),
+        var: ScenarioVarId(var),
         op: maze_core::CmpOp::Eq,
         value,
     };
@@ -209,10 +209,10 @@ fn nesting_beyond_the_depth_limit_is_rejected() {
 fn wire_json_deserializes_with_tagged_nodes() {
     let json = r#"{
         "variables": [{"id": 0, "initial": 2}],
-        "node_effects": [
-            {"node": {"point": [1, 0]}, "effects": [{"var": 0, "delta": -1, "apply": "first_visit"}]}
+        "node_events": [
+            {"node": {"point": [1, 0]}, "events": [{"var": 0, "delta": -1, "apply": "first_visit"}]}
         ],
-        "passages": [{
+        "passage_conditions": [{
             "from": {"point": [0, 0]}, "to": {"point": [1, 0]}, "kind": "basic",
             "condition": {"nodes": [
                 {"type": "compare", "var": 0, "op": "ge", "value": 1},
@@ -220,14 +220,14 @@ fn wire_json_deserializes_with_tagged_nodes() {
             ], "root": 1}
         }]
     }"#;
-    let config: ConditionsConfigDto = serde_json::from_str(json).unwrap();
+    let config: ScenarioConfigDto = serde_json::from_str(json).unwrap();
     assert!(!config.is_empty());
     let spec = config
         .to_spec(|dto| Ok(u64::from(dto.point[0] as u32)))
         .unwrap();
     assert_eq!(spec.variables.len(), 1);
-    assert_eq!(spec.node_effects[0].0, 1);
-    assert_eq!(spec.node_effects[0].1[0].delta, -1);
+    assert_eq!(spec.node_events[0].0, 1);
+    assert_eq!(spec.node_events[0].1[0].delta, -1);
     let (key, condition) = &spec.edge_conditions[0];
     assert_eq!(
         *key,
@@ -242,34 +242,34 @@ fn wire_json_deserializes_with_tagged_nodes() {
 
 #[test]
 fn an_empty_config_is_empty_and_an_unresolvable_endpoint_names_its_entry() {
-    assert!(ConditionsConfigDto::default().is_empty());
-    let config: ConditionsConfigDto =
-        serde_json::from_str(r#"{"node_effects": [{"node": {"point": [9, 9]}, "effects": []}]}"#)
+    assert!(ScenarioConfigDto::default().is_empty());
+    let config: ScenarioConfigDto =
+        serde_json::from_str(r#"{"node_events": [{"node": {"point": [9, 9]}, "events": []}]}"#)
             .unwrap();
     let error = config
         .to_spec(|_| Err("no such node".to_string()))
         .unwrap_err();
-    assert_eq!(error, "conditions.node_effects[0]: no such node");
+    assert_eq!(error, "scenario.node_events[0]: no such node");
 }
 
 #[test]
 fn an_invalid_condition_names_its_passage() {
-    let config: ConditionsConfigDto = serde_json::from_str(
-        r#"{"passages": [{
+    let config: ScenarioConfigDto = serde_json::from_str(
+        r#"{"passage_conditions": [{
             "from": {"point": [0, 0]}, "to": {"point": [1, 0]}, "kind": "teleport",
             "condition": {"nodes": [], "root": 0}
         }]}"#,
     )
     .unwrap();
     let error = config.to_spec(|_| Ok(0)).unwrap_err();
-    assert!(error.starts_with("conditions.passages[0]:"), "{error}");
+    assert!(error.starts_with("scenario.passage_conditions[0]:"), "{error}");
 }
 
 // --- Round trips and ids -------------------------------------------------------------------
 
 fn leaf(var: u32, value: i32) -> Condition {
     Condition::Compare {
-        var: VariableId(var),
+        var: ScenarioVarId(var),
         op: maze_core::CmpOp::Ge,
         value,
     }
@@ -277,7 +277,7 @@ fn leaf(var: u32, value: i32) -> Condition {
 
 #[test]
 fn from_condition_is_the_inverse_of_to_condition() {
-    let conditions = [
+    let scenario = [
         leaf(0, 1),
         Condition::All(vec![]),
         Condition::Any(vec![]),
@@ -289,7 +289,7 @@ fn from_condition_is_the_inverse_of_to_condition() {
             Condition::Not(Box::new(Condition::All(vec![leaf(5, 6)]))),
         ]),
     ];
-    for condition in conditions {
+    for condition in scenario {
         let flat = ConditionDto::from_condition(&condition);
         assert_eq!(flat.root, flat.nodes.len() - 1);
         assert_eq!(flat.to_condition().unwrap(), condition, "{flat:?}");
@@ -333,18 +333,18 @@ fn an_endpoint_key_treats_level_zero_as_no_level_but_no_slot_as_not_slot_zero() 
     );
 }
 
-fn full_config() -> ConditionsConfigDto {
+fn full_config() -> ScenarioConfigDto {
     serde_json::from_str(
         r#"{
         "variables": [{"id": 4, "initial": 2}, {"id": 1, "initial": 0}],
-        "node_effects": [
-            {"node": {"point": [1, 0]}, "effects": [
+        "node_events": [
+            {"node": {"point": [1, 0]}, "events": [
                 {"id": 2, "var": 4, "delta": -1, "apply": "first_visit"},
                 {"id": 0, "var": 1, "delta": 3, "apply": "every_visit"}]},
-            {"node": {"point": [2, 0], "level": 1, "slot": 3}, "effects": [
+            {"node": {"point": [2, 0], "level": 1, "slot": 3}, "events": [
                 {"id": 1, "var": 1, "delta": 1, "apply": "every_visit"}]}
         ],
-        "passages": [
+        "passage_conditions": [
             {"from": {"point": [0, 0]}, "to": {"point": [1, 0]}, "kind": "teleport",
              "condition": {"nodes": [
                 {"type": "compare", "var": 4, "op": "le", "value": 1},
@@ -352,7 +352,7 @@ fn full_config() -> ConditionsConfigDto {
                 {"type": "any", "children": [0, 1]}], "root": 2}}
         ],
         "next_variable_id": 5,
-        "next_effect_id": 3
+        "next_event_id": 3
     }"#,
     )
     .unwrap()
@@ -363,27 +363,27 @@ fn a_config_survives_the_trip_through_the_spec_unchanged() {
     let config = full_config();
     let spec = config.to_key_spec().unwrap();
     assert_eq!(spec.validate(), Ok(()));
-    assert_eq!(ConditionsConfigDto::from_spec(&spec), config);
+    assert_eq!(ScenarioConfigDto::from_spec(&spec), config);
 }
 
 #[test]
-fn effects_without_an_id_are_numbered_past_every_given_id_and_the_counter() {
+fn events_without_an_id_are_numbered_past_every_given_id_and_the_counter() {
     let mut config = full_config();
-    for entry in &mut config.node_effects {
-        for effect in &mut entry.effects {
-            effect.id = None;
+    for entry in &mut config.node_events {
+        for event in &mut entry.events {
+            event.id = None;
         }
     }
-    config.node_effects[0].effects[1].id = Some(10);
-    config.next_effect_id = Some(4);
+    config.node_events[0].events[1].id = Some(10);
+    config.next_event_id = Some(4);
     let spec = config.to_key_spec().unwrap();
     let ids: Vec<u32> = spec
-        .node_effects
+        .node_events
         .iter()
-        .flat_map(|(_, effects)| effects.iter().map(|e| e.id.0))
+        .flat_map(|(_, events)| events.iter().map(|e| e.id.0))
         .collect();
     assert_eq!(ids, vec![11, 10, 12]);
-    assert_eq!(spec.next_effect_id, 13);
+    assert_eq!(spec.next_event_id, 13);
     assert_eq!(spec.validate(), Ok(()));
 }
 
@@ -391,10 +391,10 @@ fn effects_without_an_id_are_numbered_past_every_given_id_and_the_counter() {
 fn a_config_without_counters_starts_them_from_zero_and_the_editor_catches_up() {
     let mut config = full_config();
     config.next_variable_id = None;
-    config.next_effect_id = None;
+    config.next_event_id = None;
     let mut spec = config.to_key_spec().unwrap();
     spec.normalize();
-    assert_eq!((spec.next_variable_id, spec.next_effect_id), (5, 3));
+    assert_eq!((spec.next_variable_id, spec.next_event_id), (5, 3));
 }
 
 #[test]
@@ -402,16 +402,16 @@ fn to_spec_keeps_each_entry_in_place_and_leaves_repeated_keys_to_validate() {
     let config = full_config();
     // Two distinct wire points that resolve to one node.
     let spec = config.to_spec(|_| Ok(7)).unwrap();
-    assert_eq!(spec.node_effects.len(), 2);
-    assert_eq!(spec.node_effects[0].1.len(), 2);
-    assert_eq!((spec.next_variable_id, spec.next_effect_id), (5, 3));
+    assert_eq!(spec.node_events.len(), 2);
+    assert_eq!(spec.node_events[0].1.len(), 2);
+    assert_eq!((spec.next_variable_id, spec.next_event_id), (5, 3));
 
     let mut twice = full_config();
-    twice.passages.push(twice.passages[0].clone());
+    twice.passage_conditions.push(twice.passage_conditions[0].clone());
     let spec = twice.to_spec(|_| Ok(7)).unwrap();
     assert_eq!(
         spec.validate(),
-        Err(maze_core::ConditionConfigError::DuplicatePassage)
+        Err(maze_core::ScenarioConfigError::DuplicatePassage)
     );
 }
 
@@ -420,84 +420,84 @@ fn a_config_with_ids_and_counters_deserializes_and_reserializes_with_them() {
     let config = full_config();
     let value = serde_json::to_value(&config).unwrap();
     assert_eq!(value["next_variable_id"], 5);
-    assert_eq!(value["node_effects"][0]["effects"][0]["id"], 2);
+    assert_eq!(value["node_events"][0]["events"][0]["id"], 2);
     // `None` endpoint fields are left out, set ones are kept.
     assert_eq!(
-        value["node_effects"][0]["node"],
+        value["node_events"][0]["node"],
         serde_json::json!({ "point": [1, 0] })
     );
     assert_eq!(
-        value["node_effects"][1]["node"],
+        value["node_events"][1]["node"],
         serde_json::json!({ "point": [2, 0], "level": 1, "slot": 3 })
     );
 }
 
-// --- Passage effects ------------------------------------------------------------------------
+// --- Passage events ------------------------------------------------------------------------
 
-fn passage_effects_config() -> ConditionsConfigDto {
+fn passage_events_config() -> ScenarioConfigDto {
     serde_json::from_str(
         r#"{
         "variables": [{"id": 0, "initial": 0}],
-        "node_effects": [
-            {"node": {"point": [1, 0]}, "effects": [
+        "node_events": [
+            {"node": {"point": [1, 0]}, "events": [
                 {"id": 1, "var": 0, "delta": 1, "apply": "every_visit"}]}
         ],
-        "passage_effects": [
-            {"from": {"point": [0, 0]}, "to": {"point": [1, 0]}, "kind": "basic", "effects": [
+        "passage_events": [
+            {"from": {"point": [0, 0]}, "to": {"point": [1, 0]}, "kind": "basic", "events": [
                 {"id": 0, "var": 0, "delta": 5, "apply": "first_visit"},
                 {"id": 2, "var": 0, "delta": -1, "apply": "every_visit"}]}
         ],
         "next_variable_id": 1,
-        "next_effect_id": 3
+        "next_event_id": 3
     }"#,
     )
     .unwrap()
 }
 
 #[test]
-fn passage_effects_survive_the_trip_through_the_spec_unchanged() {
-    let config = passage_effects_config();
+fn passage_events_survive_the_trip_through_the_spec_unchanged() {
+    let config = passage_events_config();
     assert!(!config.is_empty());
     let spec = config.to_key_spec().unwrap();
     assert_eq!(spec.validate(), Ok(()));
-    assert_eq!(spec.edge_effects.len(), 1);
-    assert_eq!(ConditionsConfigDto::from_spec(&spec), config);
+    assert_eq!(spec.edge_events.len(), 1);
+    assert_eq!(ScenarioConfigDto::from_spec(&spec), config);
 }
 
 #[test]
-fn a_config_with_only_passage_effects_is_not_empty_and_one_without_the_field_loads() {
-    let only: ConditionsConfigDto = serde_json::from_str(
-        r#"{"passage_effects": [{"from": {"point": [0, 0]}, "to": {"point": [1, 0]},
-            "kind": "basic", "effects": []}]}"#,
+fn a_config_with_only_passage_events_is_not_empty_and_one_without_the_field_loads() {
+    let only: ScenarioConfigDto = serde_json::from_str(
+        r#"{"passage_events": [{"from": {"point": [0, 0]}, "to": {"point": [1, 0]},
+            "kind": "basic", "events": []}]}"#,
     )
     .unwrap();
     assert!(!only.is_empty());
-    assert!(full_config().passage_effects.is_empty());
-    let value = serde_json::to_value(ConditionsConfigDto::from_spec(
+    assert!(full_config().passage_events.is_empty());
+    let value = serde_json::to_value(ScenarioConfigDto::from_spec(
         &full_config().to_key_spec().unwrap(),
     ))
     .unwrap();
-    assert_eq!(value["passage_effects"], serde_json::json!([]));
+    assert_eq!(value["passage_events"], serde_json::json!([]));
 }
 
 #[test]
-fn ids_missing_from_node_and_passage_effects_come_from_one_counter() {
-    let mut config = passage_effects_config();
-    config.node_effects[0].effects[0].id = None;
-    config.passage_effects[0].effects[0].id = None;
-    config.next_effect_id = None;
+fn ids_missing_from_node_and_passage_events_come_from_one_counter() {
+    let mut config = passage_events_config();
+    config.node_events[0].events[0].id = None;
+    config.passage_events[0].events[0].id = None;
+    config.next_event_id = None;
     let spec = config.to_key_spec().unwrap();
-    // The one given id (2) is kept; the others are numbered past it, node effects first.
-    assert_eq!(spec.node_effects[0].1[0].id.0, 3);
-    let on_edge: Vec<u32> = spec.edge_effects[0].1.iter().map(|e| e.id.0).collect();
+    // The one given id (2) is kept; the others are numbered past it, node events first.
+    assert_eq!(spec.node_events[0].1[0].id.0, 3);
+    let on_edge: Vec<u32> = spec.edge_events[0].1.iter().map(|e| e.id.0).collect();
     assert_eq!(on_edge, vec![4, 2]);
-    assert_eq!(spec.next_effect_id, 5);
+    assert_eq!(spec.next_event_id, 5);
     assert_eq!(spec.validate(), Ok(()));
 }
 
 #[test]
-fn a_passage_effect_endpoint_error_names_its_entry() {
-    let config = passage_effects_config();
+fn a_passage_event_endpoint_error_names_its_entry() {
+    let config = passage_events_config();
     let error = config
         .to_spec(|endpoint| {
             if endpoint.point == [1, 0] {
@@ -507,10 +507,10 @@ fn a_passage_effect_endpoint_error_names_its_entry() {
             }
         })
         .unwrap_err();
-    assert_eq!(error, "conditions.node_effects[0]: no such node");
+    assert_eq!(error, "scenario.node_events[0]: no such node");
 
-    let mut only_edges = passage_effects_config();
-    only_edges.node_effects.clear();
+    let mut only_edges = passage_events_config();
+    only_edges.node_events.clear();
     let error = only_edges
         .to_spec(|endpoint| {
             if endpoint.point == [1, 0] {
@@ -520,18 +520,18 @@ fn a_passage_effect_endpoint_error_names_its_entry() {
             }
         })
         .unwrap_err();
-    assert_eq!(error, "conditions.passage_effects[0]: no such node");
+    assert_eq!(error, "scenario.passage_events[0]: no such node");
 }
 
 #[test]
-fn a_repeated_passage_effect_id_is_caught_by_validate() {
-    let mut config = passage_effects_config();
-    config.passage_effects[0].effects[1].id = Some(1);
+fn a_repeated_passage_event_id_is_caught_by_validate() {
+    let mut config = passage_events_config();
+    config.passage_events[0].events[1].id = Some(1);
     let spec = config.to_spec(|_| Ok(7)).unwrap();
     assert_eq!(
         spec.validate(),
-        Err(maze_core::ConditionConfigError::DuplicateEffect(
-            maze_core::EffectId(1)
+        Err(maze_core::ScenarioConfigError::DuplicateEvent(
+            maze_core::ScenarioEventId(1)
         ))
     );
 }

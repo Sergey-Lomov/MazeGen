@@ -2,10 +2,10 @@ import {
   Apple, Bomb, Clock, Coins, Crown, Droplet, Eye, Flag, Flame, Footprints, Gem, Gift, Hammer, Heart, KeyRound, Leaf, Lock, Moon, Package,
   Scroll, Shield, Skull, Snowflake, Sparkles, Star, Sun, Swords, Target, Trophy, Zap, type IconNode,
 } from "lucide";
-import type { ProgressPictogram } from "../../domain/progressPictograms";
+import type { ScenarioPictogram } from "../../domain/scenarioPictograms";
 
-/** The Lucide icon of every pictogram of the progress effect markers (GitHub issue #1157) but `none`. */
-const ICONS: Record<Exclude<ProgressPictogram, "none">, IconNode> = {
+/** The Lucide icon of every pictogram of the scenario event markers (GitHub issue #1157) but `none`. */
+const ICONS: Record<Exclude<ScenarioPictogram, "none">, IconNode> = {
   coins: Coins, key: KeyRound, heart: Heart, star: Star, gem: Gem, zap: Zap, shield: Shield, flag: Flag, skull: Skull, swords: Swords,
   crown: Crown, lock: Lock, flame: Flame, droplet: Droplet, clock: Clock, bomb: Bomb, package: Package, gift: Gift, trophy: Trophy,
   target: Target, sparkles: Sparkles, leaf: Leaf, moon: Moon, sun: Sun, snowflake: Snowflake, footprints: Footprints, eye: Eye,
@@ -44,7 +44,7 @@ const hex = (color: number): string => `#${(color & 0xffffff).toString(16).padSt
 /** The SVG source of `pictogram` stroked in `color` with the line `strokeWidth` (and filled with it when `filled`, which ignores the width), in a `PICTOGRAM_VIEWBOX` square; `null` for `none`. The style
  *  is written on each element because the Pixi SVG parser does not inherit it from the root. An icon's own attributes win over the style, one attribute
  *  once; its `currentColor` (a filled dot, say) becomes `color`, as the Pixi parser cannot resolve it. */
-export function pictogramSvg(pictogram: ProgressPictogram, color: number, filled = false, strokeWidth = FILLED_STROKE_WIDTH): string | null {
+export function pictogramSvg(pictogram: ScenarioPictogram, color: number, filled = false, strokeWidth = FILLED_STROKE_WIDTH): string | null {
   if (pictogram === "none") return null;
   const style: Record<string, string> = {
     fill: filled ? hex(color) : "none", stroke: hex(color), "stroke-width": String(filled ? FILLED_STROKE_WIDTH : strokeWidth), "stroke-linecap": "round", "stroke-linejoin": "round",

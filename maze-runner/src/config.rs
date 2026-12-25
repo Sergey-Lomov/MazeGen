@@ -1,6 +1,6 @@
-pub use crate::conditions_dto::{
-    CmpOpDto, ConditionDto, ConditionNodeDto, ConditionsConfigDto, EdgeKindDto, EffectApplyDto,
-    NodeEffectsDto, PassageConditionDto, VariableDto, VisitEffectDto,
+pub use crate::scenario_dto::{
+    CmpOpDto, ConditionDto, ConditionNodeDto, ScenarioConfigDto, EdgeKindDto, ScenarioEventApplyDto,
+    NodeEventsDto, PassageConditionDto, ScenarioVarDto, ScenarioEventDto,
 };
 use crate::config_dto::default_level_fields;
 pub use crate::config_dto::{
@@ -91,10 +91,10 @@ pub struct GenerateConfig {
     /// Per-zone parameter overrides (GitHub issue #1038), `CustomVertexBased` only.
     #[serde(default)]
     pub zone_overrides: Vec<ZoneOverrideDto>,
-    /// Variables, node visit effects and passage conditions (GitHub issue #1156,
+    /// Variables, node visit events and passage conditions (GitHub issue #1156,
     /// `Specs/maze-meta.md`). Resolved against the generated graph right before `build_maze`.
     #[serde(default)]
-    pub conditions: ConditionsConfigDto,
+    pub scenario: ScenarioConfigDto,
     // Only consumed by `maze-wasm` (whether to build the narration-level debug event tree — see
     // GitHub issue #124) — `maze-runner`'s own native repro tests never read it.
     #[serde(default)]
@@ -160,7 +160,7 @@ impl Default for GenerateConfig {
             split_points: vec![],
             split_generation: SplitGenerationConfigDto::default(),
             zone_overrides: vec![],
-            conditions: ConditionsConfigDto::default(),
+            scenario: ScenarioConfigDto::default(),
             debug_events: false,
             qc_experiment: false,
         }

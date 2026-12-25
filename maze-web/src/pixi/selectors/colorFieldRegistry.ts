@@ -291,48 +291,48 @@ export const STATIC_FIELD_DEFS: Record<StaticColorFieldKey, ColorFieldDef> = {
   floorLabelBorder: schemaField("floorLabel.borderColor", { get: (s) => s.floorLabel.borderColor, set: (s, v) => { s.floorLabel.borderColor = v; } }),
   floorLabelText: schemaField("floorLabel.textColor", { get: (s) => s.floorLabel.textColor, set: (s, v) => { s.floorLabel.textColor = v; } }),
 
-  // Progress variable effect markers (GitHub issue #1157), Vector by walls only.
-  progressFill: schemaField("scenarioNodeEvents.fillColor", {
+  // Scenario variable event markers (GitHub issue #1157), Vector by walls only.
+  scenarioFill: schemaField("scenarioNodeEvents.fillColor", {
     get: (s) => ("scenarioNodeEvents" in s ? s.scenarioNodeEvents.fillColor : undefined),
     set: (s, v) => { if ("scenarioNodeEvents" in s) s.scenarioNodeEvents.fillColor = v; },
   }),
-  progressBorder: schemaField("scenarioNodeEvents.borderColor", {
+  scenarioBorder: schemaField("scenarioNodeEvents.borderColor", {
     get: (s) => ("scenarioNodeEvents" in s ? s.scenarioNodeEvents.borderColor : undefined),
     set: (s, v) => { if ("scenarioNodeEvents" in s) s.scenarioNodeEvents.borderColor = v; },
   }),
-  progressPictogram: schemaField("scenarioNodeEvents.pictogramColor", {
+  scenarioPictogram: schemaField("scenarioNodeEvents.pictogramColor", {
     get: (s) => ("scenarioNodeEvents" in s ? s.scenarioNodeEvents.pictogramColor : undefined),
     set: (s, v) => { if ("scenarioNodeEvents" in s) s.scenarioNodeEvents.pictogramColor = v; },
   }),
-  progressValueText: schemaField("scenarioNodeEvents.value.textColor", {
+  scenarioValueText: schemaField("scenarioNodeEvents.value.textColor", {
     get: (s) => ("scenarioNodeEvents" in s ? s.scenarioNodeEvents.value.textColor : undefined),
     set: (s, v) => { if ("scenarioNodeEvents" in s) s.scenarioNodeEvents.value.textColor = v; },
   }),
-  progressValueFill: schemaField("scenarioNodeEvents.value.fillColor", {
+  scenarioValueFill: schemaField("scenarioNodeEvents.value.fillColor", {
     get: (s) => ("scenarioNodeEvents" in s ? s.scenarioNodeEvents.value.fillColor : undefined),
     set: (s, v) => { if ("scenarioNodeEvents" in s) s.scenarioNodeEvents.value.fillColor = v; },
   }),
-  progressValueBorder: schemaField("scenarioNodeEvents.value.borderColor", {
+  scenarioValueBorder: schemaField("scenarioNodeEvents.value.borderColor", {
     get: (s) => ("scenarioNodeEvents" in s ? s.scenarioNodeEvents.value.borderColor : undefined),
     set: (s, v) => { if ("scenarioNodeEvents" in s) s.scenarioNodeEvents.value.borderColor = v; },
   }),
-  progressPositive: schemaField("scenarioNodeEvents.value.positiveColor", {
+  scenarioPositive: schemaField("scenarioNodeEvents.value.positiveColor", {
     get: (s) => ("scenarioNodeEvents" in s ? s.scenarioNodeEvents.value.positiveColor : undefined),
     set: (s, v) => { if ("scenarioNodeEvents" in s) s.scenarioNodeEvents.value.positiveColor = v; },
   }),
-  progressNegative: schemaField("scenarioNodeEvents.value.negativeColor", {
+  scenarioNegative: schemaField("scenarioNodeEvents.value.negativeColor", {
     get: (s) => ("scenarioNodeEvents" in s ? s.scenarioNodeEvents.value.negativeColor : undefined),
     set: (s, v) => { if ("scenarioNodeEvents" in s) s.scenarioNodeEvents.value.negativeColor = v; },
   }),
-  progressRepeatText: schemaField("scenarioNodeEvents.repeat.textColor", {
+  scenarioRepeatText: schemaField("scenarioNodeEvents.repeat.textColor", {
     get: (s) => ("scenarioNodeEvents" in s ? s.scenarioNodeEvents.repeat.textColor : undefined),
     set: (s, v) => { if ("scenarioNodeEvents" in s) s.scenarioNodeEvents.repeat.textColor = v; },
   }),
-  progressRepeatFill: schemaField("scenarioNodeEvents.repeat.fillColor", {
+  scenarioRepeatFill: schemaField("scenarioNodeEvents.repeat.fillColor", {
     get: (s) => ("scenarioNodeEvents" in s ? s.scenarioNodeEvents.repeat.fillColor : undefined),
     set: (s, v) => { if ("scenarioNodeEvents" in s) s.scenarioNodeEvents.repeat.fillColor = v; },
   }),
-  progressRepeatBorder: schemaField("scenarioNodeEvents.repeat.borderColor", {
+  scenarioRepeatBorder: schemaField("scenarioNodeEvents.repeat.borderColor", {
     get: (s) => ("scenarioNodeEvents" in s ? s.scenarioNodeEvents.repeat.borderColor : undefined),
     set: (s, v) => { if ("scenarioNodeEvents" in s) s.scenarioNodeEvents.repeat.borderColor = v; },
   }),
@@ -358,7 +358,7 @@ export const STATIC_FIELD_ORDER: readonly (readonly StaticColorFieldKey[])[] = [
     "elevatorBadgeFill", "elevatorBadgeBorder", "elevatorBadgeText",
   ],
   ["floorLabelFill", "floorLabelBorder", "floorLabelText", "markerIndexFill", "markerIndexText", "markerIndexBorder", "navigationFill", "navigationText", "navigationBorder", "navigationSymbol", "navigationSymbolBorder"],
-  ["progressFill", "progressBorder", "progressPictogram", "progressValueText", "progressValueFill", "progressValueBorder", "progressPositive", "progressNegative", "progressRepeatText", "progressRepeatFill", "progressRepeatBorder"],
+  ["scenarioFill", "scenarioBorder", "scenarioPictogram", "scenarioValueText", "scenarioValueFill", "scenarioValueBorder", "scenarioPositive", "scenarioNegative", "scenarioRepeatText", "scenarioRepeatFill", "scenarioRepeatBorder"],
 ];
 
 declare const visibleColorBrand: unique symbol;

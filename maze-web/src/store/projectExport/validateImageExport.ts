@@ -1,5 +1,5 @@
 import {
-  type MarkerSettings, type WaypointOpeningSettings, DirectionIndicatorGeometry, type MarkerAppearance, type BadgeSettings, type DecorativeLineStyle, type ElevatorBadgeSettings, type ElevatorBadgeLabelType, type ElevatorBadgePlacement, type ElevatorBadgeBacking, type MarkerIndexSettings, type NavigationSettings, type ScenarioNodeEventSettings, type ProgressLabelStyle, type ProgressMarkerStyle, type ProgressVariableOverride, type ProgressValueSettings, type ProgressRepeatSettings, type TextPlateStyle, type TextStyleFields, type VectorByWallsSettings, type VectorByCorridorsSettings, type TeleportSettingsFields, type VerticalSettingsFields, type VerticalDecorativeFields, type MarkerWidenShape, type PngExportSettings, type CutExportSettings, type CutLineSetting, type CutLineStyleFields, type CreaseExportStyle, type GlueTabStyle, type EdgeMarkerStyle, type EdgeMarkerOverride,
+  type MarkerSettings, type WaypointOpeningSettings, DirectionIndicatorGeometry, type MarkerAppearance, type BadgeSettings, type DecorativeLineStyle, type ElevatorBadgeSettings, type ElevatorBadgeLabelType, type ElevatorBadgePlacement, type ElevatorBadgeBacking, type MarkerIndexSettings, type NavigationSettings, type ScenarioNodeEventSettings, type ScenarioLabelStyle, type ScenarioMarkerStyle, type ScenarioVariableOverride, type ScenarioValueSettings, type ScenarioRepeatSettings, type TextPlateStyle, type TextStyleFields, type VectorByWallsSettings, type VectorByCorridorsSettings, type TeleportSettingsFields, type VerticalSettingsFields, type VerticalDecorativeFields, type MarkerWidenShape, type PngExportSettings, type CutExportSettings, type CutLineSetting, type CutLineStyleFields, type CreaseExportStyle, type GlueTabStyle, type EdgeMarkerStyle, type EdgeMarkerOverride,
   type PngExportOutputMode, type PngCanvasMode, type PrintDensity, type PaperSize, type PaperOrientation, type PrintAnchor,
   DIGITAL_QUALITIES, type DigitalQuality, type DigitalExportSettings, type PrintExportSettings, type FloorLabelSettings, type AnchorPosition, type TextHorizontalAlignment, ANCHOR_POSITIONS,
 } from "../storeTypes";
@@ -10,7 +10,7 @@ import { TELEPORT_GROUP_ROLES } from "../teleportGroupLinks";
 import { sanitizeMarkerGlyph } from "../../domain/renderers/markerGlyph";
 import { DEFAULT_MARKER_TEXT_SIZE, DEFAULT_TEXT_MARGIN, TEXT_SIZE_RANGE, TEXT_MARGIN_RANGE, CREASE_LINE_WIDTH_RANGE, CREASE_MARK_SIZE_RANGE, CREASE_MARK_TIP_LENGTH_RANGE, GLUE_TAB_INSET_RANGE, GLUE_TAB_LINE_WIDTH_RANGE, GLUE_TAB_WIDTH_RANGE, EDGE_MARKER_SIZE_RANGE, MARKER_INDEX_MIN_HEIGHT, MARKER_INDEX_WIDTH_RANGE, FLOOR_LABEL_TEXT_SIZE_RANGE, FLOOR_LABEL_WIDTH_RANGE, PLATE_SKEW_RANGE } from "../../domain/renderConstants";
 import { TEXT_PLATE_SHAPES } from "../imageExportTypes";
-import { PROGRESS_LABEL_FIELDS } from "../scenarioNodeEventStyle";
+import { SCENARIO_LABEL_FIELDS } from "../scenarioNodeEventStyle";
 import type { RenderModeId, LinkIconVisibility, ZoneOverrideDisplay } from "../mazeStore";
 import type { ProjectFileImageExport } from "./types";
 import { DEFAULT_VECTOR_BY_WALLS_SETTINGS, DEFAULT_VECTOR_BY_CORRIDORS_SETTINGS, DEFAULT_PNG_EXPORT_SETTINGS } from "../slices/imageExportSlice";
@@ -21,8 +21,8 @@ import { VECTOR_BY_WALLS_PARAM_REGISTRY, VECTOR_BY_CORRIDORS_PARAM_REGISTRY, typ
 import { WAYPOINT_OPENING_MODES, type WaypointOpeningMode } from "../../domain/waypointOpeningMode";
 import { isMinimalIndexing, NAVIGATION_MODES, NAVIGATION_INDEXINGS, NAVIGATION_COVERAGES, NAVIGATION_POSITIONINGS, NAVIGATION_MARKINGS, NAVIGATION_PALETTE_MODES, NAVIGATION_SHAPE_LAYOUTS } from "../../domain/navigationOptions";
 import { MARKER_LAYOUT_MODES, type MarkerLayoutMode } from "../../domain/selectors/mazeSelectors/markerLayout";
-import { isProgressPictogram } from "../../domain/progressPictograms";
-import { PROGRESS_SIGN_TARGETS, type ProgressSignTarget } from "../../domain/progressSignTargets";
+import { isScenarioPictogram } from "../../domain/scenarioPictograms";
+import { SCENARIO_SIGN_TARGETS, type ScenarioSignTarget } from "../../domain/scenarioSignTargets";
 import { assertObject, assertArray, assertBoolRecord, optBool, optNumber, optEnum } from "../../validation/validatePrimitives";
 
 // ─── Image Export (GitHub issue #295) ────────────────────────────────────────
@@ -440,11 +440,11 @@ export function validateNavigationSettings(v: unknown, path: string, fallback: N
   };
 }
 
-/** The text style and backplate of a progress event label (GitHub issue #1157), read leniently, same bounds as the navigation plate. */
+/** The text style and backplate of a scenario event label (GitHub issue #1157), read leniently, same bounds as the navigation plate. */
 /** The sign-colored targets of a saved project: the known ones, once each, in the panel's order; anything else is dropped. A missing or non-list value keeps `fallback`. */
-function readSignTargets(raw: unknown, fallback: ProgressSignTarget[]): ProgressSignTarget[] {
+function readSignTargets(raw: unknown, fallback: ScenarioSignTarget[]): ScenarioSignTarget[] {
   if (!Array.isArray(raw)) return fallback;
-  return PROGRESS_SIGN_TARGETS.filter((target) => raw.includes(target));
+  return SCENARIO_SIGN_TARGETS.filter((target) => raw.includes(target));
 }
 
 function readLabelStyle(obj: Record<string, unknown>, fallback: TextStyleFields & TextPlateStyle & { autoWidth: boolean }): TextStyleFields & TextPlateStyle & { autoWidth: boolean } {
@@ -471,21 +471,21 @@ function optAnchorPosition(obj: Record<string, unknown>, key: string, fallback: 
 }
 
 /** The fields of a label's look that are set in `v`, each read like its common counterpart (an unusable value reads as the common one): a per-variable override. */
-function readLabelOverride(v: unknown, fallback: ProgressLabelStyle): Partial<ProgressLabelStyle> | undefined {
+function readLabelOverride(v: unknown, fallback: ScenarioLabelStyle): Partial<ScenarioLabelStyle> | undefined {
   if (v === null || typeof v !== "object" || Array.isArray(v)) return undefined;
   const obj = v as Record<string, unknown>;
-  const full: ProgressLabelStyle = { ...readLabelStyle(obj, fallback), position: optAnchorPosition(obj, "position", fallback.position) };
-  const out: Partial<ProgressLabelStyle> = {};
-  for (const field of PROGRESS_LABEL_FIELDS) if (obj[field] !== undefined) (out as Record<string, unknown>)[field] = full[field];
+  const full: ScenarioLabelStyle = { ...readLabelStyle(obj, fallback), position: optAnchorPosition(obj, "position", fallback.position) };
+  const out: Partial<ScenarioLabelStyle> = {};
+  for (const field of SCENARIO_LABEL_FIELDS) if (obj[field] !== undefined) (out as Record<string, unknown>)[field] = full[field];
   return Object.keys(out).length > 0 ? out : undefined;
 }
 
-/** The fields of the progress marker group and of the two labels that are set in `v`, each read like its common counterpart: a per-variable override. */
-function readProgressMarkerOverride(v: unknown, fallback: Pick<ScenarioNodeEventSettings, "value" | "repeat">): ProgressVariableOverride {
+/** The fields of the scenario marker group and of the two labels that are set in `v`, each read like its common counterpart: a per-variable override. */
+function readScenarioMarkerOverride(v: unknown, fallback: Pick<ScenarioNodeEventSettings, "value" | "repeat">): ScenarioVariableOverride {
   if (v === null || typeof v !== "object" || Array.isArray(v)) return {};
   const obj = v as Record<string, unknown>;
-  const out: ProgressVariableOverride = {};
-  const set = <K extends keyof Omit<ProgressMarkerStyle, "gapWidth">>(key: K, value: ProgressMarkerStyle[K] | undefined) => { if (value !== undefined) out[key] = value; };
+  const out: ScenarioVariableOverride = {};
+  const set = <K extends keyof Omit<ScenarioMarkerStyle, "gapWidth">>(key: K, value: ScenarioMarkerStyle[K] | undefined) => { if (value !== undefined) out[key] = value; };
   const num = (key: string): number | undefined => (typeof obj[key] === "number" && Number.isFinite(obj[key]) ? (obj[key] as number) : undefined);
   const has = (key: string) => obj[key] !== undefined;
   if (has("shape")) set("shape", optMarkerShape(obj, "shape", "circle"));
@@ -496,7 +496,7 @@ function readProgressMarkerOverride(v: unknown, fallback: Pick<ScenarioNodeEvent
   set("size", num("size") === undefined ? undefined : Math.max(1, num("size") as number));
   set("sizeAdaptation", num("sizeAdaptation") === undefined ? undefined : optSizeAdaptation(obj, "sizeAdaptation", 0));
   if (typeof obj.showBody === "boolean") set("showBody", obj.showBody);
-  if (isProgressPictogram(obj.pictogram)) set("pictogram", obj.pictogram);
+  if (isScenarioPictogram(obj.pictogram)) set("pictogram", obj.pictogram);
   if (typeof obj.pictogramFilled === "boolean") set("pictogramFilled", obj.pictogramFilled);
   set("pictogramStrokeWidth", num("pictogramStrokeWidth") === undefined ? undefined : Math.max(0.1, num("pictogramStrokeWidth") as number));
   set("pictogramColor", num("pictogramColor"));
@@ -507,8 +507,8 @@ function readProgressMarkerOverride(v: unknown, fallback: Pick<ScenarioNodeEvent
   if (repeat) out.repeat = repeat;
   const sign = obj.signColored;
   if (sign !== null && typeof sign === "object" && !Array.isArray(sign)) {
-    const decided: NonNullable<ProgressVariableOverride["signColored"]> = {};
-    for (const target of PROGRESS_SIGN_TARGETS) if (typeof (sign as Record<string, unknown>)[target] === "boolean") decided[target] = (sign as Record<string, boolean>)[target];
+    const decided: NonNullable<ScenarioVariableOverride["signColored"]> = {};
+    for (const target of SCENARIO_SIGN_TARGETS) if (typeof (sign as Record<string, unknown>)[target] === "boolean") decided[target] = (sign as Record<string, boolean>)[target];
     if (Object.keys(decided).length > 0) out.signColored = decided;
   }
   return out;
@@ -519,11 +519,11 @@ export function validateScenarioNodeEventSettings(v: unknown, path: string, fall
   if (v == null) return fallback;
   let obj: Record<string, unknown> | null;
   try { obj = assertObject(v, path); } catch { return fallback; }
-  const marker: ProgressMarkerStyle = {
+  const marker: ScenarioMarkerStyle = {
     ...readMarkerAppearance(obj, fallback),
     sizeAdaptation: optSizeAdaptation(obj, "sizeAdaptation", fallback.sizeAdaptation),
     showBody: optBool(obj, "showBody", fallback.showBody),
-    pictogram: isProgressPictogram(obj.pictogram) ? obj.pictogram : fallback.pictogram,
+    pictogram: isScenarioPictogram(obj.pictogram) ? obj.pictogram : fallback.pictogram,
     pictogramFilled: optBool(obj, "pictogramFilled", fallback.pictogramFilled),
     pictogramStrokeWidth: Math.max(0.1, optNumber(obj, "pictogramStrokeWidth", fallback.pictogramStrokeWidth)),
     pictogramColor: optNumber(obj, "pictogramColor", fallback.pictogramColor),
@@ -542,7 +542,7 @@ export function validateScenarioNodeEventSettings(v: unknown, path: string, fall
       negativeColor: optNumber(o, "negativeColor", fallback.value.negativeColor),
       hideSingleSign: optBool(o, "hideSingleSign", fallback.value.hideSingleSign),
       hideSingleValue: optBool(o, "hideSingleValue", fallback.value.hideSingleValue),
-    } satisfies ProgressValueSettings;
+    } satisfies ScenarioValueSettings;
   } catch { /* keeps the default */ }
   let repeat = fallback.repeat;
   try {
@@ -551,13 +551,13 @@ export function validateScenarioNodeEventSettings(v: unknown, path: string, fall
       ...readLabelStyle(o, fallback.repeat),
       enabled: optBool(o, "enabled", fallback.repeat.enabled),
       position: optAnchorPosition(o, "position", fallback.repeat.position),
-    } satisfies ProgressRepeatSettings;
+    } satisfies ScenarioRepeatSettings;
   } catch { /* keeps the default */ }
   const variableOverrides: ScenarioNodeEventSettings["variableOverrides"] = {};
   const rawOverrides = obj.variableOverrides;
   if (rawOverrides !== null && typeof rawOverrides === "object" && !Array.isArray(rawOverrides)) {
     for (const [key, override] of Object.entries(rawOverrides)) {
-      const read = readProgressMarkerOverride(override, { value, repeat });
+      const read = readScenarioMarkerOverride(override, { value, repeat });
       if (Object.keys(read).length > 0) variableOverrides[key] = read;
     }
   }

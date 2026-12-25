@@ -1,12 +1,12 @@
 import * as React from "react";
-import type { ScenarioNodeEventSettings, ScenarioNodeEventsPatch, ProgressVariableOverride } from "../../store/imageExportTypes";
+import type { ScenarioNodeEventSettings, ScenarioNodeEventsPatch, ScenarioVariableOverride } from "../../store/imageExportTypes";
 import {
-  commonOverrideValue, isProgressOverrideEmpty, overriddenProgressFields, progressOverrideGroup, progressOverrideValue, progressVariableKey,
-  PROGRESS_OVERRIDE_SIGN_TARGET, withoutProgressOverride, withProgressOverride,
-  type ProgressLabelField, type ProgressMarkerField, type ProgressOverrideField, type ProgressVariableLook,
+  commonOverrideValue, isScenarioOverrideEmpty, overriddenScenarioFields, scenarioOverrideGroup, scenarioOverrideValue, scenarioVariableKey,
+  SCENARIO_OVERRIDE_SIGN_TARGET, withoutScenarioOverride, withScenarioOverride,
+  type ScenarioLabelField, type ScenarioMarkerField, type ScenarioOverrideField, type ScenarioVariableLook,
 } from "../../store/scenarioNodeEventStyle";
 import type { ProjectColorEntry } from "../../pixi/selectors/projectColorsSelector";
-import { PROGRESS_PICTOGRAMS } from "../../domain/progressPictograms";
+import { SCENARIO_PICTOGRAMS } from "../../domain/scenarioPictograms";
 import type { LabelFont } from "../../domain/renderers/fontChoice";
 import { MARKER_INDEX_MIN_HEIGHT, MARKER_INDEX_WIDTH_RANGE, PLATE_SKEW_RANGE, TEXT_MARGIN_RANGE, TEXT_SIZE_RANGE } from "../../domain/renderConstants";
 import { TILE_SIZE } from "../../domain/constants";
@@ -19,16 +19,16 @@ import { ToggleRow } from "../ToggleRow";
 import { UnregisteredColorRow } from "../ColorRow";
 import { useGate } from "./LinkContext";
 import { LabelFontRow } from "./LabelFontRow";
-import { ProgressOverridePickerDialog } from "./ProgressOverridePickerDialog";
-import { PROGRESS_OVERRIDE_ORDER, progressOverridePath } from "./progressOverrideTree";
+import { ScenarioOverridePickerDialog } from "./ScenarioOverridePickerDialog";
+import { SCENARIO_OVERRIDE_ORDER, scenarioOverridePath } from "./scenarioOverrideTree";
 import { InlineRowLabels } from "../InlineRowLabels";
-import { progressColorEntries, relatedProgressColors, type ProgressColorKey } from "./progressColorRelations";
+import { scenarioColorEntries, relatedScenarioColors, type ScenarioColorKey } from "./scenarioColorRelations";
 import { SignOnlyRow, SignToggleButton, type SignToggle } from "./SignColorControls";
 import { markerShapeSelectOptions } from "./MarkerFieldRows";
 import { anchorPositionOptions } from "./anchorPositionOptions";
 import * as m from "~/paraglide/messages";
 
-/** The "Overrides" section of the progress events (GitHub issue #1157), with several variables: for each variable the parameters it does not share with the
+/** The "Overrides" section of the scenario events (GitHub issue #1157), with several variables: for each variable the parameters it does not share with the
  *  others. A parameter is added to the variable's block from the picker dialog and then is the variable's own: its row edits the value and its trash returns the
  *  parameter to the common value. Any parameter of the marker group and of the look of the value and repeatability labels can be overridden; what decides
  *  whether and what a label says is common. See `Specs/scenario-node-events.md`. */
@@ -98,8 +98,8 @@ const color = (label: () => string): RowDef => ({
 
 const roundFormat = (v: number) => String(Math.round(v));
 
-const MARKER_ROWS: Record<ProgressMarkerField, RowDef> = {
-  showBody: toggle(() => m["image_export.progress.show_body"]()),
+const MARKER_ROWS: Record<ScenarioMarkerField, RowDef> = {
+  showBody: toggle(() => m["image_export.scenario.show_body"]()),
   shape: select(() => m["image_export.vector_by_walls.marker_shape"](), markerShapeSelectOptions),
   cornerStyle: select(() => m["image_export.vector_by_walls.marker_corner_style"](), () => [
     { value: "miter", label: m["image_export.vector_by_walls.corner_style_sharp"]() },
@@ -110,32 +110,32 @@ const MARKER_ROWS: Record<ProgressMarkerField, RowDef> = {
   fillColor: color(() => m["image_export.vector_by_walls.marker_fill_color"]()),
   borderColor: color(() => m["image_export.vector_by_walls.marker_border_color"]()),
   borderWidth: slider(() => m["image_export.vector_by_walls.marker_border_width"](), { min: 0, max: BORDER_WIDTH_MAX, step: 1 }),
-  pictogram: select(() => m["image_export.progress.pictogram"](), () => PROGRESS_PICTOGRAMS.map((value) => ({
-    value, label: (m as unknown as Record<string, () => string>)[`image_export.progress.pictogram_${value}`](),
+  pictogram: select(() => m["image_export.scenario.pictogram"](), () => SCENARIO_PICTOGRAMS.map((value) => ({
+    value, label: (m as unknown as Record<string, () => string>)[`image_export.scenario.pictogram_${value}`](),
   }))),
-  pictogramFilled: toggle(() => m["image_export.progress.pictogram_filled"]()),
-  pictogramStrokeWidth: slider(() => m["image_export.progress.pictogram_stroke_width"](), { min: 0.5, max: 4, step: 0.25, format: (v) => String(Math.round(v * 100) / 100) }),
-  pictogramColor: color(() => m["image_export.progress.pictogram_color"]()),
-  pictogramSize: slider(() => m["image_export.progress.pictogram_size"](), { min: 2, max: TILE_SIZE, step: 1, format: roundFormat, round: true }),
+  pictogramFilled: toggle(() => m["image_export.scenario.pictogram_filled"]()),
+  pictogramStrokeWidth: slider(() => m["image_export.scenario.pictogram_stroke_width"](), { min: 0.5, max: 4, step: 0.25, format: (v) => String(Math.round(v * 100) / 100) }),
+  pictogramColor: color(() => m["image_export.scenario.pictogram_color"]()),
+  pictogramSize: slider(() => m["image_export.scenario.pictogram_size"](), { min: 2, max: TILE_SIZE, step: 1, format: roundFormat, round: true }),
 };
 
 /** The rows of a label's look, the same for the value and the repeatability label. */
-const LABEL_ROWS: Record<ProgressLabelField, RowDef> = {
-  position: select(() => m["image_export.progress.position"](), anchorPositionOptions),
+const LABEL_ROWS: Record<ScenarioLabelField, RowDef> = {
+  position: select(() => m["image_export.scenario.position"](), anchorPositionOptions),
   textFont: {
     label: () => m["image_export.label_font_family"](),
     render: (c) => <LabelFontRow value={c.value as LabelFont} onChange={c.set} linkTarget={null} trailing={c.trailing} label={c.label} />,
   },
-  textSize: slider(() => m["image_export.progress.text_size"](), { min: TEXT_SIZE_RANGE.min, max: TEXT_SIZE_RANGE.max, step: TEXT_SIZE_RANGE.step, format: (v) => String(Math.round(v * 10) / 10) }),
+  textSize: slider(() => m["image_export.scenario.text_size"](), { min: TEXT_SIZE_RANGE.min, max: TEXT_SIZE_RANGE.max, step: TEXT_SIZE_RANGE.step, format: (v) => String(Math.round(v * 10) / 10) }),
   textMargin: slider(() => m["image_export.vector_by_walls.marker_text_margin"](), { min: TEXT_MARGIN_RANGE.min, max: TEXT_MARGIN_RANGE.max, step: TEXT_MARGIN_RANGE.step }),
-  textColor: color(() => m["image_export.progress.text_color"]()),
+  textColor: color(() => m["image_export.scenario.text_color"]()),
   backgroundShape: select(() => m["image_export.floors.shape"](), () => [
     { value: "none", label: m["image_export.floors.shape_none"]() },
     { value: "rectangle", label: m["image_export.floors.shape_rectangle"]() },
     { value: "parallelogram", label: m["image_export.floors.shape_parallelogram"]() },
     { value: "capsule", label: m["image_export.floors.shape_capsule"]() },
   ]),
-  autoWidth: toggle(() => m["image_export.progress.auto_width"]()),
+  autoWidth: toggle(() => m["image_export.scenario.auto_width"]()),
   width: slider(() => m["image_export.floors.width"](), { min: MARKER_INDEX_WIDTH_RANGE.min, max: MARKER_INDEX_WIDTH_RANGE.max, step: 1, format: roundFormat, round: true }),
   height: slider(() => m["image_export.floors.height"](), { min: MARKER_INDEX_MIN_HEIGHT, max: 0.5 * TILE_SIZE, step: 1, format: roundFormat, round: true }),
   cornerRadius: slider(() => m["image_export.floors.corner_radius"](), { min: 0, max: 20, step: 1 }),
@@ -146,24 +146,24 @@ const LABEL_ROWS: Record<ProgressLabelField, RowDef> = {
   borderColor: color(() => m["image_export.floors.border_color"]()),
 };
 
-const rowOf = (field: ProgressOverrideField): RowDef => {
-  const group = progressOverrideGroup(field);
-  return group === "marker" ? MARKER_ROWS[field as ProgressMarkerField] : LABEL_ROWS[field.slice(group.length + 1) as ProgressLabelField];
+const rowOf = (field: ScenarioOverrideField): RowDef => {
+  const group = scenarioOverrideGroup(field);
+  return group === "marker" ? MARKER_ROWS[field as ScenarioMarkerField] : LABEL_ROWS[field.slice(group.length + 1) as ScenarioLabelField];
 };
 
 /** The value `look` has for `field`: what an override added now starts with. */
-function lookValue(look: ProgressVariableLook, field: ProgressOverrideField): unknown {
-  const group = progressOverrideGroup(field);
-  if (group === "marker") return look.style[field as ProgressMarkerField];
-  return look[group][field.slice(group.length + 1) as ProgressLabelField];
+function lookValue(look: ScenarioVariableLook, field: ScenarioOverrideField): unknown {
+  const group = scenarioOverrideGroup(field);
+  if (group === "marker") return look.style[field as ScenarioMarkerField];
+  return look[group][field.slice(group.length + 1) as ScenarioLabelField];
 }
 
-export function ProgressOverridesSection({ settings, variableIds, resolveLook, onChange, baseColors }: {
+export function ScenarioOverridesSection({ settings, variableIds, resolveLook, onChange, baseColors }: {
   settings: ScenarioNodeEventSettings;
-  /** Ids of the maze's progress variables, in declaration order. */
+  /** Ids of the maze's scenario variables, in declaration order. */
   variableIds: number[];
-  /** The look of a variable: the common settings with its own overrides on top (`resolveProgressVariable`). */
-  resolveLook: (variable: number) => ProgressVariableLook;
+  /** The look of a variable: the common settings with its own overrides on top (`resolveScenarioVariable`). */
+  resolveLook: (variable: number) => ScenarioVariableLook;
   onChange: (patch: ScenarioNodeEventsPatch) => void;
   /** Colors every picker lists as priority beside its own group's (the floor and the background). */
   baseColors: ProjectColorEntry[];
@@ -181,41 +181,41 @@ export function ProgressOverridesSection({ settings, variableIds, resolveLook, o
 const PATH_SEPARATOR = " → ";
 
 /** The color a color override row edits. */
-const PROGRESS_COLOR_OF_FIELD = {
+const SCENARIO_COLOR_OF_FIELD = {
   fillColor: "markerFill", borderColor: "markerBorder", pictogramColor: "pictogram",
   "value.textColor": "valueText", "value.fillColor": "valuePlateFill", "value.borderColor": "valuePlateBorder",
   "repeat.textColor": "repeatText", "repeat.fillColor": "repeatPlateFill", "repeat.borderColor": "repeatPlateBorder",
-} as const satisfies Partial<Record<ProgressOverrideField, ProgressColorKey>>;
+} as const satisfies Partial<Record<ScenarioOverrideField, ScenarioColorKey>>;
 
-const NO_OVERRIDE: ProgressVariableOverride = Object.freeze({});
+const NO_OVERRIDE: ScenarioVariableOverride = Object.freeze({});
 
 /** The block of one variable: its name with the button that opens the picker of a parameter to add, then the rows of the parameters it overrides, under the headings of their groups. */
 function VariableOverrides({ id, settings, look, onChange, baseColors }: {
   id: number;
   settings: ScenarioNodeEventSettings;
-  look: ProgressVariableLook;
+  look: ScenarioVariableLook;
   onChange: (patch: ScenarioNodeEventsPatch) => void;
   baseColors: ProjectColorEntry[];
 }) {
   const areaSpread = useGate("areaSpread");
-  const key = progressVariableKey(id);
+  const key = scenarioVariableKey(id);
   const own = settings.variableOverrides[key] ?? NO_OVERRIDE;
-  const write = (next: ProgressVariableOverride) => {
+  const write = (next: ScenarioVariableOverride) => {
     const { [key]: _old, ...rest } = settings.variableOverrides;
-    onChange({ variableOverrides: isProgressOverrideEmpty(next) ? rest : { ...rest, [key]: next } });
+    onChange({ variableOverrides: isScenarioOverrideEmpty(next) ? rest : { ...rest, [key]: next } });
   };
 
   const [picking, setPicking] = React.useState(false);
   // In the order of the picker (the settings panel), not the order the overrides were added in.
-  const fields = overriddenProgressFields(own).sort((a, b) => PROGRESS_OVERRIDE_ORDER.indexOf(a) - PROGRESS_OVERRIDE_ORDER.indexOf(b));
+  const fields = overriddenScenarioFields(own).sort((a, b) => SCENARIO_OVERRIDE_ORDER.indexOf(a) - SCENARIO_OVERRIDE_ORDER.indexOf(b));
 
-  // The colors of the variable as it is drawn, with the common sign colors: every color is related to every other (`progressColorRelations.ts`).
-  const entries = progressColorEntries({ style: look.style, value: { ...look.value, positiveColor: settings.value.positiveColor, negativeColor: settings.value.negativeColor }, repeat: look.repeat });
+  // The colors of the variable as it is drawn, with the common sign colors: every color is related to every other (`scenarioColorRelations.ts`).
+  const entries = scenarioColorEntries({ style: look.style, value: { ...look.value, positiveColor: settings.value.positiveColor, negativeColor: settings.value.negativeColor }, repeat: look.repeat });
 
   // Whether the sign colors a color of this variable is its own decision, the common one while it has none: a variable can take its own color where the common
   // settings are by sign, and the sign where they have a color. A decision equal to the common one is not kept.
-  const signToggleOf = (field: ProgressOverrideField): SignToggle | undefined => {
-    const target = PROGRESS_OVERRIDE_SIGN_TARGET[field];
+  const signToggleOf = (field: ScenarioOverrideField): SignToggle | undefined => {
+    const target = SCENARIO_OVERRIDE_SIGN_TARGET[field];
     if (!target) return undefined;
     const common = settings.value.signColored.includes(target);
     const on = own.signColored?.[target] ?? common;
@@ -232,17 +232,17 @@ function VariableOverrides({ id, settings, look, onChange, baseColors }: {
     };
   };
 
-  const renderRow = (field: ProgressOverrideField) => {
-    const colorKey = PROGRESS_COLOR_OF_FIELD[field as keyof typeof PROGRESS_COLOR_OF_FIELD];
+  const renderRow = (field: ScenarioOverrideField) => {
+    const colorKey = SCENARIO_COLOR_OF_FIELD[field as keyof typeof SCENARIO_COLOR_OF_FIELD];
     return (
       <React.Fragment key={field}>
         {rowOf(field).render({
-          label: [...progressOverridePath(field), rowOf(field).label()].join(PATH_SEPARATOR),
-          value: progressOverrideValue(own, field),
-          set: (value) => write(withProgressOverride(own, field, value)),
-          trailing: <DeleteIconButton title={m["image_export.progress.override_remove"]()} onClick={() => write(withoutProgressOverride(own, field))} />,
+          label: [...scenarioOverridePath(field), rowOf(field).label()].join(PATH_SEPARATOR),
+          value: scenarioOverrideValue(own, field),
+          set: (value) => write(withScenarioOverride(own, field, value)),
+          trailing: <DeleteIconButton title={m["image_export.scenario.override_remove"]()} onClick={() => write(withoutScenarioOverride(own, field))} />,
           color: {
-            priority: colorKey ? relatedProgressColors(colorKey, entries, baseColors) : [],
+            priority: colorKey ? relatedScenarioColors(colorKey, entries, baseColors) : [],
             defaultColor: commonOverrideValue(settings, field) as number,
             signToggle: signToggleOf(field),
           },
@@ -254,16 +254,16 @@ function VariableOverrides({ id, settings, look, onChange, baseColors }: {
   return (
     <div style={styles.variable}>
       <div style={styles.header}>
-        <span style={styles.title}>{m["image_export.progress.variable_section"]({ id: String(id) })}</span>
-        <IconActionButton action="add" title={m["image_export.progress.override_add"]()} aria-haspopup="dialog" onClick={() => setPicking(true)} />
+        <span style={styles.title}>{m["image_export.scenario.variable_section"]({ id: String(id) })}</span>
+        <IconActionButton action="add" title={m["image_export.scenario.override_add"]()} aria-haspopup="dialog" onClick={() => setPicking(true)} />
       </div>
       {picking && (
-        <ProgressOverridePickerDialog
+        <ScenarioOverridePickerDialog
           variableId={id}
           taken={fields}
           hidden={(field) => field === "sizeAdaptation" && !areaSpread}
           labelOf={(field) => rowOf(field).label()}
-          onPick={(field) => write(withProgressOverride(own, field, lookValue(look, field)))}
+          onPick={(field) => write(withScenarioOverride(own, field, lookValue(look, field)))}
           onClose={() => setPicking(false)}
         />
       )}

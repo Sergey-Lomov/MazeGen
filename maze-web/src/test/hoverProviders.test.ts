@@ -116,6 +116,7 @@ describe("zoom reset controls", () => {
       viewportScaleCallback: viewportScaleListener,
       app: { screen: { width: 800, height: 600 } },
       renderScheduler: { requestRender: vi.fn() },
+      sharedViewKeeper: { onViewport: vi.fn() },
     } as unknown as MazeScene;
 
     (MazeScene.prototype as any).syncLayersToViewport.call(scene);

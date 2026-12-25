@@ -326,13 +326,13 @@ pub fn run_generate<T: Tessellation + 'static>(
         }
     }
 
-    let conditions =
-        maze_runner::runner::stages::resolve_conditions(config, &field, &graph, |dto| {
+    let scenario =
+        maze_runner::runner::stages::resolve_scenario(config, &field, &graph, |dto| {
             preset_state.resolve_endpoint(&field, codec.from_xy, preset_endpoint_dto_to_core(dto))
         })
         .map_err(|e| JsValue::from_str(&e))?;
-    let condition_endpoints = maze_runner::runner::stages::condition_endpoints(
-        &conditions,
+    let scenario_endpoints = maze_runner::runner::stages::scenario_endpoints(
+        &scenario,
         &preset_state,
         &field,
         codec.to_xy,
@@ -349,16 +349,16 @@ pub fn run_generate<T: Tessellation + 'static>(
         limits,
         preset_start,
         preset_finish,
-        conditions,
+        scenario,
         qc_log.as_mut(),
         debug_node_ledger.as_mut(),
     );
     progress(90);
     timing.initial_build_ms = initial_build_ms;
-    let conditions_config = maze_runner::runner::stages::conditions_output(
-        &maze.meta.conditions,
+    let scenario_config = maze_runner::runner::stages::scenario_output(
+        &maze.meta.scenario,
         &maze.graph,
-        &condition_endpoints,
+        &scenario_endpoints,
     )
     .map_err(|e| JsValue::from_str(&e))?;
 
@@ -420,7 +420,7 @@ pub fn run_generate<T: Tessellation + 'static>(
     let debug_all_nodes_js = debug_all_nodes
         .serialize(&serde_wasm_bindgen::Serializer::json_compatible())
         .map_err(|e| JsValue::from_str(&e.to_string()))?;
-    let conditions_js = conditions_config
+    let scenario_js = scenario_config
         .serialize(&serde_wasm_bindgen::Serializer::json_compatible())
         .map_err(|e| JsValue::from_str(&e.to_string()))?;
 
@@ -440,7 +440,7 @@ pub fn run_generate<T: Tessellation + 'static>(
         sources,
         debug_all_nodes_js,
     )
-    .with_conditions(conditions_js);
+    .with_scenario(scenario_js);
     progress(100);
     Ok(result)
 }

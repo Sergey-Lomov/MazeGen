@@ -67,8 +67,8 @@ const baseCtx: ParamActivityContext = {
   hasMultipleFloors: false,
   hasAreaSpread: true,
   hasSeams: true,
-  hasProgressVariables: false,
-  hasSeveralProgressVariables: false,
+  hasScenarioVariables: false,
+  hasSeveralScenarioVariables: false,
 };
 
 function active(path: P, ctx: Partial<ParamActivityContext> = {}, settings: ParamActivitySettings = {}): boolean {

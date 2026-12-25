@@ -50,7 +50,7 @@ export function MarkerAppearanceRows<P extends LinkPath>({ settings, onChange, l
   priorityColors?: { fillColor?: ProjectColorEntry[]; borderColor?: ProjectColorEntry[] };
   /** Factory defaults (GitHub issue #503) — pinned as each color row's first "Default" project color. */
   defaultColors?: { fillColor?: number; borderColor?: number };
-  /** The progress event markers' colors the sign can take over (GitHub issue #1157). */
+  /** The scenario event markers' colors the sign can take over (GitHub issue #1157). */
   signToggles?: { fillColor?: SignToggle; borderColor?: SignToggle };
   /** Composite field names (GitHub issue #503) — isolate the row in the "Project colors" list. */
   fields: { fillColor: ColorField; borderColor: ColorField };
@@ -133,9 +133,9 @@ export function TextStyleRows<P extends LinkPath>({ settings, onChange, linkTarg
   field: ColorField;
   /** Which label set the size row's "Auto-fit" button fits (GitHub issue #707); omitted = no button. */
   autoFitKind?: TextFitKind;
-  /** The size row's own trailing control, for a label that has no `TextFitKind` (the progress event labels); `autoFitKind` wins. */
+  /** The size row's own trailing control, for a label that has no `TextFitKind` (the scenario event labels); `autoFitKind` wins. */
   sizeTrailing?: React.ReactNode;
-  /** The text color can be the sign's (the progress value label, GitHub issue #1157). */
+  /** The text color can be the sign's (the scenario value label, GitHub issue #1157). */
   colorSignToggle?: SignToggle;
   /** Row labels for a caller whose group already names the text ("Size" under "Text" instead of "Text size"). */
   labels?: { size?: string; color?: string };

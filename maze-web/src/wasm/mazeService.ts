@@ -6,7 +6,7 @@ import type {
   WasmTessellationConfig,
   WireTopology,
   WireFoldEnd,
-  ConditionsConfig,
+  ScenarioConfig,
   ConditionDto,
   PassageConditionDto,
   PresetEndpointDto,
@@ -334,48 +334,48 @@ export function editTopology(floor: TopologyFloorRequest, op: TopologyOp): Topol
   return topologyCall(() => getWasm().topology_edit({ ...floor, op }));
 }
 
-/// One edit of the conditions config (`runner::conditions_edit::ConditionsOp`); applied as a whole
+/// One edit of the scenario config (`runner::scenario_edit::ScenarioOp`); applied as a whole
 /// or not at all. Effects and variables are addressed by the ids the answers hand out, passages by
 /// their endpoints and kind. A two-way passage is two directed passages.
-export type ConditionsOp =
+export type ScenarioOp =
   | { type: "add_variable"; initial: number }
   | { type: "set_variable_initial"; id: number; initial: number }
-  /** Takes the variable's effects and every passage condition that mentions it with it. */
+  /** Takes the variable's events and every passage condition that mentions it with it. */
   | { type: "remove_variable"; id: number }
-  | { type: "add_effect"; node: PresetEndpointDto; var: number; delta: number; apply: "every_visit" | "first_visit" }
-  /** An effect of a passage; ids are shared with node effects, so the two ops below take either kind. */
-  | { type: "add_passage_effect"; from: PresetEndpointDto; to: PresetEndpointDto; kind: PassageConditionDto["kind"]; var: number; delta: number; apply: "every_visit" | "first_visit" }
-  /** Changes `delta` and `apply` in place; the variable and the node or passage of an effect do not change. */
-  | { type: "update_effect"; id: number; delta: number; apply: "every_visit" | "first_visit" }
-  | { type: "remove_effect"; id: number }
+  | { type: "add_event"; node: PresetEndpointDto; var: number; delta: number; apply: "every_visit" | "first_visit" }
+  /** An event of a passage; ids are shared with node events, so the two ops below take either kind. */
+  | { type: "add_passage_event"; from: PresetEndpointDto; to: PresetEndpointDto; kind: PassageConditionDto["kind"]; var: number; delta: number; apply: "every_visit" | "first_visit" }
+  /** Changes `delta` and `apply` in place; the variable and the node or passage of an event do not change. */
+  | { type: "update_event"; id: number; delta: number; apply: "every_visit" | "first_visit" }
+  | { type: "remove_event"; id: number }
   /** Adds the condition or replaces the one the passage has. */
   | { type: "set_passage_condition"; from: PresetEndpointDto; to: PresetEndpointDto; kind: PassageConditionDto["kind"]; condition: ConditionDto }
   | { type: "remove_passage_condition"; from: PresetEndpointDto; to: PresetEndpointDto; kind: PassageConditionDto["kind"] };
 
-export interface ConditionsEditResult {
+export interface ScenarioEditResult {
   /// The whole new config, canonical: use it instead of the one that was sent.
-  conditions: Required<ConditionsConfig>;
+  scenario: Required<ScenarioConfig>;
   /// The variable `add_variable` created.
   variable?: number;
-  /// The effect `add_effect` / `add_passage_effect` created.
-  effect?: number;
+  /// The event `add_event` / `add_passage_event` created.
+  event?: number;
   /// What `remove_variable` took along.
-  removed_effects: number[];
+  removed_events: number[];
   removed_passages: Pick<PassageConditionDto, "from" | "to" | "kind">[];
 }
 
-/// Why core refused a conditions edit (`runner::conditions_edit::ConditionsErrorDto`). `internal` is
+/// Why core refused a scenario edit (`runner::scenario_edit::ScenarioErrorDto`). `internal` is
 /// raised on the client for an error that carries no structure.
-export type ConditionsErrorDto =
+export type ScenarioErrorDto =
   | { code: "too_many_variables" }
-  | { code: "too_many_effects" }
+  | { code: "too_many_events" }
   | { code: "too_many_passages" }
   | { code: "too_many_condition_nodes" }
   | { code: "duplicate_variable"; var: number }
-  | { code: "duplicate_effect"; id: number }
+  | { code: "duplicate_event"; id: number }
   | { code: "duplicate_passage" }
   | { code: "unknown_variable"; var: number }
-  | { code: "unknown_effect"; id: number }
+  | { code: "unknown_event"; id: number }
   | { code: "unknown_passage" }
   | { code: "condition_too_deep" }
   | { code: "condition_too_large" }
@@ -384,18 +384,18 @@ export type ConditionsErrorDto =
   | { code: "invalid_config"; message: string }
   | { code: "internal"; message: string };
 
-/// Raised by `editConditions`; `problem` is core's structured reason.
-export class ConditionsError extends Error {
-  constructor(readonly problem: ConditionsErrorDto) {
+/// Raised by `editScenario`; `problem` is core's structured reason.
+export class ScenarioError extends Error {
+  constructor(readonly problem: ScenarioErrorDto) {
     super("message" in problem ? problem.message : problem.code);
   }
 }
 
-function parseConditionsError(text: string): ConditionsErrorDto {
+function parseScenarioError(text: string): ScenarioErrorDto {
   try {
     const parsed: unknown = JSON.parse(text);
     if (typeof parsed === "object" && parsed !== null && typeof (parsed as { code?: unknown }).code === "string") {
-      return parsed as ConditionsErrorDto;
+      return parsed as ScenarioErrorDto;
     }
   } catch {
     // Not JSON: fall through.
@@ -403,19 +403,19 @@ function parseConditionsError(text: string): ConditionsErrorDto {
   return { code: "internal", message: text };
 }
 
-/// One transactional edit of the conditions config (GitHub issue #1156): add / remove variables,
-/// visit effects and passage conditions. Returns the whole new config; on failure nothing changes
-/// and the thrown `ConditionsError` names the reason.
+/// One transactional edit of the scenario config (GitHub issue #1156): add / remove variables,
+/// scenario events and passage conditions. Returns the whole new config; on failure nothing changes
+/// and the thrown `ScenarioError` names the reason.
 ///
 /// Run edits strictly one after another, each on the config of the previous answer: two edits sent
 /// on the same config both start from it, and the later answer drops the earlier one's change.
 /// The edit checks the config against itself only; that a node or a passage exists in the maze is
 /// checked when a run resolves the config.
-export function editConditions(conditions: ConditionsConfig, op: ConditionsOp): ConditionsEditResult {
+export function editScenario(scenario: ScenarioConfig, op: ScenarioOp): ScenarioEditResult {
   try {
-    return getWasm().conditions_edit({ conditions, op }) as ConditionsEditResult;
+    return getWasm().scenario_edit({ scenario, op }) as ScenarioEditResult;
   } catch (error) {
-    throw new ConditionsError(parseConditionsError(typeof error === "string" ? error : error instanceof Error ? error.message : String(error)));
+    throw new ScenarioError(parseScenarioError(typeof error === "string" ? error : error instanceof Error ? error.message : String(error)));
   }
 }
 

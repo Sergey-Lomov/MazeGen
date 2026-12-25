@@ -1,6 +1,6 @@
 pub mod cell_sizes;
 pub(crate) mod check_factory;
-pub mod conditions_edit;
+pub mod scenario_edit;
 pub mod field_ops;
 pub mod geometry;
 pub mod node_shapes;
@@ -17,9 +17,9 @@ pub mod tessellation_traits;
 mod tests;
 pub mod topology_edit;
 
-use crate::config::{ConditionsConfigDto, GenerateConfig, PresetEndpointDto};
+use crate::config::{ScenarioConfigDto, GenerateConfig, PresetEndpointDto};
 use maze_core::{
-    GenerationTiming, MazeConditions, RegionClass,
+    GenerationTiming, MazeScenario, RegionClass,
     event_log::{DebugTape, EventLog},
     generation::{PresetEndpoint, resolve_generation_start},
     graph::Graph,
@@ -48,9 +48,9 @@ pub struct MazeRunResult {
     pub graph: Graph,
     /// `maze.meta.conditions` after repair (GitHub issue #1156): only the conditions whose edge or
     /// node survived.
-    pub conditions: MazeConditions,
-    /// The same, as the config a client reads and edits (see `stages::conditions_output`).
-    pub conditions_config: ConditionsConfigDto,
+    pub scenario: MazeScenario,
+    /// The same, as the config a client reads and edits (see `stages::scenario_output`).
+    pub scenario_config: ScenarioConfigDto,
     /// QC/repair narration-level debug event tape (GitHub issue #147) — `Some` exactly when
     /// `config.debug_events` is set, `None` otherwise. Generation itself isn't instrumented here
     /// (`maze-runner` calls the plain `generate_maze`, not `generate_maze_with_events` — no
@@ -102,7 +102,7 @@ impl PreparedVisitor for FullRun<'_> {
             maze,
             remaining_issues,
             timing,
-            conditions_config,
+            scenario_config,
             ..
         } = run_repair(seeded, config, start_reassignment, qc_log.as_mut())?;
         let qc_tape = qc_log.map(EventLog::finish);
@@ -134,8 +134,8 @@ impl PreparedVisitor for FullRun<'_> {
             start: start_node,
             finish: finish_node,
             graph: maze.graph.clone(),
-            conditions: maze.meta.conditions.clone(),
-            conditions_config,
+            scenario: maze.meta.scenario.clone(),
+            scenario_config,
             qc_tape,
         })
     }

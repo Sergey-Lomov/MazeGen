@@ -399,32 +399,32 @@ export interface ConditionDto {
   root: number;
 }
 
-export interface ConditionVariableDto {
+export interface ScenarioVarDto {
   id: number;
   initial: number;
 }
 
-/** `delta` is added on entering the node: negative for `-X`, positive for `+X`. `id` names the effect
- * for editing (`editConditions`): optional on input (missing ids are assigned in input order),
+/** `delta` is added on entering the node: negative for `-X`, positive for `+X`. `id` names the event
+ * for editing (`editScenario`): optional on input (missing ids are assigned in input order),
  * always present in an edit's answer. */
-export interface VisitEffectDto {
+export interface ScenarioEventDto {
   id?: number;
   var: number;
   delta: number;
   apply: "every_visit" | "first_visit";
 }
 
-export interface NodeEffectsDto {
+export interface NodeEventsDto {
   node: PresetEndpointDto;
-  effects: VisitEffectDto[];
+  events: ScenarioEventDto[];
 }
 
-/** The effects of ONE directed passage: taken with the passage, before the target node's effects. */
-export interface PassageEffectsDto {
+/** The events of ONE directed passage: taken with the passage, before the target node's events. */
+export interface PassageEventsDto {
   from: PresetEndpointDto;
   to: PresetEndpointDto;
   kind: "basic" | "teleport" | "vertical_passage" | "elevator";
-  effects: VisitEffectDto[];
+  events: ScenarioEventDto[];
 }
 
 /** The condition on ONE directed passage; a two-way passage needs two entries. */
@@ -435,15 +435,15 @@ export interface PassageConditionDto {
   condition: ConditionDto;
 }
 
-export interface ConditionsConfig {
-  variables?: ConditionVariableDto[];
-  node_effects?: NodeEffectsDto[];
-  passage_effects?: PassageEffectsDto[];
-  passages?: PassageConditionDto[];
+export interface ScenarioConfig {
+  variables?: ScenarioVarDto[];
+  node_events?: NodeEventsDto[];
+  passage_events?: PassageEventsDto[];
+  passage_conditions?: PassageConditionDto[];
   /** Id counters of the editor; an id given out once is not given out again. Optional on input,
    * always present in an edit's answer. */
   next_variable_id?: number;
-  next_effect_id?: number;
+  next_event_id?: number;
 }
 
 export interface GenerateConfig {
@@ -482,9 +482,9 @@ export interface GenerateConfig {
   /** Per-zone generation parameter overrides (GitHub issue #1038), custom generator only. Mirrors Rust's
    * `GenerateConfig.zone_overrides`. */
   zone_overrides?: import("../domain/zoneOverrides").ZoneOverrideWire[];
-  /** Variables, node visit effects and directional passage conditions (GitHub issue #1156,
-   * `Specs/maze-meta.md`). Mirrors Rust's `GenerateConfig.conditions`; no web UI produces it yet. */
-  conditions?: ConditionsConfig;
+  /** Variables, node scenario events and directional passage conditions (GitHub issue #1156,
+   * `Specs/maze-meta.md`). Mirrors Rust's `GenerateConfig.scenario`; no web UI produces it yet. */
+  scenario?: ScenarioConfig;
   debug_events?: boolean;
   qc_experiment?: boolean;
 }

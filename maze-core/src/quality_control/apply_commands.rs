@@ -347,7 +347,7 @@ pub fn apply_commands_scoped<T: Tessellation>(
                     | MutationCommand::RemoveNode { .. }
                     | MutationCommand::ReplacePointNodes { .. }
             ) {
-                maze.meta.conditions.prune_dangling(&maze.graph);
+                maze.meta.scenario.prune_dangling(&maze.graph);
             }
         }
         if ok {

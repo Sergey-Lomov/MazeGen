@@ -164,7 +164,7 @@ export const DEFAULT_VECTOR_BY_WALLS_LINKS: ParamLink<VectorByWallsParamPath>[] 
   link("background", "glueTabs.fillColor"),
   link("gridColor", "glueTabs.lineColor"),
 
-  // GitHub issue #1157 — the event markers of the progress variables follow the common marker size, adaptation, corner style and gap; the
+  // GitHub issue #1157 — the event markers of the scenario variables follow the common marker size, adaptation, corner style and gap; the
   // pictogram is a floor-colored cutout 2 px smaller than the marker, the border a darker shade of the fill, the value plate floor-colored. The labels follow the
   // shared label font and margin, the repeatability label the value label (the text and the plate, not the position or the symbol).
   link("cornerStyle", "scenarioNodeEvents.cornerStyle"),

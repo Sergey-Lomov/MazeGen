@@ -5,7 +5,7 @@ import { labelFontEquals, type LabelFont } from "../domain/renderers/fontChoice"
 import { formatLabelFont } from "./fontLabels";
 import { anchorPositionLabel } from "./anchorPositionLabel";
 import { ANCHOR_POSITIONS, type AnchorPosition } from "./imageExportTypes";
-import { PROGRESS_PICTOGRAMS, type ProgressPictogram } from "../domain/progressPictograms";
+import { SCENARIO_PICTOGRAMS, type ScenarioPictogram } from "../domain/scenarioPictograms";
 import * as m from "~/paraglide/messages";
 
 /** The per-mode parameter registries are derived from `LINK_SCHEMA` (`parameterLinkSchema.ts`,
@@ -142,8 +142,8 @@ function formatAnchorPosition(value: unknown): string {
   return (ANCHOR_POSITIONS as readonly unknown[]).includes(value) ? anchorPositionLabel(value as AnchorPosition) : String(value);
 }
 
-function formatProgressPictogram(value: unknown): string {
-  return (PROGRESS_PICTOGRAMS as readonly unknown[]).includes(value) ? m[`image_export.progress.pictogram_${value as ProgressPictogram}`]() : String(value);
+function formatScenarioPictogram(value: unknown): string {
+  return (SCENARIO_PICTOGRAMS as readonly unknown[]).includes(value) ? m[`image_export.scenario.pictogram_${value as ScenarioPictogram}`]() : String(value);
 }
 
 function formatBoolean(value: unknown): string {
@@ -167,7 +167,7 @@ const FORMAT_BY_TYPE: Record<ParamType, (value: unknown) => string> = {
   boolean: formatBoolean,
   plateShape: formatPlateShape,
   anchorPosition: formatAnchorPosition,
-  progressPictogram: formatProgressPictogram,
+  scenarioPictogram: formatScenarioPictogram,
 };
 
 /** Value equality per parameter type; every type absent here is a primitive and compares with `Object.is`. */

@@ -1,33 +1,33 @@
 //! Wire shape of the conditional-passage config (GitHub issue #1156, `Specs/maze-meta.md`) and its
-//! conversion to `maze_core::ConditionsSpec` and back.
+//! conversion to `maze_core::ScenarioSpec` and back.
 //!
 //! A condition travels as a flat node list instead of a nested tree: `serde_wasm_bindgen` and the
 //! TS codegen both stay free of recursive types, and both converters are single iterative passes
 //! with no recursion, so a hostile config cannot overflow the stack.
 //!
-//! The config converts to a `ConditionsSpec<EndpointKey>` (nodes named by their wire point), which
-//! is what the editor (`runner::conditions_edit`) works on. `to_spec` maps those keys to `NodeId`
+//! The config converts to a `ScenarioSpec<EndpointKey>` (nodes named by their wire point), which
+//! is what the editor (`runner::scenario_edit`) works on. `to_spec` maps those keys to `NodeId`
 //! for a run.
 
 use crate::config_dto::PresetEndpointDto;
 use maze_core::graph::{EdgeKind, Graph};
 use maze_core::ids::NodeId;
 use maze_core::{
-    CmpOp, Condition, ConditionsSpec, EdgeKey, EffectApply, EffectId, MazeConditions, Variable,
-    VariableId, VisitEffect,
-    conditions::{MAX_CONDITION_DEPTH, MAX_CONDITION_NODES},
+    CmpOp, Condition, ScenarioSpec, EdgeKey, ScenarioEventApply, ScenarioEventId, MazeScenario, ScenarioVar,
+    ScenarioVarId, ScenarioEvent,
+    scenario::{MAX_CONDITION_DEPTH, MAX_CONDITION_NODES},
 };
 use serde::{Deserialize, Serialize};
 
 #[derive(Serialize, Deserialize, Clone, PartialEq, Debug)]
-pub struct VariableDto {
+pub struct ScenarioVarDto {
     pub id: u32,
     pub initial: i32,
 }
 
 #[derive(Serialize, Deserialize, Clone, Copy, PartialEq, Eq, Debug)]
 #[serde(rename_all = "snake_case")]
-pub enum EffectApplyDto {
+pub enum ScenarioEventApplyDto {
     EveryVisit,
     FirstVisit,
 }
@@ -36,29 +36,29 @@ pub enum EffectApplyDto {
 /// input (a config saved before ids existed has none: they are assigned in input order) and always
 /// present on output.
 #[derive(Serialize, Deserialize, Clone, PartialEq, Debug)]
-pub struct VisitEffectDto {
+pub struct ScenarioEventDto {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub id: Option<u32>,
     pub var: u32,
     pub delta: i32,
-    pub apply: EffectApplyDto,
+    pub apply: ScenarioEventApplyDto,
 }
 
 #[derive(Serialize, Deserialize, Clone, PartialEq, Debug)]
-pub struct NodeEffectsDto {
+pub struct NodeEventsDto {
     pub node: PresetEndpointDto,
-    pub effects: Vec<VisitEffectDto>,
+    pub events: Vec<ScenarioEventDto>,
 }
 
-/// The visit effects of one directed passage, named by its endpoints and kind like
-/// `PassageConditionDto`: taking the passage applies them, before the effects of the node it leads
+/// The visit events of one directed passage, named by its endpoints and kind like
+/// `PassageConditionDto`: taking the passage applies them, before the events of the node it leads
 /// to.
 #[derive(Serialize, Deserialize, Clone, PartialEq, Debug)]
-pub struct PassageEffectsDto {
+pub struct PassageEventsDto {
     pub from: PresetEndpointDto,
     pub to: PresetEndpointDto,
     pub kind: EdgeKindDto,
-    pub effects: Vec<VisitEffectDto>,
+    pub events: Vec<ScenarioEventDto>,
 }
 
 #[derive(Serialize, Deserialize, Clone, Copy, PartialEq, Eq, Debug)]
@@ -109,22 +109,22 @@ pub struct PassageConditionDto {
     pub condition: ConditionDto,
 }
 
-/// `next_variable_id` / `next_effect_id` are the id counters of the editor (see
-/// `ConditionsSpec`): optional on input, always present on output.
+/// `next_variable_id` / `next_event_id` are the id counters of the editor (see
+/// `ScenarioSpec`): optional on input, always present on output.
 #[derive(Serialize, Deserialize, Default, Clone, PartialEq, Debug)]
-pub struct ConditionsConfigDto {
+pub struct ScenarioConfigDto {
     #[serde(default)]
-    pub variables: Vec<VariableDto>,
+    pub variables: Vec<ScenarioVarDto>,
     #[serde(default)]
-    pub node_effects: Vec<NodeEffectsDto>,
+    pub node_events: Vec<NodeEventsDto>,
     #[serde(default)]
-    pub passages: Vec<PassageConditionDto>,
+    pub passage_conditions: Vec<PassageConditionDto>,
     #[serde(default)]
-    pub passage_effects: Vec<PassageEffectsDto>,
+    pub passage_events: Vec<PassageEventsDto>,
     #[serde(default)]
     pub next_variable_id: Option<u64>,
     #[serde(default)]
-    pub next_effect_id: Option<u64>,
+    pub next_event_id: Option<u64>,
 }
 
 /// A node as the wire names it, normalized so that equal nodes compare equal: level 0 is the same
@@ -154,90 +154,90 @@ impl EndpointKey {
     }
 }
 
-impl ConditionsConfigDto {
+impl ScenarioConfigDto {
     pub fn is_empty(&self) -> bool {
         self.variables.is_empty()
-            && self.node_effects.is_empty()
-            && self.passage_effects.is_empty()
-            && self.passages.is_empty()
+            && self.node_events.is_empty()
+            && self.passage_events.is_empty()
+            && self.passage_conditions.is_empty()
     }
 
-    /// Converts to a spec over wire nodes. Entry `i` of `node_effects` / `passage_effects` /
-    /// `passages` stays entry `i` of the spec (nothing is merged here), so a caller can point at
+    /// Converts to a spec over wire nodes. Entry `i` of `node_events` / `passage_events` /
+    /// `passage_conditions` stays entry `i` of the spec (nothing is merged here), so a caller can point at
     /// the entry that failed.
     ///
-    /// Effects without an `id` get one from the counter, in input order (node effects, then passage
-    /// effects); ids already given are kept and the counter starts past all of them, so an assigned
+    /// Events without an `id` get one from the counter, in input order (node events, then passage
+    /// events); ids already given are kept and the counter starts past all of them, so an assigned
     /// id never meets a given one. Nothing is validated here beyond what conversion needs:
-    /// `ConditionsSpec::validate` is the check.
-    pub fn to_key_spec(&self) -> Result<ConditionsSpec<EndpointKey>, String> {
-        let variables: Vec<Variable> = self
+    /// `ScenarioSpec::validate` is the check.
+    pub fn to_key_spec(&self) -> Result<ScenarioSpec<EndpointKey>, String> {
+        let variables: Vec<ScenarioVar> = self
             .variables
             .iter()
-            .map(|v| Variable {
-                id: VariableId(v.id),
+            .map(|v| ScenarioVar {
+                id: ScenarioVarId(v.id),
                 initial: v.initial,
             })
             .collect();
 
         let max_given = self
-            .node_effects
+            .node_events
             .iter()
-            .flat_map(|entry| &entry.effects)
-            .chain(self.passage_effects.iter().flat_map(|entry| &entry.effects))
+            .flat_map(|entry| &entry.events)
+            .chain(self.passage_events.iter().flat_map(|entry| &entry.events))
             .filter_map(|e| e.id)
             .map(|id| u64::from(id) + 1)
             .max()
             .unwrap_or(0);
-        let mut next_effect_id = self.next_effect_id.unwrap_or(0).max(max_given);
-        let mut core_effects = |label: &str,
+        let mut next_event_id = self.next_event_id.unwrap_or(0).max(max_given);
+        let mut core_events = |label: &str,
                                 i: usize,
-                                effects: &[VisitEffectDto]|
-         -> Result<Vec<VisitEffect>, String> {
-            effects
+                                events: &[ScenarioEventDto]|
+         -> Result<Vec<ScenarioEvent>, String> {
+            events
                 .iter()
-                .map(|effect| {
-                    let id = match effect.id {
+                .map(|event| {
+                    let id = match event.id {
                         Some(id) => id,
                         None => {
-                            let id = u32::try_from(next_effect_id).map_err(|_| {
-                                format!("conditions.{label}[{i}]: effect ids are exhausted")
+                            let id = u32::try_from(next_event_id).map_err(|_| {
+                                format!("scenario.{label}[{i}]: event ids are exhausted")
                             })?;
-                            next_effect_id += 1;
+                            next_event_id += 1;
                             id
                         }
                     };
-                    Ok(VisitEffect {
-                        id: EffectId(id),
-                        var: VariableId(effect.var),
-                        delta: effect.delta,
-                        apply: match effect.apply {
-                            EffectApplyDto::EveryVisit => EffectApply::EveryVisit,
-                            EffectApplyDto::FirstVisit => EffectApply::FirstVisit,
+                    Ok(ScenarioEvent {
+                        id: ScenarioEventId(id),
+                        var: ScenarioVarId(event.var),
+                        delta: event.delta,
+                        apply: match event.apply {
+                            ScenarioEventApplyDto::EveryVisit => ScenarioEventApply::EveryVisit,
+                            ScenarioEventApplyDto::FirstVisit => ScenarioEventApply::FirstVisit,
                         },
                     })
                 })
                 .collect()
         };
 
-        let mut node_effects = Vec::with_capacity(self.node_effects.len());
-        for (i, entry) in self.node_effects.iter().enumerate() {
-            let effects = core_effects("node_effects", i, &entry.effects)?;
-            node_effects.push((EndpointKey::from_dto(&entry.node), effects));
+        let mut node_events = Vec::with_capacity(self.node_events.len());
+        for (i, entry) in self.node_events.iter().enumerate() {
+            let events = core_events("node_events", i, &entry.events)?;
+            node_events.push((EndpointKey::from_dto(&entry.node), events));
         }
-        let mut edge_effects = Vec::with_capacity(self.passage_effects.len());
-        for (i, entry) in self.passage_effects.iter().enumerate() {
-            let effects = core_effects("passage_effects", i, &entry.effects)?;
+        let mut edge_events = Vec::with_capacity(self.passage_events.len());
+        for (i, entry) in self.passage_events.iter().enumerate() {
+            let events = core_events("passage_events", i, &entry.events)?;
             let key = EdgeKey {
                 from: EndpointKey::from_dto(&entry.from),
                 to: EndpointKey::from_dto(&entry.to),
                 kind: edge_kind(entry.kind),
             };
-            edge_effects.push((key, effects));
+            edge_events.push((key, events));
         }
 
         let edge_conditions = self
-            .passages
+            .passage_conditions
             .iter()
             .enumerate()
             .map(|(i, passage)| {
@@ -249,34 +249,34 @@ impl ConditionsConfigDto {
                 let condition = passage
                     .condition
                     .to_condition()
-                    .map_err(|e| format!("conditions.passages[{i}]: {e}"))?;
+                    .map_err(|e| format!("scenario.passage_conditions[{i}]: {e}"))?;
                 Ok((key, condition))
             })
             .collect::<Result<_, String>>()?;
 
-        Ok(ConditionsSpec {
+        Ok(ScenarioSpec {
             variables,
-            node_effects,
-            edge_effects,
+            node_events,
+            edge_events,
             edge_conditions,
             next_variable_id: self.next_variable_id.unwrap_or(0),
-            next_effect_id,
+            next_event_id,
         })
     }
 
     /// The wire form of a spec, as it is: entries in storage order, ids and counters always set,
-    /// every condition re-encoded. Run `ConditionsSpec::normalize` first for the canonical form.
-    pub fn from_spec(spec: &ConditionsSpec<EndpointKey>) -> Self {
-        let effect_dtos = |effects: &[VisitEffect]| -> Vec<VisitEffectDto> {
-            effects
+    /// every condition re-encoded. Run `ScenarioSpec::normalize` first for the canonical form.
+    pub fn from_spec(spec: &ScenarioSpec<EndpointKey>) -> Self {
+        let event_dtos = |events: &[ScenarioEvent]| -> Vec<ScenarioEventDto> {
+            events
                 .iter()
-                .map(|e| VisitEffectDto {
+                .map(|e| ScenarioEventDto {
                     id: Some(e.id.0),
                     var: e.var.0,
                     delta: e.delta,
                     apply: match e.apply {
-                        EffectApply::EveryVisit => EffectApplyDto::EveryVisit,
-                        EffectApply::FirstVisit => EffectApplyDto::FirstVisit,
+                        ScenarioEventApply::EveryVisit => ScenarioEventApplyDto::EveryVisit,
+                        ScenarioEventApply::FirstVisit => ScenarioEventApplyDto::FirstVisit,
                     },
                 })
                 .collect()
@@ -285,30 +285,30 @@ impl ConditionsConfigDto {
             variables: spec
                 .variables
                 .iter()
-                .map(|v| VariableDto {
+                .map(|v| ScenarioVarDto {
                     id: v.id.0,
                     initial: v.initial,
                 })
                 .collect(),
-            node_effects: spec
-                .node_effects
+            node_events: spec
+                .node_events
                 .iter()
-                .map(|(node, effects)| NodeEffectsDto {
+                .map(|(node, events)| NodeEventsDto {
                     node: node.to_dto(),
-                    effects: effect_dtos(effects),
+                    events: event_dtos(events),
                 })
                 .collect(),
-            passage_effects: spec
-                .edge_effects
+            passage_events: spec
+                .edge_events
                 .iter()
-                .map(|(key, effects)| PassageEffectsDto {
+                .map(|(key, events)| PassageEventsDto {
                     from: key.from.to_dto(),
                     to: key.to.to_dto(),
                     kind: edge_kind_dto(key.kind),
-                    effects: effect_dtos(effects),
+                    events: event_dtos(events),
                 })
                 .collect(),
-            passages: spec
+            passage_conditions: spec
                 .edge_conditions
                 .iter()
                 .map(|(key, condition)| PassageConditionDto {
@@ -319,23 +319,23 @@ impl ConditionsConfigDto {
                 })
                 .collect(),
             next_variable_id: Some(spec.next_variable_id),
-            next_effect_id: Some(spec.next_effect_id),
+            next_event_id: Some(spec.next_event_id),
         }
     }
 
-    /// The wire form of what a finished run kept: every variable, effect and condition of
+    /// The wire form of what a finished run kept: every variable, event and condition of
     /// `conditions`, nodes named by `endpoint_of` (see `PresetState::node_endpoints`) and the id
     /// counters carried over, so an editor can take over from here. `Err` names a node that has no
     /// endpoint, since leaving it out would silently lose what hangs on it.
     pub fn from_resolved(
-        conditions: &MazeConditions,
+        scenario: &MazeScenario,
         graph: &Graph,
         endpoint_of: impl Fn(NodeId) -> Option<PresetEndpointDto>,
     ) -> Result<Self, String> {
-        let spec = conditions.to_spec(graph).try_map_nodes(|&node| {
+        let spec = scenario.to_spec(graph).try_map_nodes(|&node| {
             endpoint_of(node)
                 .map(|dto| EndpointKey::from_dto(&dto))
-                .ok_or_else(|| format!("conditions: node {node} has no preset endpoint"))
+                .ok_or_else(|| format!("scenario: node {node} has no preset endpoint"))
         })?;
         Ok(Self::from_spec(&spec))
     }
@@ -344,17 +344,17 @@ impl ConditionsConfigDto {
     pub fn to_spec(
         &self,
         resolve_node: impl Fn(&PresetEndpointDto) -> Result<NodeId, String>,
-    ) -> Result<ConditionsSpec, String> {
+    ) -> Result<ScenarioSpec, String> {
         let keyed = self.to_key_spec()?;
-        let node_effects = keyed
-            .node_effects
+        let node_events = keyed
+            .node_events
             .into_iter()
-            .zip(&self.node_effects)
+            .zip(&self.node_events)
             .enumerate()
-            .map(|(i, ((_, effects), entry))| {
+            .map(|(i, ((_, events), entry))| {
                 let node = resolve_node(&entry.node)
-                    .map_err(|e| format!("conditions.node_effects[{i}]: {e}"))?;
-                Ok((node, effects))
+                    .map_err(|e| format!("scenario.node_events[{i}]: {e}"))?;
+                Ok((node, events))
             })
             .collect::<Result<_, String>>()?;
         let edge_key = |label: &str,
@@ -363,44 +363,44 @@ impl ConditionsConfigDto {
                         from: &PresetEndpointDto,
                         to: &PresetEndpointDto|
          -> Result<EdgeKey, String> {
-            let at = |e: String| format!("conditions.{label}[{i}]: {e}");
+            let at = |e: String| format!("scenario.{label}[{i}]: {e}");
             Ok(EdgeKey {
                 from: resolve_node(from).map_err(&at)?,
                 to: resolve_node(to).map_err(&at)?,
                 kind: key.kind,
             })
         };
-        let edge_effects = keyed
-            .edge_effects
+        let edge_events = keyed
+            .edge_events
             .into_iter()
-            .zip(&self.passage_effects)
+            .zip(&self.passage_events)
             .enumerate()
-            .map(|(i, ((key, effects), entry))| {
+            .map(|(i, ((key, events), entry))| {
                 Ok((
-                    edge_key("passage_effects", i, key, &entry.from, &entry.to)?,
-                    effects,
+                    edge_key("passage_events", i, key, &entry.from, &entry.to)?,
+                    events,
                 ))
             })
             .collect::<Result<_, String>>()?;
         let edge_conditions = keyed
             .edge_conditions
             .into_iter()
-            .zip(&self.passages)
+            .zip(&self.passage_conditions)
             .enumerate()
             .map(|(i, ((key, condition), passage))| {
                 Ok((
-                    edge_key("passages", i, key, &passage.from, &passage.to)?,
+                    edge_key("passage_conditions", i, key, &passage.from, &passage.to)?,
                     condition,
                 ))
             })
             .collect::<Result<_, String>>()?;
-        Ok(ConditionsSpec {
+        Ok(ScenarioSpec {
             variables: keyed.variables,
-            node_effects,
-            edge_effects,
+            node_events,
+            edge_events,
             edge_conditions,
             next_variable_id: keyed.next_variable_id,
-            next_effect_id: keyed.next_effect_id,
+            next_event_id: keyed.next_event_id,
         })
     }
 }
@@ -532,7 +532,7 @@ impl ConditionDto {
             let (condition, depth) = match node {
                 ConditionNodeDto::Compare { var, op, value } => (
                     Condition::Compare {
-                        var: VariableId(*var),
+                        var: ScenarioVarId(*var),
                         op: cmp_op(*op),
                         value: *value,
                     },
@@ -581,5 +581,5 @@ fn children_of(node: &ConditionNodeDto) -> &[usize] {
 }
 
 #[cfg(test)]
-#[path = "conditions_dto_tests.rs"]
-mod conditions_dto_tests;
+#[path = "scenario_dto_tests.rs"]
+mod scenario_dto_tests;

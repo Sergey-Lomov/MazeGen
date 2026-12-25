@@ -77,10 +77,10 @@ pub struct GenerateResult {
     /// a plain-value return is fine here, same reasoning as `debug_value_names`. `UNDEFINED` when
     /// `node_table`/`payload` are `None`.
     debug_all_nodes: JsValue,
-    /// The conditions the finished maze kept (GitHub issue #1156): `ConditionsConfig` as
-    /// `maze_runner::runner::stages::conditions_output` builds it, pre-serialized by the caller for
-    /// the same reason as `debug_all_nodes`. `UNDEFINED` until `with_conditions` sets it.
-    conditions: JsValue,
+    /// The conditions the finished maze kept (GitHub issue #1156): `ScenarioConfig` as
+    /// `maze_runner::runner::stages::scenario_output` builds it, pre-serialized by the caller for
+    /// the same reason as `debug_all_nodes`. `UNDEFINED` until `with_scenario` sets it.
+    scenario: JsValue,
 }
 
 impl GenerateResult {
@@ -94,13 +94,13 @@ impl GenerateResult {
             source_scope_names: Vec::new(),
             source_event_kinds: Vec::new(),
             debug_all_nodes: JsValue::UNDEFINED,
-            conditions: JsValue::UNDEFINED,
+            scenario: JsValue::UNDEFINED,
         }
     }
 
     /// Attaches the conditions the finished maze kept (see the `conditions` field).
-    pub fn with_conditions(mut self, conditions: JsValue) -> Self {
-        self.conditions = conditions;
+    pub fn with_scenario(mut self, scenario: JsValue) -> Self {
+        self.scenario = scenario;
         self
     }
 
@@ -134,7 +134,7 @@ impl GenerateResult {
             source_scope_names,
             source_event_kinds,
             debug_all_nodes,
-            conditions: JsValue::UNDEFINED,
+            scenario: JsValue::UNDEFINED,
         }
     }
 }
@@ -259,13 +259,13 @@ impl GenerateResult {
         self.debug_all_nodes.clone()
     }
 
-    /// The variables, effects and conditions the finished maze kept (GitHub issue #1156) — a
-    /// `ConditionsConfig`, whoever created them, so a client can show and edit conditions it never
+    /// The variables, events and conditions the finished maze kept (GitHub issue #1156) — a
+    /// `ScenarioConfig`, whoever created them, so a client can show and edit conditions it never
     /// declared. `undefined` only for a result built without them. Cloning a `JsValue` clones the
     /// handle, not a re-serialization — safe to call more than once.
-    #[wasm_bindgen(js_name = conditions)]
-    pub fn conditions(&self) -> JsValue {
-        self.conditions.clone()
+    #[wasm_bindgen(js_name = scenario)]
+    pub fn scenario(&self) -> JsValue {
+        self.scenario.clone()
     }
 }
 

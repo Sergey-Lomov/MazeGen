@@ -24,7 +24,7 @@ export interface ColorExtras {
   field?: ColorField;
   defaultColor?: number;
   priorityColors?: ProjectColorEntry[];
-  /** The color can be the sign's (the progress effect labels); only a linked row has the switch. */
+  /** The color can be the sign's (the scenario effect labels); only a linked row has the switch. */
   signToggle?: SignToggle;
 }
 

@@ -246,7 +246,7 @@ export function LinkStatusIcon<P extends string>({
   } else if (incoming === null) hint = m["link_status.hint_click_to_link"]();
   else if (incoming.enabled) hint = m["link_status.hint_click_to_edit"]();
   else hint = m["link_status.hint_click_to_enable"]();
-  // Group mode (`onToggleLink`) is the link of a dynamically generated parameter (a teleport group, an edge marker, a progress variable): derived from the common parameter's link, so it cannot be configured here.
+  // Group mode (`onToggleLink`) is the link of a dynamically generated parameter (a teleport group, an edge marker, a scenario variable): derived from the common parameter's link, so it cannot be configured here.
   const dynamicNote = onToggleLink !== undefined && !readOnly ? m["link_status.dynamic_note"]() : undefined;
   const tooltip = <LinkStatusTooltip status={status} header={header} lines={tooltipLines} hint={hint} locked={readOnly && !zoneToggleable} dynamicNote={dynamicNote} />;
 

@@ -2,7 +2,7 @@
  *  comes back. Worker entry points import this module (not `mazeService.ts`), so a worker does not
  *  load the main-thread worker clients. */
 import { getWasm } from "./wasmLoader";
-import type { NodeDto, EdgeDto, NavNodeDto, NavEdgeDto, IssueDto, MazeSnapshot, GenerateConfig, ComputeAnalyticsConfig, ConditionsConfig } from "./types";
+import type { NodeDto, EdgeDto, NavNodeDto, NavEdgeDto, IssueDto, MazeSnapshot, GenerateConfig, ComputeAnalyticsConfig, ScenarioConfig } from "./types";
 import type { DebugValueDescriptor, DebugValueKind } from "../debug/eventTape";
 
 function isNodeDto(v: unknown): v is NodeDto {
@@ -94,12 +94,12 @@ function toEventedEventKind(raw: string): EventedEventKind {
 export interface GenerateMazeResult {
   snapshot: MazeSnapshot;
   debugTape: DebugTape | undefined;
-  /** The variables, effects and conditions the finished maze kept (GitHub issue #1156), from
-   *  `GenerateResult::conditions()` — whoever created them, so conditions made during generation
+  /** The variables, events and conditions the finished maze kept (GitHub issue #1156), from
+   *  `GenerateResult::scenario()` — whoever created them, so conditions made during generation
    *  show up too. Canonical: ids and counters are filled in, so it can go straight into
-   *  `editConditions` or back into `GenerateConfig.conditions`. Always set by `generateMaze`;
+   *  `editScenario` or back into `GenerateConfig.scenario`. Always set by `generateMaze`;
    *  optional only so a mocked result need not carry it. */
-  conditions?: ConditionsConfig;
+  scenario?: ScenarioConfig;
 }
 
 /** Zips `GenerateResult::debugValueNames()`/`debugValueKinds()`'s parallel arrays (see
@@ -141,13 +141,13 @@ export function validateSnapshot(raw: unknown): MazeSnapshot {
   return s as unknown as MazeSnapshot;
 }
 
-function validateConditions(raw: unknown): ConditionsConfig {
-  if (typeof raw !== "object" || raw === null) throw new Error("WASM returned invalid conditions");
+function validateScenario(raw: unknown): ScenarioConfig {
+  if (typeof raw !== "object" || raw === null) throw new Error("WASM returned invalid scenario");
   const c = raw as Record<string, unknown>;
-  for (const key of ["variables", "node_effects", "passages", "passage_effects"]) {
-    if (!Array.isArray(c[key])) throw new Error(`WASM conditions: invalid ${key}`);
+  for (const key of ["variables", "node_events", "passage_conditions", "passage_events"]) {
+    if (!Array.isArray(c[key])) throw new Error(`WASM scenario: invalid ${key}`);
   }
-  return raw as ConditionsConfig;
+  return raw as ScenarioConfig;
 }
 
 export function generateMaze(seed: number, config: GenerateConfig, onProgress?: (progress: number) => void): GenerateMazeResult {
@@ -185,7 +185,7 @@ export function generateMaze(seed: number, config: GenerateConfig, onProgress?: 
       };
     }
 
-    return { snapshot, debugTape, conditions: validateConditions(result.conditions()) };
+    return { snapshot, debugTape, scenario: validateScenario(result.scenario()) };
   } finally {
     // `GenerateResult` is a wasm-bindgen class — its Rust-side allocation (including the debug
     // tape buffers) is only released on an explicit `free()`, not by JS garbage collection.

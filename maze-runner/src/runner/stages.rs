@@ -2,9 +2,9 @@ use super::prepare::Prepared;
 use super::{
     bind_zone_scopes, build_qc_and_repair, preset_endpoint_dto_to_core, validate_cell_type_params,
 };
-use crate::config::{ConditionsConfigDto, GenerateConfig, build_repair_limits};
+use crate::config::{ScenarioConfigDto, GenerateConfig, build_repair_limits};
 use maze_core::{
-    GenerationTiming, Maze, MazeConditions,
+    GenerationTiming, Maze, MazeScenario,
     event_log::EventLog,
     generation::{
         GenerationConfig, PresetState, StartReassignment, build_preset_state, generate_maze,
@@ -155,29 +155,29 @@ fn pinned_endpoints<T: Tessellation>(
 /// #1156). `resolve_node` maps a wire endpoint to its node, as for the other preset endpoints.
 /// Empty config gives the empty model without touching the graph; anything unresolvable (an
 /// endpoint, a duplicate, a limit, a passage the graph does not have) is an `Err`, never skipped.
-pub fn resolve_conditions<T: Tessellation>(
+pub fn resolve_scenario<T: Tessellation>(
     config: &GenerateConfig,
     field: &MultiLevelField<T>,
     graph: &Graph,
     resolve_node: impl Fn(&crate::config::PresetEndpointDto) -> Result<NodeId, String>,
-) -> Result<MazeConditions, String> {
-    if config.conditions.is_empty() {
-        return Ok(MazeConditions::default());
+) -> Result<MazeScenario, String> {
+    if config.scenario.is_empty() {
+        return Ok(MazeScenario::default());
     }
-    let spec = config.conditions.to_spec(resolve_node)?;
-    MazeConditions::resolve(&spec, graph, field).map_err(|e| format!("conditions: {e}"))
+    let spec = config.scenario.to_spec(resolve_node)?;
+    MazeScenario::resolve(&spec, graph, field).map_err(|e| format!("scenario: {e}"))
 }
 
 /// The wire endpoint of every node a condition may name, taken from `field` as it is before repair
 /// touches it (see `PresetState::node_endpoints`). Empty, and free, when `conditions` references
 /// nothing.
-pub fn condition_endpoints<T: Tessellation>(
-    conditions: &MazeConditions,
+pub fn scenario_endpoints<T: Tessellation>(
+    scenario: &MazeScenario,
     preset_state: &PresetState,
     field: &MultiLevelField<T>,
     cell_to_xy: impl Fn(T::CellId) -> (i32, i32),
 ) -> HashMap<NodeId, crate::config::PresetEndpointDto> {
-    if !conditions.has_references() {
+    if !scenario.has_references() {
         return HashMap::new();
     }
     preset_state
@@ -196,12 +196,12 @@ pub fn condition_endpoints<T: Tessellation>(
 
 /// What `run_repair` returns as the conditions of the finished maze (GitHub issue #1156): the
 /// config form of `maze.meta.conditions`, so a client sees what survived repair, whoever created it.
-pub fn conditions_output(
-    conditions: &MazeConditions,
+pub fn scenario_output(
+    scenario: &MazeScenario,
     graph: &Graph,
     endpoints: &HashMap<NodeId, crate::config::PresetEndpointDto>,
-) -> Result<ConditionsConfigDto, String> {
-    ConditionsConfigDto::from_resolved(conditions, graph, |node| endpoints.get(&node).cloned())
+) -> Result<ScenarioConfigDto, String> {
+    ScenarioConfigDto::from_resolved(scenario, graph, |node| endpoints.get(&node).cloned())
 }
 
 /// Output of `run_repair`: the repaired maze, the issues still open after repair, the QC timing
@@ -211,8 +211,8 @@ pub struct Repaired<T: Tessellation> {
     pub remaining_issues: Vec<Box<dyn Issue>>,
     pub timing: GenerationTiming,
     pub preset_state: PresetState,
-    /// `maze.meta.conditions` as a config (see `conditions_output`).
-    pub conditions_config: ConditionsConfigDto,
+    /// `maze.meta.conditions` as a config (see `scenario_output`).
+    pub scenario_config: ScenarioConfigDto,
 }
 
 /// Runs the configured QC stages with repair on `seeded`'s graph (`build_maze`).
@@ -237,15 +237,15 @@ pub fn run_repair<T: Tessellation + 'static>(
     // A split hit on the traversal-seed node reassigns `start_id` mid-run (GitHub issue #222) —
     // only honored when there's no explicit `preset_start` pinning a human's fixed choice.
     let preset_start = pinned_start.or_else(|| start_reassignment.map(|r| r.reassigned_to));
-    let conditions = resolve_conditions(config, &seeded.field, &seeded.graph, |dto| {
+    let scenario = resolve_scenario(config, &seeded.field, &seeded.graph, |dto| {
         seeded.preset_state.resolve_endpoint(
             &seeded.field,
             seeded.cell_from_xy,
             preset_endpoint_dto_to_core(dto),
         )
     })?;
-    let endpoints = condition_endpoints(
-        &conditions,
+    let endpoints = scenario_endpoints(
+        &scenario,
         &seeded.preset_state,
         &seeded.field,
         seeded.cell_to_xy,
@@ -260,17 +260,17 @@ pub fn run_repair<T: Tessellation + 'static>(
         limits,
         preset_start,
         pinned_finish,
-        conditions,
+        scenario,
         qc_log,
         None,
     );
-    let conditions_config = conditions_output(&maze.meta.conditions, &maze.graph, &endpoints)?;
+    let scenario_config = scenario_output(&maze.meta.scenario, &maze.graph, &endpoints)?;
     Ok(Repaired {
         maze,
         remaining_issues,
         timing,
         preset_state,
-        conditions_config,
+        scenario_config,
     })
 }
 

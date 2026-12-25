@@ -154,6 +154,7 @@ describe("mazeStore.generate", () => {
       split_points: [],
       split_generation: { pattern_mode: false, max_split_nodes: 2, patterns: [] },
       generation_source_mode: "random",
+      scenario: expect.anything(),
     });
   });
 
@@ -225,6 +226,7 @@ describe("mazeStore.generate", () => {
       split_points: [],
       split_generation: { pattern_mode: false, max_split_nodes: 2, patterns: [] },
       generation_source_mode: "random",
+      scenario: expect.anything(),
     });
   });
 
@@ -251,6 +253,7 @@ describe("mazeStore.generate", () => {
       split_points: [],
       split_generation: { pattern_mode: false, max_split_nodes: 2, patterns: [] },
       generation_source_mode: "random",
+      scenario: expect.anything(),
     });
   });
 
@@ -363,6 +366,7 @@ describe("mazeStore.generate", () => {
       split_points: [],
       split_generation: { pattern_mode: false, max_split_nodes: 2, patterns: [] },
       generation_source_mode: "random",
+      scenario: expect.anything(),
     });
   });
 

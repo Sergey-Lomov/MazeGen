@@ -98,7 +98,7 @@ class MazeBuilder {
   floorTopology: Record<string, unknown> = {};
   floorCreases: Record<string, unknown> = {};
   areaSpread = false;
-  progressVariables = 0;
+  scenarioVariables = 0;
 
   node(level = 0, at?: [number, number]): number {
     const id = this.nodes.length;
@@ -127,7 +127,7 @@ class MazeBuilder {
     return {
       nodes: this.nodes, edges: this.edges, floors: this.floors, floorFields, activeFloorId: TEST_FLOOR_ID,
       floorTopology: this.floorTopology, floorCreases: this.floorCreases,
-      progressConditions: this.progressVariables > 0 ? { variables: Array.from({ length: this.progressVariables }, (_, id) => ({ id, initial: 0 })) } : null,
+      scenario: this.scenarioVariables > 0 ? { variables: Array.from({ length: this.scenarioVariables }, (_, id) => ({ id, initial: 0 })) } : null,
     };
   }
 }
@@ -149,8 +149,8 @@ const MAZE_FOR_FLAG: Record<keyof ParamActivityContext, (maze: MazeBuilder) => v
   hasSplits: (maze) => { const at: [number, number] = [9, 9]; maze.node(0, at); maze.node(0, at); },
   hasGlues: (maze) => { maze.floorTopology[TEST_FLOOR_ID] = { folds: [], groups: [{ id: 0, folds: [] }] }; },
   hasCreases: (maze) => { maze.floorCreases[TEST_FLOOR_ID] = [{ id: 0, a: [0, 0], b: [2, 0] }]; },
-  hasProgressVariables: (maze) => { maze.progressVariables = Math.max(maze.progressVariables, 1); },
-  hasSeveralProgressVariables: (maze) => { maze.progressVariables = 2; },
+  hasScenarioVariables: (maze) => { maze.scenarioVariables = Math.max(maze.scenarioVariables, 1); },
+  hasSeveralScenarioVariables: (maze) => { maze.scenarioVariables = 2; },
 };
 const FLAG_NAMES = Object.keys(MAZE_FOR_FLAG) as (keyof ParamActivityContext)[];
 
@@ -280,7 +280,7 @@ function observe(mode: LinkMode, scenario: Scenario): Observation {
   const colors = buildColorVisibility(
     {
       nodes: maze.nodes, edges: maze.edges, floors: maze.floors,
-      progressVariableCount: maze.progressVariables,
+      scenarioVariableCount: maze.scenarioVariables,
       hasGlues: Object.values(maze.floorTopology).some((topology) => ((topology as { groups: unknown[] }).groups.length > 0)),
     } as never,
     settings as unknown as ExportSettings,

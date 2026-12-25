@@ -1,6 +1,6 @@
 import type { ParamDescriptor } from "./parameterLinks";
 import type { TextPlateShape } from "./imageExportTypes";
-import type { ProgressSignTarget } from "../domain/progressSignTargets";
+import type { ScenarioSignTarget } from "../domain/scenarioSignTargets";
 import { isSchemaPathActive, type LinkMode } from "./parameterLinkSchema";
 
 /** Maze-derived flags that gate whole sections/subsections of the render-mode settings panels
@@ -32,10 +32,10 @@ export interface ParamActivityContext {
   hasGlues: boolean;
   /** The active floor has a crease; together with `hasGlues` it decides whether the "Topology" section exists. */
   hasCreases: boolean;
-  /** The generated maze has at least one progress variable — the "Scenario" section is shown only then (GitHub issue #1157). */
-  hasProgressVariables: boolean;
-  /** The generated maze has more than one progress variable — the per-variable marker sections are shown only then. */
-  hasSeveralProgressVariables: boolean;
+  /** The generated maze has at least one scenario variable — the "Scenario" section is shown only then (GitHub issue #1157). */
+  hasScenarioVariables: boolean;
+  /** The generated maze has more than one scenario variable — the per-variable marker sections are shown only then. */
+  hasSeveralScenarioVariables: boolean;
 }
 
 /** Settings fields this activity check needs to read across both render modes' settings objects —
@@ -70,7 +70,7 @@ export interface ParamActivitySettings {
     pictogram: string;
     pictogramFilled?: boolean;
     showBody?: boolean;
-    value: { enabled?: boolean; autoWidth?: boolean; signInText?: boolean; signColored?: readonly ProgressSignTarget[]; backgroundShape: TextPlateShape; borderWidth: number };
+    value: { enabled?: boolean; autoWidth?: boolean; signInText?: boolean; signColored?: readonly ScenarioSignTarget[]; backgroundShape: TextPlateShape; borderWidth: number };
     repeat: { enabled?: boolean; autoWidth?: boolean; backgroundShape: TextPlateShape; borderWidth: number };
     variableOverrides?: Record<string, { signColored?: Partial<Record<string, boolean>> }>;
   };

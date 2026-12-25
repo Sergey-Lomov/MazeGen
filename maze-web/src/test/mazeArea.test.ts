@@ -121,7 +121,8 @@ describe("composition list summary and bounds (GitHub issue #1100)", () => {
 
   it("grows an area by the mode's margin, skips hidden and unresolved elements, and is null for nothing to draw", () => {
     const plain = compositionBounds(withComposition(area(1)), margin)!;
-    const grown = compositionBounds(state(), () => ({ left: 3, right: 4, top: 5, bottom: 6 }))!;
+    // The area box is cached by the identity of its data (the margin is part of the environment, not the key): fresh data per margin.
+    const grown = compositionBounds(withComposition(area(1)), () => ({ left: 3, right: 4, top: 5, bottom: 6 }))!;
     expect(grown).toEqual({ minX: plain.minX - 3, minY: plain.minY - 5, maxX: plain.maxX + 4, maxY: plain.maxY + 6 });
     expect(compositionBounds(withComposition(area(1), text(5000, 5000, false)), margin)).toEqual(plain);
     expect(compositionBounds(withComposition(area(9)), margin)).toBeNull();

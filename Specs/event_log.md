@@ -2037,6 +2037,6 @@ unchanged. Tests assert the invariant (one such scope per dispatched scope), not
 checkpoint bookkeeping) and narration/i18n (`algorithmRegistry.ts`, `messages/en.json`/`ru.json`)
 are not wire-format mirrors — codegen has no opinion on them and never will.
 
-## Conditions cleanup is not narrated (#1156)
+## Scenario cleanup is not narrated (#1156)
 
-`apply_commands_scoped` drops the conditions of a removed edge or node from `MazeMeta.conditions` (`maze-meta.md`) without emitting a `QcEvent`: conditions are outside the debug tape, so a replay shows no cleanup step.
+`apply_commands_scoped` drops the scenario data of a removed edge or node from `MazeMeta.conditions` (`maze-meta.md`) without emitting a `QcEvent`: the scenario is outside the debug tape, so a replay shows no cleanup step.
