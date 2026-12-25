@@ -5,6 +5,7 @@ import { verticalMarkerFootprint } from "../renderers/VerticalConnectionRenderer
 import type { MarkerSettings, MarkerLayoutSettingsFields, TeleportSettingsFields, VerticalSettingsFields, VerticalDecorativeFields } from "../../store/storeTypes";
 import type { MarkerStyle } from "../../domain/selectors/mazeSelectors";
 import { withMarkerVisibility } from "../../domain/selectors/mazeSelectors/markers";
+import type { ScenarioNodeEventMarker } from "../../domain/selectors/mazeSelectors/scenarioNodeEvents";
 import { applyMarkerLayout, MARKER_LAYOUT_SPACING, type MarkerLayoutResult } from "../../domain/selectors/mazeSelectors/markerLayout";
 import type { MarkerEndpointVisual, MarkerIndexLinkKind, ResolveMarkerEndpointVisual } from "../../domain/selectors/mazeSelectors/markerIndex";
 import { buildTeleportGroups, coordKey } from "../../domain/selectors/teleportGroups";
@@ -280,7 +281,7 @@ export function buildMarkerIndexEndpointResolver(args: {
 }
 
 /** Runs the marker positioning layer (GitHub issue #735) for an export renderer — arranges start/
- *  finish, teleport and vertical-connection markers sharing one host (see `applyMarkerLayout`). */
+ *  finish, teleport, vertical-connection and progress event markers sharing one host (see `applyMarkerLayout`). */
 export function layoutExportMarkers(args: {
   markers: MarkerData[];
   teleportEdges: TeleportEdge[];
@@ -288,6 +289,8 @@ export function layoutExportMarkers(args: {
   settings: MarkerLayoutSettingsFields & Pick<TeleportSettingsFields, "teleportMarker" | "teleportMergeMode">;
   verticalStyle: VerticalConnectionStyle;
   splitHostKeys: Set<string>;
+  /** Progress variable event markers (GitHub issue #1157) with each one's footprint radius; walls only. */
+  events?: { markers: ScenarioNodeEventMarker[]; radius: (marker: ScenarioNodeEventMarker) => number };
 }): MarkerLayoutResult {
   const { settings, verticalStyle } = args;
   const tm = settings.teleportMarker;
@@ -298,6 +301,8 @@ export function layoutExportMarkers(args: {
       verticalMarkers: args.verticalMarkers,
       teleportRadius: tm.size / 2 + (tm.borderWidth ?? 0) + (tm.gapWidth ?? 0),
       verticalRadius: (m) => verticalMarkerFootprint(verticalStyle, m),
+      eventMarkers: args.events?.markers,
+      eventRadius: args.events?.radius,
       splitHostKeys: args.splitHostKeys,
       mergeTeleports: settings.teleportMergeMode,
     },

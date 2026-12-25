@@ -5,6 +5,7 @@ import type { ColorField, ProjectColorEntry } from "../pixi/selectors/projectCol
 import { Inline } from "./Layout";
 import { useColorVisibility } from "./ColorVisibilityContext";
 import { Tooltip } from "./Tooltip";
+import { RowLabelText, useInlineLabelStyle } from "./InlineRowLabels";
 
 /** Shared labeled color-picker row — label + `ColorSwatch`, mirrors `ToggleRow`'s label + `Switch`
  *  shape so a color param and a toggle param line up identically in the same settings list. */
@@ -57,10 +58,11 @@ interface ColorRowViewProps {
 }
 
 function ColorRowView({ label, color, alpha, onChange, disabled, disabledHint, resetButton, onOpen, onCancel, priorityColors, defaultColor, field }: ColorRowViewProps) {
+  const inlineLabel = useInlineLabelStyle();
   return (
     <Tooltip content={disabled ? disabledHint : undefined} block>
       <Inline gap="groupGap">
-        <span style={{ ...styles.label, ...(disabled ? { opacity: 0.4 } : {}) }}>{label}</span>
+        <span style={{ ...styles.label, ...inlineLabel, ...(disabled ? { opacity: 0.4 } : {}) }} title={inlineLabel ? label : undefined}><RowLabelText>{label}</RowLabelText></span>
         <ColorSwatch color={color} alpha={alpha} onChange={onChange} disabled={disabled} onOpen={onOpen} onCancel={onCancel} priorityColors={priorityColors} defaultColor={defaultColor} field={field} fallbackName={label} />
         {resetButton}
       </Inline>

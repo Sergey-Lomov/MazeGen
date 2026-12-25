@@ -5,6 +5,7 @@ import type { MarkerAppearance, SizeAdaptationField, TextStyleFields } from "../
 import type { MarkerShape } from "../../domain/renderers/types";
 import type { ProjectColorEntry } from "../../pixi/selectors/projectColorsSelector";
 import { LinkedSelectRow, LinkedSliderRow, LinkedColorRow } from "./LinkedRows";
+import type { SignToggle } from "./SignColorControls";
 import { LabelFontRow } from "./LabelFontRow";
 import { TILE_SIZE } from "../../domain/constants";
 import { TEXT_SIZE_RANGE, TEXT_MARGIN_RANGE } from "../../domain/renderConstants";
@@ -39,7 +40,7 @@ export function markerShapeSelectOptions(): { value: MarkerShape; label: string 
  *  marker, and the elevator / teleport floor-number badges. Renders bare rows (no wrapper) so each
  *  caller places them inside its own group. `linkTargets` is a concrete path per field the caller's
  *  registry models, `null` otherwise. */
-export function MarkerAppearanceRows<P extends LinkPath>({ settings, onChange, linkTargets, priorityColors, defaultColors, fields, colorsDisabledHint, showCornerStyle = true }: {
+export function MarkerAppearanceRows<P extends LinkPath>({ settings, onChange, linkTargets, priorityColors, defaultColors, fields, signToggles, colorsDisabledHint, showCornerStyle = true, borderWidthMax = 10 }: {
   settings: MarkerAppearance & Partial<SizeAdaptationField>;
   onChange: (patch: Partial<MarkerAppearance & SizeAdaptationField>) => void;
   /** `sizeAdaptation` (GitHub issue #819) is opt-in: the "Size adaptation" row is rendered only by
@@ -49,6 +50,8 @@ export function MarkerAppearanceRows<P extends LinkPath>({ settings, onChange, l
   priorityColors?: { fillColor?: ProjectColorEntry[]; borderColor?: ProjectColorEntry[] };
   /** Factory defaults (GitHub issue #503) — pinned as each color row's first "Default" project color. */
   defaultColors?: { fillColor?: number; borderColor?: number };
+  /** The progress event markers' colors the sign can take over (GitHub issue #1157). */
+  signToggles?: { fillColor?: SignToggle; borderColor?: SignToggle };
   /** Composite field names (GitHub issue #503) — isolate the row in the "Project colors" list. */
   fields: { fillColor: ColorField; borderColor: ColorField };
   /** When set, the fill and border color rows are disabled and show this tooltip (their values are
@@ -56,6 +59,8 @@ export function MarkerAppearanceRows<P extends LinkPath>({ settings, onChange, l
   colorsDisabledHint?: string;
   /** Shared style renders this separately because it also controls renderer joins. */
   showCornerStyle?: boolean;
+  /** Upper end of the border width slider; typing a larger width stays possible. */
+  borderWidthMax?: number;
 }): React.ReactElement {
   return (
     <>
@@ -89,14 +94,14 @@ export function MarkerAppearanceRows<P extends LinkPath>({ settings, onChange, l
       {linkTargets.sizeAdaptation !== undefined && (
         <SizeAdaptationRow value={settings.sizeAdaptation ?? 0} onChange={(sizeAdaptation) => onChange({ sizeAdaptation })} linkTarget={linkTargets.sizeAdaptation} />
       )}
-      <LinkedColorRow label={m["image_export.vector_by_walls.marker_fill_color"]()} color={settings.fillColor} onChange={(fillColor) => onChange({ fillColor })} priorityColors={priorityColors?.fillColor} defaultColor={defaultColors?.fillColor} field={fields.fillColor} linkTarget={linkTargets.fillColor} disabled={colorsDisabledHint !== undefined} disabledHint={colorsDisabledHint} />
-      <LinkedColorRow label={m["image_export.vector_by_walls.marker_border_color"]()} color={settings.borderColor} onChange={(borderColor) => onChange({ borderColor })} priorityColors={priorityColors?.borderColor} defaultColor={defaultColors?.borderColor} field={fields.borderColor} linkTarget={linkTargets.borderColor} disabled={colorsDisabledHint !== undefined} disabledHint={colorsDisabledHint} />
+      <LinkedColorRow label={m["image_export.vector_by_walls.marker_fill_color"]()} color={settings.fillColor} onChange={(fillColor) => onChange({ fillColor })} priorityColors={priorityColors?.fillColor} defaultColor={defaultColors?.fillColor} field={fields.fillColor} linkTarget={linkTargets.fillColor} signToggle={signToggles?.fillColor} disabled={colorsDisabledHint !== undefined} disabledHint={colorsDisabledHint} />
+      <LinkedColorRow label={m["image_export.vector_by_walls.marker_border_color"]()} color={settings.borderColor} onChange={(borderColor) => onChange({ borderColor })} priorityColors={priorityColors?.borderColor} defaultColor={defaultColors?.borderColor} field={fields.borderColor} linkTarget={linkTargets.borderColor} signToggle={signToggles?.borderColor} disabled={colorsDisabledHint !== undefined} disabledHint={colorsDisabledHint} />
       <LinkedSliderRow
         label={m["image_export.vector_by_walls.marker_border_width"]()}
         value={settings.borderWidth}
         onChange={(borderWidth) => onChange({ borderWidth })}
         min={0}
-        max={10}
+        max={borderWidthMax}
         step={1}
         format={(v) => String(v)}
         linkTarget={linkTargets.borderWidth}
@@ -119,7 +124,7 @@ export function MarkerAppearanceRows<P extends LinkPath>({ settings, onChange, l
  *  (`TextStyleFields`, px within `TEXT_SIZE_RANGE`) for every label-bearing consumer: start/finish
  *  captions, elevator badges and teleport floor badges. Horizontal alignment stays centered for
  *  these consumers and is exposed separately only by `FloorLabelSection`. */
-export function TextStyleRows<P extends LinkPath>({ settings, onChange, linkTargets, priorityColors, defaultColor, field, autoFitKind }: {
+export function TextStyleRows<P extends LinkPath>({ settings, onChange, linkTargets, priorityColors, defaultColor, field, autoFitKind, sizeTrailing, colorSignToggle, labels }: {
   settings: TextStyleFields;
   onChange: (patch: Partial<TextStyleFields>) => void;
   linkTargets: { [K in Exclude<keyof TextStyleFields, "textAlignment">]?: P | null };
@@ -128,12 +133,18 @@ export function TextStyleRows<P extends LinkPath>({ settings, onChange, linkTarg
   field: ColorField;
   /** Which label set the size row's "Auto-fit" button fits (GitHub issue #707); omitted = no button. */
   autoFitKind?: TextFitKind;
+  /** The size row's own trailing control, for a label that has no `TextFitKind` (the progress event labels); `autoFitKind` wins. */
+  sizeTrailing?: React.ReactNode;
+  /** The text color can be the sign's (the progress value label, GitHub issue #1157). */
+  colorSignToggle?: SignToggle;
+  /** Row labels for a caller whose group already names the text ("Size" under "Text" instead of "Text size"). */
+  labels?: { size?: string; color?: string };
 }): React.ReactElement {
   return (
     <>
       <LabelFontRow value={settings.textFont} onChange={(textFont) => onChange({ textFont })} linkTarget={linkTargets.textFont ?? null} warningKinds={autoFitKind && [autoFitKind]} />
       <LinkedSliderRow
-        label={m["image_export.vector_by_walls.marker_text_size"]()}
+        label={labels?.size ?? m["image_export.vector_by_walls.marker_text_size"]()}
         value={settings.textSize}
         onChange={(textSize) => onChange({ textSize })}
         min={TEXT_SIZE_RANGE.min}
@@ -141,7 +152,7 @@ export function TextStyleRows<P extends LinkPath>({ settings, onChange, linkTarg
         step={TEXT_SIZE_RANGE.step}
         format={(v) => String(Math.round(v * 10) / 10)}
         linkTarget={linkTargets.textSize ?? null}
-        trailingAction={autoFitKind && <AutoFitButton resolve={(ctx) => ctx.fitFor(autoFitKind)} onApply={(textSize) => onChange({ textSize })} />}
+        trailingAction={autoFitKind ? <AutoFitButton resolve={(ctx) => ctx.fitFor(autoFitKind)} onApply={(textSize) => onChange({ textSize })} /> : sizeTrailing}
       />
       <LinkedSliderRow
         label={m["image_export.vector_by_walls.marker_text_margin"]()}
@@ -154,13 +165,14 @@ export function TextStyleRows<P extends LinkPath>({ settings, onChange, linkTarg
         linkTarget={linkTargets.textMargin ?? null}
       />
       <LinkedColorRow
-        label={m["image_export.vector_by_walls.marker_text_color"]()}
+        label={labels?.color ?? m["image_export.vector_by_walls.marker_text_color"]()}
         color={settings.textColor}
         onChange={(textColor) => onChange({ textColor })}
         priorityColors={priorityColors}
         defaultColor={defaultColor}
         field={field}
         linkTarget={linkTargets.textColor ?? null}
+        signToggle={colorSignToggle}
       />
     </>
   );

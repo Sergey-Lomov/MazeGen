@@ -29,30 +29,34 @@ export function useTextFit(): TextFitContextValue | null {
 /** Borderless icon (`Maximize2`, the same glyph as the canvas "Fit to screen" button) that applies a computed font size through the field's own `onChange`, so it
  *  counts as a manual edit (the field's incoming link is detached by the store setter). Disabled
  *  with an explanatory tooltip when there is nothing to fit. */
-export function AutoFitButton({ resolve, onApply, tooltipTitle, tooltipDescription }: {
+export function AutoFitButton({ resolve, onApply, tooltipTitle, tooltipDescription, disabledReason }: {
   resolve: (ctx: TextFitContextValue) => number | null;
   onApply: (size: number) => void;
   /** Overrides the generic text-size tooltip for a control with a different fitting direction. */
   tooltipTitle?: string;
   tooltipDescription?: string;
+  /** Why there is nothing to fit when the generic "no related text" is not the reason. */
+  disabledReason?: string;
 }): React.ReactElement | null {
   const ctx = useTextFit();
   if (!ctx) return null;
   const size = resolve(ctx);
-  return <AutoFitIcon disabled={size === null} onClick={() => { if (size !== null) onApply(size); }} tooltipTitle={tooltipTitle} tooltipDescription={tooltipDescription} />;
+  return <AutoFitIcon disabled={size === null} onClick={() => { if (size !== null) onApply(size); }} tooltipTitle={tooltipTitle} tooltipDescription={tooltipDescription} disabledReason={disabledReason} />;
 }
 
 /** The auto-fit icon itself, with no fit context: for a control that computes its size on click (the composition text) or reads
  *  it from `useTextFit` (`AutoFitButton`). */
-export function AutoFitIcon({ disabled, onClick, tooltipTitle, tooltipDescription }: {
+export function AutoFitIcon({ disabled, onClick, tooltipTitle, tooltipDescription, disabledReason }: {
   disabled: boolean;
   onClick: () => void;
   tooltipTitle?: string;
   tooltipDescription?: string;
+  /** What the tooltip says while disabled; "no related text" when not given. */
+  disabledReason?: string;
 }): React.ReactElement {
   const label = m["image_export.vector_by_walls.text_autofit_button"]();
   const description = disabled
-    ? m["image_export.vector_by_walls.text_autofit_nothing"]()
+    ? disabledReason ?? m["image_export.vector_by_walls.text_autofit_nothing"]()
     : tooltipDescription ?? m["image_export.vector_by_walls.text_autofit_tooltip"]();
   return (
     <ToolTooltip title={tooltipTitle ?? m["image_export.vector_by_walls.text_autofit_primary"]()} description={description}><span

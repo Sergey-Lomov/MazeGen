@@ -71,6 +71,19 @@ describe("LinkStatusIcon", () => {
     expect(document.getElementById(getTooltipAnchor(/Driving link/).getAttribute("aria-describedby")!)?.textContent).toContain("A × 2");
   });
 
+  it("group mode (a dynamic parameter) adds a note that its link cannot be configured; the regular mode does not", () => {
+    const tooltipText = (props: { onToggleLink?: () => void }) => {
+      const { unmount } = render(
+        <LinkStatusIcon<P> target="b" links={[link({})]} registry={registry} onSetLinkEnabled={vi.fn()} onAddLink={vi.fn()} activePaths={new Set<P>(["a", "b", "c"])} alwaysVisible {...props} />,
+      );
+      const text = document.getElementById(getTooltipAnchor(/Driving link/).getAttribute("aria-describedby")!)?.textContent ?? "";
+      unmount();
+      return text;
+    };
+    expect(tooltipText({ onToggleLink: vi.fn() })).toContain("generated dynamically");
+    expect(tooltipText({})).not.toContain("generated dynamically");
+  });
+
   it("renders the unsupported state with a red X badge when target is null", () => {
     renderIcon(null, []);
     const icon = getTooltipAnchor(/Links not supported/);

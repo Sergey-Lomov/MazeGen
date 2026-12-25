@@ -22,6 +22,9 @@ export const STATIC_COLOR_FIELD_KEYS = [
   "markerIndexFill", "markerIndexText", "markerIndexBorder",
   "navigationFill", "navigationText", "navigationBorder", "navigationSymbol", "navigationSymbolBorder",
   "floorLabelFill", "floorLabelBorder", "floorLabelText",
+  "progressFill", "progressBorder", "progressPictogram",
+  "progressValueText", "progressValueFill", "progressValueBorder", "progressPositive", "progressNegative",
+  "progressRepeatText", "progressRepeatFill", "progressRepeatBorder",
 ] as const;
 
 export type StaticColorFieldKey = (typeof STATIC_COLOR_FIELD_KEYS)[number];

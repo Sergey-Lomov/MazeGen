@@ -1,8 +1,9 @@
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, type ReactNode } from "react";
 import type { LinkPath } from "../../store/parameterLinkSchema";
 import { DEFAULT_LABEL_FONT, isMsdfFamilyLoaded, labelFontEquals, type LabelFont } from "../../domain/renderers/fontChoice";
 import { noteFontSelected } from "../../pixi/renderers/canvasLabelResolution";
 import { isLabelFontLoaded, loadLabelFont } from "../../pixi/renderers/labelFont";
+import { FontRow } from "../FontRow";
 import { LinkedFontRow } from "./LinkedRows";
 import type { TextFitKind } from "../../pixi/selectors/exportWarnings";
 import * as m from "~/paraglide/messages";
@@ -11,12 +12,16 @@ import * as m from "~/paraglide/messages";
  *  font (family and weight, GitHub issue #973) and opens `FontPickerPanel`. Every text settings group
  *  renders this row and passes only its value, setter and link target, so the loading and preview
  *  behavior lives here once. */
-export function LabelFontRow<P extends LinkPath>({ value, onChange, linkTarget, warningKinds }: {
+export function LabelFontRow<P extends LinkPath>({ value, onChange, linkTarget, warningKinds, trailing, label }: {
   value: LabelFont | undefined;
   onChange: (value: LabelFont) => void;
   linkTarget: P | null;
   /** The canvas texts this font drives (GitHub issue #971): the picker shows their overflow warnings. */
   warningKinds?: TextFitKind[];
+  /** The row's own trailing control, for a font that is not a parameter (a per-variable override): the row is then a plain `FontRow` without a link icon. */
+  trailing?: ReactNode;
+  /** The row's label when it is not the plain "Font" (an override row names its place in the settings). */
+  label?: string;
 }) {
   const font = value ?? DEFAULT_LABEL_FONT;
   // A preview tick for a font that is still loading must not land after a newer pick (arrow keys
@@ -42,5 +47,6 @@ export function LabelFontRow<P extends LinkPath>({ value, onChange, linkTarget, 
     }
     void loadLabelFont(next).then(() => { if (request === latestRequest.current) onChange(next); });
   };
+  if (trailing !== undefined) return <FontRow label={label ?? m["image_export.label_font_family"]()} font={font} onChange={commit} onOpen={() => { openFont.current = font; }} warningKinds={warningKinds} resetButton={trailing} />;
   return <LinkedFontRow label={m["image_export.label_font_family"]()} font={font} onChange={commit} onOpen={() => { openFont.current = font; }} linkTarget={linkTarget} warningKinds={warningKinds} />;
 }

@@ -20,7 +20,7 @@ export type LinkMode = "walls" | "corridors";
  *    only its dependents are refreshed (`propagateLinkedSources`);
  *  - a `PatchGroup`: the field is written through a multi-field `patch*` action that detaches the
  *    incoming link of every field present in the patch (`applyLinkedPatch`). */
-export type PatchGroup = "teleport" | "elevatorBadges" | "markerIndex" | "floorLabel" | "glueTabs" | "edgeMarkers" | "verticalSettings" | "oneWay" | "decorativeLine" | "navigation";
+export type PatchGroup = "teleport" | "elevatorBadges" | "markerIndex" | "floorLabel" | "glueTabs" | "edgeMarkers" | "verticalSettings" | "oneWay" | "decorativeLine" | "navigation" | "scenarioNodeEvents";
 export type LinkUpdate = "param" | "source" | PatchGroup;
 
 type MsgKey = Extract<keyof typeof m, string>;
@@ -132,6 +132,15 @@ const G = {
   navigationCaption: g("image_export.navigation.section", "image_export.vector_by_walls.marker_index_subsection_caption"),
   navigationBackplate: g("image_export.navigation.section", "image_export.vector_by_walls.marker_index_subsection_backplate"),
   navigationSymbol: g("image_export.navigation.section", "image_export.navigation.subsection_symbol"),
+  progressMarkerBody: g("image_export.progress.section", "image_export.progress.events", "image_export.progress.marker_group", "image_export.progress.body_group"),
+  progressMarkerIcon: g("image_export.progress.section", "image_export.progress.events", "image_export.progress.marker_group", "image_export.progress.icon_group"),
+  progressValue: g("image_export.progress.section", "image_export.progress.events", "image_export.progress.value_group"),
+  progressValueSettings: g("image_export.progress.section", "image_export.progress.events", "image_export.progress.value_group", "image_export.progress.settings_group"),
+  progressValueText: g("image_export.progress.section", "image_export.progress.events", "image_export.progress.value_group", "image_export.progress.text_group"),
+  progressValueBackplate: g("image_export.progress.section", "image_export.progress.events", "image_export.progress.value_group", "image_export.progress.plate_group"),
+  progressRepeat: g("image_export.progress.section", "image_export.progress.events", "image_export.progress.repeat_group"),
+  progressRepeatText: g("image_export.progress.section", "image_export.progress.events", "image_export.progress.repeat_group", "image_export.progress.text_group"),
+  progressRepeatBackplate: g("image_export.progress.section", "image_export.progress.events", "image_export.progress.repeat_group", "image_export.progress.plate_group"),
   topology: g("topology.title"),
   cutLines: g("topology.title", "image_export.topology.cut_lines"),
   creases: g("topology.title", "image_export.creases.title"),
@@ -249,6 +258,44 @@ function decorativeArrows(prefix: "decorativeStairs" | "decorativeStairsOneWay",
     [`${prefix}ArrowSize`]: f("number", `${VW}.vertical_arrow_size`),
     [`${prefix}ArrowColor`]: f("color", `${VW}.vertical_arrow_color`, { update: "verticalSettings" }),
   }) as Record<`${typeof prefix}Arrow${"Size" | "Color"}`, LinkFieldDef<"walls">>;
+}
+
+/** The text and backplate parameters of a progress event label (GitHub issue #1157): the value-change or the repeatability one. */
+function progressLabel<Pre extends string>(prefix: Pre, textGroup: Thunk<string[]>, plateGroup: Thunk<string[]>, rules: Record<"shown" | "textColor" | "plate" | "width" | "fill" | "rounded" | "slanted" | "border", ActivityRule>) {
+  return {
+    ...prefixed(prefix, section(WALLS, { group: textGroup, active: rules.shown, update: "scenarioNodeEvents" }, {
+      textSize: f("number", "image_export.progress.text_size"),
+      textMargin: f("number", `${VW}.marker_text_margin`),
+      textFont: f("labelFont", "image_export.label_font_family"),
+    })),
+    ...prefixed(prefix, section(WALLS, { group: textGroup, active: rules.textColor, update: "scenarioNodeEvents" }, {
+      textColor: f("color", "image_export.progress.text_color"),
+    })),
+    ...prefixed(prefix, section(WALLS, { group: plateGroup, active: rules.shown, update: "scenarioNodeEvents" }, {
+      backgroundShape: f("plateShape", "image_export.floors.shape"),
+    })),
+    ...prefixed(prefix, section(WALLS, { group: plateGroup, active: rules.plate, update: "scenarioNodeEvents" }, {
+      autoWidth: f("boolean", "image_export.progress.auto_width"),
+      height: f("number", `${VW}.marker_index_height`),
+      gap: f("number", `${VW}.marker_index_gap`),
+      borderWidth: f("number", `${VW}.marker_index_border_width`),
+    })),
+    ...prefixed(prefix, section(WALLS, { group: plateGroup, active: rules.fill, update: "scenarioNodeEvents" }, {
+      fillColor: f("color", `${VW}.marker_index_fill_color`),
+    })),
+    ...prefixed(prefix, section(WALLS, { group: plateGroup, active: rules.width, update: "scenarioNodeEvents" }, {
+      width: f("number", `${VW}.marker_index_width`),
+    })),
+    ...prefixed(prefix, section(WALLS, { group: plateGroup, active: rules.rounded, update: "scenarioNodeEvents" }, {
+      cornerRadius: f("number", `${VW}.marker_index_corner_radius`),
+    })),
+    ...prefixed(prefix, section(WALLS, { group: plateGroup, active: rules.slanted, update: "scenarioNodeEvents" }, {
+      skew: f("number", "image_export.floors.skew"),
+    })),
+    ...prefixed(prefix, section(WALLS, { group: plateGroup, active: rules.border, update: "scenarioNodeEvents" }, {
+      borderColor: f("color", `${VW}.marker_index_border_color`),
+    })),
+  };
 }
 
 const teleportOn = R.teleports;
@@ -511,6 +558,53 @@ export const LINK_SCHEMA = {
   ...prefixed("navigation", section(BOTH, { group: G.navigationSymbol, active: R.navigationColorMarking, update: "navigation" }, {
     shape: f("markerShape", `${VW}.marker_shape`),
   })),
+
+  // ---- progress variable event markers (GitHub issue #1157, "Vector by walls" only)
+  ...prefixed("scenarioNodeEvents", section(WALLS, { group: G.progressMarkerBody, active: R.progressVariables, update: "scenarioNodeEvents" }, {
+    showBody: f("boolean", "image_export.progress.show_body"),
+  })),
+  // A hidden body has no other rows. The sign can take over the fill and the border color.
+  ...prefixed("scenarioNodeEvents", section(WALLS, { group: G.progressMarkerBody, active: R.progressBodyShown, update: "scenarioNodeEvents" }, {
+    ...markerAppearance(PLAIN_MARKER_LABELS),
+    fillColor: f("color", `${VW}.marker_fill_color`, { active: R.progressFillColor }),
+    borderColor: f("color", `${VW}.marker_border_color`, { active: R.progressBorderColor }),
+  })),
+  ...prefixed("scenarioNodeEvents", section(WALLS, { group: G.progressMarkerIcon, active: R.progressVariables, update: "scenarioNodeEvents" }, {
+    pictogram: f("progressPictogram", "image_export.progress.pictogram"),
+  })),
+  ...prefixed("scenarioNodeEvents", section(WALLS, { group: G.progressMarkerIcon, active: R.progressPictogram, update: "scenarioNodeEvents" }, {
+    pictogramFilled: f("boolean", "image_export.progress.pictogram_filled"),
+    pictogramSize: f("number", "image_export.progress.pictogram_size"),
+  })),
+  ...prefixed("scenarioNodeEvents", section(WALLS, { group: G.progressMarkerIcon, active: R.progressPictogramColor, update: "scenarioNodeEvents" }, {
+    pictogramColor: f("color", "image_export.progress.pictogram_color"),
+  })),
+  ...prefixed("scenarioNodeEvents", section(WALLS, { group: G.progressMarkerIcon, active: R.progressPictogramStroke, update: "scenarioNodeEvents" }, {
+    pictogramStrokeWidth: f("number", "image_export.progress.pictogram_stroke_width"),
+  })),
+  ...prefixed("scenarioNodeEvents.value", section(WALLS, { group: G.progressValue, active: R.progressVariables, update: "scenarioNodeEvents" }, {
+    enabled: f("boolean", "image_export.progress.show_value"),
+  })),
+  ...prefixed("scenarioNodeEvents.value", section(WALLS, { group: G.progressValueSettings, active: R.progressValueShown, update: "scenarioNodeEvents" }, {
+    position: f("anchorPosition", "image_export.progress.position"),
+    signInText: f("boolean", "image_export.progress.sign_in_text"),
+    hideSingleValue: f("boolean", "image_export.progress.hide_single_value"),
+  })),
+  ...prefixed("scenarioNodeEvents.value", section(WALLS, { group: G.progressValueSettings, active: R.progressHideSingleSign, update: "scenarioNodeEvents" }, {
+    hideSingleSign: f("boolean", "image_export.progress.hide_single_sign"),
+  })),
+  ...prefixed("scenarioNodeEvents.value", section(WALLS, { group: G.progressValueSettings, active: R.progressSignColors, update: "scenarioNodeEvents" }, {
+    positiveColor: f("color", "image_export.progress.positive_color"),
+    negativeColor: f("color", "image_export.progress.negative_color"),
+  })),
+  ...progressLabel("scenarioNodeEvents.value", G.progressValueText, G.progressValueBackplate, { shown: R.progressValueShown, textColor: R.progressValueTextColor, plate: R.progressValuePlate, fill: R.progressValuePlateFill, width: R.progressValuePlateWidth, rounded: R.progressValuePlateRounded, slanted: R.progressValuePlateSlanted, border: R.progressValuePlateBorderColor }),
+  ...prefixed("scenarioNodeEvents.repeat", section(WALLS, { group: G.progressRepeat, active: R.progressVariables, update: "scenarioNodeEvents" }, {
+    enabled: f("boolean", "image_export.progress.show_repeat"),
+  })),
+  ...prefixed("scenarioNodeEvents.repeat", section(WALLS, { group: G.progressRepeat, active: R.progressRepeatShown, update: "scenarioNodeEvents" }, {
+    position: f("anchorPosition", "image_export.progress.position"),
+  })),
+  ...progressLabel("scenarioNodeEvents.repeat", G.progressRepeatText, G.progressRepeatBackplate, { shown: R.progressRepeatShown, textColor: R.progressRepeatShown, plate: R.progressRepeatPlate, fill: R.progressRepeatPlateFill, width: R.progressRepeatPlateWidth, rounded: R.progressRepeatPlateRounded, slanted: R.progressRepeatPlateSlanted, border: R.progressRepeatPlateBorderColor }),
 
   // ---- background, grid, topology
   ...section(BOTH, { group: G.background }, {

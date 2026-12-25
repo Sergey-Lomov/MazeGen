@@ -1,6 +1,7 @@
 import { act, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { SliderRow } from "../components/SliderRow";
+import { InlineRowLabels } from "../components/InlineRowLabels";
 import * as m from "~/paraglide/messages";
 
 describe("SliderRow", () => {
@@ -81,5 +82,62 @@ describe("SliderRow", () => {
 
     fireEvent.click(screen.getByRole("button", { name: m["common.exact_input"]() }));
     expect(screen.getByRole("spinbutton", { name: "Chance value" })).toHaveAttribute("max", "50");
+  });
+
+  describe("under InlineRowLabels", () => {
+    afterEach(() => vi.unstubAllGlobals());
+
+    /** A ResizeObserver that reports `width` for the track as soon as it observes it. */
+    const trackWidth = (width: number) => vi.stubGlobal("ResizeObserver", class {
+      constructor(private callback: (entries: { contentRect: { width: number } }[]) => void) {}
+      observe() { this.callback([{ contentRect: { width } }]); }
+      unobserve() {}
+      disconnect() {}
+    });
+
+    it("keeps the slider while the track has room", () => {
+      trackWidth(200);
+      render(<InlineRowLabels value><SliderRow label="Value → Size" value={5} min={0} max={10} step={1} onChange={vi.fn()} format={String} /></InlineRowLabels>);
+      expect(screen.getByRole("slider")).toBeTruthy();
+      expect(screen.queryByRole("spinbutton")).toBeNull();
+    });
+
+    it("drops the slider for the exact input alone when too little room is left, and the input still commits the value", () => {
+      trackWidth(40);
+      const onChange = vi.fn();
+      render(<InlineRowLabels value><SliderRow label="Value → Text → Size" value={5} min={0} max={10} step={1} onChange={onChange} format={String} /></InlineRowLabels>);
+      expect(screen.queryByRole("slider")).toBeNull();
+      const input = screen.getByRole("spinbutton", { name: "Value → Text → Size value" });
+      fireEvent.change(input, { target: { value: "7" } });
+      fireEvent.blur(input);
+      expect(onChange).toHaveBeenCalledWith(7);
+    });
+
+    it("cuts a long label from its start: right-to-left label box, text isolated left-to-right, full text in the tooltip", () => {
+      trackWidth(200);
+      render(<InlineRowLabels value><SliderRow label="Value → Text → Size" value={5} min={0} max={10} step={1} onChange={vi.fn()} format={String} /></InlineRowLabels>);
+      const text = screen.getByText("Value → Text → Size");
+      expect(text.tagName).toBe("BDI");
+      expect(text.getAttribute("dir")).toBe("ltr");
+      const box = text.parentElement as HTMLElement;
+      expect(box.style.direction).toBe("rtl");
+      expect(box.style.textOverflow).toBe("ellipsis");
+      expect(box.getAttribute("title")).toBe("Value → Text → Size");
+    });
+
+    it("brings the slider back when the row leaves InlineRowLabels", () => {
+      trackWidth(40);
+      const row = <SliderRow label="Size" value={5} min={0} max={10} step={1} onChange={vi.fn()} format={String} />;
+      const { rerender } = render(<InlineRowLabels value>{row}</InlineRowLabels>);
+      expect(screen.queryByRole("slider")).toBeNull();
+      rerender(<InlineRowLabels value={false}>{row}</InlineRowLabels>);
+      expect(screen.getByRole("slider")).toBeTruthy();
+    });
+
+    it("a row outside InlineRowLabels always has its slider", () => {
+      trackWidth(10);
+      render(<SliderRow label="Size" value={5} min={0} max={10} step={1} onChange={vi.fn()} format={String} />);
+      expect(screen.getByRole("slider")).toBeTruthy();
+    });
   });
 });

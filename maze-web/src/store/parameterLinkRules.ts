@@ -1,6 +1,7 @@
 import type { ParamActivityContext, ParamActivitySettings } from "./parameterLinksActivity";
 import type { LinkMode } from "./parameterLinkSchema";
 import { isMinimalIndexing } from "../domain/navigationOptions";
+import { PROGRESS_SIGN_TARGETS, type ProgressSignTarget } from "../domain/progressSignTargets";
 
 /** The activity rules of the linkable parameters (GitHub issue #927): when a field's control is shown in
  *  the settings panel, given the maze-derived flags and the panel's toggle/enum settings (GitHub issue
@@ -27,6 +28,33 @@ const navigationShapeMarking = (n: ParamActivitySettings["navigation"]): boolean
 /** The text marking's plate is drawn (`backgroundShape` is not `none`). */
 const navigationPlate = (n: ParamActivitySettings["navigation"]): boolean => navigationOn(n) && !navigationShapeMarking(n) && n?.backgroundShape !== "none";
 const navigationOn = (n: ParamActivitySettings["navigation"]): boolean => n !== undefined && n.mode !== "none";
+
+type ProgressLabel = { enabled?: boolean; autoWidth?: boolean; backgroundShape: string; borderWidth: number };
+/** A progress event label (GitHub issue #1157) is shown: its own switch is on (the label's text, position and plate parameters exist only then). */
+const progressLabelShown = (c: ParamActivityContext, label: ProgressLabel | undefined): boolean => c.hasProgressVariables && label !== undefined && label.enabled !== false;
+/** A shown progress event label draws a plate (`backgroundShape` is not `none`), and the plate's own optional parts. */
+const progressPlate = (c: ParamActivityContext, label: ProgressLabel | undefined): boolean => progressLabelShown(c, label) && label!.backgroundShape !== "none";
+
+/** The color of `target` is the sign's (GitHub issue #1157): its own color has no meaning then. */
+const progressBySign = (s: ParamActivitySettings, target: ProgressSignTarget): boolean => s.scenarioNodeEvents?.value?.signColored?.includes(target) === true;
+/** The element a sign-colorable color belongs to is shown, so its color row and its "by sign" switch are: the marker (fill, border), the icon, the value text, a label's plate and its border. */
+const progressSignTargetExists: Record<ProgressSignTarget, ActivityRule> = {
+  markerFill: (c) => c.hasProgressVariables,
+  markerBorder: (c) => c.hasProgressVariables,
+  pictogram: (c, s) => c.hasProgressVariables && (s.scenarioNodeEvents?.pictogram ?? "none") !== "none",
+  valueText: (c, s) => progressLabelShown(c, s.scenarioNodeEvents?.value),
+  valuePlateFill: (c, s) => progressPlate(c, s.scenarioNodeEvents?.value),
+  valuePlateBorder: (c, s) => progressPlate(c, s.scenarioNodeEvents?.value) && (s.scenarioNodeEvents?.value.borderWidth ?? 0) > 0,
+  repeatPlateFill: (c, s) => progressPlate(c, s.scenarioNodeEvents?.repeat),
+  repeatPlateBorder: (c, s) => progressPlate(c, s.scenarioNodeEvents?.repeat) && (s.scenarioNodeEvents?.repeat.borderWidth ?? 0) > 0,
+};
+/** Some variable colors one of its marker elements by the sign on its own (GitHub issue #1157), which needs the two sign colors whatever the common group says. */
+const progressVariableBySign = (c: ParamActivityContext, s: ParamActivitySettings): boolean =>
+  c.hasProgressVariables && Object.values(s.scenarioNodeEvents?.variableOverrides ?? {}).some((o) => Object.values(o.signColored ?? {}).some(Boolean));
+/** The marker body is drawn (`showBody`): the rows of its group other than the switch exist only then. */
+const progressBodyShown = (c: ParamActivityContext, s: ParamActivitySettings): boolean => c.hasProgressVariables && s.scenarioNodeEvents?.showBody !== false;
+/** A sign-colorable color row: its element is shown and its color is not the sign's. */
+const progressOwnColor = (target: ProgressSignTarget): ActivityRule => (c, s, mode) => progressSignTargetExists[target](c, s, mode) && !progressBySign(s, target);
 
 export const R = {
   /** Size adaptation is offered only on fields whose cells differ in area (GitHub issue #819). */
@@ -102,6 +130,49 @@ export const R = {
   navigationManualColors: (_, s) => navigationOn(s.navigation) && navigationShapeMarking(s.navigation) && s.navigation?.marking === "color" && s.navigation?.paletteMode === "manual",
   navigationManualShapes: (_, s) => navigationOn(s.navigation) && navigationShapeMarking(s.navigation) && s.navigation?.marking === "symbol" && s.navigation?.shapeLayout === "manual",
   navigationBaseColor: (_, s) => navigationOn(s.navigation) && navigationShapeMarking(s.navigation) && !(s.navigation?.marking === "color" && s.navigation?.paletteMode === "manual"),
+  /** Progress variable event markers (GitHub issue #1157): the whole section exists only when the maze has a variable. */
+  progressVariables: (c) => c.hasProgressVariables,
+  /** Per-variable marker sections: a single variable has nothing to be told apart from. */
+  progressSeveralVariables: (c) => c.hasProgressVariables && c.hasSeveralProgressVariables,
+  /** The pictogram's color and size matter only while a pictogram is chosen. */
+  progressBodyShown,
+  progressPictogram: progressSignTargetExists.pictogram,
+  /** The icon's line width matters only while the icon is stroked, not filled. */
+  progressPictogramStroke: (c, s) => c.hasProgressVariables && (s.scenarioNodeEvents?.pictogram ?? "none") !== "none" && s.scenarioNodeEvents?.pictogramFilled !== true,
+  /** The marker's fill, its border and the icon each have a color of their own unless the sign takes it over; so do the value text and the plates' fill and border. */
+  progressFillColor: (c, s, mode) => progressBodyShown(c, s) && progressOwnColor("markerFill")(c, s, mode),
+  progressBorderColor: (c, s, mode) => progressBodyShown(c, s) && progressOwnColor("markerBorder")(c, s, mode),
+  progressPictogramColor: progressOwnColor("pictogram"),
+  progressValueTextColor: progressOwnColor("valueText"),
+  progressValuePlateFill: progressOwnColor("valuePlateFill"),
+  progressValuePlateBorderColor: progressOwnColor("valuePlateBorder"),
+  progressRepeatPlateFill: progressOwnColor("repeatPlateFill"),
+  progressRepeatPlateBorderColor: progressOwnColor("repeatPlateBorder"),
+  /** The sign takes over the color of an element (the "by sign" switches of the color rows). */
+  progressBySignMarkerFill: (_, s) => progressBySign(s, "markerFill"),
+  progressBySignMarkerBorder: (_, s) => progressBySign(s, "markerBorder"),
+  progressBySignPictogram: (_, s) => progressBySign(s, "pictogram"),
+  progressBySignValueText: (_, s) => progressBySign(s, "valueText"),
+  progressBySignValuePlateFill: (_, s) => progressBySign(s, "valuePlateFill"),
+  progressBySignValuePlateBorder: (_, s) => progressBySign(s, "valuePlateBorder"),
+  progressBySignRepeatPlateFill: (_, s) => progressBySign(s, "repeatPlateFill"),
+  progressBySignRepeatPlateBorder: (_, s) => progressBySign(s, "repeatPlateBorder"),
+  /** The positive and negative colors exist while the sign colors a shown element. */
+  progressSignColors: (c, s, mode) => PROGRESS_SIGN_TARGETS.some((target) => progressBySign(s, target) && progressSignTargetExists[target](c, s, mode)) || progressVariableBySign(c, s),
+  /** "Hide single sign" means something while the sign is written in the value text. */
+  progressHideSingleSign: (c, s) => progressLabelShown(c, s.scenarioNodeEvents?.value) && s.scenarioNodeEvents?.value?.signInText !== false,
+  progressValueShown: (c, s) => progressLabelShown(c, s.scenarioNodeEvents?.value),
+  progressRepeatShown: (c, s) => progressLabelShown(c, s.scenarioNodeEvents?.repeat),
+  progressValuePlate: progressSignTargetExists.valuePlateFill,
+  progressValuePlateRounded: (c, s) => progressPlate(c, s.scenarioNodeEvents?.value) && s.scenarioNodeEvents?.value.backgroundShape !== "capsule",
+  progressValuePlateSlanted: (c, s) => progressPlate(c, s.scenarioNodeEvents?.value) && s.scenarioNodeEvents?.value.backgroundShape === "parallelogram",
+  progressValuePlateBorder: progressSignTargetExists.valuePlateBorder,
+  progressValuePlateWidth: (c, s) => progressPlate(c, s.scenarioNodeEvents?.value) && s.scenarioNodeEvents?.value.autoWidth !== true,
+  progressRepeatPlate: progressSignTargetExists.repeatPlateFill,
+  progressRepeatPlateWidth: (c, s) => progressPlate(c, s.scenarioNodeEvents?.repeat) && s.scenarioNodeEvents?.repeat.autoWidth !== true,
+  progressRepeatPlateRounded: (c, s) => progressPlate(c, s.scenarioNodeEvents?.repeat) && s.scenarioNodeEvents?.repeat.backgroundShape !== "capsule",
+  progressRepeatPlateSlanted: (c, s) => progressPlate(c, s.scenarioNodeEvents?.repeat) && s.scenarioNodeEvents?.repeat.backgroundShape === "parallelogram",
+  progressRepeatPlateBorder: progressSignTargetExists.repeatPlateBorder,
   multipleFloors: (c) => c.hasMultipleFloors,
   floorLabelOn: (_, s) => s.floorLabel?.enabled !== false,
   floorLabelIndexMode: (_, s) => s.floorLabel?.labelMode === "index",

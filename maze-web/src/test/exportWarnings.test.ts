@@ -7,7 +7,7 @@ import type { FieldConfig } from "../fieldConfig";
 import type { VectorByWallsSettings, VectorByCorridorsSettings, MarkerSettings } from "../store/storeTypes";
 import { canvas } from "../domain/colorTokens";
 import { hasLowContrast, perceptualColorDistance } from "../pixi/colorContrast";
-import { DEFAULT_SHARED_STYLE_SOURCE, DEFAULT_VERTICAL_SETTINGS, DEFAULT_VERTICAL_DECORATIVE_SETTINGS, DEFAULT_VERTICAL_SHARED_STYLE, DEFAULT_MARKER_INDEX_SETTINGS, DEFAULT_NAVIGATION_SETTINGS, DEFAULT_FLOOR_LABEL_SETTINGS } from "../store/slices/imageExportSlice";
+import { DEFAULT_SHARED_STYLE_SOURCE, DEFAULT_VERTICAL_SETTINGS, DEFAULT_VERTICAL_DECORATIVE_SETTINGS, DEFAULT_VERTICAL_SHARED_STYLE, DEFAULT_MARKER_INDEX_SETTINGS, DEFAULT_NAVIGATION_SETTINGS, DEFAULT_PROGRESS_EFFECT_SETTINGS, DEFAULT_FLOOR_LABEL_SETTINGS } from "../store/slices/imageExportSlice";
 import { DEFAULT_VECTOR_BY_WALLS_LINKS, DEFAULT_VECTOR_BY_CORRIDORS_LINKS } from "../store/slices/parameterLinksDefaults";
 import { bridgeSplitNodes, bridgeSplitEdges } from "./splitTopologyFixtures";
 import { fieldOf } from "./fieldConfigFixtures";
@@ -55,6 +55,7 @@ function baseSettings(overrides: Partial<VectorByWallsSettings> = {}): VectorByW
     links: DEFAULT_VECTOR_BY_WALLS_LINKS,
     markerIndex: DEFAULT_MARKER_INDEX_SETTINGS,
     navigation: DEFAULT_NAVIGATION_SETTINGS,
+    scenarioNodeEvents: DEFAULT_PROGRESS_EFFECT_SETTINGS,
     floorLabel: DEFAULT_FLOOR_LABEL_SETTINGS,
     ...overrides,
   };

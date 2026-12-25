@@ -15,6 +15,7 @@ import type {
   DirectionIndicatorGeometry,
   MarkerIndexSettings,
   NavigationSettings,
+  ScenarioNodeEventSettings,
   MarkerLayoutSettingsFields,
   FloorLabelSettings,
   FloorLabelMode,
@@ -30,6 +31,7 @@ import { DEFAULT_LABEL_FONT } from "../../domain/renderers/fontChoice";
 import { TILE_SIZE } from "../../domain/constants";
 import { AUTO_HUE_BASE_COLOR, DEFAULT_MARKER_TEXT_SIZE, DEFAULT_ELEVATOR_BADGE_TEXT_SIZE, DEFAULT_TEXT_MARGIN, DEFAULT_PLATE_SKEW } from "../../domain/renderConstants";
 import { DEFAULT_MAZE_RENDER_STYLE, type MazeRenderStyle } from "../../domain/defaultMazeRenderStyle";
+import { DEFAULT_PROGRESS_PICTOGRAM } from "../../domain/progressPictograms";
 import { propagate } from "./parameterLinksEngine";
 import { DEFAULT_VECTOR_BY_WALLS_LINKS, DEFAULT_VECTOR_BY_CORRIDORS_LINKS } from "./parameterLinksDefaults";
 
@@ -322,6 +324,64 @@ export const DEFAULT_NAVIGATION_SETTINGS: NavigationSettings = {
   manualShapes: [],
 };
 
+/** "Scenario" > "Events" defaults (GitHub issue #1157), "Vector by walls" only. A circle in a bright blue, no border
+ * width, no pictogram. The linked fields (`cornerStyle`, `size`, `sizeAdaptation`,
+ * `gapWidth`, `borderColor`, `pictogramColor`, `pictogramSize`, the label fonts, margins and the repeat label's text and plate) hold
+ * placeholders here, overwritten by the `propagate` of `DEFAULT_VECTOR_BY_WALLS_SETTINGS` (see `DEFAULT_VECTOR_BY_WALLS_LINKS`).
+ * The value label is yellow text on a capsule plate in the corridor color (`fillColor` follows `floorColor`), sitting bottom right; the
+ * repeatability symbol repeats the value label (and follows it) top right. The sign colors are muted so that they read next to the blue fill. */
+/** The text and plate defaults of the value label, which the repeatability label repeats (and follows through enabled links). */
+const PROGRESS_LABEL_DEFAULTS = {
+  textColor: 0xf0c900,
+  textFont: DEFAULT_LABEL_FONT,
+  textSize: 10,
+  textMargin: DEFAULT_TEXT_MARGIN,
+  backgroundShape: "capsule",
+  autoWidth: true,
+  width: 16,
+  height: 12,
+  cornerRadius: 2,
+  skew: DEFAULT_PLATE_SKEW,
+  gap: 0,
+  borderWidth: 0,
+  fillColor: DEFAULT_MAZE_RENDER_STYLE.floorColor,
+  borderColor: canvas.vertical.default,
+} as const;
+
+export const DEFAULT_PROGRESS_EFFECT_SETTINGS: ScenarioNodeEventSettings = {
+  shape: "circle",
+  cornerStyle: DEFAULT_MAZE_RENDER_STYLE.startMarker.cornerStyle,
+  fillColor: 0x3d9be9,
+  borderColor: 0x3d9be9,
+  borderWidth: 0,
+  gapWidth: 0,
+  size: DEFAULT_MAZE_RENDER_STYLE.startMarker.size,
+  sizeAdaptation: 0,
+  showBody: true,
+  pictogram: DEFAULT_PROGRESS_PICTOGRAM,
+  pictogramFilled: false,
+  pictogramStrokeWidth: 2,
+  pictogramColor: DEFAULT_MAZE_RENDER_STYLE.floorColor,
+  pictogramSize: DEFAULT_MAZE_RENDER_STYLE.startMarker.size - 2,
+  value: {
+    position: "bottom_right",
+    signInText: true,
+    signColored: [],
+    positiveColor: 0x4f9d69,
+    negativeColor: 0xc2544d,
+    hideSingleSign: true,
+    hideSingleValue: true,
+    enabled: true,
+    ...PROGRESS_LABEL_DEFAULTS,
+  },
+  repeat: {
+    enabled: true,
+    position: "top_right",
+    ...PROGRESS_LABEL_DEFAULTS,
+  },
+  variableOverrides: {},
+};
+
 /** "Vector by walls"-only — see `VerticalDecorativeFields`'s own doc comment. `verticalStyle`
  * defaults to `"abstract"` (not `"decorative"`) — a plain opening marker is the one style that's
  * also correct for a physical single-sheet two-floor build, per the issue's own rationale;
@@ -414,11 +474,13 @@ export const DEFAULT_VECTOR_BY_WALLS_SETTINGS: VectorByWallsSettings = propagate
     links: DEFAULT_VECTOR_BY_WALLS_LINKS,
     markerIndex: DEFAULT_MARKER_INDEX_SETTINGS,
     navigation: DEFAULT_NAVIGATION_SETTINGS,
+    scenarioNodeEvents: DEFAULT_PROGRESS_EFFECT_SETTINGS,
     ...DEFAULT_MARKER_LAYOUT,
   } as unknown as Record<string, unknown>,
   DEFAULT_VECTOR_BY_WALLS_LINKS,
   [
     "markerShape", "cornerStyle", "markerSize", "markerSizeAdaptation", "markerFillColor", "markerBorderColor", "markerBorderWidth", "gapWidth", "markerTextMargin", "floorLabelType",
+    "floorColor", "scenarioNodeEvents.fillColor", "scenarioNodeEvents.value.textSize", "scenarioNodeEvents.value.textColor",
     "verticalCornerStyle", "verticalShape", "verticalSize", "verticalSizeAdaptation", "verticalBorderWidth", "verticalGapWidth", "verticalFillColor", "verticalBorderColor",
     "verticalArrowColor", "verticalArrowSize", "verticalArrowStyle", "verticalArrowCornerStyle",
     "verticalDecorativeLineColor", "verticalDecorativeLineWidth", "verticalDecorativeSize", "verticalDecorativeSizeAdaptation", "verticalDecorativeArrowSize",

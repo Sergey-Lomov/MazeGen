@@ -62,6 +62,7 @@ export const createGenerationSlice: StateCreator<MazeStore, [], [], GenerationSt
   edges: [],
   start: null,
   finish: null,
+  progressConditions: null,
   navNodes: [],
   navEdges: [],
   statistics: null,

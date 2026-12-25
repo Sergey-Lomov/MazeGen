@@ -186,6 +186,7 @@ export function baseStoreState() {
     edges: [],
     start: null,
     finish: null,
+    progressConditions: null,
     showNodeIds: false,
     showCoords: false,
     showFieldOverlay: true,

@@ -1,11 +1,15 @@
-import React, { useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import { NumberInput } from "./NumberInput";
+import { INLINE_LABEL_STYLE, RowLabelText, useInlineRowLabels } from "./InlineRowLabels";
 import { useThrottledChange } from "./useThrottledChange";
 import { Tooltip } from "./Tooltip";
 import { sharedStyles } from "../styles/shared";
 import { controlRowHeight, typography, spacing } from "../styles/theme";
 import { notAllowedCursor } from "../styles/cursors";
 import * as m from "~/paraglide/messages";
+
+/** Under `InlineRowLabels`: the narrowest slider track worth drawing; with less room left the row shows the exact input alone. */
+const MIN_TRACK_WIDTH = 72;
 
 interface Props {
   label: string;
@@ -47,6 +51,17 @@ interface Props {
 
 export function SliderRow({ label, value, onChange, onPreview, description, min = 0, max = 1, step = 0.01, percent, format, valueWidth, preciseAriaLabel, preciseWidth, preciseMax, preciseMin, disabled, resetButton, trailingAction, onPointerDown, onPointerUp, onPointerCancel, onBlur }: Props) {
   const [editingValue, setEditingValue] = useState(false);
+  const inlineLabels = useInlineRowLabels();
+  const trackRef = useRef<HTMLDivElement>(null);
+  const [trackWidth, setTrackWidth] = useState<number | null>(null);
+  const [exactOnly, setExactOnly] = useState(false);
+  useEffect(() => {
+    const el = trackRef.current;
+    if (!inlineLabels || !el) return;
+    const observer = new ResizeObserver((entries) => setTrackWidth(entries[0].contentRect.width));
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, [inlineLabels]);
   // Scrubbing forwards at most one value per interval: each one can trigger a full export preview re-render (GitHub issue #1140).
   const { shown, change, flush } = useThrottledChange(value, onChange, { onPreview });
   const factor = percent ? 100 : 1;
@@ -55,45 +70,65 @@ export function SliderRow({ label, value, onChange, onPreview, description, min 
     ? percent ? { ...sharedStyles.sliderRowValue, width: 48 } : sharedStyles.sliderRowValue
     : { ...sharedStyles.sliderRowValue, width: valueWidth, whiteSpace: "nowrap" as const };
   const preciseInputMax = preciseMax === null ? undefined : preciseMax ?? (percent ? max : undefined);
+
+  // Under `InlineRowLabels` the label keeps its natural width and the track gets what is left, measured on a wrapper that stays in either mode. Without room for a
+  // usable track the row shows the exact input alone, where the value button was; the wrapper is wider by that button then, which the check allows for.
+  const valueButtonSpace = (typeof valueStyle.width === "number" ? valueStyle.width : 32) + spacing.rowGap;
+  useEffect(() => {
+    if (!inlineLabels) { setExactOnly(false); return; }
+    if (trackWidth === null) return;
+    setExactOnly(trackWidth - (exactOnly ? valueButtonSpace : 0) < MIN_TRACK_WIDTH);
+  }, [inlineLabels, trackWidth, exactOnly, valueButtonSpace]);
+
+  const exactInput = (autoFocus: boolean) => (
+    <NumberInput
+      name={`${label}-value`}
+      ariaLabel={preciseAriaLabel ?? `${label} value`}
+      autoFocus={autoFocus}
+      disabled={disabled}
+      min={(preciseMin ?? min) * factor}
+      max={preciseInputMax === undefined ? undefined : preciseInputMax * factor}
+      value={percent ? (value * factor).toFixed(1) : String(value)}
+      style={{ ...sharedStyles.input, width: preciseWidth ?? 48, height: controlRowHeight, boxSizing: "border-box", textAlign: "right" }}
+      onChange={(raw) => {
+        const next = Number(raw);
+        if (!Number.isFinite(next)) return;
+        const normalized = next / factor;
+        onChange(percent ? Math.min(max, Math.max(min, normalized)) : normalized);
+      }}
+      onBlurCommit={() => setEditingValue(false)}
+    />
+  );
+
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: spacing.elementsGap }}>
       <div style={sharedStyles.sliderRow}>
-        <span style={{ ...sharedStyles.sliderRowLabel, ...(disabled ? { opacity: 0.4 } : {}) }}>{label}</span>
-        <input
-          type="range"
-          name={label}
-          className="maze-slider"
-          style={{ flex: 1 }}
-          min={min * factor}
-          max={max * factor}
-          step={percent ? 0.1 : step}
-          value={shown * factor}
-          disabled={disabled}
-          onChange={(e) => change(Number(e.target.value) / factor)}
-          onPointerDown={onPointerDown}
-          onPointerUp={(e) => { flush(); onPointerUp?.(e); }}
-          onPointerCancel={(e) => { flush(); onPointerCancel?.(e); }}
-          onKeyUp={flush}
-          onBlur={(e) => { flush(); onBlur?.(e); }}
-        />
-        {editingValue && !disabled ? (
-          <NumberInput
-            name={`${label}-value`}
-            ariaLabel={preciseAriaLabel ?? `${label} value`}
-            autoFocus
-            min={(preciseMin ?? min) * factor}
-            max={preciseInputMax === undefined ? undefined : preciseInputMax * factor}
-            value={percent ? (value * factor).toFixed(1) : String(value)}
-            style={{ ...sharedStyles.input, width: preciseWidth ?? 48, height: controlRowHeight, boxSizing: "border-box", textAlign: "right" }}
-            onChange={(raw) => {
-              const next = Number(raw);
-              if (!Number.isFinite(next)) return;
-              const normalized = next / factor;
-              onChange(percent ? Math.min(max, Math.max(min, normalized)) : normalized);
-            }}
-            onBlurCommit={() => setEditingValue(false)}
-          />
-        ) : (
+        <span
+          style={{ ...sharedStyles.sliderRowLabel, ...(inlineLabels ? { ...INLINE_LABEL_STYLE, width: "auto", flexShrink: 1 } : {}), ...(disabled ? { opacity: 0.4 } : {}) }}
+          title={inlineLabels ? label : undefined}
+        ><RowLabelText>{label}</RowLabelText></span>
+        <div ref={trackRef} style={{ flex: 1, minWidth: 0, display: "flex", justifyContent: "flex-end" }}>
+          {exactOnly ? exactInput(false) : (
+            <input
+              type="range"
+              name={label}
+              className="maze-slider"
+              style={{ flex: 1, minWidth: 0 }}
+              min={min * factor}
+              max={max * factor}
+              step={percent ? 0.1 : step}
+              value={shown * factor}
+              disabled={disabled}
+              onChange={(e) => change(Number(e.target.value) / factor)}
+              onPointerDown={onPointerDown}
+              onPointerUp={(e) => { flush(); onPointerUp?.(e); }}
+              onPointerCancel={(e) => { flush(); onPointerCancel?.(e); }}
+              onKeyUp={flush}
+              onBlur={(e) => { flush(); onBlur?.(e); }}
+            />
+          )}
+        </div>
+        {exactOnly ? null : editingValue && !disabled ? exactInput(true) : (
           <Tooltip content={disabled ? undefined : m["common.exact_input"]()}>
             <button
               type="button"

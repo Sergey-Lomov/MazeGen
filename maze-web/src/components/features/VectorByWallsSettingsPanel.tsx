@@ -19,6 +19,8 @@ import { ElevatorBadgesSubsection } from "./ElevatorBadgesSubsection";
 import { CollapsibleSubGroup } from "./CollapsibleSubGroup";
 import { MarkerIndexSection } from "./MarkerIndexSection";
 import { NavigationSection } from "./NavigationSection";
+import { ScenarioNodeEventsSection } from "./ScenarioNodeEventsSection";
+import { resolveProgressVariable } from "../../store/scenarioNodeEventStyle";
 import { FloorLabelSection } from "./FloorLabelSection";
 import { TeleportSettingsSection } from "./TeleportSettingsSection";
 import { useExportPanelModel, useNavigationSlots } from "./useExportPanelModel";
@@ -98,6 +100,10 @@ export function VectorByWallsSettingsPanel({ settingsOpen = false, onSettingsClo
   const patchElevatorBadges = useMazeStore((s) => s.patchVectorByWallsElevatorBadges);
   const patchMarkerIndex = useMazeStore((s) => s.patchVectorByWallsMarkerIndexSettings);
   const patchNavigation = useMazeStore((s) => s.patchVectorByWallsNavigationSettings);
+  const patchScenarioNodeEvents = useMazeStore((s) => s.patchVectorByWallsScenarioNodeEvents);
+  const progressConditions = useMazeStore((s) => s.progressConditions);
+  const scenarioNodeEventList = React.useMemo(() => (progressConditions?.node_effects ?? []).flatMap((entry) => entry.effects.map((effect) => ({ variable: effect.var, delta: effect.delta, repeatable: effect.apply === "every_visit" }))), [progressConditions]);
+  const progressVariableIds = React.useMemo(() => (progressConditions?.variables ?? []).map((v) => v.id), [progressConditions]);
   const setNavigationSizeDraft = useMazeStore((s) => s.setNavigationSizeDraft);
   const patchFloorLabel = useMazeStore((s) => s.patchVectorByWallsFloorLabelSettings);
   const setElevatorBadgesCornerStyle = useMazeStore((s) => s.setVectorByWallsElevatorBadgesCornerStyle);
@@ -1414,6 +1420,34 @@ export function VectorByWallsSettingsPanel({ settingsOpen = false, onSettingsClo
           symbolColorField={PC.navigationSymbol}
           symbolBorderColorField={PC.navigationSymbolBorder}
         />
+      )}
+
+      {gate("progressVariables") && (
+        <>
+          <div style={styles.divider} />
+
+          <SectionHeader
+            label={m["image_export.progress.section"]()}
+            expanded={isExpanded("progress")}
+            onToggle={() => toggleSection("progress")}
+          />
+          {isExpanded("progress") && (
+            <div style={styles.block}>
+              <CollapsibleSubGroup id="scenario_node_events" label={m["image_export.progress.events"]()} isExpanded={isExpanded} onToggle={toggleSection}>
+                <ScenarioNodeEventsSection
+                  settings={settings.scenarioNodeEvents}
+                  variableIds={progressVariableIds}
+                  events={scenarioNodeEventList}
+                  resolveLook={(variable) => resolveProgressVariable(settings, variable)}
+                  onChange={patchScenarioNodeEvents}
+                  baseColors={[background, floor]}
+                  isExpanded={isExpanded}
+                  onToggle={toggleSection}
+                />
+              </CollapsibleSubGroup>
+            </div>
+          )}
+        </>
       )}
 
       <TopologySettingsSection

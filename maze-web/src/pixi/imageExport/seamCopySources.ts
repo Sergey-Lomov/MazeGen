@@ -8,6 +8,7 @@ import { NavigationRenderer, type NavigationRenderData } from "../renderers/Navi
 import { navigationLabelSize } from "../../domain/selectors/mazeSelectors/navigationMarkers";
 import { VerticalConnectionRenderer, verticalMarkerFootprint, type VerticalConnectionRenderData } from "../renderers/VerticalConnectionRenderer";
 import { WaypointsRenderer } from "../renderers/WaypointsRenderer";
+import { ScenarioNodeEventRenderer, type ScenarioNodeEventRenderData } from "../renderers/ScenarioNodeEventRenderer";
 import type { SeamCopySource } from "../renderers/SeamCopyRenderer";
 import { DEFAULT_MARKER_TEXT_SIZE } from "../../domain/renderConstants";
 import { NO_MARKER_SCALING, type MarkerScaler } from "../../domain/markerScale";
@@ -55,6 +56,19 @@ export function waypointDisks(markers: readonly MarkerData[], scaler: MarkerScal
     const body = marker.radius * corner + (marker.borderWidth ?? 0) + (marker.gapWidth ?? 0);
     const text = marker.text ? ((marker.textSize ?? DEFAULT_MARKER_TEXT_SIZE) * marker.text.length) / 2 : 0;
     return { x: marker.pos[0], y: marker.pos[1], r: Math.max(body, text) * scaler.maxFactor + 1 };
+  });
+}
+
+/** The circle bounding a progress event marker: its corners, border and gap ring, or its widest label if that reaches further. */
+export function scenarioNodeEventDisks(data: ScenarioNodeEventRenderData): SeamDisk[] {
+  const scaler = data.scaler ?? NO_MARKER_SCALING;
+  return data.markers.map(({ marker, style, labels, valueLabel, repeatLabel }) => {
+    const corner = style.shape === "circle" ? 1 : Math.SQRT2;
+    const body = style.size / 2 * corner + style.borderWidth + style.gapWidth;
+    const labelReach = (text: string | null, label: { backgroundShape: string; width: number; height: number; textSize: number }) => text === null ? 0
+      : label.backgroundShape === "none" ? (label.textSize * text.length) / 2 : Math.hypot(label.width, label.height) / 2;
+    const reach = Math.max(body, labelReach(labels.value, valueLabel), labelReach(labels.repeat, repeatLabel));
+    return { x: marker.pos[0], y: marker.pos[1], r: reach * scaler.maxFactor * Math.max(1, marker.scale ?? 1) + 1 };
   });
 }
 
@@ -110,14 +124,28 @@ export function waypointSource(data: { markers: MarkerData[]; scaler?: MarkerSca
   };
 }
 
+export function scenarioNodeEventSource(data: ScenarioNodeEventRenderData | null): SeamCopySource | null {
+  if (!data || data.markers.length === 0) return null;
+  return {
+    disks: scenarioNodeEventDisks(data),
+    draw: (layers, indices) => {
+      const renderer = new ScenarioNodeEventRenderer(layers.markers);
+      renderer.render({ ...data, markers: subset(data.markers, indices) });
+      return () => renderer.destroy();
+    },
+  };
+}
+
 export interface SeamCopyInputs {
   markerIndex: MarkerIndexRenderData | null;
   navigation?: NavigationRenderData | null;
   vertical: VerticalConnectionRenderData | null;
   waypoints: { markers: MarkerData[]; scaler?: MarkerScaler } | null;
+  /** Progress event markers (GitHub issue #1157); Vector by walls only. */
+  scenarioNodeEvents?: ScenarioNodeEventRenderData | null;
 }
 
 /** Every kind of artwork that may cross a seam on this floor, for `SeamCopyRenderer.render`. */
-export function buildSeamCopySources({ markerIndex, navigation = null, vertical, waypoints }: SeamCopyInputs): SeamCopySource[] {
-  return [markerIndexSource(markerIndex), navigationSource(navigation), verticalSource(vertical), waypointSource(waypoints)].filter((source): source is SeamCopySource => source !== null);
+export function buildSeamCopySources({ markerIndex, navigation = null, vertical, waypoints, scenarioNodeEvents = null }: SeamCopyInputs): SeamCopySource[] {
+  return [markerIndexSource(markerIndex), navigationSource(navigation), verticalSource(vertical), waypointSource(waypoints), scenarioNodeEventSource(scenarioNodeEvents)].filter((source): source is SeamCopySource => source !== null);
 }

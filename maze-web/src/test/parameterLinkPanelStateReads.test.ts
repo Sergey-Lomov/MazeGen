@@ -61,6 +61,7 @@ const ALLOWED_STATE_READS: Record<string, string> = {
   "TeleportSettingsSection.tsx: s.activeRenderMode": "the render mode the connector editor button targets, not a field's visibility",
   "TeleportSettingsSection.tsx: s.teleportConnectorEdit?.renderMode": "transient state of the connector editor session",
   "VectorByCorridorsSettingsPanel.tsx: s.vectorByCorridorsSectionsExpanded": "collapse state of the sections",
+  "VectorByWallsSettingsPanel.tsx: s.progressConditions": "data of the per-variable sections it lists (the section itself is gated by the schema)",
   "VectorByWallsSettingsPanel.tsx: s.vectorByWallsSectionsExpanded": "collapse state of the sections",
   "WaypointOpeningSubsection.tsx: s.activeFieldConfig": "geometry of the outer sides the side select lists",
   "WaypointOpeningSubsection.tsx: s.activeFloorId": "geometry of the outer sides the side select lists",

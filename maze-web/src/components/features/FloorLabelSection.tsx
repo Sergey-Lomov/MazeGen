@@ -1,12 +1,13 @@
 import { useMemo, useState, type CSSProperties } from "react";
 import type { LinkPath } from "../../store/parameterLinkSchema";
-import { FLOOR_LABEL_ANCHORS, type FloorLabelAnchor, type FloorLabelPosition, type FloorLabelSettings, type RenderModeId } from "../../store/storeTypes";
+import { type FloorLabelPosition, type FloorLabelSettings, type RenderModeId } from "../../store/storeTypes";
 import { useMazeStore } from "../../store/mazeStore";
 import type { ColorField, ProjectColorEntry } from "../../pixi/selectors/projectColorsSelector";
 import { indent, spacing, typography } from "../../styles/theme";
 import { LinkedSelectRow, LinkedSliderRow, LinkedTextFieldRow, LinkedToggleRow } from "./LinkedRows";
 import { LabelFontRow } from "./LabelFontRow";
 import { LINKED_ROWS, TextPlateRows, TextStyleRows } from "./TextSettingsRows";
+import { anchorPositionOptions } from "./anchorPositionOptions";
 import { useGate } from "./LinkContext";
 import { FLOOR_LABEL_TEXT_SIZE_RANGE, FLOOR_LABEL_WIDTH_RANGE } from "../../domain/renderConstants";
 import { SectionHeader } from "../SectionHeader";
@@ -75,7 +76,7 @@ export function FloorLabelSection<P extends LinkPath>({ renderMode, settings, on
             {position.mode === "anchored" && <LinkedSelectRow
               label={m["image_export.floors.anchor"]()}
               value={position.anchor}
-              options={anchorOptions()}
+              options={anchorPositionOptions()}
               onChange={(anchor) => patchPosition({ mode: "anchored", anchor })}
               linkTarget={null}
             />}
@@ -181,24 +182,6 @@ function integerPart(raw: string): string {
 
 function clonePosition(position: FloorLabelPosition): FloorLabelPosition {
   return position.mode === "cell" ? { ...position, cell: [position.cell[0], position.cell[1]] } : { ...position };
-}
-
-function anchorOptions(): { value: FloorLabelAnchor; label: string }[] {
-  return FLOOR_LABEL_ANCHORS.map((value) => ({ value, label: anchorLabel(value) }));
-}
-
-function anchorLabel(anchor: FloorLabelAnchor): string {
-  switch (anchor) {
-    case "top_left": return m["image_export.floors.anchor_top_left"]();
-    case "top_center": return m["image_export.floors.anchor_top_center"]();
-    case "top_right": return m["image_export.floors.anchor_top_right"]();
-    case "center_left": return m["image_export.floors.anchor_center_left"]();
-    case "center": return m["image_export.floors.anchor_center"]();
-    case "center_right": return m["image_export.floors.anchor_center_right"]();
-    case "bottom_left": return m["image_export.floors.anchor_bottom_left"]();
-    case "bottom_center": return m["image_export.floors.anchor_bottom_center"]();
-    case "bottom_right": return m["image_export.floors.anchor_bottom_right"]();
-  }
 }
 
 const styles: Record<string, CSSProperties> = {

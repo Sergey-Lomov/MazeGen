@@ -227,7 +227,7 @@ function TextFields({ data, onChange }: { data: TextData; onChange: (data: TextD
               ...(patch.alpha !== undefined && { colorAlpha: patch.alpha }),
             })}
             sizeRange={TEXT_FONT_SIZE_RANGE}
-            sizeTrailing={<AutoFitIcon disabled={data.text.trim() === ""} onClick={() => onChange({ ...data, fontSize: fittedFontSize(data) ?? data.fontSize })} tooltipDescription={m["composition.edit.autofit_tooltip"]()} />}
+            sizeTrailing={<AutoFitIcon disabled={data.text.trim() === ""} disabledReason={m["image_export.vector_by_walls.text_autofit_empty"]()} onClick={() => onChange({ ...data, fontSize: fittedFontSize(data) ?? data.fontSize })} tooltipDescription={m["composition.edit.autofit_tooltip"]()} />}
           />
         </Stack>
       )}

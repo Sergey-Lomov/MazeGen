@@ -98,6 +98,7 @@ class MazeBuilder {
   floorTopology: Record<string, unknown> = {};
   floorCreases: Record<string, unknown> = {};
   areaSpread = false;
+  progressVariables = 0;
 
   node(level = 0, at?: [number, number]): number {
     const id = this.nodes.length;
@@ -126,6 +127,7 @@ class MazeBuilder {
     return {
       nodes: this.nodes, edges: this.edges, floors: this.floors, floorFields, activeFloorId: TEST_FLOOR_ID,
       floorTopology: this.floorTopology, floorCreases: this.floorCreases,
+      progressConditions: this.progressVariables > 0 ? { variables: Array.from({ length: this.progressVariables }, (_, id) => ({ id, initial: 0 })) } : null,
     };
   }
 }
@@ -147,6 +149,8 @@ const MAZE_FOR_FLAG: Record<keyof ParamActivityContext, (maze: MazeBuilder) => v
   hasSplits: (maze) => { const at: [number, number] = [9, 9]; maze.node(0, at); maze.node(0, at); },
   hasGlues: (maze) => { maze.floorTopology[TEST_FLOOR_ID] = { folds: [], groups: [{ id: 0, folds: [] }] }; },
   hasCreases: (maze) => { maze.floorCreases[TEST_FLOOR_ID] = [{ id: 0, a: [0, 0], b: [2, 0] }]; },
+  hasProgressVariables: (maze) => { maze.progressVariables = Math.max(maze.progressVariables, 1); },
+  hasSeveralProgressVariables: (maze) => { maze.progressVariables = 2; },
 };
 const FLAG_NAMES = Object.keys(MAZE_FOR_FLAG) as (keyof ParamActivityContext)[];
 
@@ -202,7 +206,23 @@ const SETTING_VALUES: { [K in keyof ParamActivitySettings]-?: NonNullable<ParamA
     { enabled: true, labelMode: "index", backgroundShape: "capsule" },
   ],
   randomWallColorMode: ["off", "per_pass", "per_segment"],
+  scenarioNodeEvents: [
+    { pictogram: "none", value: { signColored: [], backgroundShape: "none", borderWidth: 0 }, repeat: { backgroundShape: "none", borderWidth: 0 } },
+    // Every sign-colorable element drawn and colored by the sign: the own color rows give way to the "by sign" notes.
+    { pictogram: "key", value: { signColored: ["markerFill", "markerBorder", "pictogram", "valueText", "valuePlateFill", "valuePlateBorder", "repeatPlateFill", "repeatPlateBorder"], backgroundShape: "rectangle", borderWidth: 1 }, repeat: { backgroundShape: "rectangle", borderWidth: 1 } },
+    { pictogram: "key", value: { autoWidth: false, signInText: false, signColored: ["markerBorder"], backgroundShape: "parallelogram", borderWidth: 0 }, repeat: { autoWidth: false, backgroundShape: "parallelogram", borderWidth: 1 } },
+    { pictogram: "none", value: { signColored: ["valuePlateFill", "repeatPlateBorder"], backgroundShape: "capsule", borderWidth: 2 }, repeat: { backgroundShape: "capsule", borderWidth: 2 } },
+    // A hidden value label takes its elements out; the marker's own sign colors stay.
+    { pictogram: "key", value: { enabled: false, signColored: ["markerFill", "pictogram", "valueText"], backgroundShape: "capsule", borderWidth: 1 }, repeat: { enabled: false, backgroundShape: "capsule", borderWidth: 1 } },
+  ],
 };
+
+/** `patch` over `base`, merging nested plain objects field by field. */
+function mergeDeep(base: unknown, patch: unknown): unknown {
+  const isPlain = (x: unknown): x is Record<string, unknown> => typeof x === "object" && x !== null && !Array.isArray(x);
+  if (!isPlain(base) || !isPlain(patch)) return patch;
+  return Object.fromEntries([...Object.keys(base), ...Object.keys(patch)].map((key) => [key, key in patch ? mergeDeep(base[key], patch[key]) : base[key]]));
+}
 
 interface Scenario {
   name: string;
@@ -239,7 +259,7 @@ function observe(mode: LinkMode, scenario: Scenario): Observation {
   for (const [key, value] of Object.entries(scenario.settings)) {
     if (!(key in defaults)) continue;
     const current = (defaults as unknown as Record<string, unknown>)[key];
-    settings[key] = typeof value === "object" && value !== null && typeof current === "object" ? { ...current, ...value } : value;
+    settings[key] = typeof value === "object" && value !== null && typeof current === "object" ? mergeDeep(current, value) : value;
   }
   useMazeStore.setState({
     ...baseStoreState(),
@@ -260,6 +280,7 @@ function observe(mode: LinkMode, scenario: Scenario): Observation {
   const colors = buildColorVisibility(
     {
       nodes: maze.nodes, edges: maze.edges, floors: maze.floors,
+      progressVariableCount: maze.progressVariables,
       hasGlues: Object.values(maze.floorTopology).some((topology) => ((topology as { groups: unknown[] }).groups.length > 0)),
     } as never,
     settings as unknown as ExportSettings,

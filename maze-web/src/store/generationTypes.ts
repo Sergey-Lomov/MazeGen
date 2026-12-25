@@ -1,4 +1,4 @@
-import type { NodeDto, EdgeDto, NavNodeDto, NavEdgeDto, CheckDescriptor, StrategyDescriptor, RuleParamDescriptor, GenerationParams, ElementsConfig, ElementCellTypeRestrictions, InitialGenerationConfig, RouteInfoDto, MazeStatisticsDto, IssueDto, GenerationTimingDto, SplitPattern } from "../wasm/types";
+import type { NodeDto, EdgeDto, NavNodeDto, NavEdgeDto, CheckDescriptor, StrategyDescriptor, RuleParamDescriptor, GenerationParams, ElementsConfig, ElementCellTypeRestrictions, InitialGenerationConfig, RouteInfoDto, MazeStatisticsDto, IssueDto, GenerationTimingDto, SplitPattern, ConditionsConfig } from "../wasm/types";
 import type { FeatureId } from "./tessellationTypes";
 import type { QcRuleState, QcProblem, RepairStageState, PathSegment, QcZoneScopeTarget } from "./qcRuleTypes";
 import type { DebugArenaHandle, HoveredDebugRef } from "./debugArenaTypes";
@@ -16,6 +16,8 @@ export interface GenerationState {
   edges: EdgeDto[];
   start: number | null;
   finish: number | null;
+  /** Progress-variable config the last generation returned (variables and node effects), `null` when none. Transient like `start`/`finish`: regenerated on project load, never serialized. */
+  progressConditions: ConditionsConfig | null;
   navNodes: NavNodeDto[];
   navEdges: NavEdgeDto[];
   statistics: MazeStatisticsDto | null;

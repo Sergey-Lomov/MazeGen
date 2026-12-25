@@ -26,6 +26,9 @@ import { hasAnyGlue } from "../selectors/colorFieldRegistry";
 import { buildSplitHostKeys, shiftMarkerIndexLabels } from "../../domain/selectors/mazeSelectors/markerLayout";
 import { MarkerIndexRenderer, type MarkerIndexRenderData } from "../renderers/MarkerIndexRenderer";
 import { NavigationRenderer, type NavigationRenderData } from "../renderers/NavigationRenderer";
+import { ScenarioNodeEventRenderer, type ScenarioNodeEventRenderData } from "../renderers/ScenarioNodeEventRenderer";
+import { buildProgressDrawables, footprintsOfEvents, progressFootprintRadius } from "./scenarioNodeEventData";
+import { buildScenarioNodeEventMarkers, progressLabelPlan, resolveScenarioNodeEvents } from "../../domain/selectors/mazeSelectors/scenarioNodeEvents";
 import { NavigationDeferral } from "../renderers/NavigationDeferral";
 import { computeNavigationData, type NavigationInput } from "./navigationData";
 import type { NavigationSettings, NavigationSizeDraft } from "../../store/storeTypes";
@@ -338,6 +341,8 @@ export class VectorByWallsRenderer {
   private readonly teleportContainer: Container;
   private readonly verticalContainer: Container;
   private readonly markersContainer: Container;
+  /** Progress variable event markers (GitHub issue #1157), above the connection markers, below the marker-index plates. */
+  private readonly progressContainer: Container;
   /** Two layers for the marker-index plates: the gap-ring pass sits *below* the connection markers
    *  (so a plate's gap never occludes its marker), the body pass *above* them (GitHub issue #471). */
   private readonly markerIndexGapContainer: Container;
@@ -369,6 +374,7 @@ export class VectorByWallsRenderer {
   /** Own instance, per `maze-web/CLAUDE.md`'s feature-renderer ownership rule (GitHub issue #471). */
   private readonly markerIndex: VariantPool<MarkerIndexRenderer>;
   private readonly navigation: NavigationRenderer;
+  private readonly scenarioNodeEvents: ScenarioNodeEventRenderer;
   /** Marker index plates and elevator badges carried over a glued face (GitHub issue #981). */
   private readonly seamCopies: SeamCopyRenderer;
   private readonly floorLabel: FloorLabelRenderer;
@@ -444,6 +450,7 @@ export class VectorByWallsRenderer {
     this.teleportContainer = new Container();
     this.verticalContainer = new Container();
     this.markersContainer = new Container();
+    this.progressContainer = new Container();
     this.markerIndexGapContainer = new Container();
     this.markerIndexBodyContainer = new Container();
     this.floorLabelContainer = new Container();
@@ -459,6 +466,7 @@ export class VectorByWallsRenderer {
     this.mazeContent.addChild(this.teleportContainer);
     this.mazeContent.addChild(this.verticalContainer);
     this.mazeContent.addChild(this.markersContainer);
+    this.mazeContent.addChild(this.progressContainer);
     this.mazeContent.addChild(this.markerIndexBodyContainer);
     this.seamCopies = new SeamCopyRenderer(this.mazeContent);
     this.mazeContent.addChild(this.floorLabelContainer);
@@ -475,6 +483,7 @@ export class VectorByWallsRenderer {
     this.teleports = new VariantPool(() => new TeleportRenderer(this.teleportContainer));
     this.verticalConnections = new VariantPool(() => new VerticalConnectionRenderer(this.verticalContainer));
     this.markers = new WaypointsRenderer(this.markersContainer);
+    this.scenarioNodeEvents = new ScenarioNodeEventRenderer(this.progressContainer);
     this.markerIndex = new VariantPool(() => new MarkerIndexRenderer(this.markerIndexGapContainer, this.markerIndexBodyContainer));
     this.navigation = new NavigationRenderer(this.markerIndexBodyContainer);
     this.floorLabel = new FloorLabelRenderer(this.floorLabelContainer);
@@ -502,6 +511,7 @@ export class VectorByWallsRenderer {
         state.finish !== prev.finish ||
         state.postEditMeta !== prev.postEditMeta ||
         state.postEditDraftSplitPoints !== prev.postEditDraftSplitPoints ||
+        state.progressConditions !== prev.progressConditions ||
         state.activeFieldConfig !== prev.activeFieldConfig ||
         state.activeFloorId !== prev.activeFloorId ||
         state.floors !== prev.floors ||
@@ -546,6 +556,7 @@ export class VectorByWallsRenderer {
     this.teleportContainer.visible = visible;
     this.verticalContainer.visible = visible;
     this.markersContainer.visible = visible;
+    this.progressContainer.visible = visible;
     this.markerIndexGapContainer.visible = visible;
     this.markerIndexBodyContainer.visible = visible;
     this.seamCopies.container.visible = visible;
@@ -611,7 +622,7 @@ export class VectorByWallsRenderer {
     const floorNodes = selectFloorScopedMaze(state.nodes, state.edges, state.floors, state.activeFloorId).nodes;
     const cellBounds = exactCellBounds(floorNodes, state.activeFieldConfig);
     return this.marginMemo.set(inputs, measureContentMargin(
-      [this.backgroundGrid.glueTabs, this.floorContainer, this.closedCellsContainer, this.wallsContainer, this.openingsContainer, this.splitJunctionContainer, this.teleportContainer, this.verticalContainer, this.markersContainer, this.markerIndexGapContainer, this.markerIndexBodyContainer, this.floorLabelContainer],
+      [this.backgroundGrid.glueTabs, this.floorContainer, this.closedCellsContainer, this.wallsContainer, this.openingsContainer, this.splitJunctionContainer, this.teleportContainer, this.verticalContainer, this.markersContainer, this.progressContainer, this.markerIndexGapContainer, this.markerIndexBodyContainer, this.floorLabelContainer],
       cellBounds,
     ));
   }
@@ -627,7 +638,7 @@ export class VectorByWallsRenderer {
     return [
       state.nodes, state.edges, state.start, state.finish, state.postEditMeta, state.postEditDraftSplitPoints, state.activeFieldConfig,
       state.activeFloorId, state.floors, state.floorFields, state.floorTopology, state.smoothPrimitives, state.pngExportSettings?.cuts,
-      state.exportZoneOverrides, state.zones, state.zoneGroups, state.vectorByWallsSettings,
+      state.exportZoneOverrides, state.zones, state.zoneGroups, state.vectorByWallsSettings, state.progressConditions,
     ];
   }
 
@@ -845,9 +856,15 @@ export class VectorByWallsRenderer {
     });
     const { floorColor } = global;
     const verticalStyle = buildVerticalConnectionStyle(global, floorColor, global);
-    // Marker positioning layer (GitHub issue #735) — several markers on one host get distinct slots;
+    // Marker positioning layer (GitHub issue #735) â€” several markers on one host get distinct slots;
     // everything below draws from the laid-out copies, never the raw geometry-cache arrays. The layout is global: a
     // zone changes how an element looks, not where it sits.
+    // Progress variable events (GitHub issue #1157): every node event of the maze counts for what is single across it (the sign, the value);
+    // the ones on this floor become markers, laid out like the other markers. Global, never per zone.
+    const scenarioNodeEventList = resolveScenarioNodeEvents(state.progressConditions, state.nodes, state.postEditDraftSplitPoints);
+    const progressMarkers = buildScenarioNodeEventMarkers(scenarioNodeEventList, nodeById, edges, cfg);
+    const progressDrawables = buildProgressDrawables(progressMarkers, progressLabelPlan(scenarioNodeEventList), global);
+    const progressRadius = new Map(progressMarkers.map((marker, i) => [marker, progressFootprintRadius(progressDrawables[i])]));
     const layoutWith = (verticalMarkers: VerticalConnectionMarker[]) => layoutExportMarkers({
       markers: buildMazeMarkers(
         nodeById, start, finish, cfg,
@@ -860,6 +877,7 @@ export class VectorByWallsRenderer {
       settings: global,
       verticalStyle,
       splitHostKeys: buildSplitHostKeys(nodeById, edges, cfg),
+      events: { markers: progressMarkers, radius: (marker) => progressRadius.get(marker) ?? 0 },
     });
     const layout = layoutWith(cache.verticalConnectionMarkers);
     // "Replace two-floor elevators with stairs" can differ per zone: the markers are built (and laid out) once per value in use.
@@ -890,6 +908,7 @@ export class VectorByWallsRenderer {
       ...footprintsOfMarkers(markerData),
       ...footprintsOfVertical(layout.verticalMarkers, verticalStyle),
       ...footprintsOfTeleports(layout.teleportEdges, teleportStyle),
+      ...footprintsOfEvents(progressDrawables, layout.eventMarkers),
     ]);
     // A teleport connector belongs to the cell it starts in.
     const teleportParts = variants.partition(layout.teleportEdges, (edge) => cellOfNode(edge.fromNode));
@@ -902,7 +921,7 @@ export class VectorByWallsRenderer {
         groupCustomization: global.teleportGroupCustomization,
         groupOverrides: teleportGroupOverrides,
         // Cross-floor teleport/elevator badges are always click-to-switch-floor on the export
-        // canvas (GitHub issue #478) — a read-only view like `GenerationRenderer`/`AnalyticsRenderer`,
+        // canvas (GitHub issue #478) â€” a read-only view like `GenerationRenderer`/`AnalyticsRenderer`,
         // so no tool-driven gating applies.
         floorNavigable: true,
         cfg,
@@ -917,6 +936,11 @@ export class VectorByWallsRenderer {
 
     const waypointData = { markers: markerData, scaler };
     this.markers.render(waypointData);
+    const progressData: ScenarioNodeEventRenderData = {
+      markers: progressDrawables.map((drawable, i) => ({ ...drawable, marker: layout.eventMarkers[i] })),
+      floorColor, scaler,
+    };
+    this.scenarioNodeEvents.render(progressData);
 
     let markerIndexPlates: ElevatorBadgeObstacle[] = [];
     const markerIndexData: MarkerIndexRenderData[] = [];
@@ -978,7 +1002,7 @@ export class VectorByWallsRenderer {
         style: buildVerticalConnectionStyle(settings, settings.floorColor, settings),
         scaler,
         // Vertical-passage markers navigate to their target floor on the export canvas (GitHub
-        // issue #478) — always-on, same as `GenerationRenderer`'s read-only canvas.
+        // issue #478) â€” always-on, same as `GenerationRenderer`'s read-only canvas.
         interactive: true,
         // Elevator floor badges keep clear of the index plates drawn above the markers (GitHub issue #964).
         badgeObstacles: markerIndexPlates,
@@ -989,7 +1013,7 @@ export class VectorByWallsRenderer {
     const renderSeamCopies = (navigation: NavigationRenderData | null): void => this.seamCopies.render(
       cfg,
       this.mazeContent.mask
-        ? verticalData.flatMap((vertical, variant) => buildSeamCopySources({ markerIndex: markerIndexData[variant] ?? null, navigation: variant === 0 ? navigation : null, vertical, waypoints: variant === 0 ? waypointData : null }))
+        ? verticalData.flatMap((vertical, variant) => buildSeamCopySources({ markerIndex: markerIndexData[variant] ?? null, navigation: variant === 0 ? navigation : null, vertical, waypoints: variant === 0 ? waypointData : null, scenarioNodeEvents: variant === 0 ? progressData : null }))
         : [],
     );
     if (!navigationDeferred) renderSeamCopies(navigationData);
@@ -1049,7 +1073,7 @@ export class VectorByWallsRenderer {
     const warnings = [...computeVectorByWallsWarningsAcrossFloors(
       state.nodes, state.edges, state.floors, state.activeFieldConfig, state.vectorByWallsSettings,
       rawEndpoints.start, rawEndpoints.finish, floorIdsWithCut(state.floors, state.activeFieldConfig, state.floorTopology, state.pngExportSettings.cuts),
-      hasAnyGlue(state.floorTopology),
+      hasAnyGlue(state.floorTopology), { conditions: state.progressConditions, splitPoints: state.postEditDraftSplitPoints },
     ), ...computeTopologyWarnings(state, state.vectorByWallsSettings, rawEndpoints)];
     const wallInset = getCellHighlightInset(state.vectorByWallsSettings.wallThickness);
     this.warningHighlight.render(hoveredExportWarningKey, warnings, nodes, state.activeFieldConfig, state.vectorByWallsSettings, wallInset,
@@ -1071,6 +1095,7 @@ export class VectorByWallsRenderer {
     this.teleports.destroy();
     this.verticalConnections.destroy();
     this.markers.destroy();
+    this.scenarioNodeEvents.destroy();
     this.markerIndex.destroy();
     this.navigationPreview = null;
     this.navigation.destroy();
@@ -1089,6 +1114,7 @@ export class VectorByWallsRenderer {
     this.teleportContainer.destroy();
     this.verticalContainer.destroy();
     this.markersContainer.destroy();
+    this.progressContainer.destroy();
     this.markerIndexGapContainer.destroy();
     this.markerIndexBodyContainer.destroy();
     this.floorLabelContainer.destroy();

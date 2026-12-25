@@ -40,6 +40,10 @@ type SectionKey =
   | "splits"
   | "marker_index"
   | "navigation"
+  | "progress"
+  | "progress_marker"
+  | "progress_value"
+  | "progress_repeat"
   | "floors"
   | "vertical"
   | "shared_style";
@@ -74,6 +78,9 @@ type RoleKey =
   | "plate_border"
   | "symbol_fill"
   | "symbol_border"
+  | "pictogram"
+  | "positive"
+  | "negative"
   | "split_node";
 
 const sectionLabel: Record<SectionKey, () => string> = {
@@ -91,6 +98,10 @@ const sectionLabel: Record<SectionKey, () => string> = {
   splits: m["image_export.vector_by_walls.section_splits"],
   marker_index: m["color_picker.entry.section.marker_index"],
   navigation: m["image_export.navigation.section"],
+  progress: m["image_export.progress.section"],
+  progress_marker: m["image_export.progress.marker_group"],
+  progress_value: m["image_export.progress.value_group"],
+  progress_repeat: m["image_export.progress.repeat_group"],
   floors: m["image_export.floors.section"],
   vertical: m["color_picker.entry.section.vertical_shared_style"],
   shared_style: m["color_picker.entry.section.shared_style"],
@@ -126,6 +137,9 @@ const roleLabel: Record<Exclude<RoleKey, "split_node">, () => string> = {
   plate_border: m["color_picker.entry.role.plate_border"],
   symbol_fill: m["color_picker.entry.role.symbol_fill"],
   symbol_border: m["color_picker.entry.role.symbol_border"],
+  pictogram: m["image_export.progress.pictogram"],
+  positive: m["image_export.progress.positive_color"],
+  negative: m["image_export.progress.negative_color"],
 };
 
 /** Localized "Section: …: Role" name from raw section keys + a role key. */
@@ -248,6 +262,17 @@ const STATIC_FIELDS = defineFields({
   floorLabelFill: [["floors"], "fill"],
   floorLabelBorder: [["floors"], "border"],
   floorLabelText: [["floors"], "text"],
+  progressFill: [["progress", "progress_marker"], "fill"],
+  progressBorder: [["progress", "progress_marker"], "border"],
+  progressPictogram: [["progress", "progress_marker"], "pictogram"],
+  progressValueText: [["progress", "progress_value"], "text"],
+  progressValueFill: [["progress", "progress_value"], "plate_fill"],
+  progressValueBorder: [["progress", "progress_value"], "plate_border"],
+  progressPositive: [["progress", "progress_value"], "positive"],
+  progressNegative: [["progress", "progress_value"], "negative"],
+  progressRepeatText: [["progress", "progress_repeat"], "text"],
+  progressRepeatFill: [["progress", "progress_repeat"], "plate_fill"],
+  progressRepeatBorder: [["progress", "progress_repeat"], "plate_border"],
 });
 
 /** The registry of every project-color field (GitHub issue #503). Static fields are keyed by their
@@ -364,7 +389,7 @@ function staticRows(ctx: ColorVisibilityContext, keys: readonly StaticColorField
 /** The "Project colors" list: display order from {@link STATIC_FIELD_ORDER}, membership and values
  *  from the registry alone. */
 function profileColors(ctx: ColorVisibilityContext): ProjectColorEntry[] {
-  const [beforeGroups, beforeSplits, afterSplits] = STATIC_FIELD_ORDER;
+  const [beforeGroups, beforeSplits, afterSplits, scenario] = STATIC_FIELD_ORDER;
   return [
     ...staticRows(ctx, beforeGroups),
     ...teleportGroupRows(ctx),
@@ -372,6 +397,7 @@ function profileColors(ctx: ColorVisibilityContext): ProjectColorEntry[] {
     ...staticRows(ctx, beforeSplits),
     ...splitRows(ctx),
     ...staticRows(ctx, afterSplits),
+    ...staticRows(ctx, scenario),
   ];
 }
 
@@ -382,7 +408,7 @@ function profileColors(ctx: ColorVisibilityContext): ProjectColorEntry[] {
 export function selectActiveProfileColors(state: ProfileColorsState): ProjectColorEntry[] {
   const settings = activeProfileSettings(state);
   if (!settings) return [];
-  return profileColors(buildColorVisibility({ nodes: state.nodes, edges: state.edges, floors: state.floors, hasGlues: hasAnyGlue(state.floorTopology), edgeMarkerOrder: state.edgeMarkerOrder }, settings));
+  return profileColors(buildColorVisibility({ nodes: state.nodes, edges: state.edges, floors: state.floors, hasGlues: hasAnyGlue(state.floorTopology), edgeMarkerOrder: state.edgeMarkerOrder, progressVariableCount: state.progressConditions?.variables?.length ?? 0 }, settings));
 }
 
 /** The state the project colors are read from, with the render mode whose settings panel is open (`selectOpenRenderModeSettings`). */
@@ -407,6 +433,6 @@ export function overrideActiveProfileColor(
   const source = activeProfileSettings(state);
   if (!source) return null;
   const settings = structuredClone(source);
-  writeColorField(buildColorVisibility({ nodes: state.nodes, edges: state.edges, floors: state.floors, hasGlues: hasAnyGlue(state.floorTopology), edgeMarkerOrder: state.edgeMarkerOrder }, source), settings, fieldKey, color);
+  writeColorField(buildColorVisibility({ nodes: state.nodes, edges: state.edges, floors: state.floors, hasGlues: hasAnyGlue(state.floorTopology), edgeMarkerOrder: state.edgeMarkerOrder, progressVariableCount: state.progressConditions?.variables?.length ?? 0 }, source), settings, fieldKey, color);
   return settings;
 }

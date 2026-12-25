@@ -1,5 +1,5 @@
 import type { RenderModeId } from "./imageExportTypes";
-import type { NodeDto, EdgeDto, NavNodeDto, NavEdgeDto, MazeStatisticsDto, RouteInfoDto, IssueDto, RuleParamDescriptor } from "../wasm/types";
+import type { NodeDto, EdgeDto, NavNodeDto, NavEdgeDto, MazeStatisticsDto, RouteInfoDto, IssueDto, RuleParamDescriptor, ConditionsConfig } from "../wasm/types";
 import type { DisplayOrientation, FieldConfig, FieldShape, PresetFieldShape, PresetFieldShapeName, TessellationConfig } from "../fieldConfig";
 import { hexOrientationOf, tessellationConfigOf, triOrientationOf } from "../fieldConfig";
 import { encodePoint, decodePoint } from "../domain/tessellationProjection";
@@ -629,6 +629,7 @@ export function buildResetMazeState() {
     edges: [] as EdgeDto[],
     start: null as number | null,
     finish: null as number | null,
+    progressConditions: null as ConditionsConfig | null,
     navNodes: [] as NavNodeDto[],
     navEdges: [] as NavEdgeDto[],
     statistics: null as MazeStatisticsDto | null,
