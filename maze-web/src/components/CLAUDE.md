@@ -22,6 +22,7 @@ All take `resetButton`, `disabled`, `info` where it makes sense.
 | Text / search input | `TextInput`, `SearchInput` (not a raw `<input>`) |
 | Label with an info action | `LabelWithInfo` |
 | Why an input was rejected or corrected | `FieldHint` + `inputNormalization.ts` |
+| Select of a scenario pictogram (renderer symbol, scenario variable icon) | `SelectRow` over `features/scenarioPictogramOptions.pictogramOptions()`; the icon itself: `features/ScenarioPictogramIcon` |
 
 ## Lists
 

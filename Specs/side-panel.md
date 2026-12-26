@@ -135,6 +135,7 @@ State that used to be stored mirrors of the panels is derived from the stacks
 |---|---|
 | field setup | `topology`, `topology-glue`, `floors`, `background-image-settings` |
 | zones | `zones`, `zone-groups`, `zone-edit`, `zone-group-edit`, `zone-combine` |
+| scenario map | `scenario-variables`, `scenario-variable-edit` |
 | preset connections | `preset-list`, `preset-split-nodes` (multiple) |
 | generation | `vertex-based-settings`, `zone-override-target` (tool), `debug` |
 | post-edit | `post-edit-changes`, `post-edit-split-nodes` (multiple), `background-image-settings` |

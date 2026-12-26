@@ -8,6 +8,7 @@ import { ZonesPanel } from "./features/ZonesPanel";
 import { ZoneEditPanel } from "./features/ZoneEditPanel";
 import { ZoneCombinePanel } from "./features/ZoneCombinePanel";
 import { ZoneGroupsPanel, ZoneGroupEditPanel } from "./features/ZoneGroupsPanel";
+import { ScenarioVariablesPanel, ScenarioVariableEditPanel } from "./features/ScenarioVariablesPanel";
 import { PresetList } from "./features/PresetList";
 import { PresetSplitNodesView } from "./features/PresetSplitNodesDialog";
 import { PostEditChangesPanel } from "./features/PostEditChangesPanel";
@@ -59,6 +60,8 @@ function buildViews(): Partial<Record<PanelKind, ComponentType>> {
     "zone-edit": ZoneEditPanel,
     "zone-group-edit": ZoneGroupEditPanel,
     "zone-combine": ZoneCombinePanel,
+    "scenario-variables": ScenarioVariablesPanel,
+    "scenario-variable-edit": ScenarioVariableEditPanel,
   };
 }
 

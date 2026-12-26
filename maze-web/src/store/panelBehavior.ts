@@ -59,6 +59,17 @@ export const PANEL_BEHAVIOR: Registry = {
     isValid: (_entry, s) => s.zoneCombine !== null,
     onClosed: (_entry, _reason, s) => { s.cancelZoneCombine(); s.setHoveredZone(null); },
   }),
+  // The variables list owns the map highlight of the picked variable; the editor is a draft of the scenario slice ("Apply" commits it, any other way discards it).
+  "scenario-variables": durable({ onClosed: (_entry, _reason, s) => s.selectScenarioVariable(null) }),
+  "scenario-variable-edit": durable({
+    isValid: (_entry, s) => s.scenarioVariableDraft !== null,
+    needsConfirm: (_entry, s) => {
+      const draft = s.scenarioVariableDraft;
+      const saved = draft && s.scenarioVariables.find((v) => v.id === draft.id);
+      return !!draft && !!saved && (draft.name !== saved.name || draft.initial !== saved.initial || draft.icon !== saved.icon);
+    },
+    onClosed: (_entry, _reason, s) => s.cancelScenarioVariableDraft(),
+  }),
   "preset-list": durable(),
   // The split-node panels belong to their edge tool: they end when it does, and with the geometry they were drawn for.
   "preset-split-nodes": durable({

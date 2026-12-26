@@ -34,13 +34,13 @@ const messageOf: Record<string, () => string> = {
   repeat_group: () => m["image_export.scenario.repeat_group"](), plate_group: () => m["image_export.scenario.plate_group"](),
 };
 
-const block = (id: number) => screen.getByText(m["image_export.scenario.variable_section"]({ id: String(id) })).parentElement!.parentElement!;
+const block = (id: number) => screen.getByText(m["image_export.scenario.variable_section"]({ name: String(id) })).parentElement!.parentElement!;
 
 describe("ScenarioOverridesSection (GitHub issue #1157)", () => {
   it("each variable has its own block, with no rows until a parameter is added", () => {
     renderSection({});
-    expect(screen.getByText(m["image_export.scenario.variable_section"]({ id: "1" }))).toBeTruthy();
-    expect(screen.getByText(m["image_export.scenario.variable_section"]({ id: "2" }))).toBeTruthy();
+    expect(screen.getByText(m["image_export.scenario.variable_section"]({ name: "1" }))).toBeTruthy();
+    expect(screen.getByText(m["image_export.scenario.variable_section"]({ name: "2" }))).toBeTruthy();
     expect(screen.queryByText(m["image_export.scenario.marker_group"]())).toBeNull();
     expect(screen.queryAllByRole("button", { name: m["image_export.scenario.override_remove"]() })).toHaveLength(0);
   });
@@ -48,7 +48,7 @@ describe("ScenarioOverridesSection (GitHub issue #1157)", () => {
   it("the add button opens a dialog with the whole hierarchy, and the picked parameter is added with the variable's current value and closes it", () => {
     const onChange = renderSection({});
     fireEvent.click(within(block(1)).getByRole("button", { name: m["image_export.scenario.override_add"]() }));
-    const dialog = within(screen.getByRole("dialog", { name: m["image_export.scenario.override_dialog_title"]({ id: "1" }) }));
+    const dialog = within(screen.getByRole("dialog", { name: m["image_export.scenario.override_dialog_title"]({ name: "1" }) }));
     const names = dialog.getAllByRole("group").map((g) => g.getAttribute("aria-label"));
     expect(names).toEqual([
       m["image_export.scenario.marker_group"](), m["image_export.scenario.body_group"](), m["image_export.scenario.icon_group"](),

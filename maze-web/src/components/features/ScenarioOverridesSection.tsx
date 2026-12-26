@@ -17,6 +17,7 @@ import { SelectRow } from "../SelectRow";
 import { SliderRow } from "../SliderRow";
 import { ToggleRow } from "../ToggleRow";
 import { UnregisteredColorRow } from "../ColorRow";
+import { useMazeStore } from "../../store/mazeStore";
 import { useGate } from "./LinkContext";
 import { LabelFontRow } from "./LabelFontRow";
 import { ScenarioOverridePickerDialog } from "./ScenarioOverridePickerDialog";
@@ -198,6 +199,9 @@ function VariableOverrides({ id, settings, look, onChange, baseColors }: {
   baseColors: ProjectColorEntry[];
 }) {
   const areaSpread = useGate("areaSpread");
+  // The name the variable has on the scenario map (web only, the core has none); a variable the map does not define is shown by its id.
+  const definedName = useMazeStore((s) => s.scenarioVariables.find((v) => v.id === id)?.name);
+  const name = definedName ?? String(id);
   const key = scenarioVariableKey(id);
   const own = settings.variableOverrides[key] ?? NO_OVERRIDE;
   const write = (next: ScenarioVariableOverride) => {
@@ -254,12 +258,12 @@ function VariableOverrides({ id, settings, look, onChange, baseColors }: {
   return (
     <div style={styles.variable}>
       <div style={styles.header}>
-        <span style={styles.title}>{m["image_export.scenario.variable_section"]({ id: String(id) })}</span>
+        <span style={styles.title}>{definedName ?? m["image_export.scenario.variable_section"]({ name })}</span>
         <IconActionButton action="add" title={m["image_export.scenario.override_add"]()} aria-haspopup="dialog" onClick={() => setPicking(true)} />
       </div>
       {picking && (
         <ScenarioOverridePickerDialog
-          variableId={id}
+          variableName={name}
           taken={fields}
           hidden={(field) => field === "sizeAdaptation" && !areaSpread}
           labelOf={(field) => rowOf(field).label()}

@@ -2,6 +2,8 @@ import { useEffect, type ReactNode } from "react";
 import { useMazeStore } from "../../store/mazeStore";
 import { ToolIconButton } from "../ToolIconButton";
 import { ToggleRow } from "../ToggleRow";
+import { Button } from "../Button";
+import { PanelHost } from "../PanelHost";
 import { Stack } from "../Layout";
 import { ToolGlyph } from "./ToolGlyph";
 import type { ScenarioTool } from "../../store/scenarioTypes";
@@ -35,6 +37,7 @@ export function ScenarioFeature() {
   const setTool = useMazeStore((s) => s.setScenarioTool);
   const snap = useMazeStore((s) => s.scenarioSnap);
   const setSnap = useMazeStore((s) => s.setScenarioSnap);
+  const replacePanels = useMazeStore((s) => s.replacePanels);
 
   // A tool picked does not outlive the card.
   useEffect(() => () => setTool(null), [setTool]);
@@ -75,6 +78,8 @@ export function ScenarioFeature() {
         ))}
       </div>
       <ToggleRow label={m["scenario_map.snap"]()} checked={snap} onChange={setSnap} />
+      <Button variant="secondary" layoutStyle={{ width: "100%" }} onClick={() => replacePanels("scenario-variables", {})}>{m["scenario_map.variables"]()}</Button>
+      <PanelHost feature="scenario_map" />
     </Stack>
   );
 }

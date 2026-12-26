@@ -9,8 +9,9 @@ import * as m from "~/paraglide/messages";
 
 /** The dialog that picks the parameter to override for a variable (GitHub issue #1157): every overridable parameter under the headings of the settings panel,
  *  indented by depth. A parameter the variable already overrides stays in the list, grey and not selectable, with a tooltip saying why. A pick applies and closes. */
-export function ScenarioOverridePickerDialog({ variableId, taken, hidden, labelOf, onPick, onClose }: {
-  variableId: number;
+export function ScenarioOverridePickerDialog({ variableName, taken, hidden, labelOf, onPick, onClose }: {
+  /** What the variable is called in the dialog: the name from the scenario map, or its id. */
+  variableName: string;
   /** The parameters the variable already overrides. */
   taken: readonly ScenarioOverrideField[];
   /** Parameters that make no sense in the current settings (the size adaptation without area spread): not listed. */
@@ -19,7 +20,7 @@ export function ScenarioOverridePickerDialog({ variableId, taken, hidden, labelO
   onPick: (field: ScenarioOverrideField) => void;
   onClose: () => void;
 }) {
-  const title = m["image_export.scenario.override_dialog_title"]({ id: String(variableId) });
+  const title = m["image_export.scenario.override_dialog_title"]({ name: variableName });
 
   const renderItems = (items: (ScenarioOverrideField | ScenarioOverrideNode)[], depth: number): React.ReactNode[] => items.map((item) => {
     if (typeof item !== "string") return renderNode(item, depth);

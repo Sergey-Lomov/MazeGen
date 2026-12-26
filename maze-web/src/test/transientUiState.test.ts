@@ -30,7 +30,7 @@ const NOT_TRANSIENT: Record<string, readonly string[]> = {
     "zones", "nextZoneId", "zoneGroups", "nextZoneGroupId", "zoneColorOverrides", "zoneOverrides", "nextZoneOverrideId",
     "exportZoneOverrides", "nextExportZoneOverrideId", "showZoneOverrideButtons", "showZoneProblems", "zoneOverrideDisplay",
     "compositions", "activeCompositionId", "nextCompositionNumber", "nextElementNumber", "autoCompositions",
-    "scenarioComponents", "scenarioLinks", "nextScenarioComponentNumber", "nextScenarioLinkNumber",
+    "scenarioComponents", "scenarioLinks", "scenarioVariables", "nextScenarioComponentNumber", "nextScenarioLinkNumber", "nextScenarioVariableId",
   ],
   "rebuilt by the regeneration and post-edit replay that loadProject runs": [
     "nodes", "edges", "start", "finish", "navNodes", "navEdges", "statistics", "issues", "error", "routeInfo",

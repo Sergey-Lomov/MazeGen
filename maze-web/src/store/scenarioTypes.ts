@@ -1,4 +1,4 @@
-import type { ScenarioComponent, ScenarioComponentKind, ScenarioLink } from "../scenario/scenarioModel";
+import type { ScenarioComponent, ScenarioComponentKind, ScenarioLink, ScenarioVariable } from "../scenario/scenarioModel";
 
 export type ScenarioTool = ScenarioComponentKind | "link" | null;
 
@@ -11,6 +11,13 @@ export interface ScenarioState {
   scenarioLinks: ScenarioLink[];
   nextScenarioComponentNumber: number;
   nextScenarioLinkNumber: number;
+  /** The variables of the scenario (GitHub issue #1162), sent to generation. */
+  scenarioVariables: ScenarioVariable[];
+  nextScenarioVariableId: number;
+  /** The variable being edited in the edit panel: a copy, applied by `commitScenarioVariableDraft`. */
+  scenarioVariableDraft: ScenarioVariable | null;
+  /** The variable picked in the list: the components using it are highlighted on the map. */
+  scenarioSelectedVariable: number | null;
   scenarioSelection: ScenarioSelection;
   /** Link tool: the component picked as the link's source, waiting for the target; `null` while the tool is off. */
   scenarioLinkSource: string | null;
@@ -36,6 +43,18 @@ export interface ScenarioActions {
   setScenarioSnap: (on: boolean) => void;
   /** Link tool click on a component: the first sets the source, the second links source to it. */
   pickScenarioLinkComponent: (id: string) => void;
+  /** Adds a variable with a free default name and opens its edit panel. */
+  addScenarioVariable: () => void;
+  /** Removes the variable and the components that use it. */
+  removeScenarioVariable: (id: number) => void;
+  /** Picks the variable in the list (`null`, or the picked one again, clears it). */
+  selectScenarioVariable: (id: number | null) => void;
+  /** Starts a draft of the variable and opens its edit panel. */
+  editScenarioVariable: (id: number) => void;
+  patchScenarioVariableDraft: (patch: Partial<Omit<ScenarioVariable, "id">>) => void;
+  /** Applies the draft; `false` (nothing applied) while its name is empty or taken. */
+  commitScenarioVariableDraft: () => boolean;
+  cancelScenarioVariableDraft: () => void;
   /** Removes the selected component or link. */
   removeScenarioSelection: () => void;
 }

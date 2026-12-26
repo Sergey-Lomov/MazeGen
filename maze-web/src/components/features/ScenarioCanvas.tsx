@@ -42,6 +42,7 @@ export function ScenarioCanvas() {
   const pickLinkComponent = useMazeStore((s) => s.pickScenarioLinkComponent);
   const removeSelection = useMazeStore((s) => s.removeScenarioSelection);
   const removeComponent = useMazeStore((s) => s.removeScenarioComponent);
+  const selectedVariable = useMazeStore((s) => s.scenarioSelectedVariable);
   const removableIds = useMazeStore((s) => s.scenarioComponents.filter((c) => canRemoveComponent(scenarioMapOf(s), c.id)).map((c) => c.id).join(","));
   const rename = useInlineRename({ onCommit: renameComponent, emptyMessage: () => m["scenario_map.empty_name_hint"]() });
   const dragRef = useRef<DragState | null>(null);
@@ -159,15 +160,19 @@ export function ScenarioCanvas() {
           const kindUi = SCENARIO_KIND_UI[c.kind];
           const selected = selection?.kind === "component" && selection.id === c.id;
           const isSource = linkSource === c.id;
+          const usesSelectedVariable = selectedVariable !== null && (c.variableIds?.includes(selectedVariable) ?? false);
           return (
             <div
               key={c.id}
+              data-testid="scenario-card"
+              data-variable-highlight={usesSelectedVariable || undefined}
               style={{
                 ...styles.card,
                 left: c.x - SCENARIO_CARD_WIDTH / 2,
                 top: c.y - SCENARIO_CARD_HEIGHT / 2,
-                borderColor: selected || isSource ? ui.accent.base : kindUi.accent,
-                boxShadow: selected || isSource ? `0 0 0 1px ${ui.accent.base}` : undefined,
+                // A component of the variable picked in the variables list (GitHub issue #1162) gets a yellow border.
+                borderColor: usesSelectedVariable ? ui.text.warning : selected || isSource ? ui.accent.base : kindUi.accent,
+                boxShadow: usesSelectedVariable ? `0 0 0 1px ${ui.text.warning}` : selected || isSource ? `0 0 0 1px ${ui.accent.base}` : undefined,
                 cursor: linkTool ? "crosshair" : "grab",
               }}
               onPointerDown={(e) => onCardPointerDown(e, c)}

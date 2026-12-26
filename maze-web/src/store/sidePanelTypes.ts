@@ -17,6 +17,8 @@ export interface PanelParamsMap {
   "zone-edit": NoParams;
   "zone-group-edit": NoParams;
   "zone-combine": NoParams;
+  "scenario-variables": NoParams;
+  "scenario-variable-edit": NoParams;
   "preset-list": NoParams;
   "preset-split-nodes": { point: [number, number] };
   "vertex-based-settings": NoParams;

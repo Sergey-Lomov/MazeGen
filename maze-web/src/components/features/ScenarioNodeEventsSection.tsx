@@ -3,7 +3,7 @@ import type { ScenarioNodeEventSettings, ScenarioNodeEventsPatch, ScenarioPassag
 import { DEFAULT_SCENARIO_NODE_EVENT_SETTINGS as D } from "../../store/slices/imageExportDefaults";
 import type { ScenarioVariableLook } from "../../store/scenarioNodeEventStyle";
 import { PC, type ProjectColorEntry } from "../../pixi/selectors/projectColorsSelector";
-import { SCENARIO_PICTOGRAMS, type ScenarioPictogram } from "../../domain/scenarioPictograms";
+import { pictogramOptions } from "./scenarioPictogramOptions";
 import { scenarioLabelTexts, scenarioSignInText, type ScenarioNodeEvent } from "../../domain/selectors/mazeSelectors/scenarioNodeEvents";
 import { SCENARIO_SIGN_TARGETS, type ScenarioSignTarget } from "../../domain/scenarioSignTargets";
 import type { GateName } from "../../store/parameterLinkRules";
@@ -37,8 +37,6 @@ import * as m from "~/paraglide/messages";
 /** Upper end of the border width sliders (marker and label plates); a larger width can still be typed. */
 const SCENARIO_BORDER_WIDTH_MAX = 5;
 
-const PICTOGRAM_LABEL = Object.fromEntries(SCENARIO_PICTOGRAMS.map((id) => [id, () => (m as unknown as Record<string, () => string>)[`image_export.scenario.pictogram_${id}`]()])) as Record<ScenarioPictogram, () => string>;
-const pictogramOptions = () => SCENARIO_PICTOGRAMS.map((value) => ({ value, label: PICTOGRAM_LABEL[value]() }));
 
 /** The schema conditions of a sign-colorable color's "by sign" switch: its element is drawn (so the switch is offered), and the sign has taken its color. */
 const SIGN_GATES: Record<ScenarioSignTarget, { exists: GateName; on: GateName }> = {

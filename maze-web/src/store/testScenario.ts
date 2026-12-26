@@ -1,4 +1,5 @@
 import type { EdgeDto, NodeDto, PassageEventsDto, ScenarioConfig, ScenarioEventDto } from "../wasm/types";
+import type { ScenarioVariable } from "../scenario/scenarioModel";
 import { presetEndpointKey, presetEndpointToDto } from "../domain/presetEndpoint";
 
 // Test set of scenario variables (GitHub issue #1157) sent with every generation until the web has a scenario editor.
@@ -16,6 +17,13 @@ const PASSAGES: readonly (readonly [number, readonly (readonly [number, number, 
   [0.25, [[0, 1, "every_visit"], [1, -1, "first_visit"]]],
   [0.75, [[1, 2, "every_visit"]]],
 ];
+
+/** The scenario of the variables defined on the scenario map (GitHub issue #1162): the variables alone, as predefined ones, even when no component uses them yet.
+ *  `undefined` while none is defined, so the test set below applies. */
+export function buildDefinedScenario(variables: readonly ScenarioVariable[]): ScenarioConfig | undefined {
+  if (variables.length === 0) return undefined;
+  return { variables: variables.map((v) => ({ id: v.id, initial: v.initial })) };
+}
 
 /** Test variables with their events on cells spread evenly over `levelFields` (every floor, in order), alternating between the variables.
  *  `excluded` holds `presetEndpointKey`s of the cells to leave alone. `undefined` when the maze has too few other cells.
@@ -37,7 +45,8 @@ export function buildTestScenario(levelFields: readonly (readonly [number, numbe
 /** `scenario` with the test passage events put on basic passages of the generated maze: the first (two events) and the last (one) of the passages between nodes
  *  that are alone at their point, at `PASSAGES`' places among them. Unchanged for a scenario without variables or a maze without such passages. */
 export function withTestPassageEvents(scenario: ScenarioConfig | null | undefined, nodes: readonly NodeDto[], edges: readonly EdgeDto[]): ScenarioConfig | null | undefined {
-  if (!scenario?.variables || scenario.variables.length < EVENTS.length) return scenario;
+  // Only the test set (it has node events) gets the test passage events: they name the test variables.
+  if (!scenario?.variables || scenario.variables.length < EVENTS.length || !scenario.node_events?.length) return scenario;
   const nodeById = new Map(nodes.map((node) => [node.id, node]));
   const perPoint = new Map<string, number>();
   for (const node of nodes) perPoint.set(`${node.x},${node.y},${node.level ?? 0}`, (perPoint.get(`${node.x},${node.y},${node.level ?? 0}`) ?? 0) + 1);

@@ -4,6 +4,7 @@ import type {
 } from "./imageExportTypes";
 import { applyLinkChain } from "./slices/parameterLinksEngine";
 import { scenarioVariableSignColored, type ScenarioSignTarget } from "../domain/scenarioSignTargets";
+import type { ScenarioPictogram } from "../domain/scenarioPictograms";
 
 // The scenario variables' event markers (GitHub issue #1157): merging of a settings patch and the per-variable
 // resolution of the marker group and the two labels. See `Specs/scenario-node-events.md`.
@@ -124,6 +125,20 @@ export function withoutScenarioOverride(override: ScenarioVariableOverride | und
 
 /** Whether `override` holds nothing. */
 export const isScenarioOverrideEmpty = (override: ScenarioVariableOverride): boolean => Object.keys(override).length === 0;
+
+/** `overrides` with the marker symbol of `variable` set to `pictogram`; "none" removes that override (and the variable's entry once it holds nothing). */
+export function withVariablePictogram(overrides: Record<string, ScenarioVariableOverride>, variable: number, pictogram: ScenarioPictogram): Record<string, ScenarioVariableOverride> {
+  const key = scenarioVariableKey(variable);
+  const next = pictogram === "none" ? withoutScenarioOverride(overrides[key], "pictogram") : withScenarioOverride(overrides[key], "pictogram", pictogram);
+  const { [key]: _old, ...rest } = overrides;
+  return isScenarioOverrideEmpty(next) ? rest : { ...rest, [key]: next };
+}
+
+/** `overrides` without the entry of `variable`. */
+export function withoutVariableOverrides(overrides: Record<string, ScenarioVariableOverride>, variable: number): Record<string, ScenarioVariableOverride> {
+  const { [scenarioVariableKey(variable)]: _old, ...rest } = overrides;
+  return rest;
+}
 
 /** The look of one variable's events as resolved: its marker group and its two labels, with the common values where it overrides nothing. */
 export interface ScenarioVariableLook {

@@ -8,7 +8,7 @@ import { presetTeleportEntryToState, presetVerticalPassageDirectionToDto } from 
 import { computeInvalidKeys, computeInvalidTeleportIds, computeInvalidMarkers, computeInvalidLockedNodeKeys, computeInvalidEndpoint, computeInvalidSplitPoints, computeInvalidVerticalPassageIds, computeInvalidElevatorIds, filterZonesToField } from "../../domain/fieldValidity";
 import { buildZoneOverrideWire } from "../../domain/zoneOverrides";
 import { presetEndpointFromKey, presetEndpointKey, presetEndpointToDto } from "../../domain/presetEndpoint";
-import { buildTestScenario, withTestPassageEvents } from "../testScenario";
+import { buildDefinedScenario, buildTestScenario, withTestPassageEvents } from "../testScenario";
 import { configAllCells, resolveFieldConfig } from "../../domain/tessellationCells";
 import { postEditTeleportsToDto } from "../../domain/postEditUtils";
 import { derivedStateToLegacyFields as legacyFieldsFor, nextPostEditIdCounters, nextSplitSlotIdCounters } from "./postEditSliceHelpers";
@@ -254,7 +254,8 @@ export function buildGenerateConfig(state: MazeStore): GenerateConfig | null {
     ...[state.presetStart, state.presetFinish, state.presetGenSource].flatMap((endpoint) => (endpoint ? [presetEndpointKey({ point: endpoint.point, level: endpoint.level || undefined })] : [])),
     ...Object.keys(state.presetSplitPoints),
   ]);
-  const scenario = buildTestScenario(level_fields, scenarioExcluded);
+  // The variables the user defined (GitHub issue #1162); the test set stays until the first one is added.
+  const scenario = buildDefinedScenario(state.scenarioVariables) ?? buildTestScenario(level_fields, scenarioExcluded);
   return {
     tessellation: fieldConfigToWasm(activeTessellation),
     level_fields,
