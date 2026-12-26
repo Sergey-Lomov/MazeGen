@@ -8,7 +8,7 @@ import { presetTeleportEntryToState, presetVerticalPassageDirectionToDto } from 
 import { computeInvalidKeys, computeInvalidTeleportIds, computeInvalidMarkers, computeInvalidLockedNodeKeys, computeInvalidEndpoint, computeInvalidSplitPoints, computeInvalidVerticalPassageIds, computeInvalidElevatorIds, filterZonesToField } from "../../domain/fieldValidity";
 import { buildZoneOverrideWire } from "../../domain/zoneOverrides";
 import { presetEndpointFromKey, presetEndpointKey, presetEndpointToDto } from "../../domain/presetEndpoint";
-import { buildTestScenario } from "../testScenario";
+import { buildTestScenario, withTestPassageEvents } from "../testScenario";
 import { configAllCells, resolveFieldConfig } from "../../domain/tessellationCells";
 import { postEditTeleportsToDto } from "../../domain/postEditUtils";
 import { derivedStateToLegacyFields as legacyFieldsFor, nextPostEditIdCounters, nextSplitSlotIdCounters } from "./postEditSliceHelpers";
@@ -388,7 +388,7 @@ function applyGenerationResult(
       edges: snapshot.edges,
       start: snapshot.start,
       finish: snapshot.finish,
-      scenario: scenario ?? null,
+      scenario: withTestPassageEvents(scenario, snapshot.nodes, snapshot.edges) ?? null,
       navNodes: snapshot.nav_nodes,
       navEdges: snapshot.nav_edges,
       statistics: snapshot.statistics,

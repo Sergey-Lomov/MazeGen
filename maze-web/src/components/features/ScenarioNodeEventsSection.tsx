@@ -1,5 +1,5 @@
 import * as React from "react";
-import type { ScenarioNodeEventSettings, ScenarioNodeEventsPatch, ScenarioRepeatSettings, ScenarioValueSettings } from "../../store/imageExportTypes";
+import type { ScenarioNodeEventSettings, ScenarioNodeEventsPatch, ScenarioPassageEventSettings, ScenarioRepeatSettings, ScenarioValueSettings } from "../../store/imageExportTypes";
 import { DEFAULT_SCENARIO_NODE_EVENT_SETTINGS as D } from "../../store/slices/imageExportDefaults";
 import type { ScenarioVariableLook } from "../../store/scenarioNodeEventStyle";
 import { PC, type ProjectColorEntry } from "../../pixi/selectors/projectColorsSelector";
@@ -10,9 +10,12 @@ import type { GateName } from "../../store/parameterLinkRules";
 import { plainLabelFont } from "../../domain/renderers/fontChoice";
 import { maxFittingFontSize, UNBOUNDED_PLATE_WIDTH, type TextFitItem } from "../../pixi/textFit";
 import { TILE_SIZE } from "../../domain/constants";
-import { indent, spacing } from "../../styles/theme";
+import { indent, spacing, typography } from "../../styles/theme";
+import { Modal } from "../Modal";
+import { Tooltip } from "../Tooltip";
 import { CollapsibleSubGroup } from "./CollapsibleSubGroup";
 import { StaticSubGroup } from "./StaticSubGroup";
+import { UnregisteredColorRow } from "../ColorRow";
 import { LinkedColorRow, LinkedSelectRow, LinkedSliderRow, LinkedToggleRow } from "./LinkedRows";
 import { useGate, useLinkContext } from "./LinkContext";
 import { AutoFitIcon } from "./TextFitContext";
@@ -90,18 +93,21 @@ export function ScenarioNodeEventsSection({ settings, variableIds, events, resol
   onChange: (patch: ScenarioNodeEventsPatch) => void;
   /** Colors every picker lists as priority beside its own group's (the floor and the background). */
   baseColors: ProjectColorEntry[];
-  /** Reads/toggles the caller's own sections-expanded record by id: `scenario_marker`, `scenario_value`, `scenario_repeat`, `scenario_overrides`. */
+  /** Reads/toggles the caller's own sections-expanded record by id: `scenario_marker`, `scenario_value`, `scenario_repeat`, `scenario_passage`, `scenario_overrides`. */
   isExpanded: (id: string) => boolean;
   onToggle: (id: string) => void;
 }) {
   const several = useGate("scenarioSeveralVariables");
-  const { value, repeat } = settings;
+  const [passageInfo, setPassageInfo] = React.useState<PassageInfoKind | null>(null);
+  const passageInfoOpen = passageInfo !== null;
+  const { value, repeat, passage } = settings;
+  const setPassage = (patch: Partial<ScenarioPassageEventSettings>) => onChange({ passage: patch });
   const setValue = (patch: Partial<ScenarioValueSettings>) => onChange({ value: patch });
   const setRepeat = (patch: Partial<ScenarioRepeatSettings>) => onChange({ repeat: patch });
 
   const fitTexts = React.useMemo(
-    () => scenarioLabelTexts(events, { signInText: scenarioSignInText(value), hideSingleSign: value.hideSingleSign, hideSingleValue: value.hideSingleValue, showValue: value.enabled, showRepeat: repeat.enabled }),
-    [events, value.signInText, value.hideSingleSign, value.hideSingleValue, value.enabled, repeat.enabled],
+    () => scenarioLabelTexts(events, { signInText: scenarioSignInText(value), hidePlus: value.hidePlus, hideOne: value.hideOne, showValue: value.enabled, showRepeat: repeat.enabled }),
+    [events, value.signInText, value.hidePlus, value.hideOne, value.enabled, repeat.enabled],
   );
   const signToggles = useSignToggles(value.signColored, (signColored) => setValue({ signColored }));
 
@@ -216,16 +222,16 @@ export function ScenarioNodeEventsSection({ settings, variableIds, events, resol
             linkTarget="scenarioNodeEvents.value.signInText"
           />
           <LinkedToggleRow
-            label={m["image_export.scenario.hide_single_sign"]()}
-            checked={value.hideSingleSign}
-            onChange={(hideSingleSign) => setValue({ hideSingleSign })}
-            linkTarget="scenarioNodeEvents.value.hideSingleSign"
+            label={m["image_export.scenario.hide_plus"]()}
+            checked={value.hidePlus}
+            onChange={(hidePlus) => setValue({ hidePlus })}
+            linkTarget="scenarioNodeEvents.value.hidePlus"
           />
           <LinkedToggleRow
-            label={m["image_export.scenario.hide_single_value"]()}
-            checked={value.hideSingleValue}
-            onChange={(hideSingleValue) => setValue({ hideSingleValue })}
-            linkTarget="scenarioNodeEvents.value.hideSingleValue"
+            label={m["image_export.scenario.hide_one"]()}
+            checked={value.hideOne}
+            onChange={(hideOne) => setValue({ hideOne })}
+            linkTarget="scenarioNodeEvents.value.hideOne"
           />
         </StaticSubGroup>
         <StaticSubGroup label={m["image_export.scenario.text_group"]()}>
@@ -289,14 +295,138 @@ export function ScenarioNodeEventsSection({ settings, variableIds, events, resol
         </StaticSubGroup>
       </CollapsibleSubGroup>
 
+      <CollapsibleSubGroup id="scenario_passage" label={m["image_export.scenario.passage_group"]()} isExpanded={isExpanded} onToggle={onToggle}>
+      <LinkedSelectRow
+        label={m["image_export.scenario.passage_scaling"]()}
+        value={passage.scaling}
+        options={[
+          { value: "none", label: m["image_export.scenario.passage_scaling_none"]() },
+          { value: "marker", label: m["image_export.scenario.passage_scaling_marker"]() },
+          { value: "all", label: m["image_export.scenario.passage_scaling_all"]() },
+        ]}
+        onChange={(scaling) => setPassage({ scaling })}
+        info={() => setPassageInfo("scaling")}
+        linkTarget={null}
+      />
+      <LinkedSelectRow
+        label={m["image_export.scenario.passage_callout_mode"]()}
+        value={passage.calloutMode}
+        options={[
+          { value: "always", label: m["image_export.scenario.passage_callout_always"]() },
+          { value: "when_needed", label: m["image_export.scenario.passage_callout_when_needed"]() },
+          { value: "never", label: m["image_export.scenario.passage_callout_never"]() },
+        ]}
+        onChange={(calloutMode) => setPassage({ calloutMode })}
+        info={() => setPassageInfo("callout")}
+        linkTarget={null}
+      />
+      <Tooltip content={m["image_export.scenario.passage_max_callout_length_hint"]()} block focusable={false}>
+      <LinkedSliderRow
+        label={m["image_export.scenario.passage_max_callout_length"]()}
+        value={passage.maxCalloutLength}
+        onChange={(maxCalloutLength) => setPassage({ maxCalloutLength: Math.round(maxCalloutLength) })}
+        min={1} max={8} step={1}
+        format={(v) => String(Math.round(v))}
+        linkTarget={null}
+      />
+      </Tooltip>
+      <LinkedSliderRow
+        label={m["image_export.scenario.passage_line_width"]()}
+        value={passage.lineWidth}
+        onChange={(lineWidth) => setPassage({ lineWidth })}
+        min={0} max={6} step={0.25}
+        format={(v) => String(Math.round(v * 100) / 100)}
+        linkTarget={null}
+      />
+      <LinkedSelectRow
+        label={m["image_export.scenario.passage_corner_style"]()}
+        value={passage.cornerStyle}
+        options={[
+          { value: "miter", label: m["image_export.vector_by_walls.corner_style_sharp"]() },
+          { value: "round", label: m["image_export.vector_by_walls.corner_style_round"]() },
+        ]}
+        onChange={(cornerStyle) => setPassage({ cornerStyle })}
+        linkTarget="scenarioNodeEvents.passage.cornerStyle"
+      />
+      <LinkedSelectRow
+        label={m["image_export.scenario.passage_color_mode"]()}
+        value={passage.colorMode}
+        options={[
+          { value: "adaptive", label: m["image_export.scenario.passage_color_adaptive"]() },
+          { value: "constant", label: m["image_export.scenario.passage_color_constant"]() },
+        ]}
+        onChange={(colorMode) => setPassage({ colorMode })}
+        info={() => setPassageInfo("color")}
+        linkTarget={null}
+      />
+      <UnregisteredColorRow
+        label={m["image_export.scenario.passage_line_color"]()}
+        color={passage.lineColor}
+        onChange={(lineColor) => setPassage({ lineColor })}
+        defaultColor={D.passage.lineColor}
+      />
+      </CollapsibleSubGroup>
+
       {several && (
         <CollapsibleSubGroup id="scenario_overrides" label={m["image_export.scenario.overrides_group"]()} isExpanded={isExpanded} onToggle={onToggle}>
           <ScenarioOverridesSection settings={settings} variableIds={variableIds} resolveLook={resolveLook} onChange={onChange} baseColors={baseColors} />
         </CollapsibleSubGroup>
       )}
+      {passageInfoOpen && <PassageInfoModal kind={passageInfo} onClose={() => setPassageInfo(null)} />}
     </div>
   );
 }
+
+type PassageInfoKind = "scaling" | "callout" | "color";
+
+/** The help of a passage parameter: what it does, then what each of its values does. Looks like the navigation positioning help. */
+function PassageInfoModal({ kind, onClose }: { kind: PassageInfoKind; onClose: () => void }) {
+  const info: Record<PassageInfoKind, { title: string; intro: string; items: [string, string][] }> = {
+    scaling: {
+      title: m["image_export.scenario.passage_scaling"](), intro: m["image_export.scenario.passage_info_scaling"](),
+      items: [
+        [m["image_export.scenario.passage_scaling_none"](), m["image_export.scenario.passage_info_scaling_none"]()],
+        [m["image_export.scenario.passage_scaling_marker"](), m["image_export.scenario.passage_info_scaling_marker"]()],
+        [m["image_export.scenario.passage_scaling_all"](), m["image_export.scenario.passage_info_scaling_all"]()],
+      ],
+    },
+    callout: {
+      title: m["image_export.scenario.passage_callout_mode"](), intro: m["image_export.scenario.passage_info_callout"](),
+      items: [
+        [m["image_export.scenario.passage_callout_always"](), m["image_export.scenario.passage_info_callout_always"]()],
+        [m["image_export.scenario.passage_callout_when_needed"](), m["image_export.scenario.passage_info_callout_when_needed"]()],
+        [m["image_export.scenario.passage_callout_never"](), m["image_export.scenario.passage_info_callout_never"]()],
+      ],
+    },
+    color: {
+      title: m["image_export.scenario.passage_color_mode"](), intro: m["image_export.scenario.passage_info_color"](),
+      items: [
+        [m["image_export.scenario.passage_color_adaptive"](), m["image_export.scenario.passage_info_color_adaptive"]()],
+        [m["image_export.scenario.passage_color_constant"](), m["image_export.scenario.passage_info_color_constant"]()],
+      ],
+    },
+  };
+  const { title, intro, items } = info[kind];
+  return (
+    <Modal title={title} onClose={onClose}>
+      <div style={infoStyles.info}>
+        <div style={infoStyles.text}>{intro}</div>
+        {items.map(([label, text]) => (
+          <div key={label} style={infoStyles.item}>
+            <div style={typography.body}>{label}</div>
+            <div style={infoStyles.text}>{text}</div>
+          </div>
+        ))}
+      </div>
+    </Modal>
+  );
+}
+
+const infoStyles: Record<string, React.CSSProperties> = {
+  info: { display: "flex", flexDirection: "column", gap: spacing.sectionGap },
+  item: { display: "flex", flexDirection: "column", gap: spacing.elementsGap },
+  text: { ...typography.caption, lineHeight: 1.4 },
+};
 
 /** The backplate rows of a label: the shared `TextPlateRows` with the link targets of the label's own `prefix` and the plate width/height rows. */
 function LabelPlate({ plate, onChange, prefix, fill, border }: {

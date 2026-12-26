@@ -168,6 +168,8 @@ export const DEFAULT_VECTOR_BY_WALLS_LINKS: ParamLink<VectorByWallsParamPath>[] 
   // pictogram is a floor-colored cutout 2 px smaller than the marker, the border a darker shade of the fill, the value plate floor-colored. The labels follow the
   // shared label font and margin, the repeatability label the value label (the text and the plate, not the position or the symbol).
   link("cornerStyle", "scenarioNodeEvents.cornerStyle"),
+  // GitHub issue #1159 — the end of a callout line of a passage event follows it too.
+  link("cornerStyle", "scenarioNodeEvents.passage.cornerStyle"),
   link("markerSize", "scenarioNodeEvents.size"),
   link("markerSizeAdaptation", "scenarioNodeEvents.sizeAdaptation"),
   link("gapWidth", "scenarioNodeEvents.gapWidth"),

@@ -1,7 +1,7 @@
 import { describe, it, expect } from "vitest";
 import type { ScenarioConfig, NodeDto } from "../wasm/types";
 import {
-  anchoredBoxCenter, scenarioLabelPlan, scenarioLabelTexts, scenarioMarkerLabels, scenarioSign, resolveScenarioNodeEvents, listScenarioNodeEvents,
+  anchoredBoxCenter, mixedSignVariables, scenarioLabelTexts, scenarioMarkerLabels, scenarioSign, resolveScenarioNodeEvents, listScenarioEvents,
   type ScenarioNodeEvent,
 } from "../domain/selectors/mazeSelectors/scenarioNodeEvents";
 import { applyMarkerLayout } from "../domain/selectors/mazeSelectors/markerLayout";
@@ -27,7 +27,7 @@ const event = (nodeId: number, variable: number, delta: number, repeatable = fal
 const D = DEFAULT_SCENARIO_NODE_EVENT_SETTINGS;
 const by = (...targets: ScenarioSignTarget[]): ScenarioSignTarget[] => targets;
 
-describe("listScenarioNodeEvents", () => {
+describe("listScenarioEvents", () => {
   it("lists every node event of every entry in order, repeatable for every_visit only, without resolving nodes", () => {
     const scenario: ScenarioConfig = {
       variables: [{ id: 0, initial: 0 }, { id: 1, initial: 0 }],
@@ -36,16 +36,16 @@ describe("listScenarioNodeEvents", () => {
         { node: { point: [0, 0], level: 1 }, events: [{ var: 0, delta: 1, apply: "first_visit" }] },
       ],
     };
-    expect(listScenarioNodeEvents(scenario)).toEqual([
+    expect(listScenarioEvents(scenario)).toEqual([
       { variable: 0, delta: 2, repeatable: true }, { variable: 1, delta: -1, repeatable: false }, { variable: 0, delta: 1, repeatable: false },
     ]);
   });
 
-  it("is empty without a scenario or without node events, and ignores passage events", () => {
-    expect(listScenarioNodeEvents(null)).toEqual([]);
-    expect(listScenarioNodeEvents(undefined)).toEqual([]);
-    const onlyPassage = { variables: [{ id: 0, initial: 0 }], passage_events: [{ from: { point: [0, 0] }, to: { point: [1, 0] }, events: [{ var: 0, delta: 5, apply: "every_visit" }] }] } as unknown as ScenarioConfig;
-    expect(listScenarioNodeEvents(onlyPassage)).toEqual([]);
+  it("is empty without a scenario or without events, and ignores passage events of other kinds than basic", () => {
+    expect(listScenarioEvents(null)).toEqual([]);
+    expect(listScenarioEvents(undefined)).toEqual([]);
+    const onlyPassage = { variables: [{ id: 0, initial: 0 }], passage_events: [{ from: { point: [0, 0] }, to: { point: [1, 0] }, kind: "teleport", events: [{ var: 0, delta: 5, apply: "every_visit" }] }] } as unknown as ScenarioConfig;
+    expect(listScenarioEvents(onlyPassage)).toEqual([]);
   });
 });
 
@@ -65,11 +65,11 @@ describe("resolveScenarioNodeEvents", () => {
     ]);
   });
 
-  it("skips an endpoint that is not in the maze and ignores passage events", () => {
+  it("skips an endpoint that is not in the maze and ignores passage events of other kinds than basic", () => {
     const scenario = {
       variables: [{ id: 0, initial: 0 }],
       node_events: [{ node: { point: [9, 9] }, events: [{ var: 0, delta: 1, apply: "every_visit" }] }],
-      passage_events: [{ from: { point: [0, 0] }, to: { point: [1, 0] }, events: [{ var: 0, delta: 5, apply: "every_visit" }] }],
+      passage_events: [{ from: { point: [0, 0] }, to: { point: [1, 0] }, kind: "teleport", events: [{ var: 0, delta: 5, apply: "every_visit" }] }],
     } as unknown as ScenarioConfig;
     expect(resolveScenarioNodeEvents(scenario, nodes, {})).toEqual([]);
     expect(resolveScenarioNodeEvents(null, nodes, {})).toEqual([]);
@@ -77,60 +77,48 @@ describe("resolveScenarioNodeEvents", () => {
 });
 
 describe("scenario labels", () => {
-  const options = { signInText: true, hideSingleSign: false, hideSingleValue: false, showValue: true, showRepeat: true };
+  const options = { signInText: true, hidePlus: false, hideOne: false, showValue: true, showRepeat: true };
   const of = (variable: number, delta: number, repeatable = false) => ({ variable, delta, repeatable });
 
   it("scenarioSign counts zero as positive", () => {
     expect([scenarioSign(-1), scenarioSign(0), scenarioSign(3)]).toEqual(["negative", "positive", "positive"]);
   });
 
-  it("plan: single sign / single value (exactly 1) over the events of each variable", () => {
-    expect([...scenarioLabelPlan([])]).toEqual([]);
-    expect(scenarioLabelPlan([of(0, 1), of(0, 1)]).get(0)).toEqual({ singleSign: true, singleValue: true });
-    expect(scenarioLabelPlan([of(0, 2), of(0, 2)]).get(0)).toEqual({ singleSign: true, singleValue: false });
-    expect(scenarioLabelPlan([of(0, 1), of(0, -1)]).get(0)).toEqual({ singleSign: false, singleValue: true });
-  });
-
-  it("each variable is judged by its own events", () => {
-    const plan = scenarioLabelPlan([of(0, 1), of(0, 2), of(1, -1), of(1, -3), of(2, 1), of(2, -1)]);
-    expect(plan.get(0)).toEqual({ singleSign: true, singleValue: false });
-    expect(plan.get(1)).toEqual({ singleSign: true, singleValue: false });
-    expect(plan.get(2)).toEqual({ singleSign: false, singleValue: true });
-    const hide = { ...options, hideSingleSign: true, hideSingleValue: true };
-    expect(scenarioMarkerLabels(of(0, 2), plan, hide).value).toBe("2");
-    expect(scenarioMarkerLabels(of(1, -3), plan, hide).value).toBe("3");
-    expect(scenarioMarkerLabels(of(2, -1), plan, hide).value).toBe("-");
-  });
-
-  it("a variable with only positive events hides its sign although another one has negative events", () => {
-    const plan = scenarioLabelPlan([of(0, 2), of(0, 3), of(1, 2), of(1, -2)]);
-    const hide = { ...options, hideSingleSign: true };
-    expect(scenarioMarkerLabels(of(0, 2), plan, hide).value).toBe("2");
-    expect(scenarioMarkerLabels(of(1, 2), plan, hide).value).toBe("+2");
-    expect(scenarioMarkerLabels(of(1, -2), plan, hide).value).toBe("-2");
+  it("mixedSignVariables: the variables whose events do not share one sign, zero counting as positive", () => {
+    expect([...mixedSignVariables([])]).toEqual([]);
+    expect([...mixedSignVariables([of(0, 1), of(0, 2), of(1, -1), of(1, -3), of(2, 1), of(2, -1), of(3, 0), of(3, 1)])]).toEqual([2]);
   });
 
   it("text shows sign and value; the sign in text can be turned off", () => {
-    const plan = scenarioLabelPlan([of(0, 3), of(0, -2)]);
-    expect(scenarioMarkerLabels(of(0, 3), plan, options)).toEqual({ value: "+3", signed: true, repeat: null });
-    expect(scenarioMarkerLabels(of(0, -2, true), plan, options)).toEqual({ value: "-2", signed: true, repeat: "∞" });
-    expect(scenarioMarkerLabels(of(0, -2), plan, { ...options, signInText: false })).toEqual({ value: "2", signed: false, repeat: null });
+    expect(scenarioMarkerLabels(of(0, 3), options)).toEqual({ value: "+3", signed: true, repeat: null });
+    expect(scenarioMarkerLabels(of(0, -2, true), options)).toEqual({ value: "-2", signed: true, repeat: "∞" });
+    expect(scenarioMarkerLabels(of(0, -2), { ...options, signInText: false })).toEqual({ value: "2", signed: false, repeat: null });
   });
 
-  it("hide single sign / value drop only what is single across the variable's events", () => {
-    const same = scenarioLabelPlan([of(0, 1), of(0, 1)]);
-    const hide = { ...options, hideSingleSign: true, hideSingleValue: true };
-    expect(scenarioMarkerLabels(of(0, 1), same, hide)).toEqual({ value: null, signed: false, repeat: null });
-    expect(scenarioMarkerLabels(of(0, 1), same, { ...hide, hideSingleValue: false })).toEqual({ value: "1", signed: false, repeat: null });
-    expect(scenarioMarkerLabels(of(0, 1), same, { ...hide, hideSingleSign: false })).toEqual({ value: "+", signed: true, repeat: null });
-    const mixed = scenarioLabelPlan([of(0, 1), of(0, -1)]);
-    expect(scenarioMarkerLabels(of(0, -1), mixed, hide)).toEqual({ value: "-", signed: true, repeat: null });
+  it("Hide + drops the plus of a positive change only, per event; the sign stays told", () => {
+    const hide = { ...options, hidePlus: true };
+    expect(scenarioMarkerLabels(of(0, 3), hide)).toEqual({ value: "3", signed: true, repeat: null });
+    expect(scenarioMarkerLabels(of(0, -3), hide)).toEqual({ value: "-3", signed: true, repeat: null });
+    expect(scenarioMarkerLabels(of(0, 3), { ...hide, signInText: false }).value).toBe("3");
+  });
+
+  it("Hide 1 drops the value 1 of an event, whatever the variable's other events say", () => {
+    const hide = { ...options, hideOne: true };
+    expect(scenarioMarkerLabels(of(0, 1), hide).value).toBe("+");
+    expect(scenarioMarkerLabels(of(0, -1), hide).value).toBe("-");
+    expect(scenarioMarkerLabels(of(0, 2), hide).value).toBe("+2");
+    expect(scenarioMarkerLabels(of(0, 1), { ...hide, signInText: false }).value).toBeNull();
+  });
+
+  it("both switches together leave a lone +1 without text and a -1 with its minus", () => {
+    const hide = { ...options, hidePlus: true, hideOne: true };
+    expect(scenarioMarkerLabels(of(0, 1), hide)).toEqual({ value: null, signed: true, repeat: null });
+    expect(scenarioMarkerLabels(of(0, -1), hide)).toEqual({ value: "-", signed: true, repeat: null });
   });
 
   it("the value and repeat switches drop their label; a hidden value writes no sign", () => {
-    const plan = scenarioLabelPlan([of(0, 2)]);
-    expect(scenarioMarkerLabels(of(0, 2, true), plan, { ...options, showValue: false })).toEqual({ value: null, signed: false, repeat: "∞" });
-    expect(scenarioMarkerLabels(of(0, 2, true), plan, { ...options, showRepeat: false }).repeat).toBeNull();
+    expect(scenarioMarkerLabels(of(0, 2, true), { ...options, showValue: false })).toEqual({ value: null, signed: false, repeat: "∞" });
+    expect(scenarioMarkerLabels(of(0, 2, true), { ...options, showRepeat: false }).repeat).toBeNull();
   });
 
   it("anchoredBoxCenter puts the label's center on the corner, side middle or center of the marker's square", () => {
@@ -233,12 +221,12 @@ describe("event markers in the marker layout", () => {
 
 describe("progress drawables", () => {
   const withValue = (value: Partial<typeof D.value>, rest: Partial<typeof D> = {}) =>
-    ({ ...DEFAULT_VECTOR_BY_WALLS_SETTINGS, scenarioNodeEvents: { ...D, borderWidth: 2, ...rest, value: { ...D.value, hideSingleSign: false, ...value } } });
+    ({ ...DEFAULT_VECTOR_BY_WALLS_SETTINGS, scenarioNodeEvents: { ...D, borderWidth: 2, ...rest, value: { ...D.value, hidePlus: false, ...value } } });
   const settings = withValue({ signColored: by("markerBorder") });
   const markers = [{ ...event(1, 0, 2), pos: [0, 0] as [number, number] }, { ...event(2, 0, -3), pos: [10, 0] as [number, number] }];
 
   it("a sign-colored border takes the sign's color; the value keeps its sign in the text", () => {
-    const [plus, minus] = buildScenarioDrawables(markers, scenarioLabelPlan(markers), settings);
+    const [plus, minus] = buildScenarioDrawables(markers, settings);
     expect(plus.style.borderColor).toBe(D.value.positiveColor);
     expect(minus.style.borderColor).toBe(D.value.negativeColor);
     expect(plus.style.borderWidth).toBe(2);
@@ -248,7 +236,7 @@ describe("progress drawables", () => {
   });
 
   it("without sign colors every element keeps its own color", () => {
-    const [plus] = buildScenarioDrawables(markers, scenarioLabelPlan(markers), withValue({}));
+    const [plus] = buildScenarioDrawables(markers, withValue({}));
     expect(plus.borderBySign).toBe(false);
     expect(plus.style.borderColor).toBe(resolveScenarioStyle(withValue({}), 0).borderColor);
     expect(plus.colors).toEqual(scenarioElementColors(D, plus.style, "positive"));
@@ -256,13 +244,13 @@ describe("progress drawables", () => {
 
   it("each sign-colored element gets the color of the event's sign, the others stay", () => {
     const all = withValue({ signColored: by(...SCENARIO_SIGN_TARGETS) });
-    const [plus, minus] = buildScenarioDrawables(markers, scenarioLabelPlan(markers), all);
+    const [plus, minus] = buildScenarioDrawables(markers, all);
     for (const target of SCENARIO_SIGN_TARGETS) {
       expect(plus.colors[target], target).toBe(D.value.positiveColor);
       expect(minus.colors[target], target).toBe(D.value.negativeColor);
     }
     expect([plus.style.fillColor, plus.style.borderColor, plus.style.pictogramColor]).toEqual([D.value.positiveColor, D.value.positiveColor, D.value.positiveColor]);
-    const some = buildScenarioDrawables(markers, scenarioLabelPlan(markers), withValue({ signColored: by("valueText", "repeatPlateFill") }))[1];
+    const some = buildScenarioDrawables(markers, withValue({ signColored: by("valueText", "repeatPlateFill") }))[1];
     expect(some.colors.valueText).toBe(D.value.negativeColor);
     expect(some.colors.repeatPlateFill).toBe(D.value.negativeColor);
     expect(some.colors.valuePlateFill).toBe(D.value.fillColor);
@@ -270,17 +258,17 @@ describe("progress drawables", () => {
     expect(some.style.fillColor).toBe(D.fillColor);
   });
 
-  it("a hidden single sign hides it in the text only: the sign colors stay", () => {
-    const hidden = withValue({ signColored: by("markerBorder"), hideSingleSign: true });
+  it("Hide + drops the plus in the text only: the sign colors stay", () => {
+    const hidden = withValue({ signColored: by("markerBorder"), hidePlus: true });
     const same = markers.map((marker) => ({ ...marker, delta: Math.abs(marker.delta) }));
-    const [first] = buildScenarioDrawables(same, scenarioLabelPlan(same), hidden);
-    expect(first.labels.signed).toBe(false);
+    const [first] = buildScenarioDrawables(same, hidden);
+    expect(first.labels.value).not.toContain("+");
     expect(first.style.borderColor).toBe(D.value.positiveColor);
     expect(first.borderBySign).toBe(true);
   });
 
   it("footprints cover fill, border and gap and scale as a whole", () => {
-    const drawables = buildScenarioDrawables(markers, scenarioLabelPlan(markers), settings);
+    const drawables = buildScenarioDrawables(markers, settings);
     expect(scenarioFootprintRadius(drawables[0])).toBe(drawables[0].style.size / 2 + 2 + drawables[0].style.gapWidth);
     const [footprint] = footprintsOfEvents(drawables, markers);
     expect(footprint.outsetScales).toBe(true);
@@ -314,9 +302,8 @@ describe("per-variable marker group", () => {
 
   it("the drawables of a variable take its own decision: its own color where the common group is by sign, the sign's where it is not", () => {
     const markers = [{ ...event(1, 0, 2), pos: [0, 0] as [number, number] }, { ...event(2, 1, 2), pos: [0, 0] as [number, number] }];
-    const plan = scenarioLabelPlan(markers);
     const own = 0x123456;
-    const [first, second] = buildScenarioDrawables(markers, plan, settingsOf({ "1": { fillColor: own, signColored: { markerFill: false, markerBorder: true } } }, { signColored: by("markerFill") }));
+    const [first, second] = buildScenarioDrawables(markers, settingsOf({ "1": { fillColor: own, signColored: { markerFill: false, markerBorder: true } } }, { signColored: by("markerFill") }));
     expect(first.style.fillColor).toBe(D.value.positiveColor);
     expect(first.borderBySign).toBe(false);
     expect(second.style.fillColor).toBe(own);
@@ -388,7 +375,7 @@ describe("per-variable label overrides", () => {
     expect(resolveScenarioVariable(settings, 1).value.signColored).toEqual(by("valueText"));
     expect(resolveScenarioVariable(settings, 0).value.signColored).toEqual(D.value.signColored);
     const markers = [{ ...event(1, 0, 2), pos: [0, 0] as [number, number] }, { ...event(2, 1, 2), pos: [0, 0] as [number, number] }];
-    const [first, second] = buildScenarioDrawables(markers, scenarioLabelPlan(markers), settings);
+    const [first, second] = buildScenarioDrawables(markers, settings);
     expect(first.valueLabel.position).toBe(D.value.position);
     expect(second.valueLabel.position).toBe("top_left");
     expect(second.colors.valueText).toBe(D.value.positiveColor);
@@ -605,6 +592,15 @@ describe("computeScenarioWarnings", () => {
     expect(ids(run(mixed, settingsWith({ value: { ...D.value, backgroundShape: "none", textSize: 40 } })))).not.toContain("scenario_label_overflow");
   });
 
+  it("a passage event is highlighted by its side, or by the cells its callouts sit in when the caller says so", () => {
+    const passage = (from: number, to: number, variable: number): ScenarioNodeEvent => ({ nodeId: to, fromNode: from, variable, delta: 2, repeatable: false });
+    const events = [passage(1, 2, 0), passage(1, 2, 1)];
+    const indistinct = (targetOf?: Parameters<typeof computeScenarioWarnings>[4]) => computeScenarioWarnings(events, new Set([2]), settingsWith({}), colorsOf(settingsWith({})), targetOf).find((w) => w.id === "scenario_markers_indistinguishable")!;
+    expect(indistinct()).toMatchObject({ nodes: [], edges: [[1, 2]] });
+    const target = indistinct((event) => (event === events[0] ? { nodes: [7], edges: [] } : { nodes: [], edges: [[1, 2]] }));
+    expect(target).toMatchObject({ nodes: [7], edges: [[1, 2]] });
+  });
+
   it("warns only for the nodes of the judged floor", () => {
     const warned = run([event(1, 0, 2), event(2, 1, 2)], settingsWith({}), [2]);
     expect(warned.find((w) => w.id === "scenario_markers_indistinguishable")?.nodes).toEqual([2]);
@@ -637,7 +633,7 @@ describe("computeScenarioWarnings", () => {
     const floor = DEFAULT_VECTOR_BY_WALLS_SETTINGS.floorColor;
     const fill = D.fillColor;
     const warned = (patch: Partial<typeof D.value>, rest: Parameters<typeof settingsWith>[0] = {}) =>
-      ids(run(mixed, settingsWith({ borderWidth: 2, borderColor: floor, fillColor: fill, ...rest, value: { ...D.value, signColored: by("markerBorder"), hideSingleSign: false, ...patch } })));
+      ids(run(mixed, settingsWith({ borderWidth: 2, borderColor: floor, fillColor: fill, ...rest, value: { ...D.value, signColored: by("markerBorder"), hidePlus: false, ...patch } })));
     const onFloor = warned({ positiveColor: floor, negativeColor: floor });
     expect(onFloor).toContain("scenario_border_floor_low_contrast");
     expect(onFloor).not.toContain("scenario_marker_border_low_contrast");
@@ -685,8 +681,8 @@ describe("computeScenarioWarnings", () => {
     expect(invisible({ showBody: true })).toBe(false);
     expect(invisible({ showBody: false })).toBe(true);
     expect(invisible({ showBody: false, pictogram: "key" })).toBe(false);
-    expect(invisible({ showBody: false, borderWidth: 2, value: { ...D.value, signColored: by("markerBorder"), hideSingleSign: false } })).toBe(true);
-    expect(invisible({ showBody: false, borderWidth: 2, pictogram: "key", value: { ...D.value, signColored: by("markerBorder"), hideSingleSign: false } })).toBe(false);
+    expect(invisible({ showBody: false, borderWidth: 2, value: { ...D.value, signColored: by("markerBorder"), hidePlus: false } })).toBe(true);
+    expect(invisible({ showBody: false, borderWidth: 2, pictogram: "key", value: { ...D.value, signColored: by("markerBorder"), hidePlus: false } })).toBe(false);
   });
 
   it("labels of a marker without a body are anchored to the icon", () => {
@@ -885,13 +881,11 @@ describe("sign indication", () => {
   const of = (variable: number, delta: number, repeatable = false) => ({ variable, delta, repeatable });
 
   it("the sign in text is independent of the sign colors", () => {
-    const options = { signInText: true, hideSingleSign: false, hideSingleValue: false, showValue: true, showRepeat: true };
-    const plan = scenarioLabelPlan([of(0, 2), of(0, -2)]);
-    expect(scenarioMarkerLabels(of(0, -2), plan, options)).toMatchObject({ value: "-2", signed: true });
-    expect(scenarioMarkerLabels(of(0, -2), plan, { ...options, signInText: false })).toMatchObject({ value: "2", signed: false });
-    expect(scenarioMarkerLabels(of(0, 2), plan, { ...options, showValue: false })).toMatchObject({ value: null, signed: false });
-    const single = scenarioLabelPlan([of(0, 2), of(0, 3)]);
-    expect(scenarioMarkerLabels(of(0, 2), single, { ...options, hideSingleSign: true })).toMatchObject({ value: "2", signed: false });
+    const options = { signInText: true, hidePlus: false, hideOne: false, showValue: true, showRepeat: true };
+    expect(scenarioMarkerLabels(of(0, -2), options)).toMatchObject({ value: "-2", signed: true });
+    expect(scenarioMarkerLabels(of(0, -2), { ...options, signInText: false })).toMatchObject({ value: "2", signed: false });
+    expect(scenarioMarkerLabels(of(0, 2), { ...options, showValue: false })).toMatchObject({ value: null, signed: false });
+    expect(scenarioMarkerLabels(of(0, 2), { ...options, hidePlus: true })).toMatchObject({ value: "2", signed: true });
   });
 
   describe("scenario_sign_undetermined", () => {
@@ -901,7 +895,7 @@ describe("sign indication", () => {
     };
     const nodes = (events: ScenarioNodeEvent[], value: Partial<typeof D.value>, rest: Partial<typeof D> = {}) => run(events, value, rest).find((w) => w.id === "scenario_sign_undetermined")?.nodes;
     const mixedSigns = [event(1, 0, 2), event(2, 0, -1)];
-    const off = { signInText: false, signColored: [] as ScenarioSignTarget[] };
+    const off = { signInText: false, hideOne: false, signColored: [] as ScenarioSignTarget[] };
 
     it("warns when the sign is neither in the text nor shown by a color and the signs differ", () => {
       expect(nodes(mixedSigns, off)).toEqual([1, 2]);
@@ -937,7 +931,7 @@ describe("sign indication", () => {
     });
 
     it("a hidden single sign leaves the sign colors alone", () => {
-      expect(nodes([event(1, 0, 2), event(2, 0, -3)], { signInText: false, hideSingleSign: true, signColored: by("markerFill") })).toBeUndefined();
+      expect(nodes([event(1, 0, 2), event(2, 0, -3)], { signInText: false, hidePlus: true, signColored: by("markerFill") })).toBeUndefined();
     });
   });
 
@@ -985,10 +979,10 @@ describe("sign indication", () => {
     });
 
     it("hide single sign needs the sign written in the text", () => {
-      expect(active("scenarioNodeEvents.value.hideSingleSign", { signInText: false })).toBe(false);
-      expect(active("scenarioNodeEvents.value.hideSingleSign", { signInText: true })).toBe(true);
-      expect(active("scenarioNodeEvents.value.hideSingleSign", { signInText: true, enabled: false })).toBe(false);
-      expect(active("scenarioNodeEvents.value.hideSingleSign", { signInText: false, signColored: ["markerFill"] })).toBe(false);
+      expect(active("scenarioNodeEvents.value.hidePlus", { signInText: false })).toBe(false);
+      expect(active("scenarioNodeEvents.value.hidePlus", { signInText: true })).toBe(true);
+      expect(active("scenarioNodeEvents.value.hidePlus", { signInText: true, enabled: false })).toBe(false);
+      expect(active("scenarioNodeEvents.value.hidePlus", { signInText: false, signColored: ["markerFill"] })).toBe(false);
     });
   });
 
@@ -1007,7 +1001,7 @@ describe("label switches", () => {
 
   it("a hidden value label hides all its rows but the switch, the sign ones included", () => {
     const off = { value: { enabled: false, signColored: by("valueText", "valuePlateFill") } };
-    for (const path of ["position", "hideSingleValue", "hideSingleSign", "signInText", "positiveColor", "negativeColor", "textSize", "textColor", "backgroundShape", "fillColor", "width"]) {
+    for (const path of ["position", "hideOne", "hidePlus", "signInText", "positiveColor", "negativeColor", "textSize", "textColor", "backgroundShape", "fillColor", "width"]) {
       expect(active(`scenarioNodeEvents.value.${path}`, off), path).toBe(false);
     }
     expect(active("scenarioNodeEvents.value.enabled", off)).toBe(true);

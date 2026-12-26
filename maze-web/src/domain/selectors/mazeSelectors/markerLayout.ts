@@ -269,7 +269,12 @@ export function applyMarkerLayout(input: MarkerLayoutInput, opts: MarkerLayoutOp
     // squeezed together, so the marker size depends on `markerScale` alone. Centers are laid out
     // for `max(scale, MIN_LAYOUT_SCALE)`, so below that they stay put and only the markers shrink.
     const layoutScale = Math.max(scale, MIN_LAYOUT_SCALE);
-    const offsets = computeLayoutOffsets(host.slots.map((s) => s.radius * layoutScale), opts.mode, opts.spacing, extent);
+    // Markers of passage events that share a side line up along it, whatever the layout mode.
+    const along = host.slots.every((slot) => slot.kind === "event" && eventInput[slot.index].passage?.along) ? eventInput[host.slots[0].index].passage!.along! : undefined;
+    const radii = host.slots.map((s) => s.radius * layoutScale);
+    const offsets = along
+      ? computeLayoutOffsets(radii, "row", opts.spacing, extent).map(([x]): [number, number] => [x * along[0], x * along[1]])
+      : computeLayoutOffsets(radii, opts.mode, opts.spacing, extent);
     const items: { pos: [number, number]; radius: number }[] = [];
     host.slots.forEach((slot, i) => {
       const [dx, dy] = offsets[i];

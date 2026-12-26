@@ -134,6 +134,7 @@ const G = {
   navigationSymbol: g("image_export.navigation.section", "image_export.navigation.subsection_symbol"),
   scenarioMarkerBody: g("image_export.scenario.section", "image_export.scenario.events", "image_export.scenario.marker_group", "image_export.scenario.body_group"),
   scenarioMarkerIcon: g("image_export.scenario.section", "image_export.scenario.events", "image_export.scenario.marker_group", "image_export.scenario.icon_group"),
+  scenarioPassage: g("image_export.scenario.section", "image_export.scenario.events", "image_export.scenario.passage_group"),
   scenarioValue: g("image_export.scenario.section", "image_export.scenario.events", "image_export.scenario.value_group"),
   scenarioValueSettings: g("image_export.scenario.section", "image_export.scenario.events", "image_export.scenario.value_group", "image_export.scenario.settings_group"),
   scenarioValueText: g("image_export.scenario.section", "image_export.scenario.events", "image_export.scenario.value_group", "image_export.scenario.text_group"),
@@ -582,16 +583,19 @@ export const LINK_SCHEMA = {
   ...prefixed("scenarioNodeEvents", section(WALLS, { group: G.scenarioMarkerIcon, active: R.scenarioPictogramStroke, update: "scenarioNodeEvents" }, {
     pictogramStrokeWidth: f("number", "image_export.scenario.pictogram_stroke_width"),
   })),
+  ...prefixed("scenarioNodeEvents.passage", section(WALLS, { group: G.scenarioPassage, active: R.scenarioVariables, update: "scenarioNodeEvents" }, {
+    cornerStyle: f("cornerStyle", "image_export.scenario.passage_corner_style"),
+  })),
   ...prefixed("scenarioNodeEvents.value", section(WALLS, { group: G.scenarioValue, active: R.scenarioVariables, update: "scenarioNodeEvents" }, {
     enabled: f("boolean", "image_export.scenario.show_value"),
   })),
   ...prefixed("scenarioNodeEvents.value", section(WALLS, { group: G.scenarioValueSettings, active: R.scenarioValueShown, update: "scenarioNodeEvents" }, {
     position: f("anchorPosition", "image_export.scenario.position"),
     signInText: f("boolean", "image_export.scenario.sign_in_text"),
-    hideSingleValue: f("boolean", "image_export.scenario.hide_single_value"),
+    hideOne: f("boolean", "image_export.scenario.hide_one"),
   })),
-  ...prefixed("scenarioNodeEvents.value", section(WALLS, { group: G.scenarioValueSettings, active: R.scenarioHideSingleSign, update: "scenarioNodeEvents" }, {
-    hideSingleSign: f("boolean", "image_export.scenario.hide_single_sign"),
+  ...prefixed("scenarioNodeEvents.value", section(WALLS, { group: G.scenarioValueSettings, active: R.scenarioHidePlus, update: "scenarioNodeEvents" }, {
+    hidePlus: f("boolean", "image_export.scenario.hide_plus"),
   })),
   ...prefixed("scenarioNodeEvents.value", section(WALLS, { group: G.scenarioValueSettings, active: R.scenarioSignColors, update: "scenarioNodeEvents" }, {
     positiveColor: f("color", "image_export.scenario.positive_color"),

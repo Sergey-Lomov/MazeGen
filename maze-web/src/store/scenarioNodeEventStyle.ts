@@ -50,12 +50,13 @@ const PREFIX = "scenarioNodeEvents.";
 
 /** `cur` with `patch` applied: the marker group and the two labels merge field by field, `variableOverrides` is replaced. */
 export function mergeScenarioNodeEvents(cur: ScenarioNodeEventSettings, patch: ScenarioNodeEventsPatch): ScenarioNodeEventSettings {
-  const { value, repeat, variableOverrides, ...marker } = patch;
+  const { value, repeat, passage, variableOverrides, ...marker } = patch;
   return {
     ...cur,
     ...marker,
     value: { ...cur.value, ...value },
     repeat: { ...cur.repeat, ...repeat },
+    passage: { ...cur.passage, ...passage },
     variableOverrides: variableOverrides ?? cur.variableOverrides,
   };
 }

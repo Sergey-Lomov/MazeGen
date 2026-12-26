@@ -159,8 +159,8 @@ export const R = {
   scenarioBySignRepeatPlateBorder: (_, s) => scenarioBySign(s, "repeatPlateBorder"),
   /** The positive and negative colors exist while the sign colors a shown element. */
   scenarioSignColors: (c, s, mode) => SCENARIO_SIGN_TARGETS.some((target) => scenarioBySign(s, target) && scenarioSignTargetExists[target](c, s, mode)) || scenarioVariableBySign(c, s),
-  /** "Hide single sign" means something while the sign is written in the value text. */
-  scenarioHideSingleSign: (c, s) => scenarioLabelShown(c, s.scenarioNodeEvents?.value) && s.scenarioNodeEvents?.value?.signInText !== false,
+  /** "Hide +" means something while the sign is written in the value text. */
+  scenarioHidePlus: (c, s) => scenarioLabelShown(c, s.scenarioNodeEvents?.value) && s.scenarioNodeEvents?.value?.signInText !== false,
   scenarioValueShown: (c, s) => scenarioLabelShown(c, s.scenarioNodeEvents?.value),
   scenarioRepeatShown: (c, s) => scenarioLabelShown(c, s.scenarioNodeEvents?.repeat),
   scenarioValuePlate: scenarioSignTargetExists.valuePlateFill,

@@ -8,19 +8,21 @@ do not show them yet.
 ## Data
 
 - Source: `scenario: ScenarioConfig | null` in the store, stored like the other maze metadata (start/finish).
-  Only **node** events (`node_events`) are shown; `passage_events` are not.
+  **Node** events (`node_events`) and the events of **basic** passages (`passage_events` with `kind: "basic"`) are shown; teleport, vertical and elevator passage events are not.
+  Passage events are placed by their own rules: `scenario-passage-events.md`.
 - `resolveScenarioNodeEvents(scenario, nodes, splitPoints)` (`domain/selectors/mazeSelectors/scenarioNodeEvents.ts`) resolves
   each `PresetEndpointDto` (`point`, optional `slot`, optional `level`) to a node id through `buildSplitNodeResolver`, over the
-  unscoped maze. An endpoint that is not in the maze is skipped. One `ScenarioNodeEvent` per node event of the scenario: **never summed**;
+  unscoped maze. An endpoint that is not in the maze is skipped. One `ScenarioNodeEvent` per node event of the scenario: **never summed**; a passage event is a `ScenarioNodeEvent` too, with `nodeId` = the passage target and `fromNode` = its source;
   `repeatable` is `apply === "every_visit"` (`first_visit` draws no repeat symbol).
-- `listScenarioNodeEvents(scenario)` (same file) is the node-free flat list (`variable`, `delta`, `repeatable`) of every node event, in
-  scenario order; it feeds the vector-by-walls settings panel. Empty for a missing scenario; passage events are ignored.
+- `listScenarioEvents(scenario)` (same file) is the node-free flat list (`variable`, `delta`, `repeatable`) of every node event, then every basic passage event, in
+  scenario order; it feeds the vector-by-walls settings panel. Empty for a missing scenario.
 - Until the web has a scenario editor, every generation sends a **test set** as `GenerateConfig.scenario`
   (`store/testScenario.ts`, called from `buildGenerateConfig`): variables 0 and 1 (initial 0), three node events each,
-  variable 0 `+1 -1 +1` (`every_visit`), variable 1 `+1 -2 +2` (`first_visit`), one event per cell, cells spread evenly over all floors in
+  variable 0 `+1 -1 +1` (`every_visit`), variable 1 `+1 -2 +2` (`first_visit`), one event per cell (plus passage events, below), cells spread evenly over all floors in
   order (alternating the variables); the start, finish, generation source and split-point cells are skipped. Core returns them in
   `GenerateResult.scenario()` and the store keeps them as `scenario`. Remove it when the editor lands.
-- `buildScenarioNodeEventMarkers` keeps the events on the drawn floor, positioned at the node's own point (a split node at its hub
+  Passage events are not sent: core refuses a passage that does not exist in the generated graph, so `withTestPassageEvents` adds them to the scenario the store keeps after generation, on basic passages of the result (the maze's edges between nodes alone at their point): two events on one passage (variable 0 `+1` every visit, variable 1 `-1` first visit), one on another (variable 1 `+2` every visit).
+- `buildScenarioNodeEventMarkers` keeps the node events (no `fromNode`) on the drawn floor, positioned at the node's own point (a split node at its hub
   point, like the start/finish markers).
 
 ## Settings
@@ -38,12 +40,12 @@ Section "Scenario" > subsection "Events", shown only when the maze has at least 
   extra argument set of a command is written out as a command of its own.
   The panel splits the group into two non-collapsible subgroups (`StaticSubGroup`, structure only): **Body** (`showBody` as "Show", then the shape, size, color and border rows; while `showBody` is off only the "Show" switch stays: the other rows are hidden by the schema rule `scenarioBodyShown`, and the fill and border colors are not offered either) and **Icon**
   (the pictogram select, "Fill", "Line width", "Color", "Size"); the rows are named for their subgroup, so there is no "Icon" in their labels.
-- **Value** (`value`, the common settings, a variable can override the look of the label, see "Overrides"; defaults: yellow text of size 10 on a 16x12 capsule plate, the plate color following the corridor color through an enabled `floorColor` link): `enabled` ("Show value"; off draws no value text and no sign in the text, and hides the label's own rows: sign in text, hide single sign / value, the position and the text and plate rows;
+- **Value** (`value`, the common settings, a variable can override the look of the label, see "Overrides"; defaults: yellow text of size 10 on a 16x12 capsule plate, the plate color following the corridor color through an enabled `floorColor` link): `enabled` ("Show value"; off draws no value text and no sign in the text, and hides the label's own rows: sign in text, "Hide +" / "Hide 1", the position and the text and plate rows;
   the sign colors of the marker's own elements are not affected), `signInText` ("Sign in text", on by default: the value text starts with "+" / "-"), `signColored` (which colors are the sign's, see "Sign colors"; empty by default),
   `positiveColor`, `negativeColor` (shown while a drawn element is sign-colored; the defaults are muted green and red), `position`
-  (`AnchorPosition`, default bottom-right), `hideSingleSign` (hides the sign **in the text** only; shown while the sign is written in the text), `hideSingleValue` (both judged per variable, see "Labels"), the standard text parameters (`TextStyleFields`)
+  (`AnchorPosition`, default bottom-right), `hidePlus` ("Hide +": a positive change is written without its plus; shown while the sign is in the text) and `hideOne` ("Hide 1": a change by 1 is written without the 1), both judged per event, see "Labels", the standard text parameters (`TextStyleFields`)
   and backplate (`TextPlateStyle`). The panel puts the "Show value" switch on top, outside the subgroups, then the non-collapsible subgroups **Settings** (the position first, then the two sign colors, sign in text,
-  hide single sign / value), **Text** (font, "Size", margin, "Color") and **Plate**.
+  "Hide +" / "Hide 1"), **Text** (font, "Size", margin, "Color") and **Plate**.
 - **Repeatability** (`repeat`, the common settings, a variable can override the look of the label): `enabled` ("Show repeatability"; off draws no repeat label and hides all its other rows). The symbol is the fixed `∞` (`SCENARIO_REPEAT_SYMBOL`, in the common MSDF charset), not a setting. `position`
   (default top-right, independent of the value position), text and backplate parameters. Every text and plate parameter (color, font, size,
   margin, plate shape, auto width, width, height, corner radius, skew, gap, border width, fill and border color) defaults to the value label's and is an
@@ -57,7 +59,7 @@ Section "Scenario" > subsection "Events", shown only when the maze has at least 
   decision) and gets a one-line row in the order of the dialog, named by its place in the hierarchy ("Value → Text → Size", `scenarioOverridePath`); there are no headings between the rows, and the rows are indented one level under the variable's name. The rows sit under `InlineRowLabels`: a label stays on one line (a label that does not fit is cut at its **start** with an ellipsis, so the row's own name stays visible; the full path is the tooltip), and a slider row without room for a track of at least 72 px shows its exact input alone instead of the slider and the value button; the row's trash removes the override, so the variable follows the common value again. A variable that overrides nothing
   has no entry. The parameters that can be overridden are `SCENARIO_OVERRIDE_FIELDS` (`store/scenarioNodeEventStyle.ts`): every marker group field except `gapWidth` (the gap ring is common
   to all variables), and the look of **both labels**: `position`, `textFont`, `textSize`, `textMargin`, `textColor`, `backgroundShape`, `autoWidth`, `width`, `height`, `cornerRadius`,
-  `skew`, `gap`, `borderWidth`, `fillColor`, `borderColor`. What decides whether and what a label says is common: `enabled`, `signInText`, `hideSingleSign`, `hideSingleValue`, the `signColored` list
+  `skew`, `gap`, `borderWidth`, `fillColor`, `borderColor`. What decides whether and what a label says is common: `enabled`, `signInText`, `hidePlus`, `hideOne`, the `signColored` list
   (only per-variable decisions, below) and the two sign colors. `variableOverrides` holds `ScenarioVariableOverride` per variable id: the marker fields at the top level, `value` / `repeat`
   (`Partial<ScenarioLabelStyle>`) for the labels and `signColored` (below); **a field present is a field overridden**, an absent one follows the common settings. Overrides are not parameters:
   they have no link targets, no link icon and no reset button (the trash is the way back). While the common link of a field is enabled (border from fill, pictogram size from size, a
@@ -72,13 +74,9 @@ where needed (`-2` size, `colorModifiers` OKLCH lightness -20). Every marker/tex
 
 ## Labels
 
-`scenarioLabelPlan(events)` is taken **per variable**, over that variable's events in the whole maze (every floor): `singleSign` (every event of
-the variable has the same sign; zero counts as positive) and `singleValue` (every `|delta|` of the variable is exactly 1). The "Hide single sign" /
-"Hide single value" switches are common to all variables, but a variable with only positive events loses its sign even when another variable has negative ones.
-`scenarioMarkerLabels(event, plan, options)`:
+`scenarioMarkerLabels(event, options)` judges each event on its own:
 
-- value text = sign (only with `signInText`, and not with `hideSingleSign` while `singleSign`) + `|delta|` (unless `hideSingleValue` with
-  `singleValue`); `null` when empty (so a hidden value with a shown sign renders just "+" / "-"). `ScenarioMarkerLabels.signed` tells whether the sign is written.
+- value text = sign (only with `signInText`; a positive change has none with `hidePlus`, a negative one keeps its "-") + `|delta|` (omitted with `hideOne` when it is 1); `null` when empty (so "+1" with both switches draws nothing, "-1" draws just "-"). `ScenarioMarkerLabels.signed` tells whether the text tells the sign: "Sign in text" on and the value label shown (a missing "+" says positive).
 - value text only while `value.enabled` (a hidden value writes no sign); repeat symbol (`∞`) for a repeatable event, while `repeat.enabled`.
 
 ## Sign colors
@@ -87,7 +85,7 @@ The sign of a change can also be shown by color. `value.signColored` is a list o
 `pictogram`, `valueText`, `valuePlateFill`, `valuePlateBorder`, `repeatPlateFill`, `repeatPlateBorder` (the repeat text color is not one). A listed element is drawn in
 `positiveColor` for a positive change and `negativeColor` for a negative one (zero counts as positive), instead of its own color; the own color is then ignored
 (`scenarioElementColors`; the drawable's `style` carries the replaced marker fill, border and icon colors). There are only the two sign colors: they replace the
-own colors, they are not per-element colors. Sign colors apply whatever `hideSingleSign` says.
+own colors, they are not per-element colors. Sign colors apply whatever `hidePlus` says.
 
 - A marker border colored by the sign is drawn as a ring on the floor when the body is hidden (`ScenarioNodeEventDrawable.borderBySign`); the border width is the marker group's.
 - `signColored` is deliberately **not linkable** (a list of targets, not a scalar parameter; opt-out confirmed by the user). The color fields it replaces stay linkable.
@@ -135,10 +133,14 @@ override rows (from the variable's own look; the sign colors are the common ones
 border, a plate's border its fill then the text; then the rest in the order marker (fill, border, icon), value label, repeat label, positive, negative; then the background and, always last, the floor. The fill is **not** logically tied to the start/finish fill. A per-variable (marker or label)
 override color has no field (it is not in the project-colors list); its warnings treat it as an unowned color.
 
+## Passage events
+
+Settings group "On passages" (info icons on "Scaling", "Callout" and "Callout color" open a help modal in the style of the navigation "Positioning" one: what the parameter does, then each value; "Callout length" has a hover tooltip saying it is counted in cells from the passage) (`scenarioNodeEvents.passage`: scaling, callout mode, max callout length, callout line width, callout color mode and line color; plain global settings, not link-registered, no per-variable overrides), placement, callouts and the `scenario_callout_no_available_cell` warning: `scenario-passage-events.md`.
+
 ## Warnings
 
 Group `scenarioNodeEvents` (`exportScenarioWarnings.ts`), "Vector by walls" only; the events are judged over the whole maze, the warning
-highlights the nodes of the floor:
+highlights the nodes of the floor (for a passage event, the callout cell its marker sits in, or, while the marker is on the side, the passage's side instead: the warning carries the edge `[fromNode, nodeId]` and no node, and the walls renderer draws it like the one-way boundary warnings, `EDGE_HIGHLIGHT_WARNING_IDS`):
 
 - `scenario_sign_undetermined` - a variable has events of both signs, but the sign is neither written in the text (`signed`) nor shown by the color of a drawn element
   (`isSignShownByColor`: a listed element is drawn for that event — a label's only where the event has that label — and the two sign colors differ). Judged per variable.
@@ -170,6 +172,7 @@ highlights the nodes of the floor:
 
   Warnings: `scenario_value_floor_low_contrast` / `scenario_repeat_floor_low_contrast` (text vs the floor), `scenario_value_marker_low_contrast` / `scenario_repeat_marker_low_contrast` (text vs the
   marker fill) and `scenario_value_pictogram_low_contrast` / `scenario_repeat_pictogram_low_contrast` (text vs the icon color). The marker's fill and icon color are the sign's color where the sign has taken them over.
+- `scenario_callout_no_available_cell` - a passage event wants a callout but no free cell lies within the max callout length (`scenario-passage-events.md`). Highlights the side of the passage.
 - `scenario_marker_invisible` - `showBody` off and no icon: the marker draws no body and no icon. A border colored by the sign does not clear it (its ring alone is not a marker).
 
 Inputs: `ScenarioWarningInput { scenario, splitPoints }`, an optional trailing argument of `computeVectorByWallsWarningsAcrossFloors`

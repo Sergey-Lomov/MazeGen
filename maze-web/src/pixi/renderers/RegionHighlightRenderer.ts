@@ -40,6 +40,8 @@ export interface RegionHighlightData {
   groups?: { regionGroups: number[][]; color: number; fillAlpha?: number; insetMode?: "inset" | "outset"; borderColor?: number }[];
   boundaryEdges?: [number, number][];
   boundaryWidth?: number;
+  /** Pulls a boundary band back from the two corners where its side meets the neighbors (`drawCellBoundaryHighlight`'s `inset`); 0 = the full side. */
+  boundaryInset?: number;
   boundaryFillAlpha?: number;
   boundaryBorderWidth?: number;
 }
@@ -69,7 +71,7 @@ export class RegionHighlightRenderer {
     this.g.clear();
     const { nodes, regionGroups, color, width, alpha, cfg, cells = [], skipPerimeter = false,
       inset = getCellHighlightInset(), insetMode = "inset", cornerStyle = "round", borderWidth = 3, groups,
-      boundaryEdges = [], boundaryWidth, boundaryFillAlpha = REGION_FILL_ALPHA, boundaryBorderWidth = 3 } = data;
+      boundaryEdges = [], boundaryWidth, boundaryInset = 0, boundaryFillAlpha = REGION_FILL_ALPHA, boundaryBorderWidth = 3 } = data;
     const renderGroups = groups ?? [{ regionGroups, color, fillAlpha: REGION_FILL_ALPHA }];
     if (regionGroups.length === 0 && cells.length === 0 && boundaryEdges.length === 0 && (!groups || groups.every((group) => group.regionGroups.length === 0))) return;
 
@@ -98,7 +100,7 @@ export class RegionHighlightRenderer {
         if (!from || !to) continue;
         const key = cellBoundaryKey([from.x, from.y], [to.x, to.y]);
         if (drawnEdges.has(key)) continue;
-        const drew = drawCellBoundaryHighlight(this.g, [from.x, from.y], [to.x, to.y], cfg, color, boundaryFillAlpha, boundaryBorderWidth, boundaryWidth);
+        const drew = drawCellBoundaryHighlight(this.g, [from.x, from.y], [to.x, to.y], cfg, color, boundaryFillAlpha, boundaryBorderWidth, boundaryWidth, boundaryInset);
         if (drew) drawnEdges.add(key);
       }
     }

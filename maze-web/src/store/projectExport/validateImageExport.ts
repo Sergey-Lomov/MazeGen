@@ -9,7 +9,7 @@ import { CSS_FONT_WEIGHTS, DEFAULT_LABEL_FONT, type LabelFont } from "../../doma
 import { TELEPORT_GROUP_ROLES } from "../teleportGroupLinks";
 import { sanitizeMarkerGlyph } from "../../domain/renderers/markerGlyph";
 import { DEFAULT_MARKER_TEXT_SIZE, DEFAULT_TEXT_MARGIN, TEXT_SIZE_RANGE, TEXT_MARGIN_RANGE, CREASE_LINE_WIDTH_RANGE, CREASE_MARK_SIZE_RANGE, CREASE_MARK_TIP_LENGTH_RANGE, GLUE_TAB_INSET_RANGE, GLUE_TAB_LINE_WIDTH_RANGE, GLUE_TAB_WIDTH_RANGE, EDGE_MARKER_SIZE_RANGE, MARKER_INDEX_MIN_HEIGHT, MARKER_INDEX_WIDTH_RANGE, FLOOR_LABEL_TEXT_SIZE_RANGE, FLOOR_LABEL_WIDTH_RANGE, PLATE_SKEW_RANGE } from "../../domain/renderConstants";
-import { TEXT_PLATE_SHAPES } from "../imageExportTypes";
+import { TEXT_PLATE_SHAPES, SCENARIO_PASSAGE_SCALINGS, SCENARIO_CALLOUT_MODES, SCENARIO_CALLOUT_COLOR_MODES } from "../imageExportTypes";
 import { SCENARIO_LABEL_FIELDS } from "../scenarioNodeEventStyle";
 import type { RenderModeId, LinkIconVisibility, ZoneOverrideDisplay } from "../mazeStore";
 import type { ProjectFileImageExport } from "./types";
@@ -540,8 +540,8 @@ export function validateScenarioNodeEventSettings(v: unknown, path: string, fall
       signColored: readSignTargets(o.signColored, fallback.value.signColored),
       positiveColor: optNumber(o, "positiveColor", fallback.value.positiveColor),
       negativeColor: optNumber(o, "negativeColor", fallback.value.negativeColor),
-      hideSingleSign: optBool(o, "hideSingleSign", fallback.value.hideSingleSign),
-      hideSingleValue: optBool(o, "hideSingleValue", fallback.value.hideSingleValue),
+      hidePlus: optBool(o, "hidePlus", fallback.value.hidePlus),
+      hideOne: optBool(o, "hideOne", fallback.value.hideOne),
     } satisfies ScenarioValueSettings;
   } catch { /* keeps the default */ }
   let repeat = fallback.repeat;
@@ -561,7 +561,20 @@ export function validateScenarioNodeEventSettings(v: unknown, path: string, fall
       if (Object.keys(read).length > 0) variableOverrides[key] = read;
     }
   }
-  return { ...marker, value, repeat, variableOverrides };
+  let passage = fallback.passage;
+  try {
+    const o = assertObject(obj.passage, `${path}.passage`);
+    passage = {
+      scaling: optEnum(o, "scaling", SCENARIO_PASSAGE_SCALINGS, fallback.passage.scaling),
+      calloutMode: optEnum(o, "calloutMode", SCENARIO_CALLOUT_MODES, fallback.passage.calloutMode),
+      maxCalloutLength: Math.max(1, Math.round(optNumber(o, "maxCalloutLength", fallback.passage.maxCalloutLength))),
+      lineWidth: Math.max(0, optNumber(o, "lineWidth", fallback.passage.lineWidth)),
+      cornerStyle: optCornerStyle(o, "cornerStyle", fallback.passage.cornerStyle),
+      colorMode: optEnum(o, "colorMode", SCENARIO_CALLOUT_COLOR_MODES, fallback.passage.colorMode),
+      lineColor: optNumber(o, "lineColor", fallback.passage.lineColor),
+    };
+  } catch { /* keeps the default */ }
+  return { ...marker, value, repeat, passage, variableOverrides };
 }
 
 export function validateFloorLabelSettings(v: unknown, path: string, fallback: FloorLabelSettings): FloorLabelSettings {

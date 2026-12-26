@@ -44,7 +44,10 @@ import { computeNavigationData, type NavigationData } from "../imageExport/navig
 import { effectiveNavigation, navigationColorOf, navigationShapeOf, type NavigationLabel } from "../../domain/selectors/mazeSelectors/navigationMarkers";
 import { hasLowContrast } from "../colorContrast";
 import { resolveScenarioNodeEvents, type ScenarioNodeEvent } from "../../domain/selectors/mazeSelectors/scenarioNodeEvents";
-import { computeScenarioWarnings, SCENARIO_WARNING_IDS, type ScenarioWarningInput } from "./exportScenarioWarnings";
+import { computeScenarioWarnings, SCENARIO_WARNING_IDS, warningTarget, type ScenarioWarningInput, type WarningTarget } from "./exportScenarioWarnings";
+import { nearestCellCoord } from "../../domain/tessellationGeometry";
+import { placeFloorScenarioEvents } from "../imageExport/scenarioPassageData";
+import { buildMazeWalls } from "../../domain/selectors/mazeSelectors";
 import { inputMemo } from "./trackedMemo";
 import { navigationManualKey } from "../colorFieldKeys";
 
@@ -366,7 +369,25 @@ const corridorsNavigation = group<VectorByCorridorsSettings>("navigation", NAVIG
 const wallsProgress = group<VectorByWallsSettings>("scenarioNodeEvents", SCENARIO_WARNING_IDS, (env, s) => {
   const events = env.scenarioNodeEvents;
   if (events.length === 0) return [];
-  return computeScenarioWarnings(events, new Set(env.nodeById.keys()), s, env.colors(s));
+  // The passage events are placed as the renderer places them (GitHub issue #1159): a marker in a callout cell is highlighted by that cell, one on the side by the side.
+  const placements = events.some((event) => event.fromNode !== undefined)
+    ? placeFloorScenarioEvents({
+      navigationLabels: s.scenarioNodeEvents.passage.calloutMode !== "never" ? computeNavigationLabels(env, s) : undefined,
+      events, nodeById: env.nodeById, edges: env.edges, cfg: env.cfg, fieldCells: env.nodes.map((node): [number, number] => [node.x, node.y]), endpointNodes: [env.start, env.finish],
+      teleportEdges: env.teleportEdges, verticalMarkers: env.verticalMarkers(s.replaceTwoFloorElevatorsWithStairs), wallEdges: buildMazeWalls(env.nodes, env.edges, env.cfg), settings: s,
+    }).placements
+    : [];
+  const calloutTargets = new Map<ScenarioNodeEvent, WarningTarget>();
+  for (const placement of placements) {
+    if (!placement.anchor) continue;
+    const [x, y] = nearestCellCoord(placement.pos[0], placement.pos[1], env.cfg);
+    calloutTargets.set(placement.event, { nodes: env.nodes.filter((node) => node.x === x && node.y === y).map((node) => node.id), edges: [] });
+  }
+  const out = computeScenarioWarnings(events, new Set(env.nodeById.keys()), s, env.colors(s), (event) => calloutTargets.get(event) ?? warningTarget(event));
+  // A callout wanted for a passage event but no cell available for it (GitHub issue #1159): judged on the same placement the renderer draws.
+  const stuck = placements.filter((placement) => placement.noFreeCell);
+  if (stuck.length > 0) out.push({ id: "scenario_callout_no_available_cell", key: "scenario_callout_no_available_cell", nodes: [], edges: stuck.map((placement): [number, number] => [placement.event.fromNode!, placement.event.nodeId]) });
+  return out;
 }, (env) => [env.scenarioNodeEvents]);
 
 // --- Groups shared by both modes ---

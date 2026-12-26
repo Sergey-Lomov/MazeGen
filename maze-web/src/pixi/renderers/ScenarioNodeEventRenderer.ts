@@ -1,3 +1,4 @@
+import type { CornerStyle } from "../../domain/renderers/types";
 import { Container, Graphics } from "pixi.js";
 import type { AnchorPosition, ScenarioMarkerStyle, ScenarioRepeatSettings, ScenarioValueSettings, TextPlateStyle, TextStyleFields } from "../../store/imageExportTypes";
 import { anchoredBoxCenter, type ScenarioNodeEventMarker, type ScenarioMarkerLabels, type ScenarioSign } from "../../domain/selectors/mazeSelectors/scenarioNodeEvents";
@@ -38,6 +39,8 @@ export interface ScenarioNodeEventRenderData {
   /** Floor color: the gap ring around a marker (and the plates' gap) is drawn in it. */
   floorColor: number;
   scaler?: MarkerScaler;
+  /** The look of the callout lines; the lines of the markers that have an anchor are drawn with it. */
+  callout?: { width: number; cornerStyle: CornerStyle; colorOf: (drawable: ScenarioNodeEventDrawable) => number };
 }
 
 type LabelSettings = (TextStyleFields & TextPlateStyle & { position: AnchorPosition; autoWidth?: boolean }) | ScenarioValueSettings | ScenarioRepeatSettings;
@@ -58,6 +61,11 @@ export function scenarioLabelFrame(text: string, label: LabelSettings, factor: n
   return { width: extent.width, height: extent.height };
 }
 
+/** Radius of a marker's footprint on the floor: fill, border and gap ring, drawn at `factor`. */
+export function scenarioFootprint(style: Pick<ScenarioMarkerStyle, "size" | "borderWidth" | "gapWidth">, factor: number): number {
+  return (style.size / 2 + style.borderWidth + style.gapWidth) * factor;
+}
+
 /** Radius of the square a marker's labels are placed in: the fill with its border, or, while the body is hidden and an icon is shown, the icon. */
 export function scenarioMarkerBoxRadius(style: Pick<ScenarioMarkerStyle, "size" | "showBody" | "pictogram" | "pictogramSize">, borderWidth: number, factor: number): number {
   if (!style.showBody && style.pictogram !== "none") return (style.pictogramSize / 2) * factor;
@@ -68,6 +76,9 @@ export function scenarioMarkerBoxRadius(style: Pick<ScenarioMarkerStyle, "size" 
  *  label and a repeatability label centered on anchors of the marker's square. The labels' gap ring is the floor's color and covers the marker. Drawn above the connection markers. */
 export class ScenarioNodeEventRenderer {
   private readonly layer: Container;
+  // Stacked bottom to top: the gap rings, the callout lines, the bodies with their borders. A line runs over the gap, under the body and border.
+  private readonly gaps = new Graphics();
+  private readonly lines = new Graphics();
   private readonly shapes = new Graphics();
 
   constructor(container: Container) {
@@ -76,7 +87,9 @@ export class ScenarioNodeEventRenderer {
   }
 
   clear(): void {
-    this.layer.removeChildren().forEach((child) => { if (child !== this.shapes) child.destroy({ children: true }); });
+    this.layer.removeChildren().forEach((child) => { if (child !== this.gaps && child !== this.lines && child !== this.shapes) child.destroy({ children: true }); });
+    this.gaps.clear();
+    this.lines.clear();
     this.shapes.clear();
   }
 
@@ -84,18 +97,30 @@ export class ScenarioNodeEventRenderer {
     this.clear();
     if (data.markers.length === 0) return;
     const scaler = data.scaler ?? NO_MARKER_SCALING;
+    this.layer.addChild(this.gaps);
+    this.layer.addChild(this.lines);
     this.layer.addChild(this.shapes);
     const overlays = new Container();
     for (const drawable of data.markers) {
       const { marker, style, labels, colors } = drawable;
-      const factor = scaler.factorAt(marker.pos, style.sizeAdaptation) * (marker.scale ?? 1);
+      // A marker on a passage's side has its own scaling (`fit`), no area adaptation.
+      const onSide = marker.passage !== undefined && !marker.passage.anchor;
+      const layoutFactor = scaler.factorAt(marker.pos, onSide ? 0 : style.sizeAdaptation) * (marker.scale ?? 1);
+      // A passage event on a short side shrinks (GitHub issue #1159): the marker by `fit.marker`, its labels by `fit.labels`.
+      const factor = layoutFactor * (marker.passage?.fit.marker ?? 1);
+      const labelFactor = layoutFactor * (marker.passage?.fit.labels ?? 1);
       const [cx, cy] = marker.pos;
       const radius = (style.size / 2) * factor;
       const borderWidth = style.borderWidth * factor;
       const gapWidth = style.gapWidth * factor;
       const rounded = style.cornerStyle === "round";
+      if (marker.passage?.anchor && data.callout) {
+        // Under the body the line starts at the center; without a body it starts at the edge of the border.
+        const reach = { inner: style.showBody ? 0 : radius + borderWidth, edge: radius + borderWidth, footprint: scenarioFootprint(style, factor) };
+        this.drawCalloutLine(marker.pos, marker.passage.anchor, reach, data.callout.width, data.callout.cornerStyle, data.callout.colorOf(drawable));
+      }
       if (style.showBody) {
-        if (gapWidth > 0) drawMarkerUnderlay(this.shapes, style.shape, cx, cy, radius, rounded, borderWidth + gapWidth, data.floorColor, borderWidth);
+        if (gapWidth > 0) drawMarkerUnderlay(this.gaps, style.shape, cx, cy, radius, rounded, borderWidth + gapWidth, data.floorColor, borderWidth);
         drawMarkerWithBorder(this.shapes, style.shape, cx, cy, radius, rounded, style.fillColor, style.borderColor, borderWidth);
       } else if (drawable.borderBySign) {
         // The sign of a change as the border color stays visible without the body: just the ring.
@@ -112,13 +137,39 @@ export class ScenarioNodeEventRenderer {
       }
       const half = scenarioMarkerBoxRadius(style, style.borderWidth, factor);
       if (labels.value !== null) {
-        this.addLabel(overlays, labels.value, drawable.valueLabel, { textColor: colors.valueText, fillColor: colors.valuePlateFill, borderColor: colors.valuePlateBorder }, [cx, cy], half, factor, data.floorColor);
+        this.addLabel(overlays, labels.value, drawable.valueLabel, { textColor: colors.valueText, fillColor: colors.valuePlateFill, borderColor: colors.valuePlateBorder }, [cx, cy], half, labelFactor, data.floorColor);
       }
       if (labels.repeat !== null) {
-        this.addLabel(overlays, labels.repeat, drawable.repeatLabel, { textColor: drawable.repeatLabel.textColor, fillColor: colors.repeatPlateFill, borderColor: colors.repeatPlateBorder }, [cx, cy], half, factor, data.floorColor);
+        this.addLabel(overlays, labels.repeat, drawable.repeatLabel, { textColor: drawable.repeatLabel.textColor, fillColor: colors.repeatPlateFill, borderColor: colors.repeatPlateBorder }, [cx, cy], half, labelFactor, data.floorColor);
       }
     }
     this.layer.addChild(overlays);
+  }
+
+  /** A callout's pointer to `anchor` on the passage's side, drawn under the marker's body and border: it starts `inner` from the marker's center (hidden
+   *  by the body), keeps its full width up to `edge` (the border's outer edge) and, when pointed, narrows from there to the side. None while the
+   *  marker's `footprint` (gap included) covers the whole way. */
+  private drawCalloutLine(
+    from: readonly [number, number], anchor: readonly [number, number], reach: { inner: number; edge: number; footprint: number },
+    width: number, cornerStyle: CornerStyle, color: number,
+  ): void {
+    const dx = anchor[0] - from[0];
+    const dy = anchor[1] - from[1];
+    const length = Math.hypot(dx, dy);
+    if (width <= 0 || length <= reach.footprint) return;
+    const ux = dx / length;
+    const uy = dy / length;
+    const startX = from[0] + ux * reach.inner;
+    const startY = from[1] + uy * reach.inner;
+    if (cornerStyle === "round") {
+      this.lines.moveTo(startX, startY).lineTo(anchor[0], anchor[1]).stroke({ width, color, cap: "round" });
+      return;
+    }
+    const nx = (-uy * width) / 2;
+    const ny = (ux * width) / 2;
+    const edgeX = from[0] + ux * reach.edge;
+    const edgeY = from[1] + uy * reach.edge;
+    this.lines.poly([startX + nx, startY + ny, edgeX + nx, edgeY + ny, anchor[0], anchor[1], edgeX - nx, edgeY - ny, startX - nx, startY - ny]).fill(color);
   }
 
   private addLabel(into: Container, text: string, label: LabelSettings, colors: LabelColors, center: [number, number], half: number, factor: number, floorColor: number): void {
@@ -139,6 +190,8 @@ export class ScenarioNodeEventRenderer {
 
   destroy(): void {
     this.clear();
+    this.gaps.destroy();
+    this.lines.destroy();
     this.shapes.destroy();
     this.layer.destroy({ children: true });
   }

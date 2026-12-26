@@ -125,6 +125,8 @@ highlights already pull back from walls. `clampBoundaryInset` (`wallUtils.ts`) c
 `[0, edgeLength / 2 - 1]`, so it never goes negative (no outward variant of this style) and never
 crosses the edge's own midpoint on a short edge.
 
+The export warning highlight of `RegionHighlightRenderer` passes this inset too (`RegionHighlightData.boundaryInset`, default 0; the walls renderer sets it to the cell highlight inset), so the edges of the one-way and scenario passage warnings stop short of the side's corners.
+
 The transverse span is derived from the entity geometry:
 
 - The wall-vs-region/cycle merge logic for every `IssuePayload`/`IssuePayloadDto` kind (loop,

@@ -21,7 +21,7 @@ import { MarkerIndexSection } from "./MarkerIndexSection";
 import { NavigationSection } from "./NavigationSection";
 import { ScenarioNodeEventsSection } from "./ScenarioNodeEventsSection";
 import { resolveScenarioVariable } from "../../store/scenarioNodeEventStyle";
-import { listScenarioNodeEvents } from "../../domain/selectors/mazeSelectors/scenarioNodeEvents";
+import { listScenarioEvents } from "../../domain/selectors/mazeSelectors/scenarioNodeEvents";
 import { FloorLabelSection } from "./FloorLabelSection";
 import { TeleportSettingsSection } from "./TeleportSettingsSection";
 import { useExportPanelModel, useNavigationSlots } from "./useExportPanelModel";
@@ -103,7 +103,7 @@ export function VectorByWallsSettingsPanel({ settingsOpen = false, onSettingsClo
   const patchNavigation = useMazeStore((s) => s.patchVectorByWallsNavigationSettings);
   const patchScenarioNodeEvents = useMazeStore((s) => s.patchVectorByWallsScenarioNodeEvents);
   const scenario = useMazeStore((s) => s.scenario);
-  const scenarioNodeEventList = React.useMemo(() => listScenarioNodeEvents(scenario), [scenario]);
+  const scenarioEventList = React.useMemo(() => listScenarioEvents(scenario), [scenario]);
   const scenarioVariableIds = React.useMemo(() => (scenario?.variables ?? []).map((v) => v.id), [scenario]);
   const setNavigationSizeDraft = useMazeStore((s) => s.setNavigationSizeDraft);
   const patchFloorLabel = useMazeStore((s) => s.patchVectorByWallsFloorLabelSettings);
@@ -1438,7 +1438,7 @@ export function VectorByWallsSettingsPanel({ settingsOpen = false, onSettingsClo
                 <ScenarioNodeEventsSection
                   settings={settings.scenarioNodeEvents}
                   variableIds={scenarioVariableIds}
-                  events={scenarioNodeEventList}
+                  events={scenarioEventList}
                   resolveLook={(variable) => resolveScenarioVariable(settings, variable)}
                   onChange={patchScenarioNodeEvents}
                   baseColors={[background, floor]}

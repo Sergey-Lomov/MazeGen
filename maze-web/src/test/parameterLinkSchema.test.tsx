@@ -67,6 +67,12 @@ const NOT_LINKABLE: Record<string, string> = {
   "navigation.manualShapes": "manual palette shapes, a per-index table, not a scalar parameter (GitHub issue #1139)",
   "navigation.paletteMode":"navigation palette mode: an enum that switches the manual color slots, so it is not linkable (GitHub issue #1139)",
   "navigation.shapeLayout":"navigation shape layout: an enum that switches the manual shape slots, so it is not linkable (GitHub issue #1139)",
+  "scenarioNodeEvents.passage.scaling": "passage event setting: a plain global row, not linkable (GitHub issue #1159)",
+  "scenarioNodeEvents.passage.calloutMode": "passage event setting: a plain global row, not linkable (GitHub issue #1159)",
+  "scenarioNodeEvents.passage.maxCalloutLength": "passage event setting: a plain global row, not linkable (GitHub issue #1159)",
+  "scenarioNodeEvents.passage.lineWidth": "passage event setting: a plain global row, not linkable (GitHub issue #1159)",
+  "scenarioNodeEvents.passage.colorMode": "passage event setting: a plain global row, not linkable (GitHub issue #1159)",
+  "scenarioNodeEvents.passage.lineColor": "passage event setting: a plain global row, not linkable (GitHub issue #1159)",
   "scenarioNodeEvents.value.signColored": "list of the elements colored by the sign, not a scalar parameter: which elements the sign colors is a per-project choice (GitHub issue #1157)",
   "navigation.marking":"navigation marking: an enum that switches the other navigation fields, so it is not linkable (GitHub issue #1137)",
 };

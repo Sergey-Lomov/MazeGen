@@ -11,7 +11,7 @@ is its own host). Markers sharing a host get distinct **slots**, in this order:
 1. start / finish markers (`buildMazeMarkers`),
 2. the teleport point (all teleport edges touching that node share ONE slot and move together; with `teleportMergeMode` off, `mergeTeleports: false`, every teleport end gets its own slot),
 3. vertical-connection markers (`vertical_passage` / `elevator`),
-4. scenario node event markers (GitHub issue #1157, Vector by walls only): one slot per node event, scaled like a vertical marker (`ScenarioNodeEventMarker.scale`), part of the marker scaler. See `scenario-node-events.md`.
+4. scenario node event markers (GitHub issue #1157, Vector by walls only): one slot per node event, scaled like a vertical marker (`ScenarioNodeEventMarker.scale`), part of the marker scaler. See `scenario-node-events.md`. Passage events are not in the slots: they sit on a side or in a free cell (`scenario-passage-events.md`).
 
 A host with a single marker is untouched. Cross-floor teleport **badge** ends are never laid out — they
 already carry their own collision relocation (issue #480).

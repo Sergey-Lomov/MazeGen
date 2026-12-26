@@ -13,12 +13,28 @@ export interface ScenarioNodeEvent {
   delta: number;
   /** `every_visit` events repeat on each visit; `first_visit` ones apply once. */
   repeatable: boolean;
+  /** Set for an event of the passage `fromNode` -> `nodeId` (GitHub issue #1159): `nodeId` is then the passage's target. */
+  fromNode?: number;
+}
+
+/** What a passage event's marker needs besides its position: the callout it leads out of, and how much the side shrinks it. */
+export interface ScenarioPassageMarker {
+  /** The point of the passage's side the callout line ends at; absent for a marker on the side itself. */
+  anchor?: [number, number];
+  /** The shrink of the marker (fill, border, gap, icon) and of its labels (text and plates) by the side's length; `1` for a callout. */
+  fit: { marker: number; labels: number };
+  /** A callout was wanted but no free cell lay within the maximum length (the export warning). */
+  noFreeCell: boolean;
+  /** The unit direction of the passage's side, set for a marker on the side itself: markers sharing a side line up along it. */
+  along?: [number, number];
 }
 
 /** An event placed on the field: one marker per event, never summed. `scale` is the marker layout's shrink factor. */
 export interface ScenarioNodeEventMarker extends ScenarioNodeEvent {
   pos: [number, number];
   scale?: number;
+  /** Set on the marker of a passage event (GitHub issue #1159). */
+  passage?: ScenarioPassageMarker;
 }
 
 /** The node a preset endpoint addresses: the point's original node, or with a `slot` one of its split nodes. `undefined` when it is not in the maze. */
@@ -32,33 +48,50 @@ export function resolveScenarioEndpoint(
   return nodeIdsByPoint.get(level === undefined ? `${ep.point[0]},${ep.point[1]}` : `${ep.point[0]},${ep.point[1]}@${level}`)?.[0];
 }
 
-/** The node events of `scenario` as bare change descriptions, without resolving their nodes: what the settings panel needs to judge the labels. */
-export function listScenarioNodeEvents(scenario: ScenarioConfig | null | undefined): { variable: number; delta: number; repeatable: boolean }[] {
-  return (scenario?.node_events ?? []).flatMap((entry) => entry.events.map((event) => ({ variable: event.var, delta: event.delta, repeatable: event.apply === "every_visit" })));
+/** The ids of `nodes` by their point key (`x,y`, with `@level` above the ground floor), for `resolveScenarioEndpoint`. */
+export function indexNodeIdsByPoint(nodes: readonly Pick<NodeDto, "id" | "x" | "y" | "level">[]): Map<string, number[]> {
+  const out = new Map<string, number[]>();
+  for (const n of nodes) {
+    const level = n.level ?? 0;
+    const key = level === 0 ? `${n.x},${n.y}` : `${n.x},${n.y}@${level}`;
+    const list = out.get(key);
+    if (list) list.push(n.id); else out.set(key, [n.id]);
+  }
+  return out;
+}
+
+/** The node and passage events of `scenario` as bare change descriptions, without resolving their nodes: what the settings panel needs to judge the labels. */
+export function listScenarioEvents(scenario: ScenarioConfig | null | undefined): { variable: number; delta: number; repeatable: boolean }[] {
+  const bare = (event: { var: number; delta: number; apply: string }) => ({ variable: event.var, delta: event.delta, repeatable: event.apply === "every_visit" });
+  return [
+    ...(scenario?.node_events ?? []).flatMap((entry) => entry.events.map(bare)),
+    ...(scenario?.passage_events ?? []).filter((entry) => entry.kind === "basic").flatMap((entry) => entry.events.map(bare)),
+  ];
 }
 
 /** Every node event of `scenario` on a node of `nodes` (the unscoped maze: events are resolved across all floors),
- *  in the order of the scenario. Passage events are not shown. */
+ *  in the order of the scenario, then the events of its basic passages (`fromNode` set; teleports and vertical passages draw nothing). */
 export function resolveScenarioNodeEvents(
   scenario: ScenarioConfig | null | undefined,
   nodes: readonly Pick<NodeDto, "id" | "x" | "y" | "level">[],
   splitPoints: Readonly<Record<string, number[]>>,
 ): ScenarioNodeEvent[] {
   const nodeEvents = scenario?.node_events ?? [];
-  if (nodeEvents.length === 0) return [];
-  const nodeIdsByPoint = new Map<string, number[]>();
-  for (const n of nodes) {
-    const level = n.level ?? 0;
-    const key = level === 0 ? `${n.x},${n.y}` : `${n.x},${n.y}@${level}`;
-    const list = nodeIdsByPoint.get(key);
-    if (list) list.push(n.id); else nodeIdsByPoint.set(key, [n.id]);
-  }
+  const passageEvents = (scenario?.passage_events ?? []).filter((entry) => entry.kind === "basic");
+  if (nodeEvents.length === 0 && passageEvents.length === 0) return [];
+  const nodeIdsByPoint = indexNodeIdsByPoint(nodes);
   const resolveSplit = buildSplitNodeResolver(nodeIdsByPoint, splitPoints);
   const out: ScenarioNodeEvent[] = [];
   for (const entry of nodeEvents) {
     const nodeId = resolveScenarioEndpoint(entry.node, nodeIdsByPoint, resolveSplit);
     if (nodeId === undefined) continue;
     for (const event of entry.events) out.push({ nodeId, variable: event.var, delta: event.delta, repeatable: event.apply === "every_visit" });
+  }
+  for (const entry of passageEvents) {
+    const fromNode = resolveScenarioEndpoint(entry.from, nodeIdsByPoint, resolveSplit);
+    const nodeId = resolveScenarioEndpoint(entry.to, nodeIdsByPoint, resolveSplit);
+    if (fromNode === undefined || nodeId === undefined) continue;
+    for (const event of entry.events) out.push({ nodeId, fromNode, variable: event.var, delta: event.delta, repeatable: event.apply === "every_visit" });
   }
   return out;
 }
@@ -70,7 +103,7 @@ export function buildScenarioNodeEventMarkers(
   edges: EdgeDto[],
   cfg: FieldConfig,
 ): ScenarioNodeEventMarker[] {
-  const onFloor = events.filter((event) => nodeById.has(event.nodeId));
+  const onFloor = events.filter((event) => event.fromNode === undefined && nodeById.has(event.nodeId));
   if (onFloor.length === 0) return [];
   const directedPairs = edges.filter((e) => e.kind !== "teleport").map((e) => ({ from: e.from, to: e.to }));
   const nodePos = buildNodePositions(Array.from(nodeById.values()), cfg, directedPairs);
@@ -87,26 +120,15 @@ export type ScenarioSign = "positive" | "negative";
 /** The sign of a change; a zero change counts as positive. */
 export const scenarioSign = (delta: number): ScenarioSign => (delta < 0 ? "negative" : "positive");
 
-/** What the labels of one variable's events can leave out because it is the same across them (the "Hide single sign" / "Hide single value" switches). */
-export interface ScenarioVariablePlan {
-  /** Every event of the variable has the same sign. */
-  singleSign: boolean;
-  /** Every event of the variable changes it by exactly 1 (the sign aside). */
-  singleValue: boolean;
-}
-
-/** The plan of each variable, by variable id. The switches are common to all variables, but each variable is judged by its own events: one with only
- *  positive events loses its sign even when another variable has negative ones. */
-export type ScenarioLabelPlan = ReadonlyMap<number, ScenarioVariablePlan>;
-
-/** Whether the events of each variable share one sign / all change it by exactly 1. */
-export function scenarioLabelPlan(events: readonly Pick<ScenarioNodeEvent, "variable" | "delta">[]): ScenarioLabelPlan {
-  const byVariable = new Map<number, Pick<ScenarioNodeEvent, "variable" | "delta">[]>();
-  for (const event of events) (byVariable.get(event.variable) ?? byVariable.set(event.variable, []).get(event.variable)!).push(event);
-  return new Map(Array.from(byVariable, ([variable, list]) => [variable, {
-    singleSign: list.every((e) => scenarioSign(e.delta) === scenarioSign(list[0].delta)),
-    singleValue: list.every((e) => Math.abs(e.delta) === 1),
-  }]));
+/** The variables whose events do not all have the same sign (zero counts as positive), over that variable's events in the whole maze (every floor): the ones whose sign has to be told. */
+export function mixedSignVariables(events: readonly Pick<ScenarioNodeEvent, "variable" | "delta">[]): Set<number> {
+  const first = new Map<number, ScenarioSign>();
+  const mixed = new Set<number>();
+  for (const event of events) {
+    const sign = scenarioSign(event.delta);
+    if ((first.get(event.variable) ?? first.set(event.variable, sign).get(event.variable)) !== sign) mixed.add(event.variable);
+  }
+  return mixed;
 }
 
 /** The repeatability label's text: a fixed symbol. */
@@ -118,35 +140,32 @@ export const scenarioSignInText = (value: { enabled: boolean; signInText: boolea
 export interface ScenarioLabelOptions {
   /** The value text starts with the sign. */
   signInText: boolean;
-  hideSingleSign: boolean;
-  hideSingleValue: boolean;
+  /** Write no "+" before a positive change. */
+  hidePlus: boolean;
+  /** Write no value when it is 1 (the sign aside). */
+  hideOne: boolean;
   /** The value label is shown; off draws no value text and no sign in any form. */
   showValue: boolean;
   /** The repeatability label is shown. */
   showRepeat: boolean;
 }
 
-const NO_SINGLES: ScenarioVariablePlan = { singleSign: false, singleValue: false };
-
 /** What one event marker shows besides its pictogram. */
 export interface ScenarioMarkerLabels {
   /** The change as text ("+3", "3" without the sign in text, "+" alone when the value is hidden); `null` for no label. */
   value: string | null;
-  /** The value text starts with the sign. */
+  /** The text tells the sign: it is written, or a missing "+" says positive ("Sign in text" on, value label shown). */
   signed: boolean;
   /** The repeatability symbol of a repeatable event; `null` for none. */
   repeat: string | null;
 }
 
-/** The labels of `event` under `options`, given what is single across the events of its variable (`plan`). */
-export function scenarioMarkerLabels(event: Pick<ScenarioNodeEvent, "variable" | "delta" | "repeatable">, plan: ScenarioLabelPlan, options: ScenarioLabelOptions): ScenarioMarkerLabels {
+/** The labels of `event` under `options`. */
+export function scenarioMarkerLabels(event: Pick<ScenarioNodeEvent, "variable" | "delta" | "repeatable">, options: ScenarioLabelOptions): ScenarioMarkerLabels {
   const sign = scenarioSign(event.delta);
-  const single = plan.get(event.variable) ?? NO_SINGLES;
-  const signShown = !(options.hideSingleSign && single.singleSign);
-  const valueShown = !(options.hideSingleValue && single.singleValue);
-  const signed = signShown && options.showValue && options.signInText;
-  const signText = signed ? (sign === "negative" ? "-" : "+") : "";
-  const valueText = valueShown ? String(Math.abs(event.delta)) : "";
+  const signed = options.showValue && options.signInText;
+  const signText = signed && (sign === "negative" || !options.hidePlus) ? (sign === "negative" ? "-" : "+") : "";
+  const valueText = options.hideOne && Math.abs(event.delta) === 1 ? "" : String(Math.abs(event.delta));
   return {
     value: options.showValue ? `${signText}${valueText}` || null : null,
     signed,
@@ -168,8 +187,7 @@ export function anchoredBoxCenter(
 
 /** The distinct label texts the events draw under `options`, by label: what an auto-fit of a label's text size has to fit. */
 export function scenarioLabelTexts(events: readonly Pick<ScenarioNodeEvent, "variable" | "delta" | "repeatable">[], options: ScenarioLabelOptions): { value: string[]; repeat: string[] } {
-  const plan = scenarioLabelPlan(events);
-  const labels = events.map((event) => scenarioMarkerLabels(event, plan, options));
+  const labels = events.map((event) => scenarioMarkerLabels(event, options));
   const distinct = (texts: (string | null)[]): string[] => Array.from(new Set(texts.filter((text): text is string => text !== null)));
   return { value: distinct(labels.map((label) => label.value)), repeat: distinct(labels.map((label) => label.repeat)) };
 }

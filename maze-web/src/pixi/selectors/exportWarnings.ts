@@ -14,7 +14,7 @@ import {
   WarningFloorEnv, TELEPORT_CONNECTORS_GROUP, TEXT_OVERFLOW_GROUP, WALLS_WARNING_GROUPS, CORRIDORS_WARNING_GROUPS, computeNavigationDistinct, computeNavigationLabels,
   type AnySettings, type WarningGroup, type WarningMode,
 } from "./exportWarningGroups";
-import type { ScenarioWarningInput } from "./exportScenarioWarnings";
+import { SCENARIO_WARNING_IDS, type ScenarioWarningInput } from "./exportScenarioWarnings";
 export type { ScenarioWarningInput } from "./exportScenarioWarnings";
 
 /** One export-method-specific warning — a maze can be perfectly valid QC-wise but a particular
@@ -78,6 +78,7 @@ export type ExportWarningId =
   | "scenario_markers_indistinguishable"
   | "scenario_label_overflow"
   | "scenario_marker_invisible"
+  | "scenario_callout_no_available_cell"
   | "scenario_marker_low_contrast"
   | "scenario_marker_border_low_contrast"
   | "scenario_border_floor_low_contrast"
@@ -531,3 +532,6 @@ export function computeVectorByCorridorsWarnings(
 export const BOUNDARY_WARNING_IDS: ReadonlySet<string> = new Set([
   "one_way_low_contrast_corridor", "one_way_arrows_overflow_corridor", "teleport_connector_covers_one_way", "teleport_marker_overlaps_one_way",
 ]);
+
+/** Warnings whose edges the mode renderer highlights as the passages' sides: the boundary ones, and the scenario ones (a passage event's side; their nodes stay coordinate targets). */
+export const EDGE_HIGHLIGHT_WARNING_IDS: ReadonlySet<string> = new Set([...BOUNDARY_WARNING_IDS, ...SCENARIO_WARNING_IDS]);

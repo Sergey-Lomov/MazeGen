@@ -900,14 +900,14 @@ export interface ScenarioValueSettings extends TextStyleFields, TextPlateStyle {
   signInText: boolean;
   /** The colors that are the sign's instead of their own: `positiveColor` for a positive change, `negativeColor` for a negative one. A list of targets,
    *  deliberately not linkable (opt-out confirmed by the user, GitHub issue #1157; see `NOT_LINKABLE` in the link schema test): which elements the sign
-   *  colors is a per-project choice, and the rows it hides follow it. Unaffected by `hideSingleSign`. */
+   *  colors is a per-project choice, and the rows it hides follow it. Unaffected by `hidePlus`. */
   signColored: ScenarioSignTarget[];
   positiveColor: number;
   negativeColor: number;
-  /** Draw no sign in the text of a variable while every event of that variable has the same sign. */
-  hideSingleSign: boolean;
-  /** Draw no value of a variable while every event of that variable has the value `1`. */
-  hideSingleValue: boolean;
+  /** Write no "+" in the text: a positive change shows its value alone, a negative one keeps its "-". */
+  hidePlus: boolean;
+  /** Write no value of an event that changes the variable by 1 (the sign aside). */
+  hideOne: boolean;
 }
 
 /** The repeatability label of an event marker: the infinity symbol, drawn for an event applied on every visit. Common to every variable. */
@@ -918,11 +918,36 @@ export interface ScenarioRepeatSettings extends TextStyleFields, TextPlateStyle 
   position: AnchorPosition;
 }
 
+/** How the side length shrinks an event drawn on a passage side: not at all, the marker alone (its text and plates keep their size), or every element. */
+export const SCENARIO_PASSAGE_SCALINGS = ["none", "marker", "all"] as const;
+export type ScenarioPassageScaling = (typeof SCENARIO_PASSAGE_SCALINGS)[number];
+/** When an event on a passage is moved off the side into a nearby free cell with a pointer line (a callout). */
+export const SCENARIO_CALLOUT_MODES = ["always", "when_needed", "never"] as const;
+export type ScenarioCalloutMode = (typeof SCENARIO_CALLOUT_MODES)[number];
+/** The callout line takes the color of the marker (adaptive) or always its own. */
+export const SCENARIO_CALLOUT_COLOR_MODES = ["adaptive", "constant"] as const;
+export type ScenarioCalloutColorMode = (typeof SCENARIO_CALLOUT_COLOR_MODES)[number];
+
+/** "Scenario" > "Events" > "On passages" (GitHub issue #1159): how the events of a passage adapt to a side. See `Specs/scenario-passage-events.md`. */
+export interface ScenarioPassageEventSettings {
+  scaling: ScenarioPassageScaling;
+  calloutMode: ScenarioCalloutMode;
+  /** The farthest ring of neighbor cells (1 = a cell next to the passage's cells) a callout marker may sit in. */
+  maxCalloutLength: number;
+  lineWidth: number;
+  /** The end of the line at the side: `round` or `miter` (pointed). Follows the common corner style until set. */
+  cornerStyle: CornerStyle;
+  colorMode: ScenarioCalloutColorMode;
+  /** The line color of the constant mode, and the fallback of the adaptive one. */
+  lineColor: number;
+}
+
 /** A `patchVectorByWallsScenarioNodeEvents` patch: any marker-group field, any field of the value / repeatability labels, and the whole
  *  `variableOverrides` record (replaced, not merged). */
 export type ScenarioNodeEventsPatch = Partial<ScenarioMarkerStyle> & {
   value?: Partial<ScenarioValueSettings>;
   repeat?: Partial<ScenarioRepeatSettings>;
+  passage?: Partial<ScenarioPassageEventSettings>;
   variableOverrides?: ScenarioNodeEventSettings["variableOverrides"];
 };
 
@@ -949,6 +974,7 @@ export type ScenarioVariableOverride = Partial<Omit<ScenarioMarkerStyle, "gapWid
 export interface ScenarioNodeEventSettings extends ScenarioMarkerStyle {
   value: ScenarioValueSettings;
   repeat: ScenarioRepeatSettings;
+  passage: ScenarioPassageEventSettings;
   variableOverrides: Record<string, ScenarioVariableOverride>;
 }
 

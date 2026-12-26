@@ -27,8 +27,9 @@ import { buildSplitHostKeys, shiftMarkerIndexLabels } from "../../domain/selecto
 import { MarkerIndexRenderer, type MarkerIndexRenderData } from "../renderers/MarkerIndexRenderer";
 import { NavigationRenderer, type NavigationRenderData } from "../renderers/NavigationRenderer";
 import { ScenarioNodeEventRenderer, type ScenarioNodeEventRenderData } from "../renderers/ScenarioNodeEventRenderer";
-import { buildScenarioDrawables, footprintsOfEvents, scenarioFootprintRadius } from "./scenarioNodeEventData";
-import { buildScenarioNodeEventMarkers, scenarioLabelPlan, resolveScenarioNodeEvents } from "../../domain/selectors/mazeSelectors/scenarioNodeEvents";
+import { buildScenarioDrawables, footprintsOfEvents, scenarioCalloutColor, scenarioFootprintRadius } from "./scenarioNodeEventData";
+import { placeFloorScenarioEvents } from "./scenarioPassageData";
+import { resolveScenarioNodeEvents } from "../../domain/selectors/mazeSelectors/scenarioNodeEvents";
 import { NavigationDeferral } from "../renderers/NavigationDeferral";
 import { computeNavigationData, type NavigationInput } from "./navigationData";
 import type { NavigationSettings, NavigationSizeDraft } from "../../store/storeTypes";
@@ -36,7 +37,7 @@ import { wallsOneWayObstacles, alignmentMarkObstacles } from "./navigationObstac
 import { SeamCopyRenderer } from "../renderers/SeamCopyRenderer";
 import { buildSeamCopySources } from "./seamCopySources";
 import { FloorLabelRenderer, floorLabelPosition } from "../renderers/FloorLabelRenderer";
-import { computeVectorByWallsWarningsAcrossFloors, BOUNDARY_WARNING_IDS } from "../selectors/exportWarnings";
+import { computeVectorByWallsWarningsAcrossFloors, EDGE_HIGHLIGHT_WARNING_IDS } from "../selectors/exportWarnings";
 import { computeTopologyWarnings } from "../selectors/topologyWarnings";
 import type { ExportWarning } from "../selectors/exportWarnings";
 import type { NodeDto, EdgeDto } from "../../wasm/types";
@@ -126,7 +127,7 @@ export class ExportWarningHighlight<TSettings> {
     }
     // Flagged nodes and cells are drawn by the shared coordinate warning layer (`ExportWarningBubble`
     // sets `hoveredCoordinateWarning`); only the shared boundary of a one-way passage stays here.
-    const isBoundaryWarning = warning != null && BOUNDARY_WARNING_IDS.has(warning.id);
+    const isBoundaryWarning = warning != null && EDGE_HIGHLIGHT_WARNING_IDS.has(warning.id);
     if (!warning || !isBoundaryWarning || warning.edges.length === 0) {
       this.highlight.clear();
       return;
@@ -151,6 +152,7 @@ export class ExportWarningHighlight<TSettings> {
         (settings as unknown as Record<string, unknown>).wallJoin) === "round" ? "round" : "sharp",
       boundaryEdges: !renderBoundaryAsRegion ? warning.edges : undefined,
       boundaryWidth,
+      boundaryInset: inset,
     });
   }
 
@@ -862,8 +864,22 @@ export class VectorByWallsRenderer {
     // Scenario variable events (GitHub issue #1157): every node event of the maze counts for what is single across it (the sign, the value);
     // the ones on this floor become markers, laid out like the other markers. Global, never per zone.
     const scenarioNodeEventList = resolveScenarioNodeEvents(state.scenario, state.nodes, state.postEditDraftSplitPoints);
-    const scenarioMarkers = buildScenarioNodeEventMarkers(scenarioNodeEventList, nodeById, edges, cfg);
-    const scenarioDrawables = buildScenarioDrawables(scenarioMarkers, scenarioLabelPlan(scenarioNodeEventList), global);
+    // The events on passages (GitHub issue #1159) sit on their sides or in free cells; what is free is judged over the markers already on the floor.
+    // The navigation labels are laid out after the markers, so the passage events judge their sides on a pass over the unlaid-out markers (the labels barely move).
+    const passageEventsOn = global.scenarioNodeEvents.passage.calloutMode !== "never" && scenarioNodeEventList.some((event) => event.fromNode !== undefined);
+    const navigationLabels = passageEventsOn
+      ? computeNavigationData({
+        nodes: state.nodes, edges: state.edges, floorNodeById: nodeById, cfg, settings: global, start: rawEndpoints.start, finish: rawEndpoints.finish,
+        floorStart: start, floorFinish: finish, floorEdges: edges, activeFloorIndex, teleportEdges: cache.teleportEdges, verticalMarkers: cache.verticalConnectionMarkers, verticalStyle,
+        edgeObstacles: global.navigation.mode === "edge" && global.navigation.positioning === "adaptive" ? [...wallsOneWayObstacles(cache.wallEdges, cfg, global), ...alignmentMarkObstacles(state, "vector_by_walls")] : undefined,
+      })?.labels
+      : undefined;
+    const { markers: scenarioMarkers } = placeFloorScenarioEvents({
+      navigationLabels,
+      events: scenarioNodeEventList, nodeById, edges, cfg, fieldCells: cells, endpointNodes: [start, finish],
+      teleportEdges: cache.teleportEdges, verticalMarkers: cache.verticalConnectionMarkers, wallEdges: cache.wallEdges, settings: global,
+    });
+    const scenarioDrawables = buildScenarioDrawables(scenarioMarkers, global);
     const scenarioRadius = new Map(scenarioMarkers.map((marker, i) => [marker, scenarioFootprintRadius(scenarioDrawables[i])]));
     const layoutWith = (verticalMarkers: VerticalConnectionMarker[]) => layoutExportMarkers({
       markers: buildMazeMarkers(
@@ -939,6 +955,7 @@ export class VectorByWallsRenderer {
     const scenarioData: ScenarioNodeEventRenderData = {
       markers: scenarioDrawables.map((drawable, i) => ({ ...drawable, marker: layout.eventMarkers[i] })),
       floorColor, scaler,
+      callout: { width: global.scenarioNodeEvents.passage.lineWidth, cornerStyle: global.scenarioNodeEvents.passage.cornerStyle, colorOf: (drawable) => scenarioCalloutColor(drawable, global.scenarioNodeEvents.passage) },
     };
     this.scenarioNodeEvents.render(scenarioData);
 
