@@ -229,11 +229,11 @@ const elevator: GlyphFn = (g) => {
 
 // ─── Lock-family — copied from `LockRenderer.drawLockIcon` ───────────────────
 
-function drawLock(g: Graphics, type: "in" | "out" | "both"): void {
+function drawLock(g: Graphics, type: "in" | "out" | "both", k = 1): void {
   const cx = C;
   const cy = C;
-  const bw = TILE_SIZE * 0.46;
-  const bh = TILE_SIZE * 0.36;
+  const bw = TILE_SIZE * 0.46 * k;
+  const bh = TILE_SIZE * 0.36 * k;
   const arcR = bw * 0.3;
   const totalH = arcR + bh;
   const bodyTop = cy - totalH / 2 + arcR;
@@ -427,10 +427,80 @@ const post_edit_reset: GlyphFn = (g) => {
   g.moveTo(h1x, h1y).lineTo(h2x, h2y).lineTo(h3x, h3y).stroke({ color, width: w, cap: "round", join: "round" });
 };
 
+// ─── Scenario map tools (GitHub issue #1158) ────────────────────────────────
+
+/** Start and finish markers without the floor-colored gap ring: on a scenario card the ring would show as a halo. */
+const scenario_start: GlyphFn = (g) => drawMarker(g, { ...S.startMarker, gapWidth: 0 });
+const scenario_finish: GlyphFn = (g) => drawMarker(g, { ...S.finishMarker, gapWidth: 0 });
+
+/** An event sign: six rays from the center (three lines through it). */
+function drawAsterisk(g: Graphics, radius: number, color: number): void {
+  for (let i = 0; i < 3; i++) {
+    const a = Math.PI / 2 + (i * Math.PI) / 3;
+    const dx = Math.cos(a) * radius;
+    const dy = Math.sin(a) * radius;
+    g.moveTo(C - dx, C - dy).lineTo(C + dx, C + dy).stroke({ color, width: S.wall.width, cap: "round", join: "round" });
+  }
+}
+
+const EVENT_COLOR = hexToNumber(base.info);
+const EVENT_RADIUS = BOX * 0.12;
+/** The sign sits across a wall: the wall is cut under it so the sign stays readable. */
+const SIGN_KNOCKOUT_RADIUS = BOX * 0.23;
+
+/** A node event: the asterisk in a cell (a square). */
+const scenario_node_event: GlyphFn = (g) => {
+  const side = BOX * 0.58;
+  g.roundRect(C - side / 2, C - side / 2, side, side, S.wall.width).stroke({ color: S.wall.color, width: S.wall.width, join: S.wall.join });
+  drawAsterisk(g, EVENT_RADIUS, EVENT_COLOR);
+};
+
+/** A passage event: the asterisk across a wall. */
+const scenario_passage_event: GlyphFn = (g) => {
+  wallStroke(g, S.wall.color, WALL_LEN / 2);
+  g.circle(C, C, SIGN_KNOCKOUT_RADIUS).fill(GAP);
+  drawAsterisk(g, EVENT_RADIUS, EVENT_COLOR);
+};
+
+/** A passage condition: the lock across a wall. */
+const scenario_passage_condition: GlyphFn = (g) => {
+  wallStroke(g, S.wall.color, WALL_LEN / 2);
+  g.circle(C, C, SIGN_KNOCKOUT_RADIUS).fill(GAP);
+  drawLock(g, "both", 0.62);
+};
+
+/** The link tool: a diagonal line ending in a filled triangular head, as the links are drawn on the map, in the tool stroke style. */
+const scenario_link: GlyphFn = (g) => {
+  const half = BOX * 0.36; // line reaches from -half to +half along the diagonal
+  const headLen = BOX * 0.2;
+  const headHalfWidth = BOX * 0.1;
+  const k = Math.SQRT1_2; // unit diagonal (right, up)
+  const dx = k;
+  const dy = -k;
+  const nx = k; // unit normal to the diagonal
+  const ny = k;
+  const tipX = C + half * dx;
+  const tipY = C + half * dy;
+  const baseX = tipX - headLen * dx;
+  const baseY = tipY - headLen * dy;
+  const style = { color: S.wall.color, width: S.wall.width, cap: S.wall.cap, join: S.wall.join } as const;
+  g.moveTo(C - half * dx, C - half * dy).lineTo(baseX, baseY).stroke(style);
+  g.poly([tipX, tipY, baseX + nx * headHalfWidth, baseY + ny * headHalfWidth, baseX - nx * headHalfWidth, baseY - ny * headHalfWidth]).fill(S.wall.color);
+  g.poly([tipX, tipY, baseX + nx * headHalfWidth, baseY + ny * headHalfWidth, baseX - nx * headHalfWidth, baseY - ny * headHalfWidth]).stroke(style);
+};
+
+export type ScenarioGlyphKey = "scenario_start" | "scenario_finish" | "scenario_node_event" | "scenario_passage_event" | "scenario_passage_condition" | "scenario_link";
+
 /** Tool key -> pictogram draw function. `Partial` because a few union members are drawn from a
  *  synthetic key instead (post-edit `reset` -> `post_edit_reset`); `toolGlyphs.test.ts` asserts
  *  every real tool still resolves to an entry so a newly added tool can't ship a blank button. */
-export const GLYPHS: Partial<Record<PresetConnectionTool | PostEditTool | "post_edit_reset", GlyphFn>> = {
+export const GLYPHS: Partial<Record<PresetConnectionTool | PostEditTool | "post_edit_reset" | ScenarioGlyphKey, GlyphFn>> = {
+  scenario_start,
+  scenario_finish,
+  scenario_node_event,
+  scenario_passage_event,
+  scenario_passage_condition,
+  scenario_link,
   wall,
   passage,
   reset,

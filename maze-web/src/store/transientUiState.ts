@@ -9,6 +9,7 @@ import { initialTopologyState } from "./slices/topologySlice";
 import { zonesTransientUi } from "./slices/zonesSlice";
 import { coordinateWarningTransientUi } from "./slices/coordinateWarningSlice";
 import { compositionTransientUi } from "./slices/compositionSlice";
+import { scenarioTransientUi } from "./slices/scenarioSlice";
 import { sidePanelTransientUi } from "./slices/sidePanelSlice";
 import type { MazeState } from "./storeTypes";
 
@@ -30,5 +31,6 @@ export const TRANSIENT_UI_STATE = {
   ...zonesTransientUi,
   ...coordinateWarningTransientUi,
   ...compositionTransientUi,
+  ...scenarioTransientUi,
   ...sidePanelTransientUi,
 } satisfies Partial<MazeState>;

@@ -6,6 +6,8 @@ import type { PostEditEdgeState } from "../store/postEditTypes";
 import type { PostEditEndpoint } from "../domain/postEditEndpoint";
 import { DEFAULT_VECTOR_BY_WALLS_SETTINGS, DEFAULT_VECTOR_BY_CORRIDORS_SETTINGS, DEFAULT_PNG_EXPORT_SETTINGS } from "../store/slices/imageExportSlice";
 import { defaultCompositionState } from "../store/slices/compositionSlice";
+import { scenarioProjectState } from "../store/slices/scenarioSlice";
+import { defaultScenarioMap } from "../scenario/scenarioModel";
 import { fieldOf } from "./fieldConfigFixtures";
 import type { WireTopology } from "../wasm/types";
 
@@ -112,6 +114,7 @@ export function makeState(overrides: Partial<MazeState> = {}): MazeState {
     pngExportSettings: DEFAULT_PNG_EXPORT_SETTINGS,
     floorLabelModeChosen: true,
     ...defaultCompositionState(),
+    ...scenarioProjectState(defaultScenarioMap()),
     floors: [{ id: "floor_1", title: "Floor 1" }],
     nextFloorNumber: 2,
     activeFloorId: "floor_1",

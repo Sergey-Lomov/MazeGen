@@ -3,6 +3,7 @@ import type { NodeLockKind, InitialGenerationConfig, ElementsConfig, SplitPatter
 import type { Crease } from "../creases";
 import type { Zone } from "../../wasm/mazeService";
 import type { Composition } from "../../composition/compositionModel";
+import type { ScenarioMap } from "../../scenario/scenarioModel";
 import type { ExportZoneOverride, ZoneGroup, ZoneOverride } from "../zonesTypes";
 import type { PresetConnectionEntry, PresetTeleportEntry, PresetVerticalPassageEntry, PresetElevatorEntry } from "../../domain/fieldEditUtils";
 import type { PresetEndpoint } from "../../domain/presetEndpoint";
@@ -216,6 +217,9 @@ export interface ProjectFileCompositions {
   autoCompositions?: boolean;
 }
 
+/** Persisted scenario map (GitHub issue #1158, `Specs/scenario-map.md`): components with their card positions, links and id counters. */
+export type ProjectFileScenarioMap = ScenarioMap;
+
 /** Persisted zones state (`Specs/zones.md`). The counters keep ids of deleted zones and groups from being reused. */
 export interface ProjectFileZones {
   zones: Zone[];
@@ -308,6 +312,8 @@ export interface ProjectFile {
   imageExport: ProjectFileImageExport;
   /** Export compositions (GitHub issue #1099); required since version 7 (elements carry `rotation` since 8), older files are not loaded. */
   compositions: ProjectFileCompositions;
+  /** Scenario map (GitHub issue #1158). Optional: a file saved before it loads with the default map. */
+  scenarioMap?: ProjectFileScenarioMap;
   floors: ProjectFileFloors;
 }
 
