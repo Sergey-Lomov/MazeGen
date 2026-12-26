@@ -217,7 +217,7 @@ export interface ProjectFileCompositions {
   autoCompositions?: boolean;
 }
 
-/** Persisted scenario map (GitHub issue #1158, `Specs/scenario-map.md`): components with their card positions, links and id counters. */
+/** Persisted scenario map (GitHub issue #1158, `Specs/scenario-map.md`): components with their card positions, route constraints and id counters. */
 export type ProjectFileScenarioMap = ScenarioMap;
 
 /** Persisted zones state (`Specs/zones.md`). The counters keep ids of deleted zones and groups from being reused. */

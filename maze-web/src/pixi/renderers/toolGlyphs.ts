@@ -469,8 +469,8 @@ const scenario_passage_condition: GlyphFn = (g) => {
   drawLock(g, "both", 0.62);
 };
 
-/** The link tool: a diagonal line ending in a filled triangular head, as the links are drawn on the map, in the tool stroke style. */
-const scenario_link: GlyphFn = (g) => {
+/** The route constraint tool: a diagonal line ending in a filled triangular head, as the route constraints are drawn on the map, in the tool stroke style. */
+const scenario_route_constraint: GlyphFn = (g) => {
   const half = BOX * 0.36; // line reaches from -half to +half along the diagonal
   const headLen = BOX * 0.2;
   const headHalfWidth = BOX * 0.1;
@@ -489,7 +489,7 @@ const scenario_link: GlyphFn = (g) => {
   g.poly([tipX, tipY, baseX + nx * headHalfWidth, baseY + ny * headHalfWidth, baseX - nx * headHalfWidth, baseY - ny * headHalfWidth]).stroke(style);
 };
 
-export type ScenarioGlyphKey = "scenario_start" | "scenario_finish" | "scenario_node_event" | "scenario_passage_event" | "scenario_passage_condition" | "scenario_link";
+export type ScenarioGlyphKey = "scenario_start" | "scenario_finish" | "scenario_node_event" | "scenario_passage_event" | "scenario_passage_condition" | "scenario_route_constraint";
 
 /** Tool key -> pictogram draw function. `Partial` because a few union members are drawn from a
  *  synthetic key instead (post-edit `reset` -> `post_edit_reset`); `toolGlyphs.test.ts` asserts
@@ -500,7 +500,7 @@ export const GLYPHS: Partial<Record<PresetConnectionTool | PostEditTool | "post_
   scenario_node_event,
   scenario_passage_event,
   scenario_passage_condition,
-  scenario_link,
+  scenario_route_constraint,
   wall,
   passage,
   reset,

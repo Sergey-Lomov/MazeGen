@@ -21,6 +21,8 @@ type Props = {
   onDoubleClick?: () => void;
   children: React.ReactNode;
   disabled?: boolean;
+  /** Why the tool is off: shown in the tooltip instead of the description while `disabled`. */
+  disabledReason?: string;
   /** Destructive tool — a selected state shows a danger-hued border instead of the accent one. */
   danger?: boolean;
   /** Releasing the pointer on this button keeps the canvas selection (it is read by the click). */
@@ -55,13 +57,14 @@ export function ToolTooltip({ title, description, shortcut, descriptionShortcut,
 /** Square icon-only button for tool pickers (GitHub issue #456) — its own button type
  *  ("tool icon", `btn-tool-icon` in global.css), not a toggle. Selection is shown by an accent
  *  border, never a fill swap. Sized to one tessellation cell. */
-export function ToolIconButton({ selected, title, description, shortcut, descriptionShortcut, onClick, onDoubleClick, children, disabled, danger, preservesFieldSelection }: Props) {
+export function ToolIconButton({ selected, title, description, shortcut, descriptionShortcut, onClick, onDoubleClick, children, disabled, disabledReason, danger, preservesFieldSelection }: Props) {
   return (
-    <ToolTooltip title={title} description={description} shortcut={shortcut} descriptionShortcut={descriptionShortcut}>
+    <ToolTooltip title={title} description={disabled && disabledReason ? disabledReason : description} shortcut={shortcut} descriptionShortcut={disabled && disabledReason ? undefined : descriptionShortcut}>
       <button
         type="button"
         className={selected ? (danger ? "btn-tool-icon-selected-danger" : "btn-tool-icon-selected") : "btn-tool-icon"}
-        style={styles.button}
+        // A disabled button gets no pointer events of its own: the tooltip anchor around it must see the hover.
+        style={disabled && disabledReason ? { ...styles.button, pointerEvents: "none" } : styles.button}
         aria-label={title}
         onClick={onClick}
         onDoubleClick={onDoubleClick}

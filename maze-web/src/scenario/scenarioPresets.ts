@@ -1,0 +1,156 @@
+import type {
+  ConditionDto, ConditionNodeDto, PassageConditionDto, PassageEventsDto, PresetConnection, PresetElevatorDto, PresetEndpointDto,
+  PresetVerticalPassageDto, ScenarioConfig, ScenarioEventDto,
+} from "../wasm/types";
+import { presetEndpoint, presetEndpointKey, presetEndpointToDto } from "../domain/presetEndpoint";
+import { NO_VARIABLE, collectConditionVariables } from "./scenarioModel";
+import type {
+  ScenarioCell, ScenarioComponent, ScenarioCondition, ScenarioEventSettings, ScenarioPassageKind, ScenarioVariable,
+} from "./scenarioModel";
+
+/** What a scenario component asks generation to place (GitHub issue #1160). Every event or restriction component makes exactly one. */
+export type ScenarioPreset =
+  | { componentId: string; kind: "node_event"; cell: ScenarioCell; event: ScenarioEventSettings }
+  | { componentId: string; kind: "passage"; from: ScenarioCell; to: ScenarioCell; passageKind: ScenarioPassageKind; event?: ScenarioEventSettings; condition?: ScenarioCondition };
+
+/** A preset that generation skips; `outside_field` also covers a position on the outer wall, which holds no cell, `no_variable` has no variable chosen yet, `unknown_variable` names a removed one. */
+export interface ScenarioPresetWarning {
+  componentId: string;
+  code: "outside_field" | "no_variable" | "unknown_variable";
+}
+
+export interface ScenarioGenerationInput {
+  /** The scenario to send; `undefined` while no preset is valid. */
+  scenario: ScenarioConfig | undefined;
+  /** Links the passage presets force: they are created before generation and always exist. */
+  connections: PresetConnection[];
+  verticalPassages: PresetVerticalPassageDto[];
+  elevators: PresetElevatorDto[];
+  warnings: ScenarioPresetWarning[];
+}
+
+/** The preset of a component, or `null` for a start, a finish and a component that has no settings yet (a file of an older version). */
+export function scenarioPresetOf(c: ScenarioComponent): ScenarioPreset | null {
+  switch (c.kind) {
+    case "node_event":
+      return c.cell && c.event ? { componentId: c.id, kind: "node_event", cell: c.cell, event: c.event } : null;
+    case "passage_event":
+      return c.from && c.to && c.passageKind && c.event ? { componentId: c.id, kind: "passage", from: c.from, to: c.to, passageKind: c.passageKind, event: c.event } : null;
+    case "passage_condition":
+      return c.from && c.to && c.passageKind && c.condition ? { componentId: c.id, kind: "passage", from: c.from, to: c.to, passageKind: c.passageKind, condition: c.condition } : null;
+    default:
+      return null;
+  }
+}
+
+function endpointOf(cell: ScenarioCell): PresetEndpointDto {
+  return presetEndpointToDto(presetEndpoint([cell.x, cell.y], undefined, cell.level === 0 ? undefined : cell.level));
+}
+
+function endpointKeyOf(cell: ScenarioCell): string {
+  return presetEndpointKey(presetEndpoint([cell.x, cell.y], undefined, cell.level === 0 ? undefined : cell.level));
+}
+
+function presetCells(p: ScenarioPreset): ScenarioCell[] {
+  return p.kind === "node_event" ? [p.cell] : [p.from, p.to];
+}
+
+function presetVariables(p: ScenarioPreset): number[] {
+  const ids = new Set<number>();
+  if (p.event) ids.add(p.event.variable);
+  if (p.kind === "passage" && p.condition) collectConditionVariables(p.condition, ids);
+  return [...ids];
+}
+
+function eventDto(e: ScenarioEventSettings): ScenarioEventDto {
+  return { var: e.variable, delta: e.delta, apply: e.apply };
+}
+
+/** The tree as the flat wire form: children before their parent, the root last. */
+export function conditionToDto(condition: ScenarioCondition): ConditionDto {
+  const nodes: ConditionNodeDto[] = [];
+  const emit = (c: ScenarioCondition): number => {
+    let node: ConditionNodeDto;
+    if (c.type === "compare") node = { type: "compare", var: c.variable, op: c.op, value: c.value };
+    else if (c.type === "not") node = { type: "not", child: emit(c.child) };
+    else node = { type: c.type, children: c.children.map(emit) };
+    nodes.push(node);
+    return nodes.length - 1;
+  };
+  const root = emit(condition);
+  return { nodes, root };
+}
+
+/** Wire kind of a passage preset: a plain passage or a teleport, a vertical passage or an elevator. */
+function passagePresets(p: Extract<ScenarioPreset, { kind: "passage" }>, into: Pick<ScenarioGenerationInput, "connections" | "verticalPassages" | "elevators">, seen: Set<string>) {
+  const from = endpointOf(p.from);
+  const to = endpointOf(p.to);
+  const key = `${p.passageKind}|${endpointKeyOf(p.from)}|${endpointKeyOf(p.to)}`;
+  if (seen.has(key)) return;
+  seen.add(key);
+  switch (p.passageKind) {
+    case "basic": into.connections.push({ from, to, state: "passage" }); break;
+    case "teleport": into.connections.push({ from, to, state: "teleport_forward" }); break;
+    case "vertical_passage": into.verticalPassages.push({ from, to, one_way: "forward" }); break;
+    case "elevator": into.elevators.push({ floors: [from, to] }); break;
+  }
+}
+
+/** Turns the components into what `buildGenerateConfig` sends. `cellExists` tells whether a cell is in the field of its floor. A preset with a cell
+ *  outside the field is skipped with a warning and generation goes on. Several presets in one position are fine: the events of one node (or passage)
+ *  go into one entry in map order, the conditions of one passage are all required. */
+export function buildScenarioGenerationInput(components: readonly ScenarioComponent[], cellExists: (cell: ScenarioCell) => boolean, variables: readonly ScenarioVariable[] = []): ScenarioGenerationInput {
+  const out: ScenarioGenerationInput = { scenario: undefined, connections: [], verticalPassages: [], elevators: [], warnings: [] };
+  const nodeEvents = new Map<string, { node: PresetEndpointDto; events: ScenarioEventDto[] }>();
+  const passageEvents = new Map<string, PassageEventsDto>();
+  const passageConditions = new Map<string, { entry: Omit<PassageConditionDto, "condition">; conditions: ScenarioCondition[] }>();
+  const defined = new Set(variables.map((v) => v.id));
+  const seenPassages = new Set<string>();
+  for (const component of components) {
+    const p = scenarioPresetOf(component);
+    if (!p) continue;
+    if (!presetCells(p).every(cellExists)) {
+      out.warnings.push({ componentId: component.id, code: "outside_field" });
+      continue;
+    }
+    const named = presetVariables(p);
+    if (named.includes(NO_VARIABLE)) {
+      out.warnings.push({ componentId: component.id, code: "no_variable" });
+      continue;
+    }
+    if (!named.every((id) => defined.has(id))) {
+      out.warnings.push({ componentId: component.id, code: "unknown_variable" });
+      continue;
+    }
+    if (p.kind === "node_event") {
+      const key = endpointKeyOf(p.cell);
+      const entry = nodeEvents.get(key) ?? { node: endpointOf(p.cell), events: [] };
+      entry.events.push(eventDto(p.event));
+      nodeEvents.set(key, entry);
+      continue;
+    }
+    passagePresets(p, out, seenPassages);
+    const key = `${p.passageKind}|${endpointKeyOf(p.from)}|${endpointKeyOf(p.to)}`;
+    if (p.event) {
+      const entry = passageEvents.get(key) ?? { from: endpointOf(p.from), to: endpointOf(p.to), kind: p.passageKind, events: [] };
+      entry.events.push(eventDto(p.event));
+      passageEvents.set(key, entry);
+    }
+    if (p.condition) {
+      const entry = passageConditions.get(key) ?? { entry: { from: endpointOf(p.from), to: endpointOf(p.to), kind: p.passageKind }, conditions: [] };
+      entry.conditions.push(p.condition);
+      passageConditions.set(key, entry);
+    }
+  }
+  if (variables.length + nodeEvents.size + passageEvents.size + passageConditions.size === 0) return out;
+  out.scenario = {
+    variables: variables.map((v) => ({ id: v.id, initial: v.initial })),
+    node_events: [...nodeEvents.values()],
+    passage_events: [...passageEvents.values()],
+    passage_conditions: [...passageConditions.values()].map(({ entry, conditions }) => ({
+      ...entry,
+      condition: conditionToDto(conditions.length === 1 ? conditions[0] : { type: "all", children: conditions }),
+    })),
+  };
+  return out;
+}

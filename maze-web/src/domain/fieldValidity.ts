@@ -29,6 +29,12 @@ function fieldSetCache(resolveFieldAt: ResolveFieldAt): (level: number | undefin
   };
 }
 
+/** `cellExistsAt` for many lookups: each floor's cell set is built once, on first use. */
+export function cellExistsChecker(resolveFieldAt: ResolveFieldAt): (point: [number, number], level: number | undefined) => boolean {
+  const getFieldSet = fieldSetCache(resolveFieldAt);
+  return (point, level) => pointInField(getFieldSet, point, level);
+}
+
 function pointInField(getFieldSet: (level: number | undefined) => Set<number> | undefined, point: [number, number], level: number | undefined): boolean {
   const set = getFieldSet(level);
   return set !== undefined && set.has(encodePoint(point[0], point[1]));

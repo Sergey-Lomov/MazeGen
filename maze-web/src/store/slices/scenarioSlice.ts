@@ -1,22 +1,30 @@
+import { buildResetDownstreamState } from "../storeHelpers";
 import type { StateCreator } from "zustand";
 import type { MazeStore } from "../storeTypes";
+import { topEntryOfKind } from "../sidePanelSelectors";
 import type { ScenarioState, ScenarioActions } from "../scenarioTypes";
 import * as m from "~/paraglide/messages";
+import { notifyDuplicateRouteConstraint } from "../../notifications/scenarioNotifications";
 import { scenarioVariableKey, withVariablePictogram, withoutVariableOverrides } from "../scenarioNodeEventStyle";
 import type { ScenarioPictogram } from "../../domain/scenarioPictograms";
 import { SCENARIO_KIND_UI } from "../../scenario/scenarioKindUi";
 import {
-  defaultScenarioMap, indexedComponentName, indexedVariableName, variableNameProblem, withComponentAdded, withComponentPatched, withComponentRemoved,
-  withLinkAdded, withLinkRemoved, withVariableAdded, withVariablePatched, withVariableRemoved, type ScenarioMap,
+  canAddComponent, canRemoveComponent, defaultScenarioMap, indexedComponentName, indexedVariableName, variableNameProblem, withComponentAdded, withComponentPatched,
+  withComponentRemoved, hasRouteConstraintBetween, withRouteConstraintAdded, withRouteConstraintRemoved, withVariableAdded, withVariablePatched, withVariableRemoved, type ScenarioMap,
 } from "../../scenario/scenarioModel";
 
 /** Resting value of the scenario map's selection and tool; loading a project resets them. */
 export const scenarioTransientUi = {
   scenarioSelection: null,
-  scenarioLinkSource: null,
+  scenarioRouteConstraintSource: null,
   scenarioTool: null,
-  scenarioSnap: false,
-  scenarioVariableDraft: null,
+  scenarioSnap: true,
+  scenarioRemovalRequest: null,
+  scenarioRouteConstraintRemovalRequest: null,
+  scenarioEditConfirmation: null,
+  scenarioRefitTick: 0,
+  scenarioZoomResetTick: 0,
+  scenarioView: { zoom: 1, panX: 0, panY: 0 },
   scenarioSelectedVariable: null,
 } satisfies Partial<ScenarioState>;
 
@@ -24,9 +32,9 @@ export const scenarioTransientUi = {
 export function scenarioProjectState(map: ScenarioMap = defaultScenarioMap((kind) => SCENARIO_KIND_UI[kind].label())) {
   return {
     scenarioComponents: map.components,
-    scenarioLinks: map.links,
+    scenarioRouteConstraints: map.routeConstraints,
     nextScenarioComponentNumber: map.nextComponentNumber,
-    nextScenarioLinkNumber: map.nextLinkNumber,
+    nextScenarioRouteConstraintNumber: map.nextRouteConstraintNumber,
     scenarioVariables: map.variables,
     nextScenarioVariableId: map.nextVariableId,
   } satisfies Partial<ScenarioState>;
@@ -35,11 +43,23 @@ export function scenarioProjectState(map: ScenarioMap = defaultScenarioMap((kind
 export function scenarioMapOf(s: ScenarioState): ScenarioMap {
   return {
     components: s.scenarioComponents,
-    links: s.scenarioLinks,
+    routeConstraints: s.scenarioRouteConstraints,
     variables: s.scenarioVariables,
     nextComponentNumber: s.nextScenarioComponentNumber,
-    nextLinkNumber: s.nextScenarioLinkNumber,
+    nextRouteConstraintNumber: s.nextScenarioRouteConstraintNumber,
     nextVariableId: s.nextScenarioVariableId,
+  };
+}
+
+/** The transient references (selection, route constraint source) left pointing at a component or a route constraint `map` no longer has are dropped. */
+function withoutDanglingReferences(s: ScenarioState, map: ScenarioMap): Pick<ScenarioState, "scenarioSelection" | "scenarioRouteConstraintSource"> {
+  const components = new Set(map.components.map((c) => c.id));
+  const constraints = new Set(map.routeConstraints.map((c) => c.id));
+  const sel = s.scenarioSelection;
+  const gone = sel !== null && !(sel.kind === "component" ? components : constraints).has(sel.id);
+  return {
+    scenarioSelection: gone ? null : sel,
+    scenarioRouteConstraintSource: s.scenarioRouteConstraintSource !== null && !components.has(s.scenarioRouteConstraintSource) ? null : s.scenarioRouteConstraintSource,
   };
 }
 
@@ -49,50 +69,61 @@ function syncVariableIconOverride(get: () => MazeStore, id: number, icon: Scenar
   get().patchVectorByWallsScenarioNodeEvents({ variableOverrides: withVariablePictogram(get().vectorByWallsSettings.scenarioNodeEvents.variableOverrides, id, icon) });
 }
 
+/** The component whose settings panel is open: the one the map shows as focused. */
+export function openScenarioComponentId(s: MazeStore): string | null {
+  return topEntryOfKind(s, "scenario-component", "scenario_map")?.params.componentId ?? null;
+}
+
 export const createScenarioSlice: StateCreator<MazeStore, [], [], ScenarioState & ScenarioActions> = (set, get) => ({
   ...scenarioProjectState(),
   ...scenarioTransientUi,
 
-  addScenarioComponent: (kind, x, y) => set((s) => {
-    const before = scenarioMapOf(s);
+  addScenarioComponent: (kind, x, y) => {
+    const before = scenarioMapOf(get());
+    if (!canAddComponent(before, kind)) return;
     const { map, id } = withComponentAdded(before, kind, indexedComponentName(before, SCENARIO_KIND_UI[kind].label()), x, y);
-    return { ...scenarioProjectState(map), scenarioSelection: { kind: "component", id } };
-  }),
+    set(scenarioProjectState(map));
+    // A new component is selected at once: its settings panel opens.
+    get().openScenarioComponentPanel(id);
+  },
   removeScenarioComponent: (id) => set((s) => {
     const before = scenarioMapOf(s);
     const map = withComponentRemoved(before, id);
     if (map === before) return {};
-    return {
-      ...scenarioProjectState(map),
-      scenarioSelection: s.scenarioSelection?.kind === "component" && s.scenarioSelection.id === id ? null : s.scenarioSelection,
-      scenarioLinkSource: s.scenarioLinkSource === id ? null : s.scenarioLinkSource,
-    };
+    return { ...scenarioProjectState(map), ...withoutDanglingReferences(s, map) };
   }),
   renameScenarioComponent: (id, name) => {
     const trimmed = name.trim();
     if (trimmed === "") return;
     set((s) => scenarioProjectState(withComponentPatched(scenarioMapOf(s), id, { name: trimmed })));
   },
+  patchScenarioComponentSettings: (id, patch) => set((s) => scenarioProjectState(withComponentPatched(scenarioMapOf(s), id, patch))),
+  openScenarioComponentPanel: (id) => {
+    get().selectScenario({ kind: "component", id });
+    get().pushOrRetargetPanel("scenario-component", { componentId: id });
+  },
   moveScenarioComponent: (id, x, y) => set((s) => scenarioProjectState(withComponentPatched(scenarioMapOf(s), id, { x, y }))),
-  addScenarioLink: (from, to) => set((s) => scenarioProjectState(withLinkAdded(scenarioMapOf(s), from, to))),
-  removeScenarioLink: (id) => set((s) => ({
-    ...scenarioProjectState(withLinkRemoved(scenarioMapOf(s), id)),
-    scenarioSelection: s.scenarioSelection?.kind === "link" && s.scenarioSelection.id === id ? null : s.scenarioSelection,
-  })),
+  addScenarioRouteConstraint: (from, to) => set((s) => scenarioProjectState(withRouteConstraintAdded(scenarioMapOf(s), from, to))),
+  removeScenarioRouteConstraint: (id) => set((s) => {
+    const map = withRouteConstraintRemoved(scenarioMapOf(s), id);
+    return { ...scenarioProjectState(map), ...withoutDanglingReferences(s, map) };
+  }),
   selectScenario: (selection) => set({ scenarioSelection: selection }),
-  setScenarioTool: (tool) => set({ scenarioTool: tool, scenarioLinkSource: null }),
+  setScenarioTool: (tool) => set({ scenarioTool: tool, scenarioRouteConstraintSource: null }),
   setScenarioSnap: (on) => set({ scenarioSnap: on }),
-  pickScenarioLinkComponent: (id) => {
-    const { scenarioLinkSource: source } = get();
+  pickScenarioRouteConstraintComponent: (id) => {
+    const { scenarioRouteConstraintSource: source } = get();
     if (source === null) {
-      set({ scenarioLinkSource: id, scenarioSelection: { kind: "component", id } });
+      set({ scenarioRouteConstraintSource: id });
       return;
     }
     if (source === id) {
-      set({ scenarioLinkSource: null });
+      set({ scenarioRouteConstraintSource: null });
       return;
     }
-    set((s) => ({ ...scenarioProjectState(withLinkAdded(scenarioMapOf(s), source, id)), scenarioLinkSource: null }));
+    set({ scenarioRouteConstraintSource: null });
+    if (hasRouteConstraintBetween(scenarioMapOf(get()), source, id)) notifyDuplicateRouteConstraint();
+    else get().addScenarioRouteConstraint(source, id);
   },
   addScenarioVariable: () => {
     const before = scenarioMapOf(get());
@@ -106,13 +137,10 @@ export const createScenarioSlice: StateCreator<MazeStore, [], [], ScenarioState 
     if (scenarioVariableKey(id) in overrides) get().patchVectorByWallsScenarioNodeEvents({ variableOverrides: withoutVariableOverrides(overrides, id) });
     set((s) => {
       const map = withVariableRemoved(scenarioMapOf(s), id);
-      const alive = new Set(map.components.map((c) => c.id));
       return {
         ...scenarioProjectState(map),
+        ...withoutDanglingReferences(s, map),
         scenarioSelectedVariable: s.scenarioSelectedVariable === id ? null : s.scenarioSelectedVariable,
-        scenarioVariableDraft: s.scenarioVariableDraft?.id === id ? null : s.scenarioVariableDraft,
-        scenarioSelection: s.scenarioSelection?.kind === "component" && !alive.has(s.scenarioSelection.id) ? null : s.scenarioSelection,
-        scenarioLinkSource: s.scenarioLinkSource !== null && !alive.has(s.scenarioLinkSource) ? null : s.scenarioLinkSource,
       };
     });
   },
@@ -120,25 +148,53 @@ export const createScenarioSlice: StateCreator<MazeStore, [], [], ScenarioState 
   editScenarioVariable: (id) => {
     const variable = get().scenarioVariables.find((v) => v.id === id);
     if (!variable) return;
-    set({ scenarioVariableDraft: { ...variable } });
-    get().pushPanel("scenario-variable-edit", {});
+    get().pushPanel("scenario-variable-edit", { variableId: id });
   },
-  patchScenarioVariableDraft: (patch) => set((s) => (s.scenarioVariableDraft ? { scenarioVariableDraft: { ...s.scenarioVariableDraft, ...patch } } : {})),
-  commitScenarioVariableDraft: () => {
-    const draft = get().scenarioVariableDraft;
-    if (!draft) return false;
+  patchScenarioVariable: (id, patch) => {
     const map = scenarioMapOf(get());
-    if (variableNameProblem(map.variables, draft.name, draft.id) !== null) return false;
-    const iconChanged = map.variables.find((v) => v.id === draft.id)?.icon !== draft.icon;
-    set({ ...scenarioProjectState(withVariablePatched(map, draft.id, { name: draft.name.trim(), initial: draft.initial, icon: draft.icon })), scenarioVariableDraft: null });
-    if (iconChanged) syncVariableIconOverride(get, draft.id, draft.icon);
-    return true;
+    const current = map.variables.find((v) => v.id === id);
+    if (!current) return;
+    if (patch.name !== undefined && variableNameProblem(map.variables, patch.name, id) !== null) return;
+    set(scenarioProjectState(withVariablePatched(map, id, patch.name === undefined ? patch : { ...patch, name: patch.name.trim() })));
+    if (patch.icon !== undefined && patch.icon !== current.icon) syncVariableIconOverride(get, id, patch.icon);
   },
-  cancelScenarioVariableDraft: () => set({ scenarioVariableDraft: null }),
+  requestRemoveScenarioComponent: (id) => {
+    if (canRemoveComponent(scenarioMapOf(get()), id)) set({ scenarioRemovalRequest: id });
+  },
+  confirmRemoveScenarioComponent: () => {
+    const id = get().scenarioRemovalRequest;
+    set({ scenarioRemovalRequest: null });
+    if (id !== null) get().removeScenarioComponent(id);
+  },
+  cancelRemoveScenarioComponent: () => set({ scenarioRemovalRequest: null }),
+  setScenarioWaypointMarker: (kind, endpoint) => {
+    if (kind === "start") get().setPresetStartEndpoint(endpoint);
+    else get().setPresetFinishEndpoint(endpoint);
+  },
+  confirmScenarioEdit: () => {
+    const pending = get().scenarioEditConfirmation;
+    if (!pending) return;
+    set({ ...buildResetDownstreamState(), scenarioEditConfirmation: null });
+    pending.run();
+  },
+  cancelScenarioEdit: () => set({ scenarioEditConfirmation: null }),
+  requestScenarioZoomReset: () => set((s) => ({ scenarioZoomResetTick: s.scenarioZoomResetTick + 1 })),
+  setScenarioView: (view) => set((s) => ({ scenarioView: typeof view === "function" ? view(s.scenarioView) : view })),
+  requestScenarioRefit: () => set((s) => ({ scenarioRefitTick: s.scenarioRefitTick + 1 })),
+  requestRemoveScenarioRouteConstraint: (id) => set({ scenarioRouteConstraintRemovalRequest: id }),
+  confirmRemoveScenarioRouteConstraint: () => {
+    const id = get().scenarioRouteConstraintRemovalRequest;
+    set({ scenarioRouteConstraintRemovalRequest: null });
+    if (id !== null) get().removeScenarioRouteConstraint(id);
+  },
+  cancelRemoveScenarioRouteConstraint: () => set({ scenarioRouteConstraintRemovalRequest: null }),
   removeScenarioSelection: () => {
     const sel = get().scenarioSelection;
-    if (!sel) return;
-    if (sel.kind === "component") get().removeScenarioComponent(sel.id);
-    else get().removeScenarioLink(sel.id);
+    if (sel?.kind === "route_constraint") {
+      get().requestRemoveScenarioRouteConstraint(sel.id);
+      return;
+    }
+    const open = openScenarioComponentId(get());
+    if (open !== null) get().requestRemoveScenarioComponent(open);
   },
 });

@@ -7,8 +7,8 @@ import { topologyKey } from "../topologyWire";
 import { presetTeleportEntryToState, presetVerticalPassageDirectionToDto } from "../../domain/fieldEditUtils";
 import { computeInvalidKeys, computeInvalidTeleportIds, computeInvalidMarkers, computeInvalidLockedNodeKeys, computeInvalidEndpoint, computeInvalidSplitPoints, computeInvalidVerticalPassageIds, computeInvalidElevatorIds, filterZonesToField } from "../../domain/fieldValidity";
 import { buildZoneOverrideWire } from "../../domain/zoneOverrides";
-import { presetEndpointFromKey, presetEndpointKey, presetEndpointToDto } from "../../domain/presetEndpoint";
-import { buildDefinedScenario, buildTestScenario, withTestPassageEvents } from "../testScenario";
+import { presetEndpointFromKey, presetEndpointToDto } from "../../domain/presetEndpoint";
+import { scenarioGenerationInputOf } from "../scenarioGenerationInput";
 import { configAllCells, resolveFieldConfig } from "../../domain/tessellationCells";
 import { postEditTeleportsToDto } from "../../domain/postEditUtils";
 import { derivedStateToLegacyFields as legacyFieldsFor, nextPostEditIdCounters, nextSplitSlotIdCounters } from "./postEditSliceHelpers";
@@ -250,12 +250,7 @@ export function buildGenerateConfig(state: MazeStore): GenerateConfig | null {
     ? buildZoneOverrideWire(state.zoneOverrides, fieldZones, state.zoneGroups)
     : [];
   const level_fields = state.floors.map((floor) => configAllCells(floorTessellationOf(state, floor.id), state.smoothPrimitives));
-  const scenarioExcluded = new Set([
-    ...[state.presetStart, state.presetFinish, state.presetGenSource].flatMap((endpoint) => (endpoint ? [presetEndpointKey({ point: endpoint.point, level: endpoint.level || undefined })] : [])),
-    ...Object.keys(state.presetSplitPoints),
-  ]);
-  // The variables the user defined (GitHub issue #1162); the test set stays until the first one is added.
-  const scenario = buildDefinedScenario(state.scenarioVariables) ?? buildTestScenario(level_fields, scenarioExcluded);
+  const scenarioInput = scenarioGenerationInputOf(state);
   return {
     tessellation: fieldConfigToWasm(activeTessellation),
     level_fields,
@@ -265,9 +260,10 @@ export function buildGenerateConfig(state: MazeStore): GenerateConfig | null {
     ...(state.repairTimeBudgetSecs != null ? { repair_time_budget_secs: state.repairTimeBudgetSecs } : {}),
     initial: state.initialConfig,
     elements: state.elementsConfig,
-    preset_connections: buildValidPresetConnections(state),
-    preset_vertical_passages: buildValidPresetVerticalPassages(state),
-    preset_elevators: buildValidPresetElevators(state),
+    // Scenario passages force their links: they go with the user's presets (GitHub issue #1160).
+    preset_connections: [...buildValidPresetConnections(state), ...scenarioInput.connections],
+    preset_vertical_passages: [...buildValidPresetVerticalPassages(state), ...scenarioInput.verticalPassages],
+    preset_elevators: [...buildValidPresetElevators(state), ...scenarioInput.elevators],
     locked_nodes,
     split_points,
     split_generation: {
@@ -280,7 +276,7 @@ export function buildGenerateConfig(state: MazeStore): GenerateConfig | null {
     ...(state.presetFinish && !invalidMarkers.finish ? { preset_finish: presetEndpointToDto(state.presetFinish) } : {}),
     generation_source_mode: state.generationSourceMode,
     ...(zone_overrides.length > 0 ? { zone_overrides } : {}),
-    ...(scenario ? { scenario } : {}),
+    ...(scenarioInput.scenario ? { scenario: scenarioInput.scenario } : {}),
   };
 }
 
@@ -389,7 +385,7 @@ function applyGenerationResult(
       edges: snapshot.edges,
       start: snapshot.start,
       finish: snapshot.finish,
-      scenario: withTestPassageEvents(scenario, snapshot.nodes, snapshot.edges) ?? null,
+      scenario: scenario ?? null,
       navNodes: snapshot.nav_nodes,
       navEdges: snapshot.nav_edges,
       statistics: snapshot.statistics,

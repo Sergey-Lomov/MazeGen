@@ -2,6 +2,23 @@ import { useEffect, useRef, useState } from "react";
 import { TILE_SIZE } from "../../domain/constants";
 import { getToolGlyphs, TOOL_GLYPH_BOX, type ToolGlyphKey } from "../../pixi/renderers/toolGlyphs";
 
+/** Scales `source` to `target` px in halving steps: one big downscale step skips source pixels and looks jagged, halving averages them. */
+function downscale(source: HTMLCanvasElement, target: number): CanvasImageSource {
+  let current: HTMLCanvasElement = source;
+  while (current.width / 2 > target) {
+    const half = document.createElement("canvas");
+    half.width = Math.ceil(current.width / 2);
+    half.height = Math.ceil(current.height / 2);
+    const hctx = half.getContext("2d");
+    if (!hctx) break;
+    hctx.imageSmoothingEnabled = true;
+    hctx.imageSmoothingQuality = "high";
+    hctx.drawImage(current, 0, 0, half.width, half.height);
+    current = half;
+  }
+  return current;
+}
+
 /** Blits the offscreen-rendered pictogram for `tool` (see `toolGlyphs.ts`) into a square 2D
  *  canvas. The bitmap is Pixi-rendered once module-wide from the real render style, so this
  *  component only ever copies it. Default size is one tessellation cell. */
@@ -30,7 +47,7 @@ export function ToolGlyph({ tool, size = TILE_SIZE }: { tool: ToolGlyphKey; size
     ctx.clearRect(0, 0, cv.width, cv.height);
     ctx.imageSmoothingEnabled = true;
     ctx.imageSmoothingQuality = "high";
-    ctx.drawImage(bitmap, 0, 0, cv.width, cv.height);
+    ctx.drawImage(downscale(bitmap, cv.width), 0, 0, cv.width, cv.height);
   }, [bitmap, size]);
 
   return (

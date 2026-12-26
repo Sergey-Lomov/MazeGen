@@ -43,6 +43,7 @@ import { isAutoGroupId } from "../domain/autoZones";
 import { selectZoneProblems, zoneWarningCount } from "../store/zoneProblemsSelector";
 import { ui, spacing, inset } from "../styles/theme";
 import type { FieldConfig } from "../fieldConfig";
+import { useScenarioWarnings } from "./features/useScenarioWarnings";
 import * as m from "~/paraglide/messages";
 
 /** Pause between raising the project-load dialog and the first heavy synchronous step of `loadProject`, so the dialog gets a frame. */
@@ -298,6 +299,7 @@ export function FeaturesPanel({ onRefit, onExportPng, onFocusTeleportConnector }
   const exportTextureLimitExceeded = useExportBlockedByTextureLimit();
   const showFullyPresetLockedIssues = useMazeStore((s) => s.showFullyPresetLockedIssues);
   const scenarioComponentCount = useMazeStore((s) => s.scenarioComponents.length);
+  const scenarioWarningCount = useScenarioWarnings().length;
   const loadProject = useMazeStore((s) => s.loadProject);
 
   const fileInputRef = useRef<HTMLInputElement>(null);
@@ -471,7 +473,8 @@ export function FeaturesPanel({ onRefit, onExportPng, onFocusTeleportConnector }
       </FeatureCard>
       <FeatureCard
         title={m["scenario_map.title"]()}
-        status="set"
+        status={scenarioWarningCount > 0 ? "warning" : "set"}
+        comment={scenarioWarningCount > 0 ? m["status.warnings_count"]({ count: scenarioWarningCount }) : undefined}
         subtitle={m["scenario_map.subtitle_count"]({ count: scenarioComponentCount })}
         expanded={openCard === "scenario_map"}
         onOpen={() => handleToggle("scenario_map")}
