@@ -1,4 +1,4 @@
-import type { ProjectFileScenario } from "./types";
+import type { ProjectFileScenarioMap } from "./types";
 import { SCENARIO_COMPONENT_KINDS, componentCountOfKind, type ScenarioComponent, type ScenarioComponentKind, type ScenarioLink } from "../../scenario/scenarioModel";
 import { assertArray, assertNumber, assertObject, assertString, assertUniqueIds } from "../../validation/validatePrimitives";
 
@@ -32,7 +32,7 @@ function validateComponent(raw: unknown, path: string): ScenarioComponent {
 
 /** The scenario map of a project file (GitHub issue #1158). Rejects a map without a start or without a finish, a duplicate id
  *  and a link to an unknown component; a repeated or self link is dropped. */
-export function validateScenario(raw: unknown, path: string): ProjectFileScenario {
+export function validateScenarioMap(raw: unknown, path: string): ProjectFileScenarioMap {
   const obj = assertObject(raw, path);
   const components = assertArray(obj.components, `${path}.components`).map((c, i) => validateComponent(c, `${path}.components[${i}]`));
   assertUniqueIds(components, (c) => c.id, "scenario component id", `${path}.components`);

@@ -4,7 +4,6 @@ import { PROJECT_LOAD_SOURCE, PROJECT_LOAD_CODES } from "./projectLoadNotificati
 import { decodePoint, encodePoint } from "../domain/tessellationProjection";
 import type { MazeStore, MazeState } from "./storeTypes";
 import { guardPresetEdits } from "./presetEditGuard";
-import { raisePanelsOnOpen } from "./sidePanelRaise";
 import { createTessellationSlice } from "./slices/tessellationSlice";
 import { createFloorFieldSlice } from "./slices/floorFieldSlice";
 import { createPresetConnectionsSlice } from "./slices/presetConnectionsSlice";
@@ -18,6 +17,7 @@ import { createTopologySlice } from "./slices/topologySlice";
 import { createZonesSlice } from "./slices/zonesSlice";
 import { createCoordinateWarningSlice } from "./slices/coordinateWarningSlice";
 import { createScenarioSlice, scenarioProjectState } from "./slices/scenarioSlice";
+import { createSidePanelSlice } from "./slices/sidePanelSlice";
 import { createCompositionSlice, defaultCompositionState } from "./slices/compositionSlice";
 import { matchesAutoCompositions } from "../composition/floorCompositions";
 import { TRANSIENT_UI_STATE } from "./transientUiState";
@@ -27,6 +27,7 @@ import { installAutoZoneSync } from "./autoZoneSync";
 import { installFieldClipboardSync } from "./fieldClipboardSync";
 import { installTeleportConnectorPathSync, retainLiveTeleportConnectorPaths } from "./teleportConnectorPathSync";
 import { installExportEditStateSync } from "./exportEditStateSync";
+import { installPanelStaleSync } from "./panelStaleSync";
 import { rulesFromFile } from "./slices/generationSliceHelpers";
 import { buildPreviewState, buildResetMazeState, composeFieldConfig, deriveEditState, selectedShapeFor, recomputeAutoLock, hasGeneration } from "./storeHelpers";
 import type { FloorFieldConfig } from "./storeTypes";
@@ -55,7 +56,7 @@ export { decodePoint };
 
 export const useMazeStore = create<MazeStore>()((...a) => {
   const floorsSlice = createFloorsSlice(...a);
-  return raisePanelsOnOpen(guardPresetEdits({
+  return guardPresetEdits({
   ...createTessellationSlice(...a),
   ...createFloorFieldSlice(...a),
   ...createPresetConnectionsSlice(...a),
@@ -69,6 +70,7 @@ export const useMazeStore = create<MazeStore>()((...a) => {
   ...createCoordinateWarningSlice(...a),
   ...createCompositionSlice(...a),
   ...createScenarioSlice(...a),
+  ...createSidePanelSlice(...a),
   // The first floor exists only now (its id is random), so the new project's composition is seeded here.
   ...defaultCompositionState(floorsSlice.floors),
 
@@ -193,7 +195,6 @@ export const useMazeStore = create<MazeStore>()((...a) => {
       splitPatterns: file.generation.splitGeneration.patterns,
       qcExperiment: file.generation.qcExperiment,
       lastUsedQcExperiment: file.generation.qcExperiment,
-      vertexSettingsPanelOpen: file.generation.vertexSettingsPanelOpen,
       seedHistory: file.generation.seedHistory,
       seedHistoryIndex: file.generation.seedHistoryIndex,
       seedAttachedToHistory: file.generation.seedHistory.length > 0
@@ -291,7 +292,6 @@ export const useMazeStore = create<MazeStore>()((...a) => {
       // image export (GitHub issue #295) — buildResetMazeState() above resets these to their
       // defaults; restore the saved values on top.
       activeRenderMode: file.imageExport.activeRenderMode,
-      openRenderModeSettings: file.imageExport.openRenderModeSettings,
       vectorByWallsSettings: file.imageExport.vectorByWallsSettings,
       vectorByWallsSectionsExpanded: file.imageExport.vectorByWallsSectionsExpanded,
       showColorWarnings: file.imageExport.showColorWarnings,
@@ -310,7 +310,7 @@ export const useMazeStore = create<MazeStore>()((...a) => {
       nextElementNumber: file.compositions.nextElementNumber,
       autoCompositions: file.compositions.autoCompositions ?? matchesAutoCompositions(file.compositions, file.floors.floors),
       // scenario map (GitHub issue #1158); a file without one gets the default map
-      ...scenarioProjectState(file.scenario),
+      ...scenarioProjectState(file.scenarioMap),
       // floors
       floors: file.floors.floors,
       nextFloorNumber: file.floors.nextFloorNumber,
@@ -438,13 +438,14 @@ export const useMazeStore = create<MazeStore>()((...a) => {
       if (projectLoadRequestId === latestProjectLoadRequestId) set({ projectLoadInProgress: false });
     }
   },
-}, a[0], a[1]));
+}, a[0], a[1]);
 });
 
 installTopologySync(useMazeStore);
 installAutoZoneSync(useMazeStore);
 installFieldClipboardSync(useMazeStore);
 installExportEditStateSync(useMazeStore);
+installPanelStaleSync(useMazeStore);
 installTeleportConnectorPathSync(useMazeStore);
 
 installAutoCompositionsSync(useMazeStore);

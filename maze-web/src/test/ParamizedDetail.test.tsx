@@ -43,7 +43,9 @@ describe("ParamizedDetail", () => {
   it("debounces onCommit after a field change", () => {
     const onCommit = vi.fn();
     render(<Harness id="e1" onCommit={onCommit} />);
-    fireEvent.change(screen.getByRole("spinbutton"), { target: { value: "5" } });
+    const input = screen.getByRole("spinbutton");
+    fireEvent.change(input, { target: { value: "5" } });
+    fireEvent.blur(input);
     expect(onCommit).not.toHaveBeenCalled();
     vi.advanceTimersByTime(300);
     expect(onCommit).toHaveBeenCalledWith("p1", "5");
@@ -68,7 +70,9 @@ describe("ParamizedDetail", () => {
       );
     }
     render(<Wrapper />);
-    fireEvent.change(screen.getByRole("spinbutton"), { target: { value: "8" } });
+    const input = screen.getByRole("spinbutton");
+    fireEvent.change(input, { target: { value: "8" } });
+    fireEvent.blur(input);
     fireEvent.click(screen.getByText("flush"));
     expect(onCommit).toHaveBeenCalledWith("p1", "8");
   });

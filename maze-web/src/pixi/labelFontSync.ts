@@ -69,7 +69,7 @@ function drawnFontPaths(mode: LinkMode): string[] {
  *  is neither marked in the font picker nor loaded, converted or reported as unavailable. */
 export function collectDrawnLabelFonts(state: MazeStore): Map<string, LabelFont> {
   const fonts = new Map<string, LabelFont>();
-  const maze = { nodes: state.nodes ?? [], edges: state.edges ?? [], floors: state.floors ?? [] };
+  const maze = { nodes: state.nodes ?? [], edges: state.edges ?? [], floors: state.floors ?? [], scenarioVariableCount: state.scenario?.variables?.length ?? 0 };
   const modes: [LinkMode, ExportSettings | undefined][] = [["walls", state.vectorByWallsSettings], ["corridors", state.vectorByCorridorsSettings]];
   for (const [mode, settings] of modes) {
     if (!settings) continue;

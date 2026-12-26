@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Container } from "pixi.js";
 import { useMazeStore } from "../store/mazeStore";
 import { HOVER_DELAY_MS, SeamHoverTracker, seamArrowsShown, exportSeamLayerShown } from "../pixi/SeamHoverTracker";
+import { exportTopologyPanelStacks } from "./panelKit";
 
 // Which arrow or pair the pointer is over comes from the arrow hit-tests, mocked here as "the pointer's x is the
 // arrow index, its y the pair index"; what is under test is when the focus reaches the store.
@@ -24,9 +25,9 @@ function setup() {
 
 describe("seamArrowsShown", () => {
   it("shows the arrows of the export card only while its topology panel is open (GitHub issue #859)", () => {
-    useMazeStore.setState({ openCard: "image_export", exportTopologyOpen: false });
+    useMazeStore.setState({ openCard: "image_export", panelStacks: exportTopologyPanelStacks(false) });
     expect(seamArrowsShown(useMazeStore.getState())).toBe(false);
-    useMazeStore.setState({ exportTopologyOpen: true });
+    useMazeStore.setState({ panelStacks: exportTopologyPanelStacks(true) });
     expect(seamArrowsShown(useMazeStore.getState())).toBe(true);
     useMazeStore.setState({ openCard: "basic_config" });
     expect(seamArrowsShown(useMazeStore.getState())).toBe(false);
@@ -35,12 +36,12 @@ describe("seamArrowsShown", () => {
 
 describe("exportSeamLayerShown", () => {
   it("shows the export layer only on the export card with its topology panel open (GitHub issue #919)", () => {
-    useMazeStore.setState({ openCard: "image_export", exportTopologyOpen: true });
+    useMazeStore.setState({ openCard: "image_export", panelStacks: exportTopologyPanelStacks(true) });
     expect(exportSeamLayerShown(useMazeStore.getState())).toBe(true);
-    useMazeStore.setState({ exportTopologyOpen: false });
+    useMazeStore.setState({ panelStacks: exportTopologyPanelStacks(false) });
     expect(exportSeamLayerShown(useMazeStore.getState())).toBe(false);
     for (const card of ["field_setup", "preset_connections", "post_edit", "analytics"] as const) {
-      useMazeStore.setState({ openCard: card, exportTopologyOpen: true });
+      useMazeStore.setState({ openCard: card, panelStacks: exportTopologyPanelStacks(true) });
       expect(seamArrowsShown(useMazeStore.getState())).toBe(true);
       expect(exportSeamLayerShown(useMazeStore.getState())).toBe(false);
     }

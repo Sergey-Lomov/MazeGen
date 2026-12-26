@@ -4,6 +4,7 @@ import { resolvePrintPaperSizeMm } from "../../pixi/fieldPrintSizing";
 import { SelectRow } from "../SelectRow";
 import { Inline } from "../Layout";
 import { Tooltip } from "../Tooltip";
+import { NumberInput } from "../NumberInput";
 import { buttonClass, buttonStyle, sharedStyles } from "../../styles/shared";
 import { controlRowHeight, typography } from "../../styles/theme";
 import { notAllowedCursor } from "../../styles/cursors";
@@ -114,15 +115,14 @@ function DimensionInput({ name, label, value, disabled, onChange }: { name: stri
   return (
     <Inline gap="elementsGap">
       <span style={{ ...styles.shortLabel, ...(disabled ? styles.labelDisabled : {}) }}>{label}</span>
-      <input
-        type="number"
+      {/* Reported once the field is left: a dialog that recalculates on every change must not restart on each keystroke. */}
+      <NumberInput
         name={name}
         min={0}
-        step="0.1"
         style={{ ...sharedStyles.input, ...styles.input, ...(disabled ? styles.inputDisabled : {}) }}
-        value={value}
+        value={String(value)}
         disabled={disabled}
-        onChange={(e) => onChange(e.target.value)}
+        onChange={onChange}
       />
     </Inline>
   );

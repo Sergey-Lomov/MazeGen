@@ -10,6 +10,7 @@ import { DEFAULT_VECTOR_BY_CORRIDORS_SETTINGS } from "../store/slices/imageExpor
 import * as m from "~/paraglide/messages";
 import { fieldOf } from "./fieldConfigFixtures";
 import { getTooltipControl, getTooltipControls } from "./tooltipTestUtils";
+import { renderModePanelStacks } from "./panelKit";
 
 function swatchHex(swatch: HTMLButtonElement): string {
   const anchor = swatch.closest<HTMLElement>("[data-testid='tooltip-anchor']");
@@ -66,32 +67,32 @@ describe("ColorSwatch", () => {
 
   it("shows the collapsible empty export-warnings section only when color warnings are enabled", () => {
     const previous = useMazeStore.getState().showColorWarnings;
-    const previousOpenMode = useMazeStore.getState().openRenderModeSettings;
-    useMazeStore.setState({ showColorWarnings: true, openRenderModeSettings: null });
+    const previousStacks = useMazeStore.getState().panelStacks;
+    useMazeStore.setState({ showColorWarnings: true, panelStacks: renderModePanelStacks(null) });
     render(<ColorSwatch color={0x336699} onChange={() => {}} />);
     openPicker();
     const title = m["image_export.vector_by_walls.section_warnings"]({ count: "0" });
     expect(screen.getByText(title)).toBeInTheDocument();
     fireEvent.click(screen.getByText(title));
     expect(screen.getByText(m["picker.no_export_warnings"]())).toBeInTheDocument();
-    act(() => useMazeStore.setState({ showColorWarnings: previous, openRenderModeSettings: previousOpenMode }));
+    act(() => useMazeStore.setState({ showColorWarnings: previous, panelStacks: previousStacks }));
   });
 
   it("hides the export-warnings section when color warnings are disabled", () => {
     const previous = useMazeStore.getState().showColorWarnings;
-    const previousOpenMode = useMazeStore.getState().openRenderModeSettings;
-    act(() => useMazeStore.setState({ showColorWarnings: false, openRenderModeSettings: null }));
+    const previousStacks = useMazeStore.getState().panelStacks;
+    act(() => useMazeStore.setState({ showColorWarnings: false, panelStacks: renderModePanelStacks(null) }));
     render(<ColorSwatch color={0x336699} onChange={() => {}} />);
     openPicker();
     expect(screen.queryByTestId("color-picker-export-warnings")).toBeNull();
-    act(() => useMazeStore.setState({ showColorWarnings: previous, openRenderModeSettings: previousOpenMode }));
+    act(() => useMazeStore.setState({ showColorWarnings: previous, panelStacks: previousStacks }));
   });
 
   it("shows split-color warnings for the color currently edited in the picker", () => {
     const previous = useMazeStore.getState();
     useMazeStore.setState({
       showColorWarnings: true,
-      openRenderModeSettings: "vector_by_corridors",
+      panelStacks: renderModePanelStacks("vector_by_corridors"),
       activeFieldConfig: fieldOf("square", { shape: "rect", cols: 6, rows: 6 }),
       floors: [{ id: "floor_1", title: "Floor 1" }],
       nodes: [
@@ -168,7 +169,9 @@ describe("ColorSwatch", () => {
     render(<ColorSwatch color={0x000000} onChange={onChange} />);
     openPicker();
     fireEvent.change(screen.getByLabelText("R value"), { target: { value: "255" } });
+    fireEvent.blur(screen.getByLabelText("R value"));
     fireEvent.change(screen.getByLabelText("G value"), { target: { value: "128" } });
+    fireEvent.blur(screen.getByLabelText("G value"));
     const callsBeforeApply = onChange.mock.calls.length;
     fireEvent.click(screen.getByText(applyLabel()));
     expect(onChange.mock.calls.length).toBe(callsBeforeApply); // no extra commit
@@ -217,7 +220,9 @@ describe("ColorSwatch", () => {
     render(<ColorSwatch color={0x000000} onChange={() => {}} onPreview={onPreview} />);
     openPicker();
     fireEvent.change(screen.getByLabelText("R value"), { target: { value: "255" } });
+    fireEvent.blur(screen.getByLabelText("R value"));
     fireEvent.change(screen.getByLabelText("G value"), { target: { value: "128" } });
+    fireEvent.blur(screen.getByLabelText("G value"));
     expect(onPreview).toHaveBeenNthCalledWith(1, 0xff0000);
     expect(onPreview).toHaveBeenNthCalledWith(2, 0xff8000);
   });
@@ -256,7 +261,9 @@ describe("ColorSwatch", () => {
     render(<ColorSwatch color={0x123456} onChange={() => {}} onPreview={onPreview} />);
     openPicker();
     fireEvent.change(screen.getByLabelText("R value"), { target: { value: "10" } });
+    fireEvent.blur(screen.getByLabelText("R value"));
     fireEvent.change(screen.getByLabelText("G value"), { target: { value: "200" } });
+    fireEvent.blur(screen.getByLabelText("G value"));
     fireEvent.change(screen.getByLabelText(hexLabel()), { target: { value: "#abcdef" } });
     fireEvent.click(screen.getByText(cancelLabel()));
     expect(onPreview).toHaveBeenLastCalledWith(0x123456);
@@ -322,6 +329,7 @@ describe("ColorSwatch", () => {
     render(<ColorSwatch color={0x000000} onChange={onChange} onPreview={() => {}} />);
     openPicker();
     fireEvent.change(screen.getByLabelText("R value"), { target: { value: "255" } });
+    fireEvent.blur(screen.getByLabelText("R value"));
     expect(screen.getByTestId("color-picker-preview").style.background).toContain("rgb(255, 0, 0)");
     expect((screen.getByLabelText(hexLabel()) as HTMLInputElement).value).toBe("#ff0000");
     expect(onChange).not.toHaveBeenCalled();
@@ -364,8 +372,10 @@ describe("ColorSwatch", () => {
     render(<ColorSwatch color={0x000000} onChange={onChange} onPreview={() => {}} />);
     openPicker();
     fireEvent.change(screen.getByLabelText("R value"), { target: { value: "999" } });
+    fireEvent.blur(screen.getByLabelText("R value"));
     expect((screen.getByLabelText(hexLabel()) as HTMLInputElement).value).toBe("#ff0000");
     fireEvent.change(screen.getByLabelText("G value"), { target: { value: "-5" } });
+    fireEvent.blur(screen.getByLabelText("G value"));
     expect((screen.getByLabelText(hexLabel()) as HTMLInputElement).value).toBe("#ff0000");
   });
 
@@ -421,6 +431,7 @@ describe("ColorSwatch", () => {
     openPicker();
     selectHsl();
     fireEvent.change(screen.getByLabelText("H value"), { target: { value: "120" } });
+    fireEvent.blur(screen.getByLabelText("H value"));
     expect((screen.getByLabelText(hexLabel()) as HTMLInputElement).value).toBe("#00ff00");
     expect(screen.getByTestId("color-picker-preview").style.background).toContain("rgb(0, 255, 0)");
     expect(onChange).not.toHaveBeenCalled();
@@ -463,8 +474,10 @@ describe("ColorSwatch", () => {
     openPicker();
     selectHsl();
     fireEvent.change(screen.getByLabelText("S value"), { target: { value: "999" } });
+    fireEvent.blur(screen.getByLabelText("S value"));
     expect((screen.getByLabelText(hexLabel()) as HTMLInputElement).value).toBe("#ff0000");
     fireEvent.change(screen.getByLabelText("L value"), { target: { value: "-5" } });
+    fireEvent.blur(screen.getByLabelText("L value"));
     expect((screen.getByLabelText(hexLabel()) as HTMLInputElement).value).toBe("#000000");
   });
 
@@ -594,6 +607,7 @@ describe("ColorSwatch", () => {
     openPicker();
     selectOklch();
     fireEvent.change(screen.getByLabelText("L value"), { target: { value: "0" } });
+    fireEvent.blur(screen.getByLabelText("L value"));
     expect((screen.getByLabelText(hexLabel()) as HTMLInputElement).value).toBe("#000000");
     expect(onChange).not.toHaveBeenCalled();
     fireEvent.click(screen.getByText(applyLabel()));
@@ -646,8 +660,10 @@ describe("ColorSwatch", () => {
     openPicker();
     selectOklch();
     fireEvent.change(screen.getByLabelText("L value"), { target: { value: "999" } });
+    fireEvent.blur(screen.getByLabelText("L value"));
     expect((screen.getByLabelText(hexLabel()) as HTMLInputElement).value).toBe("#ffffff");
     fireEvent.change(screen.getByLabelText("L value"), { target: { value: "-5" } });
+    fireEvent.blur(screen.getByLabelText("L value"));
     expect((screen.getByLabelText(hexLabel()) as HTMLInputElement).value).toBe("#000000");
   });
 
@@ -670,8 +686,10 @@ describe("ColorSwatch", () => {
     expect(badge.dataset.outOfGamut).toBe("false");
     // Push chroma far past what green at this L can hold in sRGB.
     fireEvent.change(screen.getByLabelText("C value"), { target: { value: "0.4" } });
+    fireEvent.blur(screen.getByLabelText("C value"));
     expect(screen.getByTestId("color-picker-oklch-gamut-badge").dataset.outOfGamut).toBe("true");
     fireEvent.change(screen.getByLabelText("C value"), { target: { value: "0" } });
+    fireEvent.blur(screen.getByLabelText("C value"));
     expect(screen.getByTestId("color-picker-oklch-gamut-badge").dataset.outOfGamut).toBe("false");
   });
 
@@ -892,7 +910,7 @@ describe("ColorSwatch", () => {
     fireEvent.change(scaleSelect(), { target: { value: "c" } });
     [, stepSlider] = divergenceSliders();
     expect(Number(stepSlider.max)).toBe(0.4);
-    fireEvent.click(stepSlider.parentElement!.querySelector('button[aria-label="Click for exact input"]')!);
+    fireEvent.click(stepSlider.parentElement!.parentElement!.querySelector('button[aria-label="Click for exact input"]')!);
     expect(screen.getByRole("spinbutton", { name: `${m["color_picker.tools.step"]()} value` })).toHaveAttribute("max", "0.4");
 
     fireEvent.change(typeSelect(), { target: { value: "range_split" } });
@@ -1202,8 +1220,11 @@ describe("ColorSwatch live-preview throttle", () => {
     render(<ColorSwatch color={0x000000} onChange={() => {}} onPreview={onPreview} />);
     fireEvent.click(screen.getByRole("button"));
     fireEvent.change(screen.getByLabelText("R value"), { target: { value: "255" } });
+    fireEvent.blur(screen.getByLabelText("R value"));
     fireEvent.change(screen.getByLabelText("G value"), { target: { value: "128" } });
+    fireEvent.blur(screen.getByLabelText("G value"));
     fireEvent.change(screen.getByLabelText("B value"), { target: { value: "64" } });
+    fireEvent.blur(screen.getByLabelText("B value"));
     expect(onPreview).not.toHaveBeenCalled(); // still pending
     flushFrame();
     expect(onPreview).toHaveBeenCalledTimes(1);

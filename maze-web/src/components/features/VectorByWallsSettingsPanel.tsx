@@ -19,6 +19,9 @@ import { ElevatorBadgesSubsection } from "./ElevatorBadgesSubsection";
 import { CollapsibleSubGroup } from "./CollapsibleSubGroup";
 import { MarkerIndexSection } from "./MarkerIndexSection";
 import { NavigationSection } from "./NavigationSection";
+import { ScenarioNodeEventsSection } from "./ScenarioNodeEventsSection";
+import { resolveScenarioVariable } from "../../store/scenarioNodeEventStyle";
+import { listScenarioNodeEvents } from "../../domain/selectors/mazeSelectors/scenarioNodeEvents";
 import { FloorLabelSection } from "./FloorLabelSection";
 import { TeleportSettingsSection } from "./TeleportSettingsSection";
 import { useExportPanelModel, useNavigationSlots } from "./useExportPanelModel";
@@ -98,6 +101,10 @@ export function VectorByWallsSettingsPanel({ settingsOpen = false, onSettingsClo
   const patchElevatorBadges = useMazeStore((s) => s.patchVectorByWallsElevatorBadges);
   const patchMarkerIndex = useMazeStore((s) => s.patchVectorByWallsMarkerIndexSettings);
   const patchNavigation = useMazeStore((s) => s.patchVectorByWallsNavigationSettings);
+  const patchScenarioNodeEvents = useMazeStore((s) => s.patchVectorByWallsScenarioNodeEvents);
+  const scenario = useMazeStore((s) => s.scenario);
+  const scenarioNodeEventList = React.useMemo(() => listScenarioNodeEvents(scenario), [scenario]);
+  const scenarioVariableIds = React.useMemo(() => (scenario?.variables ?? []).map((v) => v.id), [scenario]);
   const setNavigationSizeDraft = useMazeStore((s) => s.setNavigationSizeDraft);
   const patchFloorLabel = useMazeStore((s) => s.patchVectorByWallsFloorLabelSettings);
   const setElevatorBadgesCornerStyle = useMazeStore((s) => s.setVectorByWallsElevatorBadgesCornerStyle);
@@ -1414,6 +1421,34 @@ export function VectorByWallsSettingsPanel({ settingsOpen = false, onSettingsClo
           symbolColorField={PC.navigationSymbol}
           symbolBorderColorField={PC.navigationSymbolBorder}
         />
+      )}
+
+      {gate("scenarioVariables") && (
+        <>
+          <div style={styles.divider} />
+
+          <SectionHeader
+            label={m["image_export.scenario.section"]()}
+            expanded={isExpanded("progress")}
+            onToggle={() => toggleSection("progress")}
+          />
+          {isExpanded("progress") && (
+            <div style={styles.block}>
+              <CollapsibleSubGroup id="scenario_node_events" label={m["image_export.scenario.events"]()} isExpanded={isExpanded} onToggle={toggleSection}>
+                <ScenarioNodeEventsSection
+                  settings={settings.scenarioNodeEvents}
+                  variableIds={scenarioVariableIds}
+                  events={scenarioNodeEventList}
+                  resolveLook={(variable) => resolveScenarioVariable(settings, variable)}
+                  onChange={patchScenarioNodeEvents}
+                  baseColors={[background, floor]}
+                  isExpanded={isExpanded}
+                  onToggle={toggleSection}
+                />
+              </CollapsibleSubGroup>
+            </div>
+          )}
+        </>
       )}
 
       <TopologySettingsSection

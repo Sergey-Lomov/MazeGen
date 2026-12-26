@@ -16,7 +16,6 @@ import { notifyEditRefusal, TELEPORT_OUTSIDE_FIELD } from "../notifications/edit
 import { presetToolForShortcut } from "./toolShortcuts";
 import { claimEscape, escapePriority } from "../keyboard/escapeResponder";
 import { claimHotkeys } from "../keyboard/hotkeyClaims";
-import { openAsChild } from "../store/sidePanelMode";
 
 const DRAG_EDGE_TOOLS = new Set(["wall", "passage", "reset"]);
 const TELEPORT_TOOLS = new Set(["teleport_one_way", "teleport_two_way"]);
@@ -689,7 +688,7 @@ export class PresetConnectionsController extends BaseController {
       const cell = { x, y };
       const key = encodePoint(cell.x, cell.y);
       const point: [number, number] | null = this.renderer.getCachedCellSet().has(key) ? [cell.x, cell.y] : null;
-      openAsChild(() => useMazeStore.getState().setPresetFocusedPoint(point));
+      useMazeStore.getState().setPresetFocusedPoint(point);
       return;
     }
 

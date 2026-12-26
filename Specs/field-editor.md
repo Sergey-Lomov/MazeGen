@@ -209,7 +209,7 @@ the web side does not repeat the constants that the sheet may hold a larger fiel
 The cell size input commits on blur, on Enter, or once typing has paused for a second (`CELL_SIZE_IDLE_MS`;
 only a value that already reads as a size of at least the minimum, so a half-typed `1` is left to the blur),
 not on every keystroke, and has a minimum side length of 2 mm. In cell-size mode, the minimum is the diameter that corresponds to a 2 mm minimum side; tessellations without a minimum-side mode retain the 3 mm measure minimum. Enter in a `NumberInput` inside a dialog ends the edit (blur commits the value) and
-does not confirm the dialog.
+does not confirm the dialog. Every `NumberInput` (field size, paper size, margins, ...) commits once on blur or Enter; an out-of-range value is clamped and explained by a hint, never committed per keystroke. The cell size input follows typing through `onDraftChange` for its idle-pause preview.
 
 The dialog is synchronized with the PNG Print settings (`pngExportSettings.print`). When opened,
 its paper format, custom dimensions, orientation, and margins are initialized from the current

@@ -438,3 +438,8 @@ const PRINT_RECT_SIZING: Record<TessellationKind, "standard" | "cairo"> = {
 export function printRectSizingOf(kind: TessellationKind): "standard" | "cairo" {
   return PRINT_RECT_SIZING[kind];
 }
+
+/** Square grid cells hold at most one corridor segment per side, so a marker in a cell overlaps it (GitHub issue #1154). */
+export function isSquareTessellation(kind: TessellationKind): boolean {
+  return kind === "square";
+}

@@ -107,7 +107,6 @@ export function BasicConfigFeature() {
               value={Number(previewParams[spec.name])}
               min={spec.min}
               max={spec.max}
-              step={spec.type === "number" ? spec.step : undefined}
               integer={spec.type === "integer"}
               onCommit={(value) => setPreviewParams({ ...previewParams, [spec.name]: value })}
             />

@@ -23,7 +23,7 @@ GitHub issue #1158. The **Scenario map** feature card replaces the maze on the m
 
 ## Persistence
 
-Optional `scenario` section of the project file (`ProjectFileScenario`, `validateScenario`): the whole map including card positions. A file without it loads the default map, so `CURRENT_VERSION` is unchanged. Validation rejects a map without a start or a finish, duplicate ids, an unknown kind and a link to an unknown component.
+Optional `scenarioMap` section of the project file (`ProjectFileScenarioMap`, `validateScenarioMap`; named apart from the maze's `scenario`, the scenario variables of the core, see `scenario-node-events.md`): the whole map including card positions. A file without it loads the default map, so `CURRENT_VERSION` is unchanged. Validation rejects a map without a start or a finish, duplicate ids, an unknown kind and a link to an unknown component.
 
 ## Out of scope
 

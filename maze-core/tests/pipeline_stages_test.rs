@@ -105,6 +105,7 @@ fn stage_2_rule_does_not_dispatch_until_stage_1_resolves() {
         RepairLimits::default(),
         None,
         None,
+        Default::default(),
         None,
         None,
     );
@@ -223,6 +224,7 @@ fn failed_rule_in_stage_1_does_not_block_stage_2() {
         RepairLimits::default(),
         None,
         None,
+        Default::default(),
         None,
         None,
     );
@@ -393,6 +395,7 @@ fn failed_rule_in_middle_stage_does_not_block_last_stage() {
         RepairLimits::default(),
         None,
         None,
+        Default::default(),
         None,
         None,
     );
@@ -518,6 +521,7 @@ fn shared_repair_limit_stops_mid_stage_2_and_final_qc_still_runs() {
         limits,
         None,
         None,
+        Default::default(),
         None,
         None,
     );
@@ -565,6 +569,7 @@ fn empty_stage_list_skips_repair_and_goes_straight_to_final_qc() {
         RepairLimits::default(),
         None,
         None,
+        Default::default(),
         None,
         None,
     );
@@ -690,6 +695,7 @@ fn stage_with_only_no_strategy_rules_is_skipped_instantly_between_dispatchable_s
         RepairLimits::default(),
         None,
         None,
+        Default::default(),
         None,
         None,
     );
@@ -827,6 +833,7 @@ fn no_strategy_rule_checks_run_every_iteration_not_just_final_report() {
         limits,
         None,
         None,
+        Default::default(),
         None,
         None,
     );
@@ -947,6 +954,7 @@ fn pipeline_terminates_via_repair_limits_when_content_keeps_changing_but_nothing
         limits,
         None,
         None,
+        Default::default(),
         None,
         None,
     );
@@ -1111,6 +1119,7 @@ fn failed_rule_is_retried_once_a_later_pass_mutates_the_graph() {
         limits,
         None,
         None,
+        Default::default(),
         None,
         None,
     );

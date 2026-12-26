@@ -189,6 +189,49 @@ impl PresetState {
     ) -> Result<NodeId, String> {
         resolve_preset_endpoint(field, &self.slots_by_point, &xy_to_cell, endpoint)
     }
+
+    /// The inverse of `resolve_endpoint`: every node of `field` that a preset endpoint can name,
+    /// with the endpoint that resolves to it (`slot: None` for a point's original node, the
+    /// declared slot id for a split node; `level: None` for level 0). A node that has no
+    /// endpoint, such as one split off by generation rather than declared in `split_points`, is
+    /// left out. Positions in `nodes_at` shift once repair removes a node, so take this before
+    /// repair if it is to name the nodes resolved before it.
+    pub fn node_endpoints<T: Tessellation>(
+        &self,
+        field: &MultiLevelField<T>,
+        cell_to_xy: impl Fn(T::CellId) -> (i32, i32),
+    ) -> HashMap<NodeId, PresetEndpoint> {
+        let mut endpoints = HashMap::new();
+        for (level_index, level) in field.levels_ordered().enumerate() {
+            let Some(level_field) = field.field_of(level) else {
+                continue;
+            };
+            let level_index = level_index as u32;
+            let mut seen = HashSet::new();
+            for cell in level_field.all_cells().filter(|c| seen.insert(*c)) {
+                let (x, y) = cell_to_xy(cell);
+                let slots = self.slots_by_point.get(&(level_index, x, y));
+                for (position, &node) in field.nodes_at(level, cell).iter().enumerate() {
+                    let slot = match position.checked_sub(1) {
+                        None => None,
+                        Some(index) => match slots.and_then(|s| s.get(index)) {
+                            Some(&slot) => Some(slot),
+                            None => continue,
+                        },
+                    };
+                    endpoints.insert(
+                        node,
+                        PresetEndpoint {
+                            point: (x, y),
+                            slot,
+                            level: (level_index != 0).then_some(level_index),
+                        },
+                    );
+                }
+            }
+        }
+        endpoints
+    }
 }
 
 /// Resolves a 0-based `levels_ordered()` index to a real `LevelId`, `None` for an out-of-range

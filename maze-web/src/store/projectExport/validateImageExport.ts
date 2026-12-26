@@ -1,7 +1,7 @@
 import {
-  type MarkerSettings, type WaypointOpeningSettings, DirectionIndicatorGeometry, type MarkerAppearance, type BadgeSettings, type DecorativeLineStyle, type ElevatorBadgeSettings, type ElevatorBadgeLabelType, type ElevatorBadgePlacement, type ElevatorBadgeBacking, type MarkerIndexSettings, type NavigationSettings, type VectorByWallsSettings, type VectorByCorridorsSettings, type TeleportSettingsFields, type VerticalSettingsFields, type VerticalDecorativeFields, type MarkerWidenShape, type PngExportSettings, type CutExportSettings, type CutLineSetting, type CutLineStyleFields, type CreaseExportStyle, type GlueTabStyle, type EdgeMarkerStyle, type EdgeMarkerOverride,
+  type MarkerSettings, type WaypointOpeningSettings, DirectionIndicatorGeometry, type MarkerAppearance, type BadgeSettings, type DecorativeLineStyle, type ElevatorBadgeSettings, type ElevatorBadgeLabelType, type ElevatorBadgePlacement, type ElevatorBadgeBacking, type MarkerIndexSettings, type NavigationSettings, type ScenarioNodeEventSettings, type ScenarioLabelStyle, type ScenarioMarkerStyle, type ScenarioVariableOverride, type ScenarioValueSettings, type ScenarioRepeatSettings, type TextPlateStyle, type TextStyleFields, type VectorByWallsSettings, type VectorByCorridorsSettings, type TeleportSettingsFields, type VerticalSettingsFields, type VerticalDecorativeFields, type MarkerWidenShape, type PngExportSettings, type CutExportSettings, type CutLineSetting, type CutLineStyleFields, type CreaseExportStyle, type GlueTabStyle, type EdgeMarkerStyle, type EdgeMarkerOverride,
   type PngExportOutputMode, type PngCanvasMode, type PrintDensity, type PaperSize, type PaperOrientation, type PrintAnchor,
-  DIGITAL_QUALITIES, type DigitalQuality, type DigitalExportSettings, type PrintExportSettings, type FloorLabelSettings, type FloorLabelAnchor, type TextHorizontalAlignment, FLOOR_LABEL_ANCHORS,
+  DIGITAL_QUALITIES, type DigitalQuality, type DigitalExportSettings, type PrintExportSettings, type FloorLabelSettings, type AnchorPosition, type TextHorizontalAlignment, ANCHOR_POSITIONS,
 } from "../storeTypes";
 import type { MarkerShape, CornerStyle, TeleportGroupOverride } from "../../domain/renderers/types";
 import { PRINT_SIZE_MODES, type PrintSizeMode } from "../../domain/geometry/tessellationUi";
@@ -10,6 +10,7 @@ import { TELEPORT_GROUP_ROLES } from "../teleportGroupLinks";
 import { sanitizeMarkerGlyph } from "../../domain/renderers/markerGlyph";
 import { DEFAULT_MARKER_TEXT_SIZE, DEFAULT_TEXT_MARGIN, TEXT_SIZE_RANGE, TEXT_MARGIN_RANGE, CREASE_LINE_WIDTH_RANGE, CREASE_MARK_SIZE_RANGE, CREASE_MARK_TIP_LENGTH_RANGE, GLUE_TAB_INSET_RANGE, GLUE_TAB_LINE_WIDTH_RANGE, GLUE_TAB_WIDTH_RANGE, EDGE_MARKER_SIZE_RANGE, MARKER_INDEX_MIN_HEIGHT, MARKER_INDEX_WIDTH_RANGE, FLOOR_LABEL_TEXT_SIZE_RANGE, FLOOR_LABEL_WIDTH_RANGE, PLATE_SKEW_RANGE } from "../../domain/renderConstants";
 import { TEXT_PLATE_SHAPES } from "../imageExportTypes";
+import { SCENARIO_LABEL_FIELDS } from "../scenarioNodeEventStyle";
 import type { RenderModeId, LinkIconVisibility, ZoneOverrideDisplay } from "../mazeStore";
 import type { ProjectFileImageExport } from "./types";
 import { DEFAULT_VECTOR_BY_WALLS_SETTINGS, DEFAULT_VECTOR_BY_CORRIDORS_SETTINGS, DEFAULT_PNG_EXPORT_SETTINGS } from "../slices/imageExportSlice";
@@ -20,6 +21,8 @@ import { VECTOR_BY_WALLS_PARAM_REGISTRY, VECTOR_BY_CORRIDORS_PARAM_REGISTRY, typ
 import { WAYPOINT_OPENING_MODES, type WaypointOpeningMode } from "../../domain/waypointOpeningMode";
 import { isMinimalIndexing, NAVIGATION_MODES, NAVIGATION_INDEXINGS, NAVIGATION_COVERAGES, NAVIGATION_POSITIONINGS, NAVIGATION_MARKINGS, NAVIGATION_PALETTE_MODES, NAVIGATION_SHAPE_LAYOUTS } from "../../domain/navigationOptions";
 import { MARKER_LAYOUT_MODES, type MarkerLayoutMode } from "../../domain/selectors/mazeSelectors/markerLayout";
+import { isScenarioPictogram } from "../../domain/scenarioPictograms";
+import { SCENARIO_SIGN_TARGETS, type ScenarioSignTarget } from "../../domain/scenarioSignTargets";
 import { assertObject, assertArray, assertBoolRecord, optBool, optNumber, optEnum } from "../../validation/validatePrimitives";
 
 // ─── Image Export (GitHub issue #295) ────────────────────────────────────────
@@ -437,6 +440,130 @@ export function validateNavigationSettings(v: unknown, path: string, fallback: N
   };
 }
 
+/** The text style and backplate of a scenario event label (GitHub issue #1157), read leniently, same bounds as the navigation plate. */
+/** The sign-colored targets of a saved project: the known ones, once each, in the panel's order; anything else is dropped. A missing or non-list value keeps `fallback`. */
+function readSignTargets(raw: unknown, fallback: ScenarioSignTarget[]): ScenarioSignTarget[] {
+  if (!Array.isArray(raw)) return fallback;
+  return SCENARIO_SIGN_TARGETS.filter((target) => raw.includes(target));
+}
+
+function readLabelStyle(obj: Record<string, unknown>, fallback: TextStyleFields & TextPlateStyle & { autoWidth: boolean }): TextStyleFields & TextPlateStyle & { autoWidth: boolean } {
+  return {
+    autoWidth: optBool(obj, "autoWidth", fallback.autoWidth),
+    textColor: optNumber(obj, "textColor", fallback.textColor),
+    textFont: optLabelFont(obj, "textFont", fallback.textFont),
+    textSize: clampTextSize(optNumber(obj, "textSize", fallback.textSize)),
+    textMargin: readTextMargin(obj, fallback.textMargin),
+    backgroundShape: optEnum(obj, "backgroundShape", TEXT_PLATE_SHAPES, fallback.backgroundShape),
+    width: Math.min(MARKER_INDEX_WIDTH_RANGE.max, Math.max(MARKER_INDEX_WIDTH_RANGE.min, optNumber(obj, "width", fallback.width))),
+    height: Math.max(MARKER_INDEX_MIN_HEIGHT, optNumber(obj, "height", fallback.height)),
+    cornerRadius: Math.max(0, optNumber(obj, "cornerRadius", fallback.cornerRadius)),
+    skew: Math.min(PLATE_SKEW_RANGE.max, Math.max(PLATE_SKEW_RANGE.min, optNumber(obj, "skew", fallback.skew))),
+    gap: Math.max(0, optNumber(obj, "gap", fallback.gap)),
+    borderWidth: Math.max(0, optNumber(obj, "borderWidth", fallback.borderWidth)),
+    fillColor: optNumber(obj, "fillColor", fallback.fillColor),
+    borderColor: optNumber(obj, "borderColor", fallback.borderColor),
+  };
+}
+
+function optAnchorPosition(obj: Record<string, unknown>, key: string, fallback: AnchorPosition): AnchorPosition {
+  return optEnum(obj, key, ANCHOR_POSITIONS, fallback);
+}
+
+/** The fields of a label's look that are set in `v`, each read like its common counterpart (an unusable value reads as the common one): a per-variable override. */
+function readLabelOverride(v: unknown, fallback: ScenarioLabelStyle): Partial<ScenarioLabelStyle> | undefined {
+  if (v === null || typeof v !== "object" || Array.isArray(v)) return undefined;
+  const obj = v as Record<string, unknown>;
+  const full: ScenarioLabelStyle = { ...readLabelStyle(obj, fallback), position: optAnchorPosition(obj, "position", fallback.position) };
+  const out: Partial<ScenarioLabelStyle> = {};
+  for (const field of SCENARIO_LABEL_FIELDS) if (obj[field] !== undefined) (out as Record<string, unknown>)[field] = full[field];
+  return Object.keys(out).length > 0 ? out : undefined;
+}
+
+/** The fields of the scenario marker group and of the two labels that are set in `v`, each read like its common counterpart: a per-variable override. */
+function readScenarioMarkerOverride(v: unknown, fallback: Pick<ScenarioNodeEventSettings, "value" | "repeat">): ScenarioVariableOverride {
+  if (v === null || typeof v !== "object" || Array.isArray(v)) return {};
+  const obj = v as Record<string, unknown>;
+  const out: ScenarioVariableOverride = {};
+  const set = <K extends keyof Omit<ScenarioMarkerStyle, "gapWidth">>(key: K, value: ScenarioMarkerStyle[K] | undefined) => { if (value !== undefined) out[key] = value; };
+  const num = (key: string): number | undefined => (typeof obj[key] === "number" && Number.isFinite(obj[key]) ? (obj[key] as number) : undefined);
+  const has = (key: string) => obj[key] !== undefined;
+  if (has("shape")) set("shape", optMarkerShape(obj, "shape", "circle"));
+  if (has("cornerStyle")) set("cornerStyle", optCornerStyle(obj, "cornerStyle", "round"));
+  set("fillColor", num("fillColor"));
+  set("borderColor", num("borderColor"));
+  set("borderWidth", num("borderWidth") === undefined ? undefined : Math.max(0, num("borderWidth") as number));
+  set("size", num("size") === undefined ? undefined : Math.max(1, num("size") as number));
+  set("sizeAdaptation", num("sizeAdaptation") === undefined ? undefined : optSizeAdaptation(obj, "sizeAdaptation", 0));
+  if (typeof obj.showBody === "boolean") set("showBody", obj.showBody);
+  if (isScenarioPictogram(obj.pictogram)) set("pictogram", obj.pictogram);
+  if (typeof obj.pictogramFilled === "boolean") set("pictogramFilled", obj.pictogramFilled);
+  set("pictogramStrokeWidth", num("pictogramStrokeWidth") === undefined ? undefined : Math.max(0.1, num("pictogramStrokeWidth") as number));
+  set("pictogramColor", num("pictogramColor"));
+  set("pictogramSize", num("pictogramSize") === undefined ? undefined : Math.max(1, num("pictogramSize") as number));
+  const value = readLabelOverride(obj.value, fallback.value);
+  if (value) out.value = value;
+  const repeat = readLabelOverride(obj.repeat, fallback.repeat);
+  if (repeat) out.repeat = repeat;
+  const sign = obj.signColored;
+  if (sign !== null && typeof sign === "object" && !Array.isArray(sign)) {
+    const decided: NonNullable<ScenarioVariableOverride["signColored"]> = {};
+    for (const target of SCENARIO_SIGN_TARGETS) if (typeof (sign as Record<string, unknown>)[target] === "boolean") decided[target] = (sign as Record<string, boolean>)[target];
+    if (Object.keys(decided).length > 0) out.signColored = decided;
+  }
+  return out;
+}
+
+/** "Scenario" > "Events" (GitHub issue #1157), read leniently: an absent or unusable field keeps its default. */
+export function validateScenarioNodeEventSettings(v: unknown, path: string, fallback: ScenarioNodeEventSettings): ScenarioNodeEventSettings {
+  if (v == null) return fallback;
+  let obj: Record<string, unknown> | null;
+  try { obj = assertObject(v, path); } catch { return fallback; }
+  const marker: ScenarioMarkerStyle = {
+    ...readMarkerAppearance(obj, fallback),
+    sizeAdaptation: optSizeAdaptation(obj, "sizeAdaptation", fallback.sizeAdaptation),
+    showBody: optBool(obj, "showBody", fallback.showBody),
+    pictogram: isScenarioPictogram(obj.pictogram) ? obj.pictogram : fallback.pictogram,
+    pictogramFilled: optBool(obj, "pictogramFilled", fallback.pictogramFilled),
+    pictogramStrokeWidth: Math.max(0.1, optNumber(obj, "pictogramStrokeWidth", fallback.pictogramStrokeWidth)),
+    pictogramColor: optNumber(obj, "pictogramColor", fallback.pictogramColor),
+    pictogramSize: Math.max(1, optNumber(obj, "pictogramSize", fallback.pictogramSize)),
+  };
+  let value = fallback.value;
+  try {
+    const o = assertObject(obj.value, `${path}.value`);
+    value = {
+      ...readLabelStyle(o, fallback.value),
+      enabled: optBool(o, "enabled", fallback.value.enabled),
+      position: optAnchorPosition(o, "position", fallback.value.position),
+      signInText: optBool(o, "signInText", fallback.value.signInText),
+      signColored: readSignTargets(o.signColored, fallback.value.signColored),
+      positiveColor: optNumber(o, "positiveColor", fallback.value.positiveColor),
+      negativeColor: optNumber(o, "negativeColor", fallback.value.negativeColor),
+      hideSingleSign: optBool(o, "hideSingleSign", fallback.value.hideSingleSign),
+      hideSingleValue: optBool(o, "hideSingleValue", fallback.value.hideSingleValue),
+    } satisfies ScenarioValueSettings;
+  } catch { /* keeps the default */ }
+  let repeat = fallback.repeat;
+  try {
+    const o = assertObject(obj.repeat, `${path}.repeat`);
+    repeat = {
+      ...readLabelStyle(o, fallback.repeat),
+      enabled: optBool(o, "enabled", fallback.repeat.enabled),
+      position: optAnchorPosition(o, "position", fallback.repeat.position),
+    } satisfies ScenarioRepeatSettings;
+  } catch { /* keeps the default */ }
+  const variableOverrides: ScenarioNodeEventSettings["variableOverrides"] = {};
+  const rawOverrides = obj.variableOverrides;
+  if (rawOverrides !== null && typeof rawOverrides === "object" && !Array.isArray(rawOverrides)) {
+    for (const [key, override] of Object.entries(rawOverrides)) {
+      const read = readScenarioMarkerOverride(override, { value, repeat });
+      if (Object.keys(read).length > 0) variableOverrides[key] = read;
+    }
+  }
+  return { ...marker, value, repeat, variableOverrides };
+}
+
 export function validateFloorLabelSettings(v: unknown, path: string, fallback: FloorLabelSettings): FloorLabelSettings {
   if (v == null) return fallback;
   let obj: Record<string, unknown> | null;
@@ -472,12 +599,12 @@ function validateFloorLabelPositions(v: unknown, fallback: FloorLabelSettings["p
   if (v == null) return fallback;
   if (typeof v !== "object" || Array.isArray(v)) return fallback;
   const result: FloorLabelSettings["positionsByFloorId"] = {};
-  const anchors = new Set<FloorLabelAnchor>(FLOOR_LABEL_ANCHORS);
+  const anchors = new Set<AnchorPosition>(ANCHOR_POSITIONS);
   for (const [floorId, raw] of Object.entries(v)) {
     if (raw == null || typeof raw !== "object" || Array.isArray(raw)) continue;
     const value = raw as Record<string, unknown>;
-    if (value.mode === "anchored" && typeof value.anchor === "string" && anchors.has(value.anchor as FloorLabelAnchor)) {
-      result[floorId] = { mode: "anchored", anchor: value.anchor as FloorLabelAnchor };
+    if (value.mode === "anchored" && typeof value.anchor === "string" && anchors.has(value.anchor as AnchorPosition)) {
+      result[floorId] = { mode: "anchored", anchor: value.anchor as AnchorPosition };
     } else if (value.mode === "cell" && Array.isArray(value.cell) && value.cell.length === 2
       && value.cell.every((n) => typeof n === "number" && Number.isInteger(n))) {
       result[floorId] = { mode: "cell", cell: [value.cell[0] as number, value.cell[1] as number] };
@@ -832,6 +959,7 @@ export function validateVectorByWallsSettings(v: unknown, path: string, links: P
     links,
     markerIndex: validateMarkerIndexSettings(obj.markerIndex, `${path}.markerIndex`, d.markerIndex),
     navigation: validateNavigationSettings(obj.navigation, `${path}.navigation`, d.navigation),
+    scenarioNodeEvents: validateScenarioNodeEventSettings(obj.scenarioNodeEvents, `${path}.scenarioNodeEvents`, d.scenarioNodeEvents),
     markerLayout: optMarkerLayout(obj, "markerLayout", d.markerLayout),
     markerScale: optNumber(obj, "markerScale", d.markerScale),
   };
@@ -1080,7 +1208,6 @@ export function validateImageExport(v: unknown, path: string): ProjectFileImageE
   );
   return {
     activeRenderMode: optRenderModeId(obj, "activeRenderMode"),
-    openRenderModeSettings: optRenderModeId(obj, "openRenderModeSettings"),
     vectorByWallsSettings: validateVectorByWallsSettings(obj?.vectorByWallsSettings, `${path}.vectorByWallsSettings`, vectorByWallsLinks),
     vectorByWallsSectionsExpanded: obj?.vectorByWallsSectionsExpanded != null
       ? assertBoolRecord(obj.vectorByWallsSectionsExpanded, `${path}.vectorByWallsSectionsExpanded`)

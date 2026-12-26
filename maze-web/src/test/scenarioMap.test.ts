@@ -124,21 +124,21 @@ describe("scenario in the project file", () => {
     const added = withComponentAdded(map, "node_event", "Door", 55, 66);
     const state = makeState({ ...scenarioProjectState(added.map) });
     const loaded = parseAndValidate(toJson(state));
-    expect(loaded.scenario).toEqual(added.map);
+    expect(loaded.scenarioMap).toEqual(added.map);
   });
 
-  it("loads a file without a scenario and rejects a map without a finish", () => {
+  it("loads a file without a scenario map and rejects a map without a finish", () => {
     const raw = toJson(makeState());
-    delete raw.scenario;
-    expect(parseAndValidate(raw).scenario).toBeUndefined();
+    delete raw.scenarioMap;
+    expect(parseAndValidate(raw).scenarioMap).toBeUndefined();
     const bad = toJson(makeState());
-    bad.scenario.components = bad.scenario.components.filter((c: { kind: string }) => c.kind !== "finish");
+    bad.scenarioMap.components = bad.scenarioMap.components.filter((c: { kind: string }) => c.kind !== "finish");
     expect(() => parseAndValidate(bad)).toThrow(/finish/);
   });
 
   it("rejects a link to an unknown component", () => {
     const raw = toJson(makeState());
-    raw.scenario.links = [{ id: "scenario_link_1", from: "x", to: raw.scenario.components[0].id }];
+    raw.scenarioMap.links = [{ id: "scenario_link_1", from: "x", to: raw.scenarioMap.components[0].id }];
     expect(() => parseAndValidate(raw)).toThrow(/unknown component/);
   });
 });
@@ -188,20 +188,20 @@ describe("scenario shortcuts", () => {
 });
 
 describe("scenario validation details", () => {
-  const rawScenario = () => toJson(makeState()).scenario;
+  const rawScenario = () => toJson(makeState()).scenarioMap;
 
   it("raises counters above the saved ids and drops self and repeated links", () => {
     const raw = toJson(makeState());
-    const [a, b] = raw.scenario.components.map((c: { id: string }) => c.id);
-    raw.scenario.components.push({ id: "scenario_component_9", kind: "node_event", name: "N", x: 1, y: 1 });
-    raw.scenario.links = [
+    const [a, b] = raw.scenarioMap.components.map((c: { id: string }) => c.id);
+    raw.scenarioMap.components.push({ id: "scenario_component_9", kind: "node_event", name: "N", x: 1, y: 1 });
+    raw.scenarioMap.links = [
       { id: "scenario_link_7", from: a, to: b },
       { id: "scenario_link_8", from: a, to: b },
       { id: "scenario_link_3", from: b, to: b },
     ];
-    raw.scenario.nextComponentNumber = 2;
-    raw.scenario.nextLinkNumber = 2;
-    const loaded = parseAndValidate(raw).scenario!;
+    raw.scenarioMap.nextComponentNumber = 2;
+    raw.scenarioMap.nextLinkNumber = 2;
+    const loaded = parseAndValidate(raw).scenarioMap!;
     expect(loaded.nextComponentNumber).toBe(10);
     expect(loaded.nextLinkNumber).toBe(9);
     expect(loaded.links.map((l) => l.id)).toEqual(["scenario_link_7"]);
@@ -209,13 +209,13 @@ describe("scenario validation details", () => {
 
   it("rejects an unknown kind, a duplicate id and a bad counter", () => {
     const kind = toJson(makeState());
-    kind.scenario.components[0].kind = "boss";
+    kind.scenarioMap.components[0].kind = "boss";
     expect(() => parseAndValidate(kind)).toThrow(/kind/);
     const dup = toJson(makeState());
-    dup.scenario.components[1].id = dup.scenario.components[0].id;
+    dup.scenarioMap.components[1].id = dup.scenarioMap.components[0].id;
     expect(() => parseAndValidate(dup)).toThrow(/scenario component id/);
     const counter = toJson(makeState());
-    counter.scenario.nextLinkNumber = 0;
+    counter.scenarioMap.nextLinkNumber = 0;
     expect(() => parseAndValidate(counter)).toThrow(/positive integer/);
     expect(rawScenario().components).toHaveLength(2);
   });

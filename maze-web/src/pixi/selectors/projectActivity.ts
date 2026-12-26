@@ -15,6 +15,8 @@ export interface ProjectMaze {
   floors: MazeState["floors"];
   /** Whether some floor has a glue (GitHub issue #901); the glue tab fields are hidden without one. Unknown counts as yes. */
   hasGlues?: boolean;
+  /** Number of scenario variables of the generated maze (GitHub issue #1157); the progress sections are hidden without one. Unknown counts as none. */
+  scenarioVariableCount?: number;
 }
 
 function hasDirectionalBasicEdge(edges: EdgeDto[]): boolean {
@@ -69,6 +71,8 @@ export function buildProjectActivity(maze: ProjectMaze, replaceTwoFloorElevators
     get hasMultipleFloors() { return maze.floors.length > 1; },
     get hasSplits() { return slotCount() > 0; },
     get hasGlues() { return maze.hasGlues ?? true; },
+    get hasScenarioVariables() { return (maze.scenarioVariableCount ?? 0) > 0; },
+    get hasSeveralScenarioVariables() { return (maze.scenarioVariableCount ?? 0) > 1; },
     get hasAreaSpread(): boolean { return unavailable("hasAreaSpread")(); },
     get hasSeams(): boolean { return unavailable("hasSeams")(); },
     get hasCreases(): boolean { return unavailable("hasCreases")(); },

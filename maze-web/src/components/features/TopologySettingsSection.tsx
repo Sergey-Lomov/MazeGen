@@ -14,7 +14,6 @@ import { EdgeMarkerSettingsSubsection } from "./EdgeMarkerSettingsSubsection";
 import { Modal } from "../Modal";
 import { Button } from "../Button";
 import * as m from "~/paraglide/messages";
-import { openAsChild } from "../sidePanelStack";
 
 /** The "Topology" section of a render mode's settings (GitHub issues #859, #924, #931): cut lines, glue tabs,
  * creases and alignment marks. It is available only on floors that have glues. */
@@ -59,7 +58,7 @@ export function TopologySettingsSection({ expanded, onToggle, style, defaultColo
   const [cutLinesInfoOpen, setCutLinesInfoOpen] = useState(false);
   const hasGlues = useGate("glues");
   const hasCreases = useGate("creases");
-  const setExportTopologyOpen = useMazeStore((s) => s.setExportTopologyOpen);
+  const pushPanel = useMazeStore((s) => s.pushPanel);
   if (!hasGlues) return null;
   return (
     <>
@@ -93,7 +92,7 @@ export function TopologySettingsSection({ expanded, onToggle, style, defaultColo
               <Button
                 variant="secondary"
                 onClick={() => {
-                  openAsChild(() => setExportTopologyOpen(true));
+                  pushPanel("image-export-topology", {});
                 }}
               >
                 {m["image_export.cuts.edit"]()}

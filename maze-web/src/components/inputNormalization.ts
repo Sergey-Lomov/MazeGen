@@ -12,7 +12,6 @@ export type InputNormalizationReason =
   | { kind: "restored"; value: string }
   | { kind: "text_truncated" }
   | { kind: "character_rejected" }
-  | { kind: "range_reverted"; min: string; max: string; value: string }
   | { kind: "raised_above_previous"; value: string };
 
 /** Canonical result returned by field normalizers (GitHub issue #770). `raw` is always the exact
@@ -53,11 +52,6 @@ export function inputHintReason(reason: InputNormalizationReason): FieldHintReas
       return { key: reason.kind, message: () => m["input_hint.text_truncated"]() };
     case "character_rejected":
       return { key: reason.kind, message: () => m["input_hint.character_rejected"]() };
-    case "range_reverted":
-      return {
-        key: reason.kind,
-        message: () => m["input_hint.range_reverted"]({ min: reason.min, max: reason.max }),
-      };
     case "raised_above_previous":
       return { key: reason.kind, message: () => m["input_hint.raised_above_previous"]({ value: reason.value }) };
   }
@@ -95,18 +89,4 @@ export function normalizeNumberCommit(
     value,
     reason: options.integer && rounded !== parsed ? { kind: "rounded", value } : null,
   };
-}
-
-/** Parse and clamp a typed color-channel value. Empty/non-numeric drafts remain buffered and carry
- * no range reason; only typed range clamps are surfaced by the color editors. */
-export function normalizeChannelInput(raw: string, max: number): NormalizerResult<number | null> {
-  if (raw.trim() === "") return { raw, value: null, reason: null };
-  const parsed = Number(raw);
-  if (!Number.isFinite(parsed)) return { raw, value: null, reason: null };
-  if (parsed < 0) return { raw, value: 0, reason: { kind: "clamped_min", min: "0", max: String(max), value: "0" } };
-  if (parsed > max) {
-    const value = String(max);
-    return { raw, value: max, reason: { kind: "clamped_max", min: "0", max: value, value } };
-  }
-  return { raw, value: parsed, reason: null };
 }

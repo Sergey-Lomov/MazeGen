@@ -1,6 +1,6 @@
 import { Container } from "pixi.js";
 import type { FieldConfig as TessellationConfig } from "../../fieldConfig";
-import { FLOOR_LABEL_ANCHORS, type FloorLabelAnchor, type FloorLabelPosition, type FloorLabelSettings } from "../../store/imageExportTypes";
+import { ANCHOR_POSITIONS, type AnchorPosition, type FloorLabelPosition, type FloorLabelSettings } from "../../store/imageExportTypes";
 import { getCellCenter, nearestCellCoord } from "../../domain/tessellationGeometry";
 import { formatIndexLabel } from "../../domain/renderers/indexLabel";
 import { makeCenteredLabel } from "./msdfFont";
@@ -71,9 +71,9 @@ export function convertFloorLabelPosition(
   if (targetMode === "free") return { mode: "free", x: point.x, y: point.y };
   if (targetMode === "cell") return { mode: "cell", cell: nearestCellCoord(point.x, point.y, cfg) };
 
-  let closest: FloorLabelAnchor = "center";
+  let closest: AnchorPosition = "center";
   let closestDistance = Infinity;
-  for (const anchor of FLOOR_LABEL_ANCHORS) {
+  for (const anchor of ANCHOR_POSITIONS) {
     const candidate = floorLabelAnchorPoint(bounds, anchor, settings.width, settings.height);
     if (!candidate) continue;
     const distance = (candidate.x - point.x) ** 2 + (candidate.y - point.y) ** 2;
@@ -85,7 +85,7 @@ export function convertFloorLabelPosition(
   return { mode: "anchored", anchor: closest };
 }
 
-function floorLabelAnchorPoint(bounds: FloorBounds, anchor: FloorLabelAnchor, width: number, height: number): { x: number; y: number } | null {
+function floorLabelAnchorPoint(bounds: FloorBounds, anchor: AnchorPosition, width: number, height: number): { x: number; y: number } | null {
   const center = floorLabelCenter(bounds);
   if (!center) return null;
   const halfWidth = Math.max(1, width) / 2;

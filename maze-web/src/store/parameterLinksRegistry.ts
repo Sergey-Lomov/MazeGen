@@ -3,6 +3,9 @@ import { colorToHex } from "../domain/colorMath";
 import { schemaEntriesFor, type LinkFieldDef, type LinkMode, type WallsLinkPath, type CorridorsLinkPath } from "./parameterLinkSchema";
 import { labelFontEquals, type LabelFont } from "../domain/renderers/fontChoice";
 import { formatLabelFont } from "./fontLabels";
+import { anchorPositionLabel } from "./anchorPositionLabel";
+import { ANCHOR_POSITIONS, type AnchorPosition } from "./imageExportTypes";
+import { SCENARIO_PICTOGRAMS, type ScenarioPictogram } from "../domain/scenarioPictograms";
 import * as m from "~/paraglide/messages";
 
 /** The per-mode parameter registries are derived from `LINK_SCHEMA` (`parameterLinkSchema.ts`,
@@ -135,6 +138,14 @@ function formatPlateShape(value: unknown): string {
   return String(value);
 }
 
+function formatAnchorPosition(value: unknown): string {
+  return (ANCHOR_POSITIONS as readonly unknown[]).includes(value) ? anchorPositionLabel(value as AnchorPosition) : String(value);
+}
+
+function formatScenarioPictogram(value: unknown): string {
+  return (SCENARIO_PICTOGRAMS as readonly unknown[]).includes(value) ? m[`image_export.scenario.pictogram_${value as ScenarioPictogram}`]() : String(value);
+}
+
 function formatBoolean(value: unknown): string {
   return value ? m["image_export.param_links.boolean_on"]() : m["image_export.param_links.boolean_off"]();
 }
@@ -155,6 +166,8 @@ const FORMAT_BY_TYPE: Record<ParamType, (value: unknown) => string> = {
   color: formatColor,
   boolean: formatBoolean,
   plateShape: formatPlateShape,
+  anchorPosition: formatAnchorPosition,
+  scenarioPictogram: formatScenarioPictogram,
 };
 
 /** Value equality per parameter type; every type absent here is a primitive and compares with `Object.is`. */

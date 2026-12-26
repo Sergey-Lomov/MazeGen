@@ -5,12 +5,13 @@ import { ColorPickerPanel } from "../components/ColorPickerPanel";
 import { useMazeStore } from "../store/mazeStore";
 import { baseStoreState } from "./storeTestHelpers";
 import { PC } from "../pixi/selectors/projectColorsSelector";
-import { DEFAULT_SHARED_STYLE_SOURCE, DEFAULT_VERTICAL_SETTINGS, DEFAULT_VERTICAL_DECORATIVE_SETTINGS, DEFAULT_VERTICAL_SHARED_STYLE, DEFAULT_MARKER_INDEX_SETTINGS, DEFAULT_NAVIGATION_SETTINGS, DEFAULT_FLOOR_LABEL_SETTINGS } from "../store/slices/imageExportSlice";
+import { DEFAULT_SHARED_STYLE_SOURCE, DEFAULT_VERTICAL_SETTINGS, DEFAULT_VERTICAL_DECORATIVE_SETTINGS, DEFAULT_VERTICAL_SHARED_STYLE, DEFAULT_MARKER_INDEX_SETTINGS, DEFAULT_NAVIGATION_SETTINGS, DEFAULT_SCENARIO_NODE_EVENT_SETTINGS, DEFAULT_FLOOR_LABEL_SETTINGS } from "../store/slices/imageExportSlice";
 import { DEFAULT_VECTOR_BY_WALLS_LINKS } from "../store/slices/parameterLinksDefaults";
 import type { VectorByWallsSettings } from "../store/storeTypes";
 import { bridgeSplitNodes, bridgeSplitEdges } from "./splitTopologyFixtures";
 import * as m from "~/paraglide/messages";
 import { fieldOf } from "./fieldConfigFixtures";
+import { renderModePanelStacks } from "./panelKit";
 
 // GitHub issue #584: ColorPickerPanel had no test file at all. Covers the colorWarnings memo's full
 // pipeline (field key -> overrideActiveProfileColor -> warnings attached to that field, GitHub issue
@@ -57,6 +58,7 @@ function baseWallsSettings(overrides: Partial<VectorByWallsSettings> = {}): Vect
     splitNodeColors: [], splitSpecialShapes: false,
     markerIndex: DEFAULT_MARKER_INDEX_SETTINGS,
     navigation: DEFAULT_NAVIGATION_SETTINGS,
+    scenarioNodeEvents: DEFAULT_SCENARIO_NODE_EVENT_SETTINGS,
     floorLabel: DEFAULT_FLOOR_LABEL_SETTINGS,
     ...DEFAULT_SHARED_STYLE_SOURCE,
     links: DEFAULT_VECTOR_BY_WALLS_LINKS,
@@ -71,7 +73,7 @@ describe("ColorPickerPanel export warnings (GitHub issue #584)", () => {
     useMazeStore.setState({
       ...baseStoreState(),
       showColorWarnings: true,
-      openRenderModeSettings: "vector_by_walls",
+      panelStacks: renderModePanelStacks("vector_by_walls"),
       activeFieldConfig: fieldOf("square", { shape: "rect", cols: 6, rows: 6 }),
       nodes: [{ id: 0, x: 0, y: 0, i: 0 }, { id: 1, x: 1, y: 0, i: 0 }],
       edges: [{ from: 0, to: 1, kind: "basic" as const }],
@@ -182,7 +184,7 @@ describe("ColorPickerPanel label contrast warnings (GitHub issue #707 follow-up)
     useMazeStore.setState({
       ...baseStoreState(),
       showColorWarnings: true,
-      openRenderModeSettings: "vector_by_walls",
+      panelStacks: renderModePanelStacks("vector_by_walls"),
       activeFieldConfig: fieldOf("square", { shape: "rect", cols: 6, rows: 6 }),
       nodes: [{ id: 0, x: 0, y: 0, i: 0 }, { id: 1, x: 1, y: 0, i: 0 }],
       edges: [{ from: 0, to: 1, kind: "basic" as const }],
@@ -212,7 +214,7 @@ describe("ColorPickerPanel Project colors list (GitHub issue #584)", () => {
     useMazeStore.setState({
       ...baseStoreState(),
       showColorWarnings: false,
-      openRenderModeSettings: "vector_by_walls",
+      panelStacks: renderModePanelStacks("vector_by_walls"),
       nodes: [{ id: 0, x: 0, y: 0, i: 0 }, { id: 1, x: 1, y: 0, i: 0 }],
       edges: [{ from: 0, to: 1, kind: "basic" as const }],
       vectorByWallsSettings: baseWallsSettings({ floorColor: 0x2a2a2a, wallColor: 0x0a0a0a }),

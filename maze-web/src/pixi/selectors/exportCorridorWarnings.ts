@@ -5,6 +5,7 @@ import { buildCorridorSegments, getSplitAwareNodePosition } from "../../domain/s
 import { isMarkerDrawn, withMarkerVisibility } from "../../domain/selectors/mazeSelectors/markers";
 import { pointToSegmentDistance } from "../../domain/renderers/teleportGeometryUtils";
 import { pointInPolygon } from "../../domain/tessellationGeometry";
+import { isSquareTessellation } from "../../domain/geometry/tessellationUi";
 import { buildCorridorContourInstances, contourToPolyline } from "../imageExport/vectorByCorridorsContour";
 import type { TeleportEdge } from "../../domain/renderers/types";
 import type { ExportWarning } from "./exportWarnings";
@@ -34,7 +35,7 @@ export function computeTeleportMarkerOverlapsOneWayWarning(
   teleportEdges: TeleportEdge[],
   cfg: FieldConfig,
 ): ExportWarning | null {
-  if (cfg.tessellation.kind !== "square") return null;
+  if (!isSquareTessellation(cfg.tessellation.kind)) return null;
   const teleportNodes = new Set<number>();
   for (const edge of teleportEdges) {
     if (edge.fromNode !== undefined) teleportNodes.add(edge.fromNode);

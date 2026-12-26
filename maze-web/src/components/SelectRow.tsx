@@ -3,6 +3,7 @@ import { sharedStyles } from "../styles/shared";
 import { typography } from "../styles/theme";
 import { Inline } from "./Layout";
 import { InfoIconButton } from "./InfoIconButton";
+import { RowLabelText, useInlineLabelStyle } from "./InlineRowLabels";
 
 /** Shared labeled `<select>` row — label + native select, mirrors `ColorRow`/`ToggleRow`'s label +
  *  control shape so an enum param lines up identically in the same settings list. */
@@ -34,9 +35,10 @@ export function SelectRow<T extends string>({
   selectStyle?: React.CSSProperties;
   testId?: string;
 }) {
+  const inlineLabel = useInlineLabelStyle();
   return (
     <Inline gap="groupGap">
-      <span style={{ ...styles.label, ...(disabled ? { opacity: 0.4 } : {}) }}>{label}</span>
+      <span style={{ ...styles.label, ...inlineLabel, ...(disabled ? { opacity: 0.4 } : {}) }} title={inlineLabel ? label : undefined}><RowLabelText>{label}</RowLabelText></span>
       {info && <InfoIconButton onClick={info} />}
       <select
         name={label}

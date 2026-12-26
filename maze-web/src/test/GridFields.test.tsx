@@ -21,8 +21,12 @@ describe("GridFields (GitHub issue #1104)", () => {
 
   it("types the offset in two fields", () => {
     render(<Host />);
-    fireEvent.change(document.querySelector('input[name="composition-grid-offset-x"]')!, { target: { value: "12" } });
-    fireEvent.change(document.querySelector('input[name="composition-grid-offset-y"]')!, { target: { value: "-3" } });
+    const x = document.querySelector('input[name="composition-grid-offset-x"]')!;
+    const y = document.querySelector('input[name="composition-grid-offset-y"]')!;
+    fireEvent.change(x, { target: { value: "12" } });
+    fireEvent.blur(x);
+    fireEvent.change(y, { target: { value: "-3" } });
+    fireEvent.blur(y);
     expect(grid().data).toEqual({ offset: { x: 12, y: -3 } });
   });
 

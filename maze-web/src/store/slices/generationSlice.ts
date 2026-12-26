@@ -4,6 +4,7 @@ import { initWasm } from "../../wasm/wasmLoader";
 import type { InitialGenerationConfig } from "../../wasm/types";
 import type { MazeStore, GenerationState, GenerationActions, QcRuleState } from "../storeTypes";
 import { debugStaleOf, buildResetDownstreamState } from "../storeHelpers";
+import { randomSeedValue } from "../../domain/seedRange";
 import { chooseFloorLabelModeOnce } from "../floorLabelModeChoice";
 import { resolveCheckKind, defaultParamsFor, newRule, newStage, rulesFromFile } from "./generationSliceHelpers";
 import { generateWithSeed, generateWithSeedAsync } from "./generateConfigBuilder";
@@ -38,7 +39,7 @@ export const createGenerationSlice: StateCreator<MazeStore, [], [], GenerationSt
   const prepareGenerate = () => {
     const state = get();
     let usedSeed = state.seed;
-    if (state.randomSeed) usedSeed = Math.floor(Math.random() * 1_000_000);
+    if (state.randomSeed) usedSeed = randomSeedValue();
     const reuseSameHistorySeed = state.seedAttachedToHistory
       && state.seedHistory.length > 0
       && state.seedHistory[state.seedHistoryIndex] === usedSeed;
@@ -61,6 +62,7 @@ export const createGenerationSlice: StateCreator<MazeStore, [], [], GenerationSt
   edges: [],
   start: null,
   finish: null,
+  scenario: null,
   navNodes: [],
   navEdges: [],
   statistics: null,
@@ -90,7 +92,6 @@ export const createGenerationSlice: StateCreator<MazeStore, [], [], GenerationSt
   seedAttachedToHistory: false,
   qcExperiment: false,
   lastUsedQcExperiment: false,
-  vertexSettingsPanelOpen: false,
   generationStatus: "idle" as const,
   generationProgress: null,
   openCard: "basic_config" as const,
@@ -202,17 +203,22 @@ export const createGenerationSlice: StateCreator<MazeStore, [], [], GenerationSt
   }),
 
   setQcExperiment: (v) => set((state) => ({ qcExperiment: v, debugStale: debugStaleOf(state) })),
-  setVertexSettingsPanelOpen: (v) => set({ vertexSettingsPanelOpen: v }),
 
   setRandomSeed: (v) => set({ randomSeed: v }),
 
-  setOpenCard: (card) => set((state) => ({
-    ...(card === "image_export" || card === "compositions" ? chooseFloorLabelModeOnce(state) : {}),
-    openCard: card,
-    ...(state.openCard === "preset_connections" && card !== "preset_connections"
-      ? { hoveredCoordinateWarning: null }
-      : {}),
-  })),
+  setOpenCard: (card) => {
+    const from = get().openCard;
+    set((state) => ({
+      ...(card === "image_export" || card === "compositions" ? chooseFloorLabelModeOnce(state) : {}),
+      openCard: card,
+      ...(state.openCard === "preset_connections" && card !== "preset_connections"
+        ? { hoveredCoordinateWarning: null }
+        : {}),
+    }));
+    // The side panels follow the card (GitHub issue #1116): the left feature's tools end, the new one's
+    // remembered stack is validated before its panels mount.
+    get().enterFeature(from, card);
+  },
 
   reset: () => set(buildResetDownstreamState()),
 
@@ -241,7 +247,6 @@ export const createGenerationSlice: StateCreator<MazeStore, [], [], GenerationSt
     set({
       initialConfig: next,
       debugStale: stale,
-      ...(method !== "custom_vertex_based" ? { vertexSettingsPanelOpen: false } : {}),
     });
   },
 

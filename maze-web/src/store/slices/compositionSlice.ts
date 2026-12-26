@@ -9,17 +9,15 @@ import { MAZE_AREA_TYPE_ID, type MazeAreaData } from "../../composition/mazeArea
 import { planCompactComposition } from "../../composition/compactComposition";
 import { autoFloorRefs } from "../../composition/mazeArea";
 import { autoFloorCompositions, type FloorRef } from "../../composition/floorCompositions";
+import { topEntryOfKind } from "../sidePanelSelectors";
 import { DEFAULT_COMPOSITION_GRID, DEFAULT_SNAP_SETTINGS } from "../../composition/compositionGrid";
 
 /** Resting value of the composition selection and panel; loading a project resets them. */
 export const compositionTransientUi = {
   selectedCompositionElementId: null,
-  compositionPanelOpen: true,
-  compositionEditOnTop: false,
   compositionTool: null,
   compositionToolSticky: false,
   compositionPlacement: null,
-  editingCompositionElementId: null,
   compositionEditPreview: false,
   compositionSnap: DEFAULT_SNAP_SETTINGS,
   compositionControlGrid: false,
@@ -66,7 +64,6 @@ const editableElementId = (s: CompositionState, elementId: string | null): strin
 /** Switching the composition drops what belonged to the old one: selection, element editing, the shape preview. */
 const compositionSwitchReset = {
   selectedCompositionElementId: null,
-  editingCompositionElementId: null,
   compositionEditPreview: false,
 } satisfies Partial<CompositionState>;
 
@@ -239,14 +236,23 @@ export const createCompositionSlice: StateCreator<MazeStore, [], [], Composition
   setCompositionElementVisible: (elementId, visible) => set((s) => (frozen(s) ? {} : editActive(s, (c) => withElementPatched(c, elementId, { visible })))),
   setCompositionElementLocked: (elementId, locked) => set((s) => (frozen(s) ? {} : editActive(s, (c) => withElementPatched(c, elementId, { locked })))),
   // An open edit panel follows the selection, as long as the new element can be edited.
-  selectCompositionElement: (elementId) => set((s) => ({ selectedCompositionElementId: elementId, ...(s.editingCompositionElementId !== null && { editingCompositionElementId: editableElementId(s, elementId) }) })),
-  startCompositionElementEdit: (elementId) => set((s) => (frozen(s) && activeOf(s)?.elements.find((e) => e.id === elementId)?.type !== GRID_TYPE_ID ? {} : { editingCompositionElementId: elementId, selectedCompositionElementId: elementId })),
-  endCompositionElementEdit: () => set({ editingCompositionElementId: null }),
-  setCompositionEditOnTop: (onTop) => set({ compositionEditOnTop: onTop }),
+  selectCompositionElement: (elementId) => {
+    set({ selectedCompositionElementId: elementId });
+    const editor = topEntryOfKind(get(), "composition-element", "compositions");
+    if (!editor) return;
+    const target = editableElementId(get(), elementId);
+    if (target === null) get().closePanel(editor.uid, "stale");
+    else get().retargetPanel(editor.uid, { elementId: target });
+  },
+  startCompositionElementEdit: (elementId) => {
+    const s = get();
+    if (frozen(s) && activeOf(s)?.elements.find((e) => e.id === elementId)?.type !== GRID_TYPE_ID) return;
+    set({ selectedCompositionElementId: elementId });
+    get().pushOrRetargetPanel("composition-element", { elementId });
+  },
+  endCompositionElementEdit: () => get().closePanelsOfKind("composition-element"),
   setCompositionTool: (tool, sticky = false) => set({ compositionTool: tool, compositionToolSticky: tool !== null && sticky }),
   setCompositionPlacement: (placement) => set({ compositionPlacement: placement }),
-  // Closing the list ends the editing it started; the selection stays, it belongs to the card (the canvas acts without the list).
-  setCompositionPanelOpen: (open) => set(open ? { compositionPanelOpen: true } : { compositionPanelOpen: false, editingCompositionElementId: null, compositionEditPreview: false }),
   setCompositionEditPreview: (on) => set({ compositionEditPreview: on }),
   setCompositionGrid: (patch) => set((s) => {
     if (frozen(s)) return {};

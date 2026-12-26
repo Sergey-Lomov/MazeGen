@@ -106,6 +106,7 @@ mod tests {
         maze.meta = MazeMeta {
             start: Some(start),
             finish: None,
+            ..MazeMeta::empty()
         };
         maze
     }
@@ -186,6 +187,7 @@ mod tests {
         maze.meta = MazeMeta {
             start: Some(na),
             finish: None,
+            ..MazeMeta::empty()
         };
         maze
     }
@@ -362,6 +364,7 @@ mod tests {
         maze.meta = MazeMeta {
             start: Some(a),
             finish: None,
+            ..MazeMeta::empty()
         };
         maze
     }

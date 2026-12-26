@@ -34,8 +34,6 @@ export interface TopologyState {
   topologyGlueError: TopologyProblem | null;
   /** Why the last remove of the topology panel was refused. */
   topologyPanelError: TopologyProblem | null;
-  /** Whether the topology side panel is open (the field setup card only holds its button). */
-  topologyPanelOpen: boolean;
   /** The open glue editor panel (picking the two runs of a new or an existing glue); `null` when closed. */
   topologyGlueEditor: TopologyGlueEditor | null;
   /** What the panel list hovers: a whole glue (fold group id) or one of its pairs (index into
@@ -67,7 +65,8 @@ export interface TopologyActions {
   /** Opens the glue editor on a new glue, or on the glue `glueId` with its runs and twist loaded. */
   openTopologyGlueEditor: (glueId?: number) => void;
   closeTopologyGlueEditor: () => void;
-  setTopologyPanelOpen: (open: boolean) => void;
+  /** Ends the topology panel's session: its error, hover, glue editor and picked runs. */
+  resetTopologyPanel: () => void;
   startTopologyPick: (target: TopologyPickTarget | null) => void;
   /** Sets (or with `null` clears) the dragged run `target`. */
   setTopologyRun: (target: TopologyPickTarget, selection: TopologyRunSelection | null) => void;

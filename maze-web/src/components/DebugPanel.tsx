@@ -11,7 +11,6 @@ import { ToggleRow } from "./ToggleRow";
 import { Tooltip } from "./Tooltip";
 import { FlatIconButton } from "./FlatIconButton";
 import { NumberInput } from "./NumberInput";
-import { openSidePanel } from "./sidePanelStack";
 import * as m from "~/paraglide/messages";
 import type { EventedEventKind } from "../wasm/mazeService";
 
@@ -69,7 +68,6 @@ export function DebugPanel() {
   const toggleDebugAutoSwitchFloor = useMazeStore((s) => s.toggleDebugAutoSwitchFloor);
 
   const [playing, setPlaying] = React.useState(false);
-  const [delayDraft, setDelayDraft] = React.useState(String(delayMs));
   const total = debugArena?.totalSteps ?? 0;
   // Each half is sized to `total`'s digit count (the max either side can reach), not the current
   // step's digit count, so the " / " separator stays pinned to the row's center instead of
@@ -92,8 +90,6 @@ export function DebugPanel() {
     return () => clearInterval(id);
   }, [playing, delayMs]);
 
-  useEffect(() => { setDelayDraft(String(delayMs)); }, [delayMs]);
-
   // Stop autoplay when the debug arena changes
   useEffect(() => { setPlaying(false); }, [debugArena]);
 
@@ -107,13 +103,9 @@ export function DebugPanel() {
   const atStart = debugStep <= 0;
   const atEnd   = debugStep >= total - 1;
 
-  // Debug mode is switched on from the generation card, outside any panel: a root, so it replaces.
-  useEffect(() => { openSidePanel("debug"); }, []);
-
   return (
     <SidePanel
       title={m["debug.title"]()}
-      stackKey="debug"
       onClose={handleClose}
     >
       {debugStale && <div style={styles.warning}><WarningBubble message={m["debug.outdated_warning"]()} /></div>}
@@ -158,17 +150,12 @@ export function DebugPanel() {
           <Tooltip content={m["debug.delay_between_steps"]()} focusable={false}><NumberInput
             name="debug-delay-ms"
             style={styles.delayInput}
-            value={delayDraft}
+            value={String(delayMs)}
             min={50}
             max={9999}
             integer
             ariaLabel={m["debug.delay_between_steps"]()}
-            onChange={setDelayDraft}
-            onBlurCommit={(value) => {
-              const delay = Number(value);
-              setDelayMs(delay);
-              setDelayDraft(String(delay));
-            }}
+            onChange={(value) => setDelayMs(Number(value))}
           /></Tooltip>
           <span style={styles.label}>{m["debug.milliseconds"]()}</span>
         </div>

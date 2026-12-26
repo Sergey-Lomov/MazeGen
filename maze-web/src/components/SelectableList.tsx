@@ -120,8 +120,8 @@ export interface SelectableRowProps {
   selected: boolean;
   /** A disabled row is shown dimmed and cannot be selected. */
   disabled?: boolean;
-  /** Dialog rows only: one level in, for a row under a section header. */
-  indented?: boolean;
+  /** Dialog rows only: in by one level (`true`) or by that many levels, for a row under a section header (or nested ones). */
+  indented?: boolean | number;
   /** After the label (e.g. a warning icon). */
   trailing?: React.ReactNode;
   children: React.ReactNode;
@@ -146,7 +146,7 @@ export const SelectableRow = memo(function SelectableRow({ value, selected, disa
       className={className}
       style={{
         ...(dialog ? styles.rowDialog : styles.rowPanel),
-        ...(dialog ? { padding: `${compact ? 3 : 6}px ${dialogSpacing.paddingX + (indented ? indent.tree : 0)}px` } : {}),
+        ...(dialog ? { padding: `${compact ? 3 : 6}px ${dialogSpacing.paddingX + (indented === true ? 1 : indented || 0) * indent.tree}px` } : {}),
         ...(selected ? (dialog ? styles.rowDialogSelected : styles.rowPanelSelected) : {}),
         ...(disabled ? styles.rowDisabled : {}),
       }}

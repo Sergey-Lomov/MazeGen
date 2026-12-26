@@ -1,6 +1,8 @@
 import type { WaypointOpeningMode } from "../domain/waypointOpeningMode";
 import type { MarkerShape, OneWayPattern, VerticalArrowStyle, TeleportGroupOverride, CornerStyle, TeleportConnectorStyle, TeleportCurveDirection, TeleportArrowMode, RandomWallColorMode } from "../domain/renderers/types";
 import type { MarkerLayoutMode } from "../domain/selectors/mazeSelectors/markerLayout";
+import type { ScenarioPictogram } from "../domain/scenarioPictograms";
+import type { ScenarioSignTarget } from "../domain/scenarioSignTargets";
 import type { IndexLabelStyle } from "../domain/renderers/indexLabel";
 import type { LabelFont } from "../domain/renderers/fontChoice";
 import type { FieldConfig } from "../fieldConfig";
@@ -664,17 +666,19 @@ export interface TextPlateStyle {
 export type FloorLabelBackgroundShape = TextPlateShape;
 export type FloorLabelMode = "index" | "title";
 
-export const FLOOR_LABEL_ANCHORS = [
+/** The nine placements of a box inside a rectangle (floor label inside the floor, event value/repeat labels
+ *  inside their marker). */
+export const ANCHOR_POSITIONS = [
   "top_left", "top_center", "top_right",
   "center_left", "center", "center_right",
   "bottom_left", "bottom_center", "bottom_right",
 ] as const satisfies readonly Exclude<PrintAnchor, "custom" | "origin">[];
 
-export type FloorLabelAnchor = (typeof FLOOR_LABEL_ANCHORS)[number];
+export type AnchorPosition = (typeof ANCHOR_POSITIONS)[number];
 
 /** Per-floor label placement. Missing entries use the backward-compatible centered anchor. */
 export type FloorLabelPosition =
-  | { mode: "anchored"; anchor: FloorLabelAnchor }
+  | { mode: "anchored"; anchor: AnchorPosition }
   | { mode: "cell"; cell: [number, number] }
   | { mode: "free"; x: number; y: number };
 
@@ -867,6 +871,87 @@ export interface NavigationSettings extends TextStyleFields, TextPlateStyle {
   manualShapes: MarkerShape[];
 }
 
+/** The look of one scenario variable's event marker (GitHub issue #1157): the shared `MarkerAppearance` plus a pictogram
+ *  drawn inside. `fillColor`, `borderColor` and `pictogramColor` are ignored while `ScenarioValueSettings.signColored` names them. */
+export interface ScenarioMarkerStyle extends MarkerAppearance, SizeAdaptationField {
+  /** Off: the marker body (fill, border, gap ring) is not drawn; the pictogram and the labels still are, positioned as if it were. */
+  showBody: boolean;
+  /** `"none"` (the default) draws no pictogram. */
+  pictogram: ScenarioPictogram;
+  /** The pictogram is filled with `pictogramColor` as well as stroked in it. */
+  pictogramFilled: boolean;
+  /** Line width of the stroked pictogram, in the icon's own 24-unit grid (so it scales with `pictogramSize`); used while the pictogram is not filled. */
+  pictogramStrokeWidth: number;
+  pictogramColor: number;
+  /** Pictogram width in px. */
+  pictogramSize: number;
+}
+
+/** The value-change label of an event marker: the delta. The sign of a change is shown in the text (`signInText`) and/or as the color of
+ *  the elements in `signColored`. Common to every variable. */
+export interface ScenarioValueSettings extends TextStyleFields, TextPlateStyle {
+  /** Draw the value label (the colors the sign takes over are separate). */
+  enabled: boolean;
+  /** The plate is as wide as the shown text needs (never narrower than it is high) instead of `width`. */
+  autoWidth: boolean;
+  /** Where the label sits inside the marker. */
+  position: AnchorPosition;
+  /** "Sign in text": the value text starts with "+" or "-". */
+  signInText: boolean;
+  /** The colors that are the sign's instead of their own: `positiveColor` for a positive change, `negativeColor` for a negative one. A list of targets,
+   *  deliberately not linkable (opt-out confirmed by the user, GitHub issue #1157; see `NOT_LINKABLE` in the link schema test): which elements the sign
+   *  colors is a per-project choice, and the rows it hides follow it. Unaffected by `hideSingleSign`. */
+  signColored: ScenarioSignTarget[];
+  positiveColor: number;
+  negativeColor: number;
+  /** Draw no sign in the text of a variable while every event of that variable has the same sign. */
+  hideSingleSign: boolean;
+  /** Draw no value of a variable while every event of that variable has the value `1`. */
+  hideSingleValue: boolean;
+}
+
+/** The repeatability label of an event marker: the infinity symbol, drawn for an event applied on every visit. Common to every variable. */
+export interface ScenarioRepeatSettings extends TextStyleFields, TextPlateStyle {
+  enabled: boolean;
+  /** The plate is as wide as the symbol needs (never narrower than it is high) instead of `width`. */
+  autoWidth: boolean;
+  position: AnchorPosition;
+}
+
+/** A `patchVectorByWallsScenarioNodeEvents` patch: any marker-group field, any field of the value / repeatability labels, and the whole
+ *  `variableOverrides` record (replaced, not merged). */
+export type ScenarioNodeEventsPatch = Partial<ScenarioMarkerStyle> & {
+  value?: Partial<ScenarioValueSettings>;
+  repeat?: Partial<ScenarioRepeatSettings>;
+  variableOverrides?: ScenarioNodeEventSettings["variableOverrides"];
+};
+
+/** The look of a label (value or repeatability) a variable can override (GitHub issue #1157): its position, text style and backplate. What decides whether and what
+ *  the label says (`enabled`, the sign in the text, the single sign/value hiding, the sign colors) is common to every variable. */
+export type ScenarioLabelStyle = Omit<TextStyleFields, "textAlignment"> & TextPlateStyle & {
+  autoWidth: boolean;
+  position: AnchorPosition;
+};
+
+/** What one variable overrides of the common settings (GitHub issue #1157): any field of the marker group but `gapWidth` (the gap ring is common to all
+ *  variables) and of the look of the two labels. A field is overridden while it is present: a row of the variable's "Overrides" block. `signColored` decides per
+ *  color whether the sign colors it for this variable: `true` by the sign, `false` the variable's own color (even where the common list has it by sign); an
+ *  absent key follows `ScenarioValueSettings.signColored`. */
+export type ScenarioVariableOverride = Partial<Omit<ScenarioMarkerStyle, "gapWidth">> & {
+  value?: Partial<ScenarioLabelStyle>;
+  repeat?: Partial<ScenarioLabelStyle>;
+  signColored?: Partial<Record<ScenarioSignTarget, boolean>>;
+};
+
+/** "Scenario" > "Events" (GitHub issue #1157): markers of the events the maze's nodes apply to the scenario variables,
+ *  drawn only by Vector by walls. The marker group (`ScenarioMarkerStyle`) is the common one; `variableOverrides` holds the
+ *  per-variable overrides of its fields, keyed by variable id, an unset field following the common group. See `Specs/scenario-node-events.md`. */
+export interface ScenarioNodeEventSettings extends ScenarioMarkerStyle {
+  value: ScenarioValueSettings;
+  repeat: ScenarioRepeatSettings;
+  variableOverrides: Record<string, ScenarioVariableOverride>;
+}
+
 /** "Vector by walls" mode's own settings (GitHub issue #289, floor color added in #290) —
  * background appearance and floor appearance ("general settings" and "floor" sections of #288's
  * panel). Defaults match the editor's normal grid/floor appearance (`canvas.stage.background`,
@@ -968,6 +1053,8 @@ export interface VectorByWallsSettings extends CutLineStyleFields, CreaseStyleFi
   markerIndex: MarkerIndexSettings;
   /** "Navigation" (GitHub issue #1137) — see `NavigationSettings`. */
   navigation: NavigationSettings;
+  /** "Scenario" > "Events" (GitHub issue #1157) — see `ScenarioNodeEventSettings`. */
+  scenarioNodeEvents: ScenarioNodeEventSettings;
 }
 
 /** One-way passage indicator settings (GitHub issue #312) — a row of chevrons ("`>`" shapes with
@@ -1116,12 +1203,6 @@ export interface ImageExportState {
   /** A connector control point is being dragged (GitHub issue #1149): the settings subscribers hold their last value until the drag ends.
    *  Kept apart from `teleportConnectorEdit` so toggling it doesn't re-render that object's subscribers. */
   teleportConnectorDragging: boolean;
-  /** Which mode's settings panel is open as a `SidePanel` beside the canvas, or `null` if none —
-   * set by clicking the active switcher item (clicking an inactive item switches the active mode
-   * instead, per the issue's interaction spec). Independent of `openCard`: closing the Image
-   * Export card does not by itself clear this, but the panel only renders while the card is open
-   * (see `ImageExportFeature.tsx`). */
-  openRenderModeSettings: RenderModeId | null;
   /** Expanded/collapsed state per "Vector by walls" settings section, keyed by section id —
    * mirrors `AnalyticsOverlayState.analyticsSectionsExpanded`. */
   vectorByWallsSectionsExpanded: Record<string, boolean>;
@@ -1167,21 +1248,6 @@ export interface ImageExportState {
    *  layer with it, nothing else reads it, so a drag does not re-render the settings or the rest of the picture. The committed
    *  `navigation.size` follows once the drag settles; `null` when no drag is previewed. */
   navigationSizeDraft: NavigationSizeDraft | null;
-  /** Which export mode's settings panel is open as a `SidePanel`, or `null` if none — mirrors
-   * `openRenderModeSettings`'s role for the render-mode switcher, but for the output modes of the Export card
-   * (`ImageExportFeature.tsx`). Independent state: opening one closes the other, since both share the same
-   * `SidePanel` portal slot. */
-  openExportModeSettings: PngExportOutputMode | null;
-  /** True while `openExportModeSettings`'s `SidePanel` is covered by another `SidePanel` stacked
-   * on top of it (GitHub issue #629 follow-up) — the mode settings panel is still logically open
-   * (`openExportModeSettings` unchanged), just not the visible panel. Driven by
-   * `ImageExportFeature`'s `SidePanel.onTopChange`. `ExportFrameOverlay`'s on-canvas frame
-   * overlay reads this alongside `openExportModeSettings` — it would otherwise keep
-   * drawing the frame/dimming for a panel the user can no longer see or act on. */
-  exportModeSettingsCovered: boolean;
-  /** The export topology panel (GitHub issue #859) is open: the canvas shows the active floor's glues
-   * and cut lines and lets the manual cut lines be dragged. */
-  exportTopologyOpen: boolean;
   pngExportSettings: PngExportSettings;
 }
 
@@ -1205,10 +1271,6 @@ export interface ImageExportActions {
   setTeleportConnectorEditHoveredKey: (key: string | null) => void;
   /** Writes the renderer-independent paths to both display modes in one transaction. */
   setManualTeleportConnectorPaths: (paths: Record<string, import("../domain/renderers/teleportConnectorManual").ManualTeleportConnectorPath>) => void;
-  setOpenRenderModeSettings: (mode: RenderModeId | null) => void;
-  setOpenExportModeSettings: (mode: PngExportOutputMode | null) => void;
-  setExportModeSettingsCovered: (covered: boolean) => void;
-  setExportTopologyOpen: (open: boolean) => void;
   setPngOutputMode: (mode: PngExportOutputMode) => void;
   setDigitalScale: (scale: DigitalQuality) => void;
   setDigitalCanvasMode: (mode: PngCanvasMode) => void;
@@ -1410,6 +1472,8 @@ export interface ImageExportActions {
    *  "Shared style" override to track. */
   patchVectorByWallsMarkerIndexSettings: (patch: Partial<MarkerIndexSettings>) => void;
   patchVectorByWallsNavigationSettings: (patch: Partial<NavigationSettings>) => void;
+  /** Patches "Scenario" > "Events" (GitHub issue #1157) — single-patch-call convention: detaches the incoming link of every field the patch changes. */
+  patchVectorByWallsScenarioNodeEvents: (patch: ScenarioNodeEventsPatch) => void;
   patchVectorByWallsFloorLabelSettings: (patch: Partial<FloorLabelSettings>) => void;
   patchVectorByWallsTeleportSettings: (patch: Partial<TeleportSettingsFields>) => void;
   setVectorByWallsTeleportGroupOverride: (groupKey: string, patch: TeleportGroupOverride | null) => void;

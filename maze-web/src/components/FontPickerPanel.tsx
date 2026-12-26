@@ -38,6 +38,7 @@ import { TEXT_OVERFLOW_WARNING_ID, type TextFitKind } from "../pixi/selectors/ex
 import { sharedStyles } from "../styles/shared";
 import * as m from "~/paraglide/messages";
 import type React from "react";
+import { selectOpenRenderModeSettings } from "../store/sidePanelSelectors";
 
 /** How a font is drawn: a baked MSDF font (`MSDF_FONTS`; the bundled Roboto is the empty family) or an
  *  installed TTF/OTF font drawn by the browser. */
@@ -382,7 +383,7 @@ export function FontPickerPanel({ font, onApply, onClose, onPreview, onCancel, t
   // Text overflow warnings of the texts this font drives. The live preview keeps the store on the
   // highlighted font, links included (a Shared style font reaches every linked text), so the export
   // warning pass over the store settings already describes the highlighted font.
-  const openMode = useMazeStore((s) => s.openRenderModeSettings);
+  const openMode = useMazeStore(selectOpenRenderModeSettings);
   const wallsSettings = useMazeStore((s) => s.vectorByWallsSettings);
   const corridorsSettings = useMazeStore((s) => s.vectorByCorridorsSettings);
   const nodes = useMazeStore((s) => s.nodes);

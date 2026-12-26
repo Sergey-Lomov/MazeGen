@@ -38,30 +38,27 @@ import { isLabelFontLoaded, loadLabelFont } from "../../pixi/renderers/labelFont
 import { fontWeightName } from "../../store/fontLabels";
 import { ui, typography, radius, spacing, indent } from "../../styles/theme";
 import { sharedStyles } from "../../styles/shared";
+import { usePanelEntry } from "../panelContext";
+import { selectIsTopPanel } from "../../store/sidePanelSelectors";
 import * as m from "~/paraglide/messages";
 
-/** Shows the edit panel of the element the store marks as being edited, so it opens from the element list and from placing a new
- *  element alike (GitHub issue #1120). */
-export function CompositionEditHost() {
-  const editingId = useMazeStore((s) => s.editingCompositionElementId);
-  const end = useMazeStore((s) => s.endCompositionElementEdit);
-  return editingId !== null ? <CompositionElementEditPanel key={editingId} elementId={editingId} onClose={end} /> : null;
+/** The panel view of a `composition-element` entry: the element comes from its params, so the panel opens from the element list and
+ *  from placing a new element alike (GitHub issue #1120), and follows the canvas selection by retargeting. */
+export function CompositionElementView() {
+  const { params } = usePanelEntry("composition-element");
+  return <CompositionElementEditPanel key={params.elementId} elementId={params.elementId} />;
 }
 
 /** Side panel that edits one composition element (GitHub issue #1101): its name and, by type, the fields of its data. Shapes (#1102) have a geometry and a style section (`ShapeFields`). The text
  *  element has its text and alignment, a collapsible "Font" section (font, weight when the font offers more than one, size with auto-fit, padding, color) and the backplate rows shared with the floor label (`TextSettingsRows`). Every edit goes to the store at
  *  once and stay when the panel closes. A locked or removed element closes the panel. */
-export function CompositionElementEditPanel({ elementId, onClose }: { elementId: string; onClose: () => void }) {
+export function CompositionElementEditPanel({ elementId }: { elementId: string }) {
+  const entry = usePanelEntry("composition-element");
   const element = useMazeStore((s) => s.compositions.find((c) => c.id === s.activeCompositionId)?.elements.find((e) => e.id === elementId));
   const rename = useMazeStore((s) => s.renameCompositionElement);
   const update = useMazeStore((s) => s.updateCompositionElementData);
   const setRotation = useMazeStore((s) => s.setCompositionElementRotation);
   const editable = !!element && !element.locked;
-  const setOnTop = useMazeStore((s) => s.setCompositionEditOnTop);
-  useEffect(() => () => setOnTop(false), [setOnTop]);
-  useEffect(() => {
-    if (!editable) onClose();
-  }, [editable, onClose]);
   const [askRemove, setAskRemove] = useState(false);
   const remove = useMazeStore((s) => s.removeCompositionElement);
   // Delete asks to remove the element, like in the list. It does not work while another panel is on top of this one, while typing in
@@ -71,15 +68,15 @@ export function CompositionElementEditPanel({ elementId, onClose }: { elementId:
       onDown: (e) => {
         if (e.code !== "Delete" || e.ctrlKey || e.metaKey || e.altKey || e.shiftKey || hasOpenModal()) return false;
         if (e.target instanceof HTMLElement && (e.target.tagName === "BUTTON" || e.target.tagName === "SELECT")) return false;
-        if (!useMazeStore.getState().compositionEditOnTop) return false;
+        if (!selectIsTopPanel(entry.uid)(useMazeStore.getState())) return false;
         setAskRemove(true);
         return true;
       },
     });
-  }, []);
+  }, [entry.uid]);
   if (!element || !editable) return null;
   return (
-    <SidePanel title={m["composition.edit_title"]()} stackKey="composition-element" onClose={onClose} onTopChange={(isTop) => setOnTop(isTop)}>
+    <SidePanel title={m["composition.edit_title"]()}>
       {askRemove && (
         <ConfirmModal
           message={m["composition.confirm_remove"]({ name: element.name })}
@@ -230,7 +227,7 @@ function TextFields({ data, onChange }: { data: TextData; onChange: (data: TextD
               ...(patch.alpha !== undefined && { colorAlpha: patch.alpha }),
             })}
             sizeRange={TEXT_FONT_SIZE_RANGE}
-            sizeTrailing={<AutoFitIcon disabled={data.text.trim() === ""} onClick={() => onChange({ ...data, fontSize: fittedFontSize(data) ?? data.fontSize })} tooltipDescription={m["composition.edit.autofit_tooltip"]()} />}
+            sizeTrailing={<AutoFitIcon disabled={data.text.trim() === ""} disabledReason={m["image_export.vector_by_walls.text_autofit_empty"]()} onClick={() => onChange({ ...data, fontSize: fittedFontSize(data) ?? data.fontSize })} tooltipDescription={m["composition.edit.autofit_tooltip"]()} />}
           />
         </Stack>
       )}

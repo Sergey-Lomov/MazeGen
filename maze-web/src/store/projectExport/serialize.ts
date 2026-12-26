@@ -82,7 +82,6 @@ export function serializeProject(state: MazeState): ProjectFile {
         patterns: state.splitPatterns,
       },
       qcExperiment: state.qcExperiment,
-      vertexSettingsPanelOpen: state.vertexSettingsPanelOpen,
       seedHistory: state.seedHistory,
       seedHistoryIndex: state.seedHistoryIndex,
     },
@@ -157,7 +156,7 @@ export function serializeProject(state: MazeState): ProjectFile {
       nextElementNumber: state.nextElementNumber,
       autoCompositions: state.autoCompositions,
     },
-    scenario: scenarioMapOf(state),
+    scenarioMap: scenarioMapOf(state),
     floors: {
       floors: state.floors,
       nextFloorNumber: state.nextFloorNumber,
@@ -180,7 +179,6 @@ export function serializeQuality(state: MazeState): ProjectFileQuality {
 export function serializeImageExport(state: MazeState): ProjectFileImageExport {
   return {
     activeRenderMode: state.activeRenderMode,
-    openRenderModeSettings: state.openRenderModeSettings,
     vectorByWallsSettings: state.vectorByWallsSettings,
     vectorByWallsSectionsExpanded: state.vectorByWallsSectionsExpanded,
     showColorWarnings: state.showColorWarnings,

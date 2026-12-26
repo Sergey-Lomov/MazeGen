@@ -2,13 +2,10 @@ import { installAltMenuGuard } from "./keyboard/altMenuGuard";
 import React, { useEffect, useRef, useState } from "react";
 import { Application } from "pixi.js";
 import { MazeScene } from "./pixi/MazeScene";
-import { zoneEditActive } from "./store/fieldEditTarget";
 import { loadMsdfFont } from "./pixi/renderers/msdfFont";
 import { FeaturesPanel } from "./components/FeaturesPanel";
-import { MirrorPanel } from "./components/features/MirrorPanel";
 import { QualityCanvas } from "./components/features/QualityCanvas";
 import { ScenarioCanvas } from "./components/features/ScenarioCanvas";
-import { DebugPanel } from "./components/DebugPanel";
 import { HoverInfoPanel } from "./components/HoverInfoPanel";
 import { NoExportRendererHint } from "./components/NoExportRendererHint";
 import { FloorSwitcher } from "./components/FloorSwitcher";
@@ -44,10 +41,7 @@ export function App() {
   const [loadingStage, setLoadingStage] = useState<"graphics" | "fonts">("graphics");
   const [loadingLeaving, setLoadingLeaving] = useState(false);
   const loadRegistry = useMazeStore((s) => s.loadRegistry);
-  const debugMode = useMazeStore((s) => s.debugMode);
-  const debugArena = useMazeStore((s) => s.debugArena);
   const openCard = useMazeStore((s) => s.openCard);
-  const generationOpen = openCard === "generation";
   const qualityOpen = openCard === "quality";
   const scenarioOpen = openCard === "scenario_map";
   // Quality control and the scenario map draw their own view in place of the maze canvas.
@@ -58,12 +52,6 @@ export function App() {
   const exportOpen = openCard === "compositions" || openCard === "image_export";
   const showFloorSwitcher = floorCount > 1 && !exportOpen && !FLOOR_SWITCHER_HIDDEN_CARDS.has(openCard);
   const showCompositionSwitcher = exportOpen && compositionCount > 1;
-  // Select only the two flags: the whole floor field object changes on every cell edit and would re-render the app.
-  const fieldEditMode = useMazeStore((s) => s.floorFields[s.activeFloorId].fieldEditMode);
-  const fieldPrimitive = useMazeStore((s) => s.floorFields[s.activeFloorId].fieldPrimitive);
-  const zoneEditing = useMazeStore((s) => zoneEditActive(s));
-  const showMirrorPanel = ((openCard === "field_setup" && fieldEditMode === "custom") || zoneEditing)
-    && fieldPrimitive === "mirror";
 
   useEffect(() => {
     loadRegistry();
@@ -173,8 +161,6 @@ export function App() {
         {showCompositionSwitcher && <CompositionSwitcher />}
         <BackgroundActivityStack />
       </div>
-      {generationOpen && debugMode && debugArena && <DebugPanel />}
-      {showMirrorPanel && <MirrorPanel />}
       {/* Portal target for `SidePanel` (GitHub issue #237) — split-node management panels
        * (post-edit, preset, pattern editor) render here regardless of where in the component tree
        * they're triggered from, so they always dock beside the canvas, never inside the left

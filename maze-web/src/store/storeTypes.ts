@@ -22,7 +22,8 @@ import type { ZonesState, ZonesActions } from "./zonesTypes";
 import type { ScenarioState, ScenarioActions } from "./scenarioTypes";
 import type { CoordinateWarningState, CoordinateWarningActions } from "./coordinateWarningTypes";
 import type { CompositionState, CompositionActions } from "../composition/compositionTypes";
+import type { SidePanelState, SidePanelActions } from "./sidePanelTypes";
 
-export type MazeState = TessellationState & FloorFieldsState & PresetConnectionsState & GenerationState & AnalyticsOverlayState & PostEditState & ImageExportState & FloorsState & TopologyState & ZonesState & CoordinateWarningState & CompositionState & ScenarioState;
-export type MazeActions = RootActions & TessellationActions & FloorFieldsActions & PresetConnectionsActions & GenerationActions & AnalyticsOverlayActions & PostEditActions & ImageExportActions & FloorsActions & TopologyActions & ZonesActions & CoordinateWarningActions & CompositionActions & ScenarioActions;
+export type MazeState = TessellationState & FloorFieldsState & PresetConnectionsState & GenerationState & AnalyticsOverlayState & PostEditState & ImageExportState & FloorsState & TopologyState & ZonesState & CoordinateWarningState & CompositionState & SidePanelState & ScenarioState;
+export type MazeActions = RootActions & TessellationActions & FloorFieldsActions & PresetConnectionsActions & GenerationActions & AnalyticsOverlayActions & PostEditActions & ImageExportActions & FloorsActions & TopologyActions & ZonesActions & CoordinateWarningActions & CompositionActions & SidePanelActions & ScenarioActions;
 export type MazeStore = MazeState & MazeActions;

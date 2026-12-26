@@ -245,3 +245,118 @@ fn split_points_referencing_unknown_point_returns_err_not_panic() {
         "error should mention the offending point, got: {err}"
     );
 }
+
+/// `node_endpoints` is the inverse of `resolve_endpoint`: every node it lists resolves back to
+/// itself, the original node of a point has no slot, and a split node carries its declared slot id
+/// (not its position).
+#[test]
+fn node_endpoints_resolve_back_to_the_nodes_they_name() {
+    let (mut field, mut graph) = make_field_and_graph(3, 3);
+    let mut ids = IdGenerator::resume_after(&field);
+    let split_points = vec![((0, 0), 7, 0), ((0, 0), 2, 0)];
+    let state = build(
+        &mut graph,
+        &mut field,
+        &mut ids,
+        &[],
+        &[],
+        &[],
+        &[],
+        &split_points,
+        None,
+    )
+    .unwrap();
+
+    let endpoints = state.node_endpoints(&field, |p: SquarePoint| (p.x, p.y));
+    assert_eq!(endpoints.len(), 9 + 2);
+    for (&node, &endpoint) in &endpoints {
+        let resolved = state.resolve_endpoint(&field, |x, y| SquarePoint { x, y }, endpoint);
+        assert_eq!(resolved, Ok(node), "{endpoint:?}");
+    }
+    let level = field.single_level_id();
+    let nodes = field.nodes_at(level, SquarePoint { x: 0, y: 0 });
+    assert_eq!(endpoints[&nodes[0]].slot, None);
+    assert_eq!(endpoints[&nodes[1]].slot, Some(2));
+    assert_eq!(endpoints[&nodes[2]].slot, Some(7));
+    assert_eq!(endpoints[&nodes[0]].level, None);
+}
+
+/// A node that was split off without a declared slot has no endpoint to name it, so it is left out
+/// rather than given a wrong one.
+#[test]
+fn node_endpoints_skip_a_node_with_no_declared_slot() {
+    let (mut field, mut graph) = make_field_and_graph(3, 3);
+    let mut ids = IdGenerator::resume_after(&field);
+    let state = build(
+        &mut graph,
+        &mut field,
+        &mut ids,
+        &[],
+        &[],
+        &[],
+        &[],
+        &[],
+        None,
+    )
+    .unwrap();
+    let point = SquarePoint { x: 1, y: 1 };
+    let level = field.single_level_id();
+    let stray = field.add_node_at(level, point, &mut ids);
+
+    let endpoints = state.node_endpoints(&field, |p: SquarePoint| (p.x, p.y));
+    assert!(!endpoints.contains_key(&stray));
+    assert_eq!(endpoints.len(), 9);
+}
+
+/// Levels are told apart by their position in `levels_ordered()`: level 0 is reported without a
+/// `level`, a later one with its index, and slots are looked up per level.
+#[test]
+fn node_endpoints_name_the_level_of_a_node_on_a_later_floor() {
+    let mut ids = IdGenerator::new();
+    let field_a = crate::space::Field::new(
+        std::sync::Arc::default(),
+        crate::space::square_rect(2, 2),
+        &mut ids,
+    )
+    .unwrap();
+    let field_b = crate::space::Field::new(
+        std::sync::Arc::default(),
+        crate::space::square_rect(2, 2),
+        &mut ids,
+    )
+    .unwrap();
+    let mut field: MultiLevelField<SquareTessellation> =
+        MultiLevelField::new(std::sync::Arc::default(), [field_a, field_b]);
+    let mut graph = Graph::new();
+    for node in field.all_node_ids() {
+        graph.add_node(node);
+    }
+    let state = build(
+        &mut graph,
+        &mut field,
+        &mut ids,
+        &[],
+        &[],
+        &[],
+        &[],
+        &[((0, 0), 3, 1)],
+        None,
+    )
+    .unwrap();
+
+    let endpoints = state.node_endpoints(&field, |p: SquarePoint| (p.x, p.y));
+    assert_eq!(endpoints.len(), 4 + 4 + 1);
+    let floors: Vec<_> = field.levels_ordered().collect();
+    let point = SquarePoint { x: 0, y: 0 };
+    let ground = field.nodes_at(floors[0], point)[0];
+    let upper = field.nodes_at(floors[1], point);
+    assert_eq!(endpoints[&ground].level, None);
+    assert_eq!(endpoints[&upper[0]].level, Some(1));
+    assert_eq!(endpoints[&upper[0]].slot, None);
+    assert_eq!(endpoints[&upper[1]].level, Some(1));
+    assert_eq!(endpoints[&upper[1]].slot, Some(3));
+    for (&node, &endpoint) in &endpoints {
+        let resolved = state.resolve_endpoint(&field, |x, y| SquarePoint { x, y }, endpoint);
+        assert_eq!(resolved, Ok(node), "{endpoint:?}");
+    }
+}

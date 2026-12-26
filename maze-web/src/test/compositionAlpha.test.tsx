@@ -52,6 +52,7 @@ describe("opacity of composition colors (GitHub issue #1125)", () => {
 
     fireEvent.click(screen.getByRole("button"));
     fireEvent.change(alphaInput(), { target: { value: "90" } });
+    fireEvent.blur(alphaInput());
     const recent = screen.getByTestId("color-picker-recent-colors").querySelector("button")!;
     expect(screen.getByText("#336699 · 40%")).toBeTruthy();
     fireEvent.click(recent);
@@ -117,6 +118,7 @@ describe("opacity of composition colors (GitHub issue #1125)", () => {
     fireEvent.click(screen.getByRole("button"));
     expect(alphaInput().value).toBe("50");
     fireEvent.change(alphaInput(), { target: { value: "20" } });
+    fireEvent.blur(alphaInput());
     expect(onPreview).toHaveBeenLastCalledWith(0x336699, 0.2);
     fireEvent.click(screen.getByText(m["common.apply"]()));
     expect(onChange).toHaveBeenLastCalledWith(0x336699, 0.2);
@@ -133,6 +135,7 @@ describe("opacity of composition colors (GitHub issue #1125)", () => {
     render(<ColorSwatch color={0x336699} alpha={0.5} onChange={onChange} />);
     fireEvent.click(screen.getByRole("button"));
     fireEvent.change(alphaInput(), { target: { value: "10" } });
+    fireEvent.blur(alphaInput());
     expect(onChange).toHaveBeenLastCalledWith(0x336699, 0.1);
     fireEvent.click(screen.getByText(m["common.cancel"]()));
     expect(onChange).toHaveBeenLastCalledWith(0x336699, 0.5);

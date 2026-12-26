@@ -8,6 +8,8 @@ import { cssColor } from "../components/EntityColorSwatch";
 import { brightColor } from "../domain/colorMath";
 import { autoGroupIdOf } from "../domain/autoZones";
 import { useMazeStore } from "../store/mazeStore";
+import { topEntryOfKind } from "../store/sidePanelSelectors";
+import { renderPanelView, renderTopPanelView } from "./panelRender";
 import { zonesInitialState } from "../store/slices/zonesSlice";
 import type { Zone } from "../wasm/mazeService";
 import * as m from "~/paraglide/messages";
@@ -69,9 +71,10 @@ describe("zone groups store", () => {
   });
 
   it("closing the panel ends group editing", () => {
+    state().replacePanels("zone-groups", {});
     state().addZoneGroup();
-    state().setZoneGroupsPanelOpen(true);
-    state().setZoneGroupsPanelOpen(false);
+    expect(state().zoneGroupEditId).not.toBeNull();
+    state().closePanelsOfKind("zone-groups");
     expect(state().zoneGroupEditId).toBeNull();
   });
 });
@@ -86,7 +89,7 @@ describe("ZoneGroupsPanel", () => {
   }));
 
   it("shows the name and the zone count of each group", () => {
-    render(<ZoneGroupsPanel onClose={() => {}} />);
+    renderPanelView(ZoneGroupsPanel, "zones", "zone-groups", {});
     const cells = screen.getAllByTestId("zone-group-cell");
     expect(within(cells[0]).getByText("Pair")).toBeInTheDocument();
     expect(within(cells[0]).getByText(m["zone_groups.zones_info"]({ count: 2 }))).toBeInTheDocument();
@@ -95,13 +98,13 @@ describe("ZoneGroupsPanel", () => {
   });
 
   it("pencil opens the group", () => {
-    render(<ZoneGroupsPanel onClose={() => {}} />);
+    renderPanelView(ZoneGroupsPanel, "zones", "zone-groups", {});
     fireEvent.click(within(screen.getAllByTestId("zone-group-cell")[0]).getByRole("button", { name: m["zone_groups.edit"]() }));
     expect(state().zoneGroupEditId).toBe(1);
   });
 
   it("trash deletes the group after confirmation", () => {
-    render(<ZoneGroupsPanel onClose={() => {}} />);
+    renderPanelView(ZoneGroupsPanel, "zones", "zone-groups", {});
     fireEvent.click(within(screen.getAllByTestId("zone-group-cell")[0]).getByRole("button", { name: m["zone_groups.delete"]() }));
     expect(state().zoneGroups).toHaveLength(2);
     fireEvent.click(screen.getByText(m["common.ok"]()));
@@ -109,7 +112,7 @@ describe("ZoneGroupsPanel", () => {
   });
 
   it("Add group opens a new group as a draft: the list keeps its groups until Done", () => {
-    render(<ZoneGroupsPanel onClose={() => {}} />);
+    renderPanelView(ZoneGroupsPanel, "zones", "zone-groups", {});
     fireEvent.click(screen.getByText(m["zone_groups.add"]()));
     expect(state().zoneGroups).toHaveLength(2);
     expect(state().zoneGroupEditDraft?.id).toBe(3);
@@ -129,7 +132,7 @@ describe("ZoneGroupsPanel cards: floors, zone bubbles and hover", () => {
       ...zonesInitialState, zoneGroupsListMode: "manual", floors, activeFloorId: "f0", zones: multi, nextZoneId: 4,
       zoneGroups: [{ id: 1, name: "Pair", zoneIds: [1, 2] }], nextZoneGroupId: 2,
     });
-    render(<ZoneGroupsPanel onClose={() => {}} />);
+    renderPanelView(ZoneGroupsPanel, "zones", "zone-groups", {});
   });
 
   it("shows the floors of all the group's zones", () => {
@@ -197,26 +200,26 @@ describe("zone group edit draft", () => {
   });
 
   it("closing the groups panel cancels an unconfirmed edit", () => {
-    state().setZoneGroupsPanelOpen(true);
+    state().replacePanels("zone-groups", {});
     state().setZoneGroupEditId(1);
     state().addZonesToGroup(1, [3]);
-    state().setZoneGroupsPanelOpen(false);
+    state().closePanelsOfKind("zone-groups");
     expect(state().zoneGroups[0].zoneIds).toEqual([1]);
-    state().setZoneGroupsPanelOpen(true);
+    state().replacePanels("zone-groups", {});
     state().addZoneGroup();
-    state().setZoneGroupsPanelOpen(false);
+    state().closePanelsOfKind("zone-groups");
     expect(state().zoneGroups.map((g) => g.id)).toEqual([1]);
   });
 });
 
 describe("ZoneGroupEditPanel", () => {
-  const noop = () => {};
   function open(group: { id: number; name: string; zoneIds: number[] }, isNew = false, zs: Zone[] = zones) {
     useMazeStore.setState({
       ...zonesInitialState, zoneGroupsListMode: "manual", zones: zs, nextZoneId: 4, zoneGroups: [group], nextZoneGroupId: 2,
       zoneGroupEditId: group.id, zoneGroupEditIsNew: isNew, zoneGroupEditDraft: group,
     });
-    return render(<ZoneGroupEditPanel groupId={group.id} onDone={noop} onCancel={noop} />);
+    state().replacePanels("zone-group-edit", {});
+    return renderTopPanelView(ZoneGroupEditPanel, "zones", "zone-group-edit");
   }
 
   it("shows counts in the section headers; Zones is open and Candidates closed for an existing group", () => {
@@ -228,19 +231,18 @@ describe("ZoneGroupEditPanel", () => {
   });
 
   it("the close cross asks before discarding; a root panel opened elsewhere discards silently (GitHub issue #1111)", () => {
-    const cancels: string[] = [];
-    useMazeStore.setState({
-      ...zonesInitialState, zoneGroupsListMode: "manual", zones, nextZoneId: 4, zoneGroups: [{ id: 1, name: "Pair", zoneIds: [1] }], nextZoneGroupId: 2,
-      zoneGroupEditId: 1, zoneGroupEditIsNew: false, zoneGroupEditDraft: { id: 1, name: "Pair", zoneIds: [1] },
-    });
-    render(<ZoneGroupEditPanel groupId={1} onDone={noop} onCancel={() => cancels.push("cancel")} />);
+    open({ id: 1, name: "Pair", zoneIds: [1] });
+    const editorOpen = () => topEntryOfKind(state(), "zone-group-edit", "zones") !== null;
     fireEvent.click(screen.getByRole("button", { name: "Close" }));
     expect(screen.getByText(m["zone_groups.cancel_confirm"]())).toBeInTheDocument();
-    expect(cancels).toEqual([]);
+    expect(editorOpen()).toBe(true);
     fireEvent.click(screen.getByText(m["common.ok"]()));
-    expect(cancels).toEqual(["cancel"]);
-    act(() => useMazeStore.getState().setCompositionPanelOpen(true));
-    expect(cancels).toEqual(["cancel", "cancel"]);
+    expect(editorOpen()).toBe(false);
+    expect(state().zoneGroupEditDraft).toBeNull();
+    open({ id: 1, name: "Pair", zoneIds: [1] });
+    act(() => state().replacePanels("zones", {}));
+    expect(editorOpen()).toBe(false);
+    expect(screen.queryAllByText(m["zone_groups.cancel_confirm"]())).toHaveLength(0);
   });
 
   it("a new group opens with Candidates expanded and Zones collapsed", () => {
@@ -311,14 +313,14 @@ describe("zone group cards: counts, floor navigation", () => {
   }));
 
   it("shows zone and distinct cell counts", () => {
-    render(<ZoneGroupsPanel onClose={() => {}} />);
+    renderPanelView(ZoneGroupsPanel, "zones", "zone-groups", {});
     const cell = screen.getByTestId("zone-group-cell");
     expect(within(cell).getByText(m["zone_groups.zones_info"]({ count: 2 }))).toBeInTheDocument();
     expect(within(cell).getByText(m["zone_groups.cells_info"]({ count: 3 }))).toBeInTheDocument();
   });
 
   it("a bubble of a zone absent from the active floor goes to its floor; a present one stays", () => {
-    render(<ZoneGroupsPanel onClose={() => {}} />);
+    renderPanelView(ZoneGroupsPanel, "zones", "zone-groups", {});
     const [alpha, beta] = screen.getAllByTestId("zone-group-bubble");
     fireEvent.click(alpha);
     expect(state().activeFloorId).toBe("f0");
@@ -331,11 +333,13 @@ describe("zones list groups line", () => {
   const seed = () => useMazeStore.setState({
     ...zonesInitialState, zoneGroupsListMode: "manual", zones: [{ id: 1, name: "A", kind: "manual", cells: [] }, { id: 2, name: "B", kind: "manual", cells: [] }],
     zoneGroups: [{ id: 1, name: "G1", zoneIds: [1] }, { id: 2, name: "", zoneIds: [1] }], zonesListMode: "manual",
+    openCard: "zones", panelStacks: {},
   });
+  const zonesOpen = () => topEntryOfKind(useMazeStore.getState(), "zones", "zones") !== null;
 
   it("shows the groups of a zone as bubbles, or the placeholder", () => {
     seed();
-    render(<ZonesPanel onClose={() => {}} />);
+    renderPanelView(ZonesPanel, "zones", "zones", {});
     const lines = screen.getAllByTestId("zone-groups-line");
     expect(within(lines[0]).getAllByTestId("zone-group-bubble").map((b) => b.textContent)).toEqual(["G1", m["zone_groups.default_name"]({ id: 2 })]);
     expect(lines[1].textContent).toBe(m["zones.no_groups"]());
@@ -343,7 +347,7 @@ describe("zones list groups line", () => {
 
   it("a bubble groups the list by groups and opens only that group's section", () => {
     seed();
-    render(<ZonesPanel onClose={() => {}} />);
+    renderPanelView(ZonesPanel, "zones", "zones", {});
     fireEvent.click(within(screen.getAllByTestId("zone-groups-line")[0]).getAllByTestId("zone-group-bubble")[1]);
     expect(state().zonesGrouping.manual).toBe("group");
     expect(state().zonesFocusedGroupId).toBeNull();
@@ -354,8 +358,8 @@ describe("zones list groups line", () => {
   it("a list opened after the request still honours it", () => {
     seed();
     useMazeStore.getState().showZonesOfGroup(1);
-    expect(state().zonesPanelOpen).toBe(true);
-    render(<ZonesPanel onClose={() => {}} />);
+    expect(zonesOpen()).toBe(true);
+    renderTopPanelView(ZonesPanel, "zones", "zones");
     const sections = screen.getAllByTestId("zone-section");
     expect(sections.map((s) => s.querySelectorAll("[data-testid='zone-cell']").length)).toEqual([1, 0, 0]);
   });
@@ -369,7 +373,7 @@ describe("zones list groups line", () => {
     vi.stubGlobal("cancelAnimationFrame", (id: number) => { frames.delete(id); });
     Element.prototype.scrollIntoView = scrollIntoView;
     try {
-      render(<ZonesPanel onClose={() => {}} />);
+      renderPanelView(ZonesPanel, "zones", "zones", {});
       act(() => state().showZonesOfGroup(2));
       act(() => frames.forEach((cb) => cb(0)));
       expect(scrollIntoView).toHaveBeenCalledTimes(1);
@@ -392,19 +396,19 @@ describe("zones list groups line", () => {
     expect(state().zonesListMode).toBe("auto");
     state().showZonesOfGroup(3);
     expect(state().zonesListMode).toBe("auto");
-    useMazeStore.setState({ zonesPanelOpen: false, zonesFocusedGroupId: null });
+    useMazeStore.setState({ openCard: "zones", panelStacks: {}, zonesFocusedGroupId: null });
     state().showZonesOfGroup(99);
-    expect(state().zonesPanelOpen).toBe(false);
+    expect(topEntryOfKind(state(), "zones", "zones")).toBeNull();
     expect(state().zonesFocusedGroupId).toBeNull();
   });
 
   it("clicking a group cell opens the zones list grouped by groups", () => {
     seed();
-    render(<ZoneGroupsPanel onClose={() => {}} />);
+    renderPanelView(ZoneGroupsPanel, "zones", "zone-groups", {});
     fireEvent.click(screen.getAllByTestId("zone-group-cell")[0]);
     expect(state().zonesFocusedGroupId).toBe(1);
     expect(state().zonesGrouping.manual).toBe("group");
-    expect(state().zonesPanelOpen).toBe(true);
+    expect(zonesOpen()).toBe(true);
   });
 
   it("deleting the requested group drops the request", () => {
@@ -423,7 +427,7 @@ describe("automatic group card (GitHub issue #1037)", () => {
 
   it("shows the localized name and has neither the edit pencil nor the delete trash", () => {
     seedMixed();
-    render(<ZoneGroupsPanel onClose={() => {}} />);
+    renderPanelView(ZoneGroupsPanel, "zones", "zone-groups", {});
     const [auto] = screen.getAllByTestId("zone-group-cell");
     expect(within(auto).getByText(m["zone_groups.auto_edge"]())).toBeInTheDocument();
     expect(within(auto).queryByRole("button", { name: m["zone_groups.edit"]() })).toBeNull();
@@ -432,7 +436,7 @@ describe("automatic group card (GitHub issue #1037)", () => {
 
   it("the switch shows the automatic or the manual groups; Add group is for the manual ones only", () => {
     seedMixed();
-    render(<ZoneGroupsPanel onClose={() => {}} />);
+    renderPanelView(ZoneGroupsPanel, "zones", "zone-groups", {});
     expect(screen.getAllByTestId("zone-group-cell")).toHaveLength(1);
     expect(screen.queryByText(m["zone_groups.add"]())).toBeNull();
     fireEvent.click(screen.getByText(m["zone_groups.mode_manual"]({ count: 1 })));

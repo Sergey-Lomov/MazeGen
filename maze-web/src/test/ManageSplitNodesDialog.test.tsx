@@ -1,8 +1,9 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 
-import { render, screen, fireEvent } from "@testing-library/react";
-import { ManageSplitNodesDialog } from "../components/features/ManageSplitNodesDialog";
-import { SidePanel } from "../components/SidePanel";
+import { act, render, screen, fireEvent } from "@testing-library/react";
+import { renderPanelView } from "./panelRender";
+import { selectPostEditFocusedPointCovered } from "../store/focusedPointSelectors";
+import { ManageSplitNodesDialog, ManageSplitNodesView } from "../components/features/ManageSplitNodesDialog";
 import { useMazeStore } from "../store/mazeStore";
 import { baseStoreState, postEditStatePatch } from "./storeTestHelpers";
 import { nodeEndpoint, splitEndpoint } from "../domain/postEditEndpoint";
@@ -48,7 +49,7 @@ describe("ManageSplitNodesDialog", () => {
   it("focuses the edited cell through the shared canvas command", () => {
     const focus = vi.fn();
     setCellFocusApplier(focus);
-    render(<ManageSplitNodesDialog point={[2, 2]} onClose={vi.fn()} />);
+    render(<ManageSplitNodesDialog point={[2, 2]} />);
 
     fireEvent.click(screen.getByRole("button", { name: "Focus cell" }));
 
@@ -56,7 +57,7 @@ describe("ManageSplitNodesDialog", () => {
   });
 
   it("places current diagnostics in the standard collapsed warnings section", () => {
-    render(<ManageSplitNodesDialog point={[2, 2]} onClose={vi.fn()} />);
+    render(<ManageSplitNodesDialog point={[2, 2]} />);
 
     const section = screen.getByTestId("split-node-warnings");
     expect(section).toHaveTextContent("Warnings (3)");
@@ -71,7 +72,7 @@ describe("ManageSplitNodesDialog", () => {
   });
 
   it("labels split-editor blueprint thumbnails with their template names", () => {
-    render(<ManageSplitNodesDialog point={[2, 2]} onClose={vi.fn()} />);
+    render(<ManageSplitNodesDialog point={[2, 2]} />);
 
     expect(getTooltipControls("Bridge")).toHaveLength(1);
     expect(getTooltipControls("Diagonal divider")).toHaveLength(1);
@@ -152,7 +153,7 @@ describe("ManageSplitNodesDialog", () => {
     expect(noticeCodes()).toEqual(expectedSource ? [`${expectedSource}/${SPLIT_BOUNDARY_FACE}`] : []);
   });
   it("renders one card for the original node plus one per slot, coordinates in the modal header", () => {
-    render(<ManageSplitNodesDialog point={[2, 2]} onClose={vi.fn()} />);
+    render(<ManageSplitNodesDialog point={[2, 2]} />);
     expect(screen.getByText("Manage split nodes: 2:2")).toBeInTheDocument();
     expect(screen.getByText("Node 1")).toBeInTheDocument();
     expect(screen.getByText("Node 2")).toBeInTheDocument();
@@ -160,7 +161,7 @@ describe("ManageSplitNodesDialog", () => {
   });
 
   it("shows a disabled delete action on the original node with an explanation", () => {
-    render(<ManageSplitNodesDialog point={[2, 2]} onClose={vi.fn()} />);
+    render(<ManageSplitNodesDialog point={[2, 2]} />);
     const removeButtons = screen.getAllByRole("button", { name: "Remove" });
     expect(removeButtons).toHaveLength(3);
     expect(removeButtons[0]).toBeDisabled();
@@ -168,17 +169,17 @@ describe("ManageSplitNodesDialog", () => {
   });
 
   it("places a delete action on each removable node", () => {
-    render(<ManageSplitNodesDialog point={[2, 2]} onClose={vi.fn()} />);
+    render(<ManageSplitNodesDialog point={[2, 2]} />);
     expect(screen.getAllByRole("button", { name: "Remove" }).slice(1).every((button) => !button.hasAttribute("disabled"))).toBe(true);
   });
 
   it("marks the active node with the shared ListCell indicator", () => {
-    render(<ManageSplitNodesDialog point={[2, 2]} onClose={vi.fn()} />);
+    render(<ManageSplitNodesDialog point={[2, 2]} />);
     expect(screen.getAllByTestId("list-cell-current")).toHaveLength(1);
   });
 
   it("clicking a non-active card calls setActiveSplitNode", () => {
-    render(<ManageSplitNodesDialog point={[2, 2]} onClose={vi.fn()} />);
+    render(<ManageSplitNodesDialog point={[2, 2]} />);
     fireEvent.click(screen.getByText("Node 2"));
     expect(useMazeStore.getState().postEditActiveSplitNode["2,2"]).toEqual(splitEndpoint([2, 2], 0));
   });
@@ -200,25 +201,25 @@ describe("ManageSplitNodesDialog", () => {
       postEditDraftSplitPoints: { "2,2@1": [0] },
       postEditDraftMeta: { start: splitEndpoint([2, 2], 0, 1), finish: null },
     });
-    render(<ManageSplitNodesDialog point={[2, 2]} onClose={vi.fn()} />);
+    render(<ManageSplitNodesDialog point={[2, 2]} />);
     fireEvent.click(screen.getByText("Node 2"));
     expect(screen.getByText("Start")).toBeInTheDocument();
   });
 
   it("clicking the already-active card is a no-op (not clickable)", () => {
-    render(<ManageSplitNodesDialog point={[2, 2]} onClose={vi.fn()} />);
+    render(<ManageSplitNodesDialog point={[2, 2]} />);
     fireEvent.click(screen.getByText("Node 1"));
     expect(useMazeStore.getState().postEditActiveSplitNode["2,2"]).toBeUndefined();
   });
 
   it("clicking + Add node calls addSplitNode", () => {
-    render(<ManageSplitNodesDialog point={[2, 2]} onClose={vi.fn()} />);
+    render(<ManageSplitNodesDialog point={[2, 2]} />);
     fireEvent.click(screen.getByRole("button", { name: "Add node" }));
     expect(useMazeStore.getState().postEditDraftSplitPoints["2,2"]).toEqual([0, 1, 2]);
   });
 
   it("clicking Remove (on the active slot) then confirming calls removeSplitNode", () => {
-    render(<ManageSplitNodesDialog point={[2, 2]} onClose={vi.fn()} />);
+    render(<ManageSplitNodesDialog point={[2, 2]} />);
     fireEvent.click(screen.getByText("Node 2"));
     fireEvent.click(screen.getAllByRole("button", { name: "Remove" })[1]);
     fireEvent.click(screen.getByText("Ok"));
@@ -226,7 +227,7 @@ describe("ManageSplitNodesDialog", () => {
   });
 
   it("clicking Remove then cancelling leaves the slot untouched", () => {
-    render(<ManageSplitNodesDialog point={[2, 2]} onClose={vi.fn()} />);
+    render(<ManageSplitNodesDialog point={[2, 2]} />);
     fireEvent.click(screen.getByText("Node 2"));
     fireEvent.click(screen.getAllByRole("button", { name: "Remove" })[1]);
     fireEvent.click(screen.getByText("Cancel"));
@@ -239,7 +240,7 @@ describe("ManageSplitNodesDialog", () => {
         "n0-s0": { from: nodeEndpoint(0), to: splitEndpoint([2, 2], 0), kind: "basic" },
       },
     });
-    render(<ManageSplitNodesDialog point={[2, 2]} onClose={vi.fn()} />);
+    render(<ManageSplitNodesDialog point={[2, 2]} />);
     // Slot 0 is the edge's `to`, so from its perspective the link is incoming ("<-"), not "->".
     // Every card's own coordinates ("2,2") lead the bubble, then the arrow, then the partner's —
     // slot 0's own side gets a compact "(N2)" suffix (row order: original = Node 1, slot 0 =
@@ -263,7 +264,7 @@ describe("ManageSplitNodesDialog", () => {
         "n5-n1": { from: nodeEndpoint(5), to: nodeEndpoint(1), kind: "basic" },
       },
     });
-    render(<ManageSplitNodesDialog point={[2, 2]} onClose={vi.fn()} />);
+    render(<ManageSplitNodesDialog point={[2, 2]} />);
     // (2,2) is a split point, so its original node's own side gets a compact "(N1)" suffix too.
     expect(screen.getByText("-> 1:0")).toBeInTheDocument();
   });
@@ -275,7 +276,7 @@ describe("ManageSplitNodesDialog", () => {
         "n1-n5": { from: nodeEndpoint(1), to: nodeEndpoint(5), kind: "basic" },
       },
     });
-    render(<ManageSplitNodesDialog point={[2, 2]} onClose={vi.fn()} />);
+    render(<ManageSplitNodesDialog point={[2, 2]} />);
     expect(screen.getByText("<-> 1:0")).toBeInTheDocument();
     expect(screen.queryByText("-> 1:0")).not.toBeInTheDocument();
     expect(screen.queryByText("<- 1:0")).not.toBeInTheDocument();
@@ -294,7 +295,7 @@ describe("ManageSplitNodesDialog", () => {
       },
       postEditDraftMeta: { start: nodeEndpoint(6), finish: null },
     });
-    render(<ManageSplitNodesDialog point={[2, 2]} onClose={vi.fn()} />);
+    render(<ManageSplitNodesDialog point={[2, 2]} />);
     // The link belongs to slot 0 (node 6), not the original node — slot 0's own side gets its
     // compact "(N2)" suffix (row order: original = Node 1, slot 0 = Node 2).
     expect(screen.getByText("-> 1:0")).toBeInTheDocument();
@@ -310,7 +311,7 @@ describe("ManageSplitNodesDialog", () => {
         "n5-s0": { from: nodeEndpoint(5), to: splitEndpoint([2, 2], 0), kind: "basic" },
       },
     });
-    render(<ManageSplitNodesDialog point={[2, 2]} onClose={vi.fn()} />);
+    render(<ManageSplitNodesDialog point={[2, 2]} />);
     // Original node's card (row "Node 1"): both nodes of the bubble belong to this split point,
     // so each side gets its compact "(N{N})" suffix — the original node included (slot 0 is not a
     // special node any more, GitHub issue #468).
@@ -320,7 +321,7 @@ describe("ManageSplitNodesDialog", () => {
   });
 
   it("applies a blueprint immediately, with no confirm, when clicked right after the panel opens", () => {
-    render(<ManageSplitNodesDialog point={[2, 2]} onClose={vi.fn()} />);
+    render(<ManageSplitNodesDialog point={[2, 2]} />);
     fireEvent.click(screen.getByTestId("blueprint-thumb-0"));
     // No confirm modal — the point's slots changed straight away.
     expect(screen.queryByText(/replace every existing node/i)).not.toBeInTheDocument();
@@ -328,7 +329,7 @@ describe("ManageSplitNodesDialog", () => {
   });
 
   it("asks for confirmation before applying a blueprint once the user has made a manual edit", () => {
-    render(<ManageSplitNodesDialog point={[2, 2]} onClose={vi.fn()} />);
+    render(<ManageSplitNodesDialog point={[2, 2]} />);
     fireEvent.click(screen.getByRole("button", { name: "Add node" })); // a manual edit on this point
     fireEvent.click(screen.getByTestId("blueprint-thumb-0"));
     expect(screen.getByText(/replace every existing node/i)).toBeInTheDocument();
@@ -355,7 +356,7 @@ describe("ManageSplitNodesDialog", () => {
     });
     const applyPostEditToolAt = vi.fn();
     useMazeStore.setState({ applyPostEditToolAt });
-    render(<ManageSplitNodesDialog point={[2, 2]} onClose={vi.fn()} />);
+    render(<ManageSplitNodesDialog point={[2, 2]} />);
     fireEvent.click(screen.getByRole("button", { name: "Wall" }));
     const faceGroups = document.body.querySelectorAll("svg g");
     faceGroups.forEach((g) => fireEvent.click(g));
@@ -363,23 +364,20 @@ describe("ManageSplitNodesDialog", () => {
     expect(applyPostEditToolAt.mock.calls.every(([tool]) => tool === "wall")).toBe(true);
   });
 
-  // GitHub issue #629 follow-up: another `SidePanel` (e.g. the color picker) stacked on top of
-  // this dialog covers it without unmounting it — `postEditFocusedPointCovered` must flip so
-  // `PostEditRenderer`'s on-canvas cell outline stops highlighting a cell for a dialog the user can
-  // no longer see, and flip back once uncovered.
-  it("marks postEditFocusedPointCovered while another SidePanel is stacked on top, clears it when uncovered", () => {
-    const { rerender } = render(<ManageSplitNodesDialog point={[2, 2]} onClose={vi.fn()} />);
-    expect(useMazeStore.getState().postEditFocusedPointCovered).toBe(false);
+  // GitHub issue #629 follow-up: another panel stacked on top of this dialog covers it without
+  // unmounting it, so `selectPostEditFocusedPointCovered` must flip (`PostEditRenderer`'s on-canvas cell
+  // outline then stops highlighting a cell for a dialog the user can no longer see) and flip back
+  // once uncovered.
+  it("reports the focused point as covered while another panel is on top, not when uncovered", () => {
+    // The panel exists only while its tool is on with a draft, or it is removed as stale.
+    useMazeStore.setState({ postEditTool: "manage_split_nodes", postEditDraftEdges: {} });
+    renderPanelView(ManageSplitNodesView, "post_edit", "post-edit-split-nodes", { point: [2, 2] });
+    expect(selectPostEditFocusedPointCovered(useMazeStore.getState())).toBe(false);
 
-    rerender(
-      <>
-        <ManageSplitNodesDialog point={[2, 2]} onClose={vi.fn()} />
-        <SidePanel title="Overlay" onClose={vi.fn()} overlay>overlay content</SidePanel>
-      </>,
-    );
-    expect(useMazeStore.getState().postEditFocusedPointCovered).toBe(true);
+    act(() => useMazeStore.getState().pushPanel("post-edit-changes", {}));
+    expect(selectPostEditFocusedPointCovered(useMazeStore.getState())).toBe(true);
 
-    rerender(<ManageSplitNodesDialog point={[2, 2]} onClose={vi.fn()} />);
-    expect(useMazeStore.getState().postEditFocusedPointCovered).toBe(false);
+    act(() => useMazeStore.getState().closePanelsOfKind("post-edit-changes"));
+    expect(selectPostEditFocusedPointCovered(useMazeStore.getState())).toBe(false);
   });
 });

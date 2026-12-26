@@ -27,6 +27,7 @@ function LinkStatusTooltip({
   lines,
   hint,
   locked,
+  dynamicNote,
 }: {
   status: LinkStatus;
   header: string;
@@ -34,6 +35,8 @@ function LinkStatusTooltip({
   hint: string;
   /** The hint says editing is unavailable: muted like disabled links, set off by an empty line. */
   locked: boolean;
+  /** Set for the link of a dynamic parameter (derived, not editable): a muted warning line under the hint. */
+  dynamicNote?: string;
 }) {
   return (
     <>
@@ -44,6 +47,7 @@ function LinkStatusTooltip({
         </span>
       ))}
       {hint !== "" && <span style={locked ? styles.tooltipHintLocked : styles.tooltipHint}>{hint}</span>}
+      {dynamicNote !== undefined && <span style={styles.tooltipDynamicNote}>{dynamicNote}</span>}
     </>
   );
 }
@@ -242,7 +246,9 @@ export function LinkStatusIcon<P extends string>({
   } else if (incoming === null) hint = m["link_status.hint_click_to_link"]();
   else if (incoming.enabled) hint = m["link_status.hint_click_to_edit"]();
   else hint = m["link_status.hint_click_to_enable"]();
-  const tooltip = <LinkStatusTooltip status={status} header={header} lines={tooltipLines} hint={hint} locked={readOnly && !zoneToggleable} />;
+  // Group mode (`onToggleLink`) is the link of a dynamically generated parameter (a teleport group, an edge marker, a scenario variable): derived from the common parameter's link, so it cannot be configured here.
+  const dynamicNote = onToggleLink !== undefined && !readOnly ? m["link_status.dynamic_note"]() : undefined;
+  const tooltip = <LinkStatusTooltip status={status} header={header} lines={tooltipLines} hint={hint} locked={readOnly && !zoneToggleable} dynamicNote={dynamicNote} />;
 
   // Rule 4: the chain glyph itself is disabled-colored whenever there's no *active* link driving
   // this field — either no link at all, or a driving link that exists but is disabled (override).
@@ -327,4 +333,5 @@ const styles: Record<string, React.CSSProperties> = {
   tooltipUnsupportedHeader: { display: "block", color: ui.text.error },
   tooltipHintLocked: { display: "block", marginTop: "1.2em", color: ui.text.disabled },
   tooltipHint: { display: "block", marginTop: 2, color: ui.text.tertiary },
+  tooltipDynamicNote: { display: "block", marginTop: 2, color: ui.text.warning, opacity: 0.75 },
 };

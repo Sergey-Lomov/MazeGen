@@ -191,7 +191,11 @@ export const createPresetSplitActions = (set: CreatorSet, get: CreatorGet): Pick
     presetActiveSplitNode: setActive(state.presetActiveSplitNode, point, endpoint, (e) => e.slotId === undefined, activeFloorLevel(state)),
   })),
 
-  setPresetFocusedPoint: (point) => set({ presetFocusedPoint: point }),
+  // The panel entry is the focused point: another point retargets the open panel, none closes it.
+  setPresetFocusedPoint: (point) => {
+    if (point === null) get().closePanelsOfKind("preset-split-nodes");
+    else get().pushOrRetargetPanel("preset-split-nodes", { point });
+  },
   setPresetHoveredLink: (link) => set({ presetHoveredLink: link }),
   setPresetHoveredEntity: (endpoints, mode = "inset") => set({ presetHoveredEntity: endpoints, presetHoveredEntityMode: mode }),
 

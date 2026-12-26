@@ -75,17 +75,11 @@ export function ExportTopologyPanel() {
   const topology = useMazeStore((s) => s.floorTopology[s.activeFloorId] ?? null);
   const result = useMazeStore((s) => floorTopologyInfo(s, s.activeFloorId));
   const setHover = useMazeStore((s) => s.setTopologyHover);
-  const setOpen = useMazeStore((s) => s.setExportTopologyOpen);
   const availability = useMemo(() => floorGroupCuts({ cfg, topology }), [cfg, topology]);
-
-  function close() {
-    setHover(null);
-    setOpen(false);
-  }
 
   if (!result.ok) {
     return (
-      <SidePanel title={m["topology.title"]()} stackKey="image-export-topology" onClose={close}>
+      <SidePanel title={m["topology.title"]()}>
         <Stack gap="groupGap" style={styles.panelBody}>
           <TopologyProblemBubble problem={{ code: "internal", message: result.error }} cfg={fieldConfig} />
         </Stack>
@@ -96,7 +90,7 @@ export function ExportTopologyPanel() {
   const dotColors = glueDotColors(fieldConfig, topology);
 
   return (
-    <SidePanel title={m["topology.title"]()} stackKey="image-export-topology" onClose={close}>
+    <SidePanel title={m["topology.title"]()}>
       <Stack gap="groupGap" style={styles.panelBody}>
         <span style={styles.hint}>{m["image_export.cuts.hint"]()}</span>
       </Stack>

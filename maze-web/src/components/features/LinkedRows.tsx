@@ -8,6 +8,7 @@ import { ToggleRow } from "../ToggleRow";
 import { TextFieldRow } from "../TextFieldRow";
 import { LinkStatusIcon } from "../LinkStatusIcon";
 import { useLinkContext } from "./LinkContext";
+import { SignOnlyRow, SignToggleButton, type SignToggle } from "./SignColorControls";
 import { useRef } from "react";
 import { Trash2 } from "lucide-react";
 import { FlatIconButton } from "../FlatIconButton";
@@ -126,7 +127,9 @@ function useZoneOverrideRestore(linkTarget: string | null): { onOpen: () => void
 }
 
 type ColorRowProps = React.ComponentProps<typeof ColorRow>;
-export function LinkedColorRow<P extends LinkPath>({ linkTarget, unsupportedHint, ...rest }: ColorRowProps & { linkTarget: P | null; unsupportedHint?: string }) {
+/** `signToggle` (GitHub issue #1157): the color can be taken over by the sign of a scenario effect. The switch joins the row's trailing controls, and while it is on
+ *  the row (whose schema condition is off then) is replaced by the label and the switch alone. A zone context has no such switch. */
+export function LinkedColorRow<P extends LinkPath>({ linkTarget, unsupportedHint, signToggle, ...rest }: ColorRowProps & { linkTarget: P | null; unsupportedHint?: string; signToggle?: SignToggle }) {
   const { links, onSetLinkEnabled } = useLinkContext<P>();
   const shown = useIsLinkedRowShown(linkTarget);
   const zoneRow = useZoneRow(linkTarget);
@@ -136,7 +139,10 @@ export function LinkedColorRow<P extends LinkPath>({ linkTarget, unsupportedHint
   // already have been disabled by the time Cancel fires. A zone context never touches the links.
   const wasLinkEnabledRef = useRef(false);
   const zoneRestore = useZoneOverrideRestore(linkTarget);
-  if (!shown) return null;
+  if (!shown) {
+    if (signToggle?.on && signToggle.exists && !zoneRow) return <SignOnlyRow label={rest.label} toggle={signToggle} />;
+    return null;
+  }
   return (
     <ZoneRowHint zoneRow={zoneRow} linkTarget={linkTarget}>
       <ColorRow
@@ -150,7 +156,7 @@ export function LinkedColorRow<P extends LinkPath>({ linkTarget, unsupportedHint
           if (!zoneRow && linkTarget !== null && wasLinkEnabledRef.current) onSetLinkEnabled(linkTarget, true);
           zoneRestore.onCancel();
         }}
-        resetButton={<RowTrailing linkTarget={linkTarget} unsupportedHint={unsupportedHint} zoneRow={zoneRow} />}
+        resetButton={<><SignToggleButton toggle={zoneRow ? undefined : signToggle} /><RowTrailing linkTarget={linkTarget} unsupportedHint={unsupportedHint} zoneRow={zoneRow} /></>}
       />
     </ZoneRowHint>
   );

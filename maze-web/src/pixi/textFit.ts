@@ -434,57 +434,97 @@ function isCapsule(item: TextFitItem): item is TextFitItem & { plateWidth: numbe
   return item.plateShape === "capsule" && item.plateWidth !== undefined && item.plateHeight !== undefined;
 }
 
-/** Whether the point (`x`, `y` from the plate's centre) lies inside the item's capsule less the text margin. */
-function pointInCapsule(item: TextFitItem & { plateWidth: number; plateHeight: number }, x: number, y: number): boolean {
+/** Whether the point (`x`, `y` from the plate's centre) lies inside the item's capsule less the text margin. With `widthOnly` the height is not
+ *  judged: a point above the margin's reach still keeps the margin from the plate's end arc at its own height. */
+function pointInCapsule(item: TextFitItem & { plateWidth: number; plateHeight: number }, x: number, y: number, widthOnly = false): boolean {
   const radius = Math.max(item.plateHeight - itemMargin(item) * 2, 0) / 2;
   const absY = Math.abs(y);
+  if (widthOnly && absY > radius + 1e-9) {
+    // Above the margin's reach: the margin is kept as a distance from the plate's outline at that height, so it still moves the width.
+    const outer = item.plateHeight / 2;
+    const reach = (item.plateWidth - item.plateHeight) / 2 + Math.sqrt(Math.max(outer * outer - Math.min(absY, outer) ** 2, 0)) - itemMargin(item);
+    return Math.abs(x) <= Math.max(reach, 0) + 1e-9;
+  }
   return absY <= radius + 1e-9 && Math.abs(x) <= capsuleHalfWidth(item.plateWidth, item.plateHeight, itemMargin(item), absY) + 1e-9;
 }
 
-/** Whether `item` drawn at `fontSize` px exceeds its plate shape. */
-export function textOverflows(item: TextFitItem, fontSize: number): boolean {
-  if (item.text.length === 0) return false;
-  const ink = textInk(item.text, item.font);
-  if (ink) return !inkFitsPlate(item, ink.points, fontSize / ink.base);
-  const extent = measureText(item.text, item.font, fontSize);
-  return !extentFitsPlate(item, extent.width, extent.height);
+/** Smallest plate width (px, rounded up) at which `item` drawn at `fontSize` fits its plate, the item's own height and shape kept, but not below
+ *  `minWidth`. When the plate is too low for the text no width fits it: the width is then the narrowest that keeps the text margin horizontally
+ *  (the height's margin is lost, and the overflow stays for the warnings to report). */
+export function minFittingPlateWidth(item: TextFitItem, fontSize: number, minWidth: number): number {
+  if (item.text.length === 0) return minWidth;
+  const fitsBoth = (width: number) => !textOverflows({ ...item, plateWidth: width }, fontSize);
+  const fitsWide = (width: number) => !overflows({ ...item, plateWidth: width }, fontSize, true);
+  const fits = fitsBoth(Math.max(minWidth, 1) * 2 ** 13) ? fitsBoth : fitsWide;
+  if (fits(minWidth)) return minWidth;
+  let lo = minWidth;
+  let hi = Math.max(minWidth, 1) * 2;
+  for (let i = 0; i < 12 && !fits(hi); i++) {
+    lo = hi;
+    hi *= 2;
+  }
+  if (!fits(hi)) return minWidth;
+  for (let i = 0; i < 30; i++) {
+    const mid = (lo + hi) / 2;
+    if (fits(mid)) hi = mid;
+    else lo = mid;
+  }
+  return Math.ceil(hi);
 }
 
-/** Whether every ink point, scaled by `scale`, lies inside the item's plate. */
-function inkFitsPlate(item: TextFitItem, points: number[], scale: number): boolean {
+/** A plate width no text reaches the end of: auto-fit of a font size that ignores the plate's width judges the height alone. */
+export const UNBOUNDED_PLATE_WIDTH = 10000;
+
+/** Whether `item` drawn at `fontSize` px exceeds its plate shape. */
+export function textOverflows(item: TextFitItem, fontSize: number): boolean {
+  return overflows(item, fontSize, false);
+}
+
+/** `textOverflows`, or with `widthOnly` whether the text exceeds the plate's width alone: the height is not judged (a plate shape without
+ *  rectangular or capsule sides is judged as a whole either way). */
+function overflows(item: TextFitItem, fontSize: number, widthOnly: boolean): boolean {
+  if (item.text.length === 0) return false;
+  const ink = textInk(item.text, item.font);
+  if (ink) return !inkFitsPlate(item, ink.points, fontSize / ink.base, widthOnly);
+  const extent = measureText(item.text, item.font, fontSize);
+  return !extentFitsPlate(item, extent.width, extent.height, widthOnly);
+}
+
+/** Whether every ink point, scaled by `scale`, lies inside the item's plate (`widthOnly`: its height is not judged). */
+function inkFitsPlate(item: TextFitItem, points: number[], scale: number, widthOnly = false): boolean {
   if (isCapsule(item)) {
     // Each point must lie in the capsule at its own height: the outline is checked, not a rectangle inside it.
     for (let i = 0; i < points.length; i += 2) {
-      if (!pointInCapsule(item, points[i] * scale, points[i + 1] * scale)) return false;
+      if (!pointInCapsule(item, points[i] * scale, points[i + 1] * scale, widthOnly)) return false;
     }
     return true;
   }
   const parallelogram = parallelogramInnerHalfExtents(item);
   if (parallelogram) {
     for (let i = 0; i < points.length; i += 2) {
-      if (Math.abs(points[i] * scale) > parallelogram.hw + 1e-9 || Math.abs(points[i + 1] * scale) > parallelogram.hh + 1e-9) return false;
+      if (Math.abs(points[i] * scale) > parallelogram.hw + 1e-9 || (!widthOnly && Math.abs(points[i + 1] * scale) > parallelogram.hh + 1e-9)) return false;
     }
     return true;
   }
   const half = plateHalfExtents(item);
   if (!half) return inkInShape(item.shape, plateRadius(item), points, scale);
   for (let i = 0; i < points.length; i += 2) {
-    if (Math.abs(points[i] * scale) > half.hw + 1e-9 || Math.abs(points[i + 1] * scale) > half.hh + 1e-9) return false;
+    if (Math.abs(points[i] * scale) > half.hw + 1e-9 || (!widthOnly && Math.abs(points[i + 1] * scale) > half.hh + 1e-9)) return false;
   }
   return true;
 }
 
-/** Whether a `width` x `height` centred rectangle lies inside the item's plate. */
-function extentFitsPlate(item: TextFitItem, width: number, height: number): boolean {
+/** Whether a `width` x `height` centred rectangle lies inside the item's plate (`widthOnly`: its height is not judged). */
+function extentFitsPlate(item: TextFitItem, width: number, height: number, widthOnly = false): boolean {
   // The extent's rectangle fits a capsule when its corner does.
-  if (isCapsule(item)) return pointInCapsule(item, width / 2, height / 2);
+  if (isCapsule(item)) return pointInCapsule(item, width / 2, height / 2, widthOnly);
   const parallelogram = parallelogramInnerHalfExtents(item);
   if (parallelogram) {
-    return width / 2 <= parallelogram.hw + 1e-9 && height / 2 <= parallelogram.hh + 1e-9;
+    return width / 2 <= parallelogram.hw + 1e-9 && (widthOnly || height / 2 <= parallelogram.hh + 1e-9);
   }
   const half = plateHalfExtents(item);
   if (!half) return rectInShape(item.shape, plateRadius(item), width, height);
-  return width / 2 <= half.hw + 1e-9 && height / 2 <= half.hh + 1e-9;
+  return width / 2 <= half.hw + 1e-9 && (widthOnly || height / 2 <= half.hh + 1e-9);
 }
 
 /** Upper bound of the bisection range: any scale beyond it overflows regardless of shape. */

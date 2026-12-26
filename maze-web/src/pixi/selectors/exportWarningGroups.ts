@@ -43,6 +43,9 @@ import type { ExportWarning, ExportWarningId, WarningFloor } from "./exportWarni
 import { computeNavigationData, type NavigationData } from "../imageExport/navigationData";
 import { effectiveNavigation, navigationColorOf, navigationShapeOf, type NavigationLabel } from "../../domain/selectors/mazeSelectors/navigationMarkers";
 import { hasLowContrast } from "../colorContrast";
+import { resolveScenarioNodeEvents, type ScenarioNodeEvent } from "../../domain/selectors/mazeSelectors/scenarioNodeEvents";
+import { computeScenarioWarnings, SCENARIO_WARNING_IDS, type ScenarioWarningInput } from "./exportScenarioWarnings";
+import { inputMemo } from "./trackedMemo";
 import { navigationManualKey } from "../colorFieldKeys";
 
 /** The export warnings of one render mode as independent groups (GitHub issue #928). A group is a pure
@@ -86,6 +89,8 @@ export interface WarningEnvOptions {
   /** Project-wide teleport groups the marker index numbers by; derived from the settings and `project` when omitted. */
   teleportGroups?: TeleportGroup[];
   project?: { nodes: NodeDto[]; edges: EdgeDto[]; floors: WarningFloor[]; start: number | null; finish: number | null };
+  /** The scenario variables of the maze (GitHub issue #1157); omitted for a maze with none. */
+  scenario?: ScenarioWarningInput;
 }
 
 /** Project-wide teleport groups the marker index numbers by (GitHub issue #871); empty when the
@@ -177,9 +182,16 @@ export class WarningFloorEnv {
     const maze = this.once<ColorVisibilityMaze>("visibilityMaze", () => {
       const count = this.scoped.floorContext?.floorCount ?? new Set(this.unscopedNodes.map((node) => node.level ?? 0)).size;
       const floors = Array.from({ length: count }, (_, i) => ({ id: String(i) })) as unknown as ColorVisibilityMaze["floors"];
-      return { nodes: this.unscopedNodes, edges: this.unscopedEdges, floors, hasGlues: this.options.hasGlues };
+      return { nodes: this.unscopedNodes, edges: this.unscopedEdges, floors, hasGlues: this.options.hasGlues, scenarioVariableCount: this.options.scenario?.scenario?.variables?.length ?? 0 };
     });
     return buildColorVisibility(maze, settings);
+  }
+
+  /** The node events of the scenario variables over the whole maze, resolved to nodes. */
+  get scenarioNodeEvents(): ScenarioNodeEvent[] {
+    const { scenario: input } = this.options;
+    if (!input?.scenario) return NO_SCENARIO_EVENTS;
+    return inputMemo("scenarioNodeEvents", [input.scenario, this.unscopedNodes, input.splitPoints], () => resolveScenarioNodeEvents(input.scenario, this.unscopedNodes, input.splitPoints));
   }
 
   projectTeleportGroups(settings: AnySettings): TeleportGroup[] {
@@ -187,6 +199,9 @@ export class WarningFloorEnv {
     return this.options.project ? projectGroupsForMarkerIndex(this.options.project, this.cfg, settings) : [];
   }
 }
+
+/** The events of a maze with no scenario variables: one shared list, so a group that keys its cache on it hits. */
+const NO_SCENARIO_EVENTS: ScenarioNodeEvent[] = [];
 
 const maybe = (warning: ExportWarning | null): ExportWarning[] => (warning ? [warning] : []);
 
@@ -346,6 +361,13 @@ const corridorsNavigation = group<VectorByCorridorsSettings>("navigation", NAVIG
   const resolved = withLazyResolvedGroupOverrides(s);
   return computeNavigationWarnings(env, resolved, buildVerticalConnectionStyle(resolved, resolved.color));
 });
+
+/** Scenario variable event markers (GitHub issue #1157), "Vector by walls" only. The events belong to the whole maze, so the maze's scenario is a hidden input of the group. */
+const wallsProgress = group<VectorByWallsSettings>("scenarioNodeEvents", SCENARIO_WARNING_IDS, (env, s) => {
+  const events = env.scenarioNodeEvents;
+  if (events.length === 0) return [];
+  return computeScenarioWarnings(events, new Set(env.nodeById.keys()), s, env.colors(s));
+}, (env) => [env.scenarioNodeEvents]);
 
 // --- Groups shared by both modes ---
 
@@ -598,7 +620,7 @@ export const WALLS_WARNING_GROUPS: readonly WarningGroup<VectorByWallsSettings>[
   teleportMarkerInvisible, teleportMergedWithoutConnectors, teleportGroupAmbiguous, teleportWaypointOverlap, markersLookAlike, waypointInvisible, wallsWaypointOpening, wallsTeleportConnectors,
   ...contrastGroups,
   wallsTeleportConnectorContrast, wallsSplitContrast, wallsElevatorBadges,
-  textOverflow, wallsMarkerIndexStopLine, elevatorIndistinguishable, wallsNavigation,
+  textOverflow, wallsMarkerIndexStopLine, elevatorIndistinguishable, wallsNavigation, wallsProgress,
 ];
 
 // --- "Vector by corridors" ---

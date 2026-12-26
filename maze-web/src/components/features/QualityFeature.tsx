@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from "react";
+import React, { useRef, useState } from "react";
 import { useMazeStore } from "../../store/mazeStore";
 import { LoadIconButton } from "../LoadIconButton";
 import { SaveIconButton } from "../SaveIconButton";
@@ -14,43 +14,11 @@ import {
 import { typography, muted, disabled, spacing, inset } from "../../styles/theme";
 import { sharedStyles } from "../../styles/shared";
 import { Switch } from "../Switch";
-import { useFieldHint } from "../FieldHint";
-import { inputHintReason, isParseableNumber, normalizeNumberCommit } from "../inputNormalization";
+import { NumberInput } from "../NumberInput";
 import * as m from "~/paraglide/messages";
 
 const DEFAULT_MAX_ITERATIONS = 100;
 const DEFAULT_TIME_BUDGET_SECS = 10;
-
-/// Local draft state, committed (clamped) to the store only on blur/Enter — not on every
-/// keystroke. Typing into a clamped-on-change number input fights the user mid-edit (e.g.
-/// clamping "0" to "0.1" before they can type "0.5"). `value` resets the draft whenever the
-/// store value changes from outside this input (switch toggle, project load).
-function useCommitOnBlur(value: number, commit: (v: number) => void, clampMin: number, integer = false) {
-  const hint = useFieldHint();
-  const [draft, setDraft] = useState(String(value));
-  useEffect(() => setDraft(String(value)), [value]);
-
-  function doCommit() {
-    const result = normalizeNumberCommit(draft, String(value), { min: clampMin, integer });
-    setDraft(result.value);
-    commit(Number(result.value));
-    if (result.reason) hint.show(inputHintReason(result.reason));
-  }
-
-  return {
-    value: draft,
-    ref: hint.anchorRef as React.Ref<HTMLInputElement>,
-    style: hint.fieldStyle,
-    "aria-describedby": hint.describedBy,
-    hint: hint.hint,
-    onChange: (e: React.ChangeEvent<HTMLInputElement>) => {
-      setDraft(e.target.value);
-      if (isParseableNumber(e.target.value)) hint.dismiss();
-    },
-    onBlur: doCommit,
-    onKeyDown: (e: React.KeyboardEvent<HTMLInputElement>) => { if (e.key === "Enter") e.currentTarget.blur(); },
-  };
-}
 
 const QUALITY_PRESET_LOAD_SOURCE = "quality_preset_load";
 
@@ -80,18 +48,6 @@ export function QualityFeature() {
   // back to the hardcoded default, so it's kept here, outside the store, surviving the toggle off.
   const [lastMaxIterations, setLastMaxIterations] = useState(repairMaxIterations ?? DEFAULT_MAX_ITERATIONS);
   const [lastTimeBudgetSecs, setLastTimeBudgetSecs] = useState(repairTimeBudgetSecs ?? DEFAULT_TIME_BUDGET_SECS);
-
-  const maxIterationsField = useCommitOnBlur(
-    repairMaxIterations ?? lastMaxIterations,
-    (v) => { const rounded = Math.round(v); setLastMaxIterations(rounded); setRepairMaxIterations(rounded); },
-    1,
-    true,
-  );
-  const timeBudgetField = useCommitOnBlur(
-    repairTimeBudgetSecs ?? lastTimeBudgetSecs,
-    (v) => { setLastTimeBudgetSecs(v); setRepairTimeBudgetSecs(v); },
-    0.1,
-  );
 
   function handlePresetFileChange(e: React.ChangeEvent<HTMLInputElement>) {
     const file = e.target.files?.[0];
@@ -132,21 +88,15 @@ export function QualityFeature() {
             onChange={(v) => setRepairMaxIterations(v ? lastMaxIterations : null)}
           />
           <span style={styles.limitLabel}>{m["quality.repair_max_iterations_label"]()}</span>
-          <input
-            type="number"
+          <NumberInput
             name="repair-max-iterations"
-            style={{ ...styles.limitInput, ...maxIterationsField.style }}
+            style={styles.limitInput}
             disabled={repairMaxIterations == null}
             min={1}
-            step={1}
-            value={maxIterationsField.value}
-            ref={maxIterationsField.ref}
-            aria-describedby={maxIterationsField["aria-describedby"]}
-            onChange={maxIterationsField.onChange}
-            onBlur={maxIterationsField.onBlur}
-            onKeyDown={maxIterationsField.onKeyDown}
+            integer
+            value={String(repairMaxIterations ?? lastMaxIterations)}
+            onChange={(text) => { const v = Number(text); setLastMaxIterations(v); setRepairMaxIterations(v); }}
           />
-          {maxIterationsField.hint}
         </div>
         <div style={styles.limitRow}>
           <Switch
@@ -154,21 +104,14 @@ export function QualityFeature() {
             onChange={(v) => setRepairTimeBudgetSecs(v ? lastTimeBudgetSecs : null)}
           />
           <span style={styles.limitLabel}>{m["quality.repair_time_budget_label"]()}</span>
-          <input
-            type="number"
+          <NumberInput
             name="repair-time-budget-seconds"
-            style={{ ...styles.limitInput, ...timeBudgetField.style }}
+            style={styles.limitInput}
             disabled={repairTimeBudgetSecs == null}
             min={0.1}
-            step={0.1}
-            value={timeBudgetField.value}
-            ref={timeBudgetField.ref}
-            aria-describedby={timeBudgetField["aria-describedby"]}
-            onChange={timeBudgetField.onChange}
-            onBlur={timeBudgetField.onBlur}
-            onKeyDown={timeBudgetField.onKeyDown}
+            value={String(repairTimeBudgetSecs ?? lastTimeBudgetSecs)}
+            onChange={(text) => { const v = Number(text); setLastTimeBudgetSecs(v); setRepairTimeBudgetSecs(v); }}
           />
-          {timeBudgetField.hint}
         </div>
       </div>
       <div style={styles.presetActions}>

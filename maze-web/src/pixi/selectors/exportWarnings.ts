@@ -14,6 +14,8 @@ import {
   WarningFloorEnv, TELEPORT_CONNECTORS_GROUP, TEXT_OVERFLOW_GROUP, WALLS_WARNING_GROUPS, CORRIDORS_WARNING_GROUPS, computeNavigationDistinct, computeNavigationLabels,
   type AnySettings, type WarningGroup, type WarningMode,
 } from "./exportWarningGroups";
+import type { ScenarioWarningInput } from "./exportScenarioWarnings";
+export type { ScenarioWarningInput } from "./exportScenarioWarnings";
 
 /** One export-method-specific warning — a maze can be perfectly valid QC-wise but a particular
  *  render mode still can't depict some case correctly (GitHub issue #298), e.g. a teleport whose
@@ -69,6 +71,26 @@ export type ExportWarningId =
   | "navigation_manual_shapes_equal"
   | "navigation_text_low_contrast"
   | "navigation_symbol_low_contrast"
+  /** "Vector by walls" only (GitHub issue #1157), scenario variable event markers: a variable's event sign shown nowhere; the value and repeat
+   *  labels overlap; events whose markers look the same; a label larger than its marker; the marker, pictogram, label and sign colors too close to what they sit on. */
+  | "scenario_sign_undetermined"
+  | "scenario_labels_overlap"
+  | "scenario_markers_indistinguishable"
+  | "scenario_label_overflow"
+  | "scenario_marker_invisible"
+  | "scenario_marker_low_contrast"
+  | "scenario_marker_border_low_contrast"
+  | "scenario_border_floor_low_contrast"
+  | "scenario_pictogram_low_contrast"
+  | "scenario_pictogram_floor_low_contrast"
+  | "scenario_value_low_contrast"
+  | "scenario_value_floor_low_contrast"
+  | "scenario_value_marker_low_contrast"
+  | "scenario_value_pictogram_low_contrast"
+  | "scenario_repeat_low_contrast"
+  | "scenario_repeat_floor_low_contrast"
+  | "scenario_repeat_marker_low_contrast"
+  | "scenario_repeat_pictogram_low_contrast"
   | "teleport_badge_text_overflow"
   | "floor_label_text_overflow"
   /** "Vector by corridors" only (GitHub issue #312) — the one-way chevron row's own settings
@@ -325,7 +347,7 @@ function floorEnvs(
   mode: WarningMode,
   nodes: NodeDto[], edges: EdgeDto[], floors: WarningFloor[], cfg: FieldConfig,
   start: number | null, finish: number | null, cutFloorIds: ReadonlySet<string>, hasGlues: boolean,
-  corridorFaceLimit?: () => number,
+  corridorFaceLimit?: () => number, scenario?: ScenarioWarningInput,
 ): { floor: WarningFloor; env: WarningFloorEnv }[] {
   const project = { nodes, edges, floors, start, finish };
   return floors.map((floor) => {
@@ -338,7 +360,7 @@ function floorEnvs(
         nodes: scoped.nodes, edges: scoped.edges, start: scoped.start, finish: scoped.finish, unscopedNodes: nodes,
         floorContext: buildFloorContext(nodes, edges, floors, floor),
       };
-    }), { cfg, hasGlues, highlightSeamMirrors, floorTitle: floor.title, corridorFaceLimit, project });
+    }), { cfg, hasGlues, highlightSeamMirrors, floorTitle: floor.title, corridorFaceLimit, project, scenario });
     return { floor, env };
   });
 }
@@ -372,12 +394,12 @@ function computeGroupsAcrossFloors<S extends AnySettings>(
   mode: WarningMode, groups: readonly WarningGroup<S>[],
   nodes: NodeDto[], edges: EdgeDto[], floors: WarningFloor[], cfg: FieldConfig,
   settings: S, start: number | null, finish: number | null, cutFloorIds: ReadonlySet<string>, hasGlues: boolean,
-  corridorFaceLimit?: () => number,
+  corridorFaceLimit?: () => number, scenario?: ScenarioWarningInput,
 ): ExportWarning[] {
   const mergeSlot = `merge:${mode}:${groups.map((group) => group.name).join(",")}`;
   // Scoping and teleport context read floor ids and their order only; a floor's title is a hidden input of the groups that show it.
   const floorsKey = floors.map((floor) => floor.id).join("\u0000");
-  const envs = floorEnvs(mode, nodes, edges, floors, cfg, start, finish, cutFloorIds, hasGlues, corridorFaceLimit);
+  const envs = floorEnvs(mode, nodes, edges, floors, cfg, start, finish, cutFloorIds, hasGlues, corridorFaceLimit, scenario);
   const warningLists: ExportWarning[][] = [];
   for (const group of groups) {
     for (const { floor, env } of envs) {
@@ -403,8 +425,9 @@ export function computeVectorByWallsWarningsAcrossFloors(
   settings: VectorByWallsSettings, start: number | null, finish: number | null,
   cutFloorIds: ReadonlySet<string> = NO_CUT_FLOORS,
   hasGlues = true,
+  scenario?: ScenarioWarningInput,
 ): ExportWarning[] {
-  return computeGroupsAcrossFloors("walls", WALLS_WARNING_GROUPS, nodes, edges, floors, cfg, settings, start, finish, cutFloorIds, hasGlues);
+  return computeGroupsAcrossFloors("walls", WALLS_WARNING_GROUPS, nodes, edges, floors, cfg, settings, start, finish, cutFloorIds, hasGlues, undefined, scenario);
 }
 
 /** Only the teleport connector warnings of "Vector by walls" (GitHub issue #952): the `teleportConnectors` group alone, run

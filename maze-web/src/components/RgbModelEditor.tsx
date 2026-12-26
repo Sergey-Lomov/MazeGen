@@ -4,8 +4,7 @@ import { typography, spacing } from "../styles/theme";
 import { colorToHex, colorToRgb, rgbToColor, type Rgb } from "./colorFormat";
 import { GradientSlider } from "./GradientSlider";
 import { useChannelInputs } from "./useChannelInputs";
-import { ColorChannelInput } from "./ColorChannelInput";
-import type { NormalizerResult } from "./inputNormalization";
+import { NumberInput } from "./NumberInput";
 import * as m from "~/paraglide/messages";
 
 interface Props {
@@ -35,17 +34,12 @@ function channelGradient(rgb: Rgb, ch: Channel): string {
  *  preview and hex field in sync. */
 export function RgbModelEditor({ color, onChange }: Props) {
   const rgb = colorToRgb(color);
-  const { buffers, markSelfEdit, setBuffer, clearBuffer } = useChannelInputs<Channel>(color);
+  const { markSelfEdit } = useChannelInputs(color);
 
   function commit(ch: Channel, value: number) {
     const next = rgbToColor({ ...rgb, [ch]: value });
     markSelfEdit(next);
     onChange(next);
-  }
-
-  function handleInput(ch: Channel, result: NormalizerResult<number | null>) {
-    setBuffer(ch, result.raw);
-    if (result.value !== null) commit(ch, result.value);
   }
 
   return (
@@ -61,17 +55,17 @@ export function RgbModelEditor({ color, onChange }: Props) {
             style={styles.slider}
             trackBackground={channelGradient(rgb, key)}
             thumbColor={colorToHex(color)}
-            onChange={(v) => { clearBuffer(key); commit(key, v); }}
+            onChange={(v) => commit(key, v)}
           />
-          <ColorChannelInput
+          <NumberInput
             name={`rgb-${key}`}
+            min={0}
             max={255}
-            step={1}
-            value={buffers[key] ?? String(rgb[key])}
+            integer
+            value={String(rgb[key])}
             ariaLabel={`${label()} value`}
             style={styles.number}
-            onInput={(result) => handleInput(key, result)}
-            onBlur={() => clearBuffer(key)}
+            onChange={(text) => commit(key, Number(text))}
           />
         </div>
       ))}

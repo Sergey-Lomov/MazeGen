@@ -10,6 +10,7 @@ import { CellFillRenderer } from "./renderers/CellFillRenderer";
 import { RegionHighlightRenderer } from "./renderers/RegionHighlightRenderer";
 import { WallRenderer } from "./renderers/WallRenderer";
 import { WaypointsRenderer } from "./renderers/WaypointsRenderer";
+import { selectPresetFocusedPoint } from "../store/focusedPointSelectors";
 import { LockRenderer } from "./renderers/LockRenderer";
 import { OriginRenderer } from "./renderers/OriginRenderer";
 import { GenSourceRenderer } from "./renderers/GenSourceRenderer";
@@ -272,7 +273,7 @@ export class PresetConnectionsRenderer extends BaseFieldRenderer {
       state.presetElevators !== prev.presetElevators ||
       state.presetSplitPoints !== prev.presetSplitPoints ||
       state.presetActiveSplitNode !== prev.presetActiveSplitNode ||
-      state.presetFocusedPoint !== prev.presetFocusedPoint ||
+      state.panelStacks !== prev.panelStacks ||
       state.presetConnectionsTool !== prev.presetConnectionsTool ||
       state.presetDragOverride !== prev.presetDragOverride
     ) {
@@ -443,7 +444,7 @@ export class PresetConnectionsRenderer extends BaseFieldRenderer {
 
     this.redrawOrigin(state.showPresetOrigin);
     this.redrawGenSource(presetGenSource, level, nodePositions);    this.splitPanelTarget.render({
-      cells: state.presetFocusedPoint ? [state.presetFocusedPoint] : [],
+      cells: selectPresetFocusedPoint(state) ? [selectPresetFocusedPoint(state)!] : [],
       color: canvas.fieldEditor.panelTarget,
       alpha: 0,
       ...SPLIT_PANEL_TARGET_FRAME,

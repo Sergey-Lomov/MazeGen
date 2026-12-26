@@ -3,13 +3,14 @@ import { useMazeStore } from "../store/mazeStore";
 import { defaultCompositionState, compositionTransientUi } from "../store/slices/compositionSlice";
 import { wholeFloorOf } from "../composition/floorCompositions";
 import { TEXT_TYPE } from "../composition/elementTypes";
+import { editingCompositionElementId } from "./panelKit";
 
 const store = () => useMazeStore.getState();
 
 describe("auto compositions (GitHub issue #1106)", () => {
   beforeEach(() => {
     const first = store().floors[0];
-    useMazeStore.setState({ ...defaultCompositionState([first]), ...compositionTransientUi });
+    useMazeStore.setState({ ...defaultCompositionState([first]), ...compositionTransientUi, openCard: "compositions", panelStacks: {} });
   });
 
   it("is on for a new project with one composition per floor", () => {
@@ -46,13 +47,13 @@ describe("auto compositions (GitHub issue #1106)", () => {
     store().removeComposition(before[0].id);
     store().startCompositionElementEdit(id);
     expect(store().compositions).toBe(before);
-    expect(store().editingCompositionElementId).toBeNull();
+    expect(editingCompositionElementId()).toBeNull();
   });
 
   it("keeps the grid element's data editable while on, and survives the sync", () => {
     const grid = store().compositions[0].elements[0];
     store().startCompositionElementEdit(grid.id);
-    expect(store().editingCompositionElementId).toBe(grid.id);
+    expect(editingCompositionElementId()).toBe(grid.id);
     store().updateCompositionElementData(grid.id, { offset: { x: 6, y: 8 } });
     expect(store().compositions[0].elements[0].data).toEqual({ offset: { x: 6, y: 8 } });
     store().updateAutoCompositions();

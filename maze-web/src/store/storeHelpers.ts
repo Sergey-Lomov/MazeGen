@@ -1,5 +1,5 @@
 import type { RenderModeId } from "./imageExportTypes";
-import type { NodeDto, EdgeDto, NavNodeDto, NavEdgeDto, MazeStatisticsDto, RouteInfoDto, IssueDto, RuleParamDescriptor } from "../wasm/types";
+import type { NodeDto, EdgeDto, NavNodeDto, NavEdgeDto, MazeStatisticsDto, RouteInfoDto, IssueDto, RuleParamDescriptor, ScenarioConfig } from "../wasm/types";
 import type { DisplayOrientation, FieldConfig, FieldShape, PresetFieldShape, PresetFieldShapeName, TessellationConfig } from "../fieldConfig";
 import { hexOrientationOf, tessellationConfigOf, triOrientationOf } from "../fieldConfig";
 import { encodePoint, decodePoint } from "../domain/tessellationProjection";
@@ -629,6 +629,7 @@ export function buildResetMazeState() {
     edges: [] as EdgeDto[],
     start: null as number | null,
     finish: null as number | null,
+    scenario: null as ScenarioConfig | null,
     navNodes: [] as NavNodeDto[],
     navEdges: [] as NavEdgeDto[],
     statistics: null as MazeStatisticsDto | null,
@@ -654,14 +655,14 @@ export function buildResetDownstreamState() {
     postEditDraftEdges: null, postEditDraftTeleports: [], postEditTeleportPendingFrom: null,
     _nextPostEditTeleportId: 1, postEditDraftMeta: null, postEditEdges: null,
     postEditTeleportEdges: [], postEditMeta: null, postEditAnalytics: null, postEditRefreshError: null,
-    postEditDirty: false, mazeDirty: false, activeRenderMode: "vector_by_walls" as RenderModeId | null, floorLabelDrag: null, openRenderModeSettings: null,
+    postEditDirty: false, mazeDirty: false, activeRenderMode: "vector_by_walls" as RenderModeId | null, floorLabelDrag: null,
     postEditDraftSplitPoints: {},
     postEditDraftVerticalPassages: [], postEditVerticalPassagePending: null,
     _nextPostEditVerticalPassageId: 1, postEditDraftElevators: [], postEditElevatorPending: null,
     _nextPostEditElevatorId: 1, postEditSplitTargetPrompt: null, _nextSplitSlotId: {},
     postEditActiveSplitNode: {}, postEditDraftSplitPointIds: {}, _nextPostEditSplitPointId: 1,
-    postEditFocusedPoint: null, postEditHoveredEntity: null, postEditEntityDeletePrompt: null,
-    postEditResetPrompt: null, postEditChangesOpen: false, postEditChangesEntityFilter: null,
+    postEditHoveredEntity: null, postEditEntityDeletePrompt: null,
+    postEditResetPrompt: null, postEditChangesEntityFilter: null,
     postEditDragOverride: null,
     postEditEntityPickPrompt: null, postEditMoveRequest: null, postEditConnectionSettingsPrompt: null,
   };
@@ -737,8 +738,6 @@ export function makeOrientationSetter(axisKind: "hex" | "tri", field: "hexOrient
       // that no longer mean what its tile diagram was drawn for. Closing it is the same
       // "point/config just changed under it" rule `confirmTessellation`'s kind-change path
       // already applies to both focused-point fields.
-      presetFocusedPoint: null,
-      postEditFocusedPoint: null,
       presetSplitTargetPrompt: null,
       presetEntityPickPrompt: null,
       presetMoveRequest: null,

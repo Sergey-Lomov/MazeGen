@@ -1,6 +1,7 @@
 mod analytics;
 pub mod check_descriptor;
 pub mod checks_catalog;
+mod scenario;
 mod dto;
 mod dto_analytics_config;
 mod dto_issues;
@@ -23,6 +24,7 @@ use wasm_bindgen::prelude::*;
 pub use analytics::{compute_analytics, node_shape_statistics};
 pub use check_descriptor::available_rule_params;
 pub use checks_catalog::available_checks;
+pub use scenario::scenario_edit;
 pub use field_ops::{
     field_capabilities, field_cell_sizes, field_preset, field_preset_creases, field_preset_extents,
     field_preset_topology, field_print_sizing, field_reflect_cells, field_translate_cells,

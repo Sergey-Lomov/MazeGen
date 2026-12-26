@@ -3,6 +3,7 @@ import { SelectRow } from "../SelectRow";
 import { SliderRow } from "../SliderRow";
 import { UnregisteredColorRow } from "../ColorRow";
 import { LinkedColorRow, LinkedSelectRow, LinkedSliderRow } from "./LinkedRows";
+import type { SignToggle } from "./SignColorControls";
 import type { LinkPath } from "../../store/parameterLinkSchema";
 import type { TextPlateStyle } from "../../store/imageExportTypes";
 import type { ColorField, ProjectColorEntry } from "../../pixi/selectors/projectColorsSelector";
@@ -23,6 +24,8 @@ export interface ColorExtras {
   field?: ColorField;
   defaultColor?: number;
   priorityColors?: ProjectColorEntry[];
+  /** The color can be the sign's (the scenario effect labels); only a linked row has the switch. */
+  signToggle?: SignToggle;
 }
 
 /** A color row's props: the project-color extras are for the maze's pickers and a plain row ignores the field. */
@@ -40,7 +43,7 @@ export interface RowKit {
 export const PLAIN_ROWS: RowKit = {
   Select: ({ link: _link, show = true, ...props }) => (show ? <SelectRow {...props} /> : null),
   Slider: ({ link: _link, show = true, ...props }) => (show ? <SliderRow {...props} /> : null),
-  Color: ({ link: _link, show = true, field: _field, ...props }) => (show ? <UnregisteredColorRow {...props} /> : null),
+  Color: ({ link: _link, show = true, field: _field, signToggle: _signToggle, ...props }) => (show ? <UnregisteredColorRow {...props} /> : null),
 };
 
 /** Rows with a link-status icon each, for the export panels (inside a `LinkContextProvider`). */
@@ -83,7 +86,7 @@ type PlateLinks = Partial<Record<"backgroundShape" | "cornerRadius" | "skew" | "
 /** The backplate: its shape, then, for a plate, `sizeRows` (the caller's own: the floor label's plate is sized by sliders, the
  *  frame of a text element is not), rounding (not for a capsule, which is rounded by half its height), slant (a parallelogram's), gap, border width, fill and border colors. `details` is false while the
  *  plate is off. */
-export function TextPlateRows({ rows, plate, onChange, details = plate.backgroundShape !== "none", withAlpha = false, sizeRows, links, fill, border, shapeTestId }: {
+export function TextPlateRows({ rows, plate, onChange, details = plate.backgroundShape !== "none", withAlpha = false, sizeRows, links, fill, border, shapeTestId, borderWidthMax = 10 }: {
   rows: RowKit;
   plate: TextPlateStyle & { fillAlpha?: number; borderAlpha?: number };
   onChange: (patch: Partial<TextPlateStyle> & { fillAlpha?: number; borderAlpha?: number }) => void;
@@ -96,6 +99,8 @@ export function TextPlateRows({ rows, plate, onChange, details = plate.backgroun
   fill?: ColorExtras;
   border?: ColorExtras;
   shapeTestId?: string;
+  /** Upper end of the border width slider; typing a larger width stays possible. */
+  borderWidthMax?: number;
 }) {
   return (
     <>
@@ -118,7 +123,7 @@ export function TextPlateRows({ rows, plate, onChange, details = plate.backgroun
           <rows.Slider label={m["image_export.floors.corner_radius"]()} value={plate.cornerRadius} onChange={(cornerRadius) => onChange({ cornerRadius })} min={0} max={20} step={1} format={String} link={links?.cornerRadius} show={plate.backgroundShape === "rectangle" || plate.backgroundShape === "parallelogram"} />
           <rows.Slider label={m["image_export.floors.skew"]()} value={plate.skew} onChange={(skew) => onChange({ skew })} min={PLATE_SKEW_RANGE.min} max={PLATE_SKEW_RANGE.max} step={PLATE_SKEW_RANGE.step} format={(value) => `${value}°`} link={links?.skew} show={plate.backgroundShape === "parallelogram"} />
           <rows.Slider label={m["image_export.floors.gap"]()} value={plate.gap} onChange={(gap) => onChange({ gap })} min={0} max={30} step={1} format={String} link={links?.gap} />
-          <rows.Slider label={m["image_export.floors.border_width"]()} value={plate.borderWidth} onChange={(borderWidth) => onChange({ borderWidth })} min={0} max={10} step={1} format={String} link={links?.borderWidth} />
+          <rows.Slider label={m["image_export.floors.border_width"]()} value={plate.borderWidth} onChange={(borderWidth) => onChange({ borderWidth })} min={0} max={borderWidthMax} step={1} format={String} link={links?.borderWidth} />
           <rows.Color label={m["image_export.floors.color"]()} color={plate.fillColor} alpha={withAlpha ? alphaOf(plate.fillAlpha) : undefined} onChange={(fillColor, fillAlpha) => onChange(withAlpha ? { fillColor, fillAlpha } : { fillColor })} link={links?.fillColor} {...fill} />
           <rows.Color label={m["image_export.floors.border_color"]()} color={plate.borderColor} alpha={withAlpha ? alphaOf(plate.borderAlpha) : undefined} onChange={(borderColor, borderAlpha) => onChange(withAlpha ? { borderColor, borderAlpha } : { borderColor })} link={links?.borderColor} {...border} />
         </>

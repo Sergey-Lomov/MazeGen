@@ -1,13 +1,10 @@
-import { useEffect, useMemo, useState } from "react";
+import { useMemo, useState } from "react";
 import { useMazeStore } from "../../store/mazeStore";
 import { ToggleRow } from "../ToggleRow";
 import { Button } from "../Button";
 import { Stack } from "../Layout";
 import { startNewZone } from "./zoneEditorActions";
-import { ZonesPanel } from "./ZonesPanel";
-import { ZoneEditPanel } from "./ZoneEditPanel";
-import { ZoneCombinePanel } from "./ZoneCombinePanel";
-import { ZoneGroupsPanel, ZoneGroupEditPanel } from "./ZoneGroupsPanel";
+import { PanelHost } from "../PanelHost";
 import { SectionHeader } from "../SectionHeader";
 import { Tooltip } from "../Tooltip";
 import { WarningBubble } from "../WarningBubble";
@@ -94,23 +91,7 @@ export function ZonesFeature() {
   const showManualZones = useMazeStore((s) => s.showManualZones);
   const setShowAutoZones = useMazeStore((s) => s.setShowAutoZones);
   const setShowManualZones = useMazeStore((s) => s.setShowManualZones);
-  const zonesPanelOpen = useMazeStore((s) => s.zonesPanelOpen);
-  const setZonesPanelOpen = useMazeStore((s) => s.setZonesPanelOpen);
-  const zoneEditing = useMazeStore((s) => s.zoneEditDraft !== null);
-  const commitZoneEdit = useMazeStore((s) => s.commitZoneEdit);
-  const cancelZoneEdit = useMazeStore((s) => s.cancelZoneEdit);
-  const combineOpen = useMazeStore((s) => s.zoneCombine !== null);
-  const zoneGroupsPanelOpen = useMazeStore((s) => s.zoneGroupsPanelOpen);
-  const setZoneGroupsPanelOpen = useMazeStore((s) => s.setZoneGroupsPanelOpen);
-  const zoneGroupEditId = useMazeStore((s) => s.zoneGroupEditId);
-  const commitZoneGroupEdit = useMazeStore((s) => s.commitZoneGroupEdit);
-  const cancelZoneGroupEdit = useMazeStore((s) => s.cancelZoneGroupEdit);
-
-  // Leaving the zones card ends editing: unconfirmed drafts are dropped, the lists stay as they are.
-  useEffect(() => () => {
-    useMazeStore.getState().cancelZoneEdit();
-    useMazeStore.getState().cancelZoneGroupEdit();
-  }, []);
+  const replacePanels = useMazeStore((s) => s.replacePanels);
 
   return (
     <Stack gap="itemGap">
@@ -120,7 +101,7 @@ export function ZonesFeature() {
       <Button
         variant="primary"
         layoutStyle={{ width: "100%" }}
-        onClick={startNewZone}
+        onClick={() => startNewZone("root")}
       >
         {m["zones.add"]()}
       </Button>
@@ -128,7 +109,7 @@ export function ZonesFeature() {
         variant="secondary"
         layoutStyle={{ width: "100%" }}
         onClick={() => {
-          setZonesPanelOpen(true);
+          replacePanels("zones", {});
         }}
       >
         {m["zones.open_list"]()}
@@ -137,19 +118,13 @@ export function ZonesFeature() {
         variant="secondary"
         layoutStyle={{ width: "100%" }}
         onClick={() => {
-          setZoneGroupsPanelOpen(true);
+          replacePanels("zone-groups", {});
         }}
       >
         {m["zone_groups.open_list"]()}
       </Button>
       <RemoveInvalidCellsButton />
-      {zoneGroupsPanelOpen && <ZoneGroupsPanel onClose={() => setZoneGroupsPanelOpen(false)} />}
-      {zoneGroupsPanelOpen && zoneGroupEditId !== null && (
-        <ZoneGroupEditPanel groupId={zoneGroupEditId} onDone={commitZoneGroupEdit} onCancel={cancelZoneGroupEdit} />
-      )}
-      {zonesPanelOpen && <ZonesPanel onClose={() => setZonesPanelOpen(false)} />}
-      {zonesPanelOpen && zoneEditing && <ZoneEditPanel onDone={commitZoneEdit} onCancel={cancelZoneEdit} />}
-      {zonesPanelOpen && zoneEditing && combineOpen && <ZoneCombinePanel />}
+      <PanelHost feature="zones" />
     </Stack>
   );
 }

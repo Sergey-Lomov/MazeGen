@@ -29,7 +29,7 @@ import {
 } from "./validateSections";
 import { validateZones } from "./validateZones";
 import { validateCompositions } from "./validateCompositions";
-import { validateScenario } from "./validateScenario";
+import { validateScenarioMap } from "./validateScenarioMap";
 import { validateImageExport } from "./validateImageExport";
 import type { BackgroundImageLayerMode } from "../tessellationTypes";
 
@@ -123,7 +123,6 @@ export function parseAndValidate(raw: unknown): ProjectFile {
   const qcExperiment = optBool(genObj, "qcExperiment", false);
   // Optional — absent in project files saved before the settings panel's open state became
   // persistent (GitHub issue #351's follow-up); old files default to closed.
-  const vertexSettingsPanelOpen = optBool(genObj, "vertexSettingsPanelOpen", false);
   // Optional — absent in project files saved before seed history existed (see GitHub issue #114).
   // Elements are filtered to safe integers, not just `typeof === "number"`, to drop NaN/Infinity/
   // fractional garbage from a corrupted file. `seedHistoryIndex` is clamped into range rather than
@@ -299,7 +298,7 @@ export function parseAndValidate(raw: unknown): ProjectFile {
     floorTopology,
     ...(Object.keys(floorCreases).length > 0 ? { floorCreases } : {}),
     ...(zones ? { zones } : {}),
-    generation: { seed, randomSeed, initial, elements, splitGeneration, qcExperiment, vertexSettingsPanelOpen, seedHistory, seedHistoryIndex },
+    generation: { seed, randomSeed, initial, elements, splitGeneration, qcExperiment, seedHistory, seedHistoryIndex },
     quality,
     presets: {
       connections,
@@ -328,7 +327,7 @@ export function parseAndValidate(raw: unknown): ProjectFile {
     backgroundImageCropping,
     imageExport: validateImageExport(migrated.imageExport, "imageExport"),
     compositions: validateCompositions(migrated.compositions, "compositions"),
-    ...(migrated.scenario != null ? { scenario: validateScenario(migrated.scenario, "scenario") } : {}),
+    ...(migrated.scenarioMap != null ? { scenarioMap: validateScenarioMap(migrated.scenarioMap, "scenarioMap") } : {}),
     floors,
   };
 }

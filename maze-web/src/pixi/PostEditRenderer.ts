@@ -10,6 +10,7 @@ import type { SeamArrowData } from "./renderers/SeamArrowRenderer";
 import type { FieldEdge } from "../domain/fieldEditUtils";
 import { CellFillRenderer } from "./renderers/CellFillRenderer";
 import { WallRenderer } from "./renderers/WallRenderer";
+import { selectPostEditFocusedPoint, selectPostEditFocusedPointCovered } from "../store/focusedPointSelectors";
 import { WaypointsRenderer } from "./renderers/WaypointsRenderer";
 import { TeleportRenderer } from "./renderers/TeleportRenderer";
 import { drawTeleportPreview } from "./renderers/teleportPreviewGlyph";
@@ -291,8 +292,9 @@ export class PostEditRenderer extends BaseFieldRenderer {
       state.postEditDraftMeta !== prev.postEditDraftMeta ||
       state.postEditDraftSplitPoints !== prev.postEditDraftSplitPoints ||
       state.postEditActiveSplitNode !== prev.postEditActiveSplitNode ||
-      state.postEditFocusedPoint !== prev.postEditFocusedPoint ||
-      state.postEditFocusedPointCovered !== prev.postEditFocusedPointCovered ||
+      state.panelStacks !== prev.panelStacks ||
+      state.openCard !== prev.openCard ||
+      state.overlays !== prev.overlays ||
       state.activeFloorId !== prev.activeFloorId ||
       state.postEditTool !== prev.postEditTool
     ) {
@@ -733,7 +735,7 @@ export class PostEditRenderer extends BaseFieldRenderer {
       // Hidden while another `SidePanel` covers the "Manage split nodes" dialog (GitHub issue #629
       // follow-up) — the outline would otherwise keep highlighting a cell for a dialog the user can
       // no longer see or act on.
-      cells: state.postEditFocusedPoint && !state.postEditFocusedPointCovered ? [state.postEditFocusedPoint] : [],
+      cells: selectPostEditFocusedPoint(state) && !selectPostEditFocusedPointCovered(state) ? [selectPostEditFocusedPoint(state)!] : [],
       color: canvas.fieldEditor.panelTarget,
       alpha: 0,
       ...SPLIT_PANEL_TARGET_FRAME,

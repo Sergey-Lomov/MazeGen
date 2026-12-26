@@ -20,12 +20,11 @@ import { buildPostEditPointEntities, postEditNodesAt } from "../../domain/postEd
 import type { TileFace, TileFaceKind } from "../../domain/tileFace";
 import { splitNodeLabel } from "../../domain/splitNodeLabels";
 import { resolveActiveSplitEndpoint, splitPointKey, useSplitDialogFieldCells, useSplitNodesDialogOrchestration } from "./splitNodesOrchestration";
+import { usePanelEntry } from "../panelContext";
 import * as m from "~/paraglide/messages";
-import { openAsChild } from "../sidePanelStack";
 
 interface Props {
   point: [number, number];
-  onClose: () => void;
 }
 
 const AVAILABLE_KINDS: SplitEdgeKind[] = ["passage", "one_way", "wall"];
@@ -35,7 +34,7 @@ const AVAILABLE_KINDS: SplitEdgeKind[] = ["passage", "one_way", "wall"];
  * faces currently target. Builds rows/labels/links from `nodes`/`postEditDraftEdges`/
  * `postEditDraftTeleports` (resolved `NodeId`s, since post-edit runs after generation) and
  * delegates layout/remove-confirmation to the shared view. */
-export function ManageSplitNodesDialog({ point, onClose }: Props) {
+export function ManageSplitNodesDialog({ point }: Props) {
   const splitPoints = useMazeStore((s) => s.postEditDraftSplitPoints);
   const activeSplitNode = useMazeStore((s) => s.postEditActiveSplitNode);
   const addSplitNode = useMazeStore((s) => s.addSplitNode);
@@ -60,10 +59,9 @@ export function ManageSplitNodesDialog({ point, onClose }: Props) {
   const applyPostEditToolAt = useMazeStore((s) => s.applyPostEditToolAt);
   const rotateSplitPoint = useMazeStore((s) => s.rotateSplitPoint);
   const setPostEditHoveredEntity = useMazeStore((s) => s.setPostEditHoveredEntity);
-  const setPostEditChangesOpen = useMazeStore((s) => s.setPostEditChangesOpen);
+  const pushPanel = useMazeStore((s) => s.pushPanel);
   const setPostEditChangesEntityFilter = useMazeStore((s) => s.setPostEditChangesEntityFilter);
   const applySplitBlueprint = useMazeStore((s) => s.applySplitBlueprint);
-  const setPostEditFocusedPointCovered = useMazeStore((s) => s.setPostEditFocusedPointCovered);
 
   const [activeKind, setActiveKind] = useState<SplitEdgeKind>("passage");
 
@@ -329,7 +327,6 @@ export function ManageSplitNodesDialog({ point, onClose }: Props) {
       onKindChange={setActiveKind}
       onFaceClick={handleFaceClick}
       onFaceRightClick={handleFaceRightClick}
-      onClose={() => { setPostEditHoveredEntity(null); onClose(); }}
       onSetActive={(ep) => setActiveSplitNode(point, ep)}
       onAdd={() => addSplitNode(point)}
       onRemove={(row) => { if (row.endpoint.kind === "split") removeSplitNode(point, row.endpoint.slotId); }}
@@ -353,11 +350,16 @@ export function ManageSplitNodesDialog({ point, onClose }: Props) {
       onEntityIdClick={(id) => {
         setPostEditHoveredEntity(null);
         setPostEditChangesEntityFilter(id);
-        openAsChild(() => setPostEditChangesOpen(true));
+        pushPanel("post-edit-changes", {});
       }}
       blueprints={blueprints}
       onApplyBlueprint={(blueprint) => applySplitBlueprint(point, blueprint)}
-      onTopChange={(isTop) => setPostEditFocusedPointCovered(!isTop)}
     />
   );
+}
+
+/** The panel view of a `post-edit-split-nodes` entry: the point comes from its params. */
+export function ManageSplitNodesView() {
+  const { params } = usePanelEntry("post-edit-split-nodes");
+  return <ManageSplitNodesDialog key={`${params.point[0]},${params.point[1]}`} point={params.point} />;
 }

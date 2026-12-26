@@ -19,7 +19,6 @@ export function MirrorPanel() {
   const mirrorSourceSide = useMazeStore((s) => s.mirrorSourceSide);
   const mirrorPolygon = useMazeStore((s) => s.mirrorPolygon);
   const mirrorPolygonFinished = useMazeStore((s) => s.mirrorPolygonFinished);
-  const setFieldPrimitive = useMazeStore((s) => s.setFieldPrimitive);
   const setMirrorSnapMode = useMazeStore((s) => s.setMirrorSnapMode);
   const setMirrorScope = useMazeStore((s) => s.setMirrorScope);
   const setMirrorSourceSide = useMazeStore((s) => s.setMirrorSourceSide);
@@ -40,11 +39,6 @@ export function MirrorPanel() {
     polygonFinished: mirrorPolygonFinished,
   });
 
-  function closePanel() {
-    resetMirrorAxis();
-    setFieldPrimitive("point");
-  }
-
   const hint = status === "axis"
     ? m["field.mirror.status.axis"]()
     : status === "polygon"
@@ -55,7 +49,7 @@ export function MirrorPanel() {
   const canApply = status === "ready" && fieldOpError === null;
 
   return (
-    <SidePanel title={m["field.mirror.tool"]()} stackKey="mirror" onClose={closePanel}>
+    <SidePanel title={m["field.mirror.tool"]()}>
       <Stack gap="groupGap" style={styles.body}>
         {zoneEditing && (
           <Stack gap="itemGap">

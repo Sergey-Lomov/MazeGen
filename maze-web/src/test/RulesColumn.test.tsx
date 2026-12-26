@@ -436,6 +436,7 @@ describe("RulesColumn", () => {
     render(<RulesColumn stages={wrapStage(slots)} selection={null} onSelect={vi.fn()} />);
     const input = screen.getByDisplayValue("1") as HTMLInputElement;
     fireEvent.change(input, { target: { value: "7" } });
+    fireEvent.blur(input);
     act(() => { vi.runAllTimers(); });
     expect(useMazeStore.getState().rules.find((r) => r.id === "g1")?.checks.find((c) => c.localId === 0)?.params.threshold).toBe("7");
     vi.useRealTimers();
@@ -457,6 +458,7 @@ describe("RulesColumn", () => {
     render(<LiveSlots slots={slots} selection={null} onSelect={vi.fn()} />);
     const inputs = screen.getAllByDisplayValue("1") as HTMLInputElement[];
     fireEvent.change(inputs[1], { target: { value: "7" } });
+    fireEvent.blur(inputs[1]);
     // Remove the other check immediately, well inside the 300ms debounce window — each row's
     // debounce/flush is scoped to its own useParamEditor instance, so removing row 0 must not
     // interfere with row 1's still-pending edit.
@@ -476,6 +478,7 @@ describe("RulesColumn", () => {
     render(<RulesColumn stages={wrapStage(slots)} selection={null} onSelect={onSelect} />);
     const input = screen.getByDisplayValue("1") as HTMLInputElement;
     fireEvent.change(input, { target: { value: "7" } });
+    fireEvent.blur(input);
     fireEvent.click(screen.getByText("Check One"));
     expect(useMazeStore.getState().rules.find((r) => r.id === "g1")?.checks.find((c) => c.localId === 0)?.params.threshold).toBe("7");
     vi.useRealTimers();
@@ -490,6 +493,7 @@ describe("RulesColumn", () => {
     render(<RulesColumn stages={wrapStage(slots)} selection={null} onSelect={vi.fn()} />);
     const input = screen.getByDisplayValue("1") as HTMLInputElement;
     fireEvent.change(input, { target: { value: "5" } });
+    fireEvent.blur(input);
     fireEvent.click(getTooltipControl("Edit strategy"));
     expect(useMazeStore.getState().rules[0].strategyParams.weight).toBe("5");
     vi.useRealTimers();
@@ -548,6 +552,7 @@ describe("RulesColumn", () => {
     render(<RulesColumn stages={wrapStage(slots)} selection={null} onSelect={vi.fn()} />);
     const input = screen.getByDisplayValue("1") as HTMLInputElement;
     fireEvent.change(input, { target: { value: "5" } });
+    fireEvent.blur(input);
     act(() => { vi.runAllTimers(); });
     expect(useMazeStore.getState().rules[0].strategyParams.weight).toBe("5");
     vi.useRealTimers();

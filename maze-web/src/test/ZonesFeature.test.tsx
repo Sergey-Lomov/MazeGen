@@ -2,7 +2,6 @@ import { describe, it, expect, beforeEach, afterEach } from "vitest";
 import { render, screen, fireEvent, act } from "@testing-library/react";
 import { ZonesFeature } from "../components/features/ZonesFeature";
 import { useMazeStore } from "../store/mazeStore";
-import { openAsChild } from "../components/sidePanelStack";
 import { zonesInitialState } from "../store/slices/zonesSlice";
 import * as m from "~/paraglide/messages";
 
@@ -42,7 +41,7 @@ describe("ZonesFeature", () => {
     fireEvent.click(screen.getByText(m["zones.open_list"]()));
     // Opening the list from the card is a root open: it closes the editor left over it (GitHub issue #1111).
     expect(panel(m["zones.edit"]())).toBeNull();
-    act(() => openAsChild(() => useMazeStore.getState().setZoneEditId(1)));
+    act(() => useMazeStore.getState().setZoneEditId(1));
     expect(panel(m["zones.edit"]())).toBeVisible();
   });
 
@@ -53,17 +52,21 @@ describe("ZonesFeature", () => {
     fireEvent.click(screen.getByText(m["zone_groups.add"]()));
     fireEvent.click(screen.getByText(m["zone_groups.open_list"]()));
     expect(panel(m["zone_groups.edit"]())).toBeNull();
-    act(() => openAsChild(() => useMazeStore.getState().setZoneGroupEditId(1)));
+    act(() => useMazeStore.getState().setZoneGroupEditId(1));
     expect(panel(m["zone_groups.edit"]())).toBeVisible();
   });
 
-  it("leaving the zones card drops unconfirmed zone and group drafts", () => {
-    const { unmount } = render(<ZonesFeature />);
+  it("leaving the zones card keeps the editors and their drafts for the way back", () => {
+    render(<ZonesFeature />);
     fireEvent.click(screen.getAllByText(m["zones.add"]())[0]);
-    useMazeStore.getState().addZoneGroup();
-    unmount();
-    expect(useMazeStore.getState().zoneEditDraft).toBeNull();
-    expect(useMazeStore.getState().zoneGroupEditDraft).toBeNull();
+    act(() => useMazeStore.getState().addZoneGroup());
+    const kindsOf = () => (useMazeStore.getState().panelStacks.zones ?? []).map((e) => e.kind);
+    const before = kindsOf();
+    act(() => useMazeStore.getState().setOpenCard("generation"));
+    act(() => useMazeStore.getState().setOpenCard("zones"));
+    expect(kindsOf()).toEqual(before);
+    expect(useMazeStore.getState().zoneEditDraft).not.toBeNull();
+    expect(useMazeStore.getState().zoneGroupEditDraft).not.toBeNull();
   });
 
   it("Add group of the list raises the editor of the group being added over the list", () => {

@@ -1,4 +1,5 @@
 import type { MazeState } from "../../store/storeTypes";
+import type { RenderModeId } from "../../store/imageExportTypes";
 import {
   edgeMarkerKey, navigationManualKey, splitNodeKey, teleportGroupKey,
   type ColorFieldKey, type StaticColorFieldKey, type TeleportGroupColorRole,
@@ -39,6 +40,10 @@ type SectionKey =
   | "splits"
   | "marker_index"
   | "navigation"
+  | "scenario"
+  | "scenario_marker"
+  | "scenario_value"
+  | "scenario_repeat"
   | "floors"
   | "vertical"
   | "shared_style";
@@ -73,6 +78,9 @@ type RoleKey =
   | "plate_border"
   | "symbol_fill"
   | "symbol_border"
+  | "pictogram"
+  | "positive"
+  | "negative"
   | "split_node";
 
 const sectionLabel: Record<SectionKey, () => string> = {
@@ -90,6 +98,10 @@ const sectionLabel: Record<SectionKey, () => string> = {
   splits: m["image_export.vector_by_walls.section_splits"],
   marker_index: m["color_picker.entry.section.marker_index"],
   navigation: m["image_export.navigation.section"],
+  scenario: m["image_export.scenario.section"],
+  scenario_marker: m["image_export.scenario.marker_group"],
+  scenario_value: m["image_export.scenario.value_group"],
+  scenario_repeat: m["image_export.scenario.repeat_group"],
   floors: m["image_export.floors.section"],
   vertical: m["color_picker.entry.section.vertical_shared_style"],
   shared_style: m["color_picker.entry.section.shared_style"],
@@ -125,6 +137,9 @@ const roleLabel: Record<Exclude<RoleKey, "split_node">, () => string> = {
   plate_border: m["color_picker.entry.role.plate_border"],
   symbol_fill: m["color_picker.entry.role.symbol_fill"],
   symbol_border: m["color_picker.entry.role.symbol_border"],
+  pictogram: m["image_export.scenario.pictogram"],
+  positive: m["image_export.scenario.positive_color"],
+  negative: m["image_export.scenario.negative_color"],
 };
 
 /** Localized "Section: …: Role" name from raw section keys + a role key. */
@@ -247,6 +262,17 @@ const STATIC_FIELDS = defineFields({
   floorLabelFill: [["floors"], "fill"],
   floorLabelBorder: [["floors"], "border"],
   floorLabelText: [["floors"], "text"],
+  scenarioFill: [["scenario", "scenario_marker"], "fill"],
+  scenarioBorder: [["scenario", "scenario_marker"], "border"],
+  scenarioPictogram: [["scenario", "scenario_marker"], "pictogram"],
+  scenarioValueText: [["scenario", "scenario_value"], "text"],
+  scenarioValueFill: [["scenario", "scenario_value"], "plate_fill"],
+  scenarioValueBorder: [["scenario", "scenario_value"], "plate_border"],
+  scenarioPositive: [["scenario", "scenario_value"], "positive"],
+  scenarioNegative: [["scenario", "scenario_value"], "negative"],
+  scenarioRepeatText: [["scenario", "scenario_repeat"], "text"],
+  scenarioRepeatFill: [["scenario", "scenario_repeat"], "plate_fill"],
+  scenarioRepeatBorder: [["scenario", "scenario_repeat"], "plate_border"],
 });
 
 /** The registry of every project-color field (GitHub issue #503). Static fields are keyed by their
@@ -363,7 +389,7 @@ function staticRows(ctx: ColorVisibilityContext, keys: readonly StaticColorField
 /** The "Project colors" list: display order from {@link STATIC_FIELD_ORDER}, membership and values
  *  from the registry alone. */
 function profileColors(ctx: ColorVisibilityContext): ProjectColorEntry[] {
-  const [beforeGroups, beforeSplits, afterSplits] = STATIC_FIELD_ORDER;
+  const [beforeGroups, beforeSplits, afterSplits, scenario] = STATIC_FIELD_ORDER;
   return [
     ...staticRows(ctx, beforeGroups),
     ...teleportGroupRows(ctx),
@@ -371,21 +397,25 @@ function profileColors(ctx: ColorVisibilityContext): ProjectColorEntry[] {
     ...staticRows(ctx, beforeSplits),
     ...splitRows(ctx),
     ...staticRows(ctx, afterSplits),
+    ...staticRows(ctx, scenario),
   ];
 }
 
 /** Every color field of the export profile whose settings panel is currently open beside the
- *  canvas (`openRenderModeSettings`), each as a `{ name, color }` entry with a "Section: Role"
+ *  canvas (`openRenderModeSettings`, the mode of the open render-mode panel), each as a `{ name, color }` entry with a "Section: Role"
  *  name — GitHub issue #503. Returns `[]` when no export settings panel is open. Feeds the color
  *  picker's "Project colors" section. */
-export function selectActiveProfileColors(state: MazeState): ProjectColorEntry[] {
+export function selectActiveProfileColors(state: ProfileColorsState): ProjectColorEntry[] {
   const settings = activeProfileSettings(state);
   if (!settings) return [];
-  return profileColors(buildColorVisibility({ nodes: state.nodes, edges: state.edges, floors: state.floors, hasGlues: hasAnyGlue(state.floorTopology), edgeMarkerOrder: state.edgeMarkerOrder }, settings));
+  return profileColors(buildColorVisibility({ nodes: state.nodes, edges: state.edges, floors: state.floors, hasGlues: hasAnyGlue(state.floorTopology), edgeMarkerOrder: state.edgeMarkerOrder, scenarioVariableCount: state.scenario?.variables?.length ?? 0 }, settings));
 }
 
+/** The state the project colors are read from, with the render mode whose settings panel is open (`selectOpenRenderModeSettings`). */
+export type ProfileColorsState = MazeState & { openRenderModeSettings: RenderModeId | null };
+
 /** The export profile whose settings panel is open beside the canvas, or `null`. */
-function activeProfileSettings(state: MazeState): ExportSettings | null {
+function activeProfileSettings(state: ProfileColorsState): ExportSettings | null {
   if (state.openRenderModeSettings === "vector_by_walls") return state.vectorByWallsSettings;
   if (state.openRenderModeSettings === "vector_by_corridors") return state.vectorByCorridorsSettings;
   return null;
@@ -395,7 +425,7 @@ function activeProfileSettings(state: MazeState): ExportSettings | null {
  * cloned settings object: the color editor uses it to run export-warning rules while the user is
  * still dragging, without changing the store until Apply. */
 export function overrideActiveProfileColor(
-  state: MazeState,
+  state: ProfileColorsState,
   fieldKey: string | undefined,
   color: number,
 ): ExportSettings | null {
@@ -403,6 +433,6 @@ export function overrideActiveProfileColor(
   const source = activeProfileSettings(state);
   if (!source) return null;
   const settings = structuredClone(source);
-  writeColorField(buildColorVisibility({ nodes: state.nodes, edges: state.edges, floors: state.floors, hasGlues: hasAnyGlue(state.floorTopology), edgeMarkerOrder: state.edgeMarkerOrder }, source), settings, fieldKey, color);
+  writeColorField(buildColorVisibility({ nodes: state.nodes, edges: state.edges, floors: state.floors, hasGlues: hasAnyGlue(state.floorTopology), edgeMarkerOrder: state.edgeMarkerOrder, scenarioVariableCount: state.scenario?.variables?.length ?? 0 }, source), settings, fieldKey, color);
   return settings;
 }

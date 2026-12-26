@@ -93,6 +93,7 @@ impl PreparedVisitor for BaselineRun<'_> {
             remaining_issues,
             preset_state,
             timing,
+            ..
         } = run_repair(seeded, config, None, None)?;
         let cells = CellIndex::new(&maze.field, cell_to_xy);
         let scc = maze.analysis.scc(&maze.graph);

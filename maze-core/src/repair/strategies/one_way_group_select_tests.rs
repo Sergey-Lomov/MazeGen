@@ -608,6 +608,7 @@ fn protect_route_disabled_allows_a_route_critical_edge_to_be_picked() {
     maze.meta = MazeMeta {
         start: Some(nodes[0]),
         finish: Some(nodes[1]),
+        ..MazeMeta::empty()
     };
 
     let issue = group_issue(vec![vec![e1]]);
@@ -692,6 +693,7 @@ fn protect_route_falls_back_to_the_other_side_of_the_pair() {
     maze.meta = MazeMeta {
         start: Some(nodes[0]),
         finish: Some(nodes[1]),
+        ..MazeMeta::empty()
     };
 
     let issue = group_issue(vec![vec![e1, e2]]);
@@ -744,6 +746,7 @@ fn protect_route_leaves_a_fully_protected_group_untouched() {
     maze.meta = MazeMeta {
         start: Some(p[0]),
         finish: Some(p[2]),
+        ..MazeMeta::empty()
     };
 
     let issue = group_issue(vec![vec![ea, eb]]);

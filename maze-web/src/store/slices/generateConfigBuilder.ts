@@ -7,7 +7,8 @@ import { topologyKey } from "../topologyWire";
 import { presetTeleportEntryToState, presetVerticalPassageDirectionToDto } from "../../domain/fieldEditUtils";
 import { computeInvalidKeys, computeInvalidTeleportIds, computeInvalidMarkers, computeInvalidLockedNodeKeys, computeInvalidEndpoint, computeInvalidSplitPoints, computeInvalidVerticalPassageIds, computeInvalidElevatorIds, filterZonesToField } from "../../domain/fieldValidity";
 import { buildZoneOverrideWire } from "../../domain/zoneOverrides";
-import { presetEndpointFromKey, presetEndpointToDto } from "../../domain/presetEndpoint";
+import { presetEndpointFromKey, presetEndpointKey, presetEndpointToDto } from "../../domain/presetEndpoint";
+import { buildTestScenario } from "../testScenario";
 import { configAllCells, resolveFieldConfig } from "../../domain/tessellationCells";
 import { postEditTeleportsToDto } from "../../domain/postEditUtils";
 import { derivedStateToLegacyFields as legacyFieldsFor, nextPostEditIdCounters, nextSplitSlotIdCounters } from "./postEditSliceHelpers";
@@ -249,6 +250,11 @@ export function buildGenerateConfig(state: MazeStore): GenerateConfig | null {
     ? buildZoneOverrideWire(state.zoneOverrides, fieldZones, state.zoneGroups)
     : [];
   const level_fields = state.floors.map((floor) => configAllCells(floorTessellationOf(state, floor.id), state.smoothPrimitives));
+  const scenarioExcluded = new Set([
+    ...[state.presetStart, state.presetFinish, state.presetGenSource].flatMap((endpoint) => (endpoint ? [presetEndpointKey({ point: endpoint.point, level: endpoint.level || undefined })] : [])),
+    ...Object.keys(state.presetSplitPoints),
+  ]);
+  const scenario = buildTestScenario(level_fields, scenarioExcluded);
   return {
     tessellation: fieldConfigToWasm(activeTessellation),
     level_fields,
@@ -273,6 +279,7 @@ export function buildGenerateConfig(state: MazeStore): GenerateConfig | null {
     ...(state.presetFinish && !invalidMarkers.finish ? { preset_finish: presetEndpointToDto(state.presetFinish) } : {}),
     generation_source_mode: state.generationSourceMode,
     ...(zone_overrides.length > 0 ? { zone_overrides } : {}),
+    ...(scenario ? { scenario } : {}),
   };
 }
 
@@ -313,7 +320,7 @@ function applyGenerationResult(
   activeTessellation: ReturnType<typeof activeFloorTessellationOf>,
   debugMode: boolean,
 ): void {
-  const { snapshot, debugTape } = result;
+  const { snapshot, debugTape, scenario } = result;
   {
     warmCartesianCache(activeTessellation, get().floorTopology[get().activeFloorId] ?? null);
     let debugArena: DebugArenaHandle | null = null;
@@ -381,6 +388,7 @@ function applyGenerationResult(
       edges: snapshot.edges,
       start: snapshot.start,
       finish: snapshot.finish,
+      scenario: scenario ?? null,
       navNodes: snapshot.nav_nodes,
       navEdges: snapshot.nav_edges,
       statistics: snapshot.statistics,

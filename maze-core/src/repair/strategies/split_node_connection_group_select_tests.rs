@@ -216,6 +216,7 @@ fn protect_route_excludes_a_route_critical_connection() {
     maze.meta = MazeMeta {
         start: Some(slot0),
         finish: Some(left),
+        ..MazeMeta::empty()
     };
 
     let issue = group_issue(vec![(vec![e_slot0, e_extra], 1)]);
