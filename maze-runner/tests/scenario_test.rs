@@ -32,32 +32,33 @@ fn scenario_from_the_config_land_in_the_maze_meta() {
     let conditioned: Vec<_> = result
         .graph
         .edges()
-        .filter(|e| scenario.edge_condition(e.id).is_some())
+        .filter(|e| scenario.edge_condition(&result.graph, e.id).is_some())
         .collect();
-    assert_eq!(conditioned.len(), 2, "both conditioned passage_conditions survive");
+    // The first passage is two-way, so its one condition covers both of its edges.
+    assert_eq!(conditioned.len(), 3, "both conditioned passage_conditions survive");
 
     // The one-way passage is gated on `v0 >= 1 AND v1 != 0`; entering node (1,0) feeds both.
     let one_way = conditioned
         .iter()
-        .find(|e| matches!(scenario.edge_condition(e.id), Some(Condition::All(_))))
+        .find(|e| matches!(scenario.edge_condition(&result.graph, e.id), Some(Condition::All(_))))
         .expect("the composite condition sits on the one-way passage");
     let into_middle = result
         .graph
         .edges()
-        .find(|e| e.to == one_way.from && scenario.edge_condition(e.id).is_some())
+        .find(|e| e.to == one_way.from && scenario.edge_condition(&result.graph, e.id).is_some())
         .expect("the first passage into the middle node is conditioned too");
     assert_eq!(into_middle.kind, EdgeKind::Basic);
 
     let mut state = PlayerState::start(scenario, into_middle.from).unwrap();
     assert_eq!(
-        state.condition_satisfied(scenario, one_way.id),
+        state.condition_satisfied(scenario, &result.graph, one_way.id),
         Ok(false),
         "the gate is shut before the middle node was entered"
     );
     state.enter(scenario, one_way.from).unwrap();
     assert_eq!(state.value(scenario, ScenarioVarId(0)), Ok(1));
     assert_eq!(state.value(scenario, ScenarioVarId(1)), Ok(2));
-    assert_eq!(state.condition_satisfied(scenario, one_way.id), Ok(true));
+    assert_eq!(state.condition_satisfied(scenario, &result.graph, one_way.id), Ok(true));
 }
 
 #[test]

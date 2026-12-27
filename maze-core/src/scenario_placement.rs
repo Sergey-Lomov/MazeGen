@@ -15,7 +15,7 @@ use crate::scenario::{
 use crate::space::Tessellation;
 use rand::{Rng, RngCore};
 use std::cell::RefCell;
-use std::collections::{HashMap, HashSet, VecDeque};
+use std::collections::{HashSet, VecDeque};
 
 /// Where a start or a finish goes.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -192,7 +192,11 @@ impl ScenarioPlan {
                 Some(key) => {
                     // One restriction per passage: an earlier one stays, and the newcomer joins it
                     // (every restriction on a passage is required).
-                    let joined = match spec.edge_conditions.iter_mut().find(|(k, _)| *k == key) {
+                    let joined = match spec
+                        .edge_conditions
+                        .iter_mut()
+                        .find(|(k, _)| k.same_passage(&key))
+                    {
                         Some((_, existing)) => {
                             let both = vec![existing.clone(), request.condition.clone()];
                             *existing = Condition::All(both);
@@ -321,9 +325,7 @@ impl ScenarioPlan {
         rng: &mut dyn RngCore,
     ) -> Option<EdgeKey> {
         if let Some(key) = at {
-            return graph
-                .edge_between_kind(key.from, key.to, &key.kind)
-                .map(|_| key);
+            return existing_direction(graph, key);
         }
         let keys: Vec<EdgeKey> = graph
             .edges()
@@ -334,28 +336,34 @@ impl ScenarioPlan {
                 kind: e.kind,
             })
             .collect();
-        // A passage is picked first, then one of its directions: a two-way passage is two edges
-        // and must not weigh double against a one-way one.
-        let groups = group_by_passage(keys);
-        let group = &groups[pick_index(groups.len(), rng)?];
-        group.get(pick_index(group.len(), rng)?).cloned()
+        // One pick per passage: a two-way passage is two edges but one passage, shared by both
+        // directions, so it must not weigh double against a one-way one and its direction is moot.
+        let passages = one_key_per_passage(keys);
+        passages.get(pick_index(passages.len(), rng)?).cloned()
     }
 }
 
-/// The edges grouped by the passage they belong to (the same pair of nodes in either direction),
-/// in order of first appearance.
-fn group_by_passage(keys: Vec<EdgeKey>) -> Vec<Vec<EdgeKey>> {
-    let mut groups: Vec<Vec<EdgeKey>> = Vec::new();
-    let mut index: HashMap<(NodeId, NodeId), usize> = HashMap::new();
-    for key in keys {
-        let pair = (key.from.min(key.to), key.from.max(key.to));
-        let at = *index.entry(pair).or_insert_with(|| {
-            groups.push(Vec::new());
-            groups.len() - 1
-        });
-        groups[at].push(key);
-    }
-    groups
+/// `key` or its reverse, whichever the graph has an edge for: a passage has no direction here, so
+/// a key holds while an edge of the passage exists in either, and a passage turned around is
+/// still found.
+fn existing_direction(graph: &Graph, key: EdgeKey) -> Option<EdgeKey> {
+    let reverse = EdgeKey {
+        from: key.to,
+        to: key.from,
+        kind: key.kind,
+    };
+    [key, reverse]
+        .into_iter()
+        .find(|k| graph.edge_between_kind(k.from, k.to, &k.kind).is_some())
+}
+
+/// The first key of every passage (the same pair of nodes in either direction), in order of
+/// first appearance.
+fn one_key_per_passage(keys: Vec<EdgeKey>) -> Vec<EdgeKey> {
+    let mut seen: HashSet<(NodeId, NodeId)> = HashSet::new();
+    keys.into_iter()
+        .filter(|key| seen.insert((key.from.min(key.to), key.from.max(key.to))))
+        .collect()
 }
 
 #[cfg(test)]
@@ -371,26 +379,35 @@ mod tests {
     }
 
     #[test]
-    fn both_directions_of_a_passage_form_one_group() {
-        let groups = group_by_passage(vec![key(1, 2), key(3, 4), key(2, 1), key(4, 3), key(5, 6)]);
-        let sizes: Vec<usize> = groups.iter().map(Vec::len).collect();
-        assert_eq!(sizes, vec![2, 2, 1]);
-        assert_eq!(groups[0], vec![key(1, 2), key(2, 1)]);
+    fn both_directions_of_a_passage_give_one_key() {
+        let keys = one_key_per_passage(vec![key(1, 2), key(3, 4), key(2, 1), key(4, 3), key(5, 6)]);
+        assert_eq!(keys, vec![key(1, 2), key(3, 4), key(5, 6)]);
     }
 
     #[test]
     fn a_random_passage_weighs_two_way_and_one_way_alike() {
         use rand::SeedableRng;
-        let groups = group_by_passage(vec![key(1, 2), key(2, 1), key(3, 4)]);
+        let passages = one_key_per_passage(vec![key(1, 2), key(2, 1), key(3, 4)]);
         let mut rng = rand::rngs::StdRng::seed_from_u64(7);
         let mut two_way = 0;
         for _ in 0..2000 {
-            let group = &groups[pick_index(groups.len(), &mut rng).unwrap()];
-            if group.len() == 2 {
+            if passages[pick_index(passages.len(), &mut rng).unwrap()].from == 1 {
                 two_way += 1;
             }
         }
         assert!((850..1150).contains(&two_way), "two-way share: {two_way} of 2000");
+    }
+
+    #[test]
+    fn a_fixed_key_is_found_in_the_direction_the_graph_has() {
+        let mut graph = Graph::new();
+        for node in [1, 2, 3] {
+            graph.add_node(node);
+        }
+        graph.add_edge(2, 1, EdgeKind::Basic);
+        assert_eq!(existing_direction(&graph, key(1, 2)), Some(key(2, 1)));
+        assert_eq!(existing_direction(&graph, key(2, 1)), Some(key(2, 1)));
+        assert_eq!(existing_direction(&graph, key(1, 3)), None);
     }
 }
 

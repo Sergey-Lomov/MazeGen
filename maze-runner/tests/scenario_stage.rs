@@ -141,3 +141,39 @@ fn a_passage_component_with_no_passage_of_its_kind_is_skipped_with_a_warning() {
     );
     assert!(result.scenario_config.passage_events.is_empty());
 }
+
+#[test]
+fn a_random_event_on_a_two_way_passage_is_shared_by_both_directions() {
+    let mut config = base_config();
+    config.scenario_components.passage_events = vec![PassageEventsRequestDto {
+        from: None,
+        to: None,
+        kind: EdgeKindDto::Basic,
+        events: vec![event()],
+    }];
+    for seed in [1, 2, 3] {
+        let result = run_from_config(seed, &config).expect("generation must succeed");
+        assert!(result.scenario_warnings.is_empty());
+        let scenario = &result.scenario;
+        let holding: Vec<_> = result
+            .graph
+            .edges()
+            .filter(|e| !scenario.edge_events(&result.graph, e.id).is_empty())
+            .collect();
+        assert!(!holding.is_empty(), "seed {seed}: the event is placed");
+        // Every edge holding the event has its reverse holding it too, or has no reverse.
+        for edge in &holding {
+            let reverse = result
+                .graph
+                .edges()
+                .find(|other| other.from == edge.to && other.to == edge.from && other.kind == edge.kind);
+            if let Some(reverse) = reverse {
+                assert_eq!(
+                    scenario.edge_events(&result.graph, reverse.id),
+                    scenario.edge_events(&result.graph, edge.id),
+                    "seed {seed}"
+                );
+            }
+        }
+    }
+}

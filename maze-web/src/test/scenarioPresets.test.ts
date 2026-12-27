@@ -62,6 +62,31 @@ describe("scenario presets", () => {
     expect(input.components?.passage_events?.find((p) => p.kind === "basic")?.events).toHaveLength(2);
   });
 
+  it("shares one entry between components naming a passage from either side (#1167)", () => {
+    const input = buildScenarioGenerationInput([
+      component("a", "passage_event", { from: cell(0, 0), to: cell(1, 0), event: { variable: 0, delta: 1, apply: "every_visit" } }),
+      component("b", "passage_event", { from: cell(1, 0), to: cell(0, 0), event: { variable: 0, delta: 2, apply: "every_visit" } }),
+      component("c", "passage_condition", { from: cell(0, 0), to: cell(1, 0) }),
+      component("d", "passage_condition", { from: cell(1, 0), to: cell(0, 0) }),
+    ], everywhere, defined(0));
+    expect(input.components?.passage_events).toHaveLength(1);
+    expect(input.components?.passage_events?.[0].events).toHaveLength(2);
+    expect(input.components?.passage_conditions).toHaveLength(1);
+    expect(input.components?.passage_conditions?.[0].condition.nodes.at(-1)).toMatchObject({ type: "all" });
+  });
+
+  it("plants a link once whichever side names it, in the direction of the first component", () => {
+    const passage = (id: string, passageKind: ScenarioComponent["passageKind"], from: ReturnType<typeof cell>, to: ReturnType<typeof cell>) => component(id, "passage_event", { from, to, passageKind });
+    const input = buildScenarioGenerationInput([
+      passage("b1", "basic", cell(0, 0), cell(1, 0)), passage("b2", "basic", cell(1, 0), cell(0, 0)),
+      passage("e1", "elevator", cell(0, 0), cell(0, 0, 1)), passage("e2", "elevator", cell(0, 0, 1), cell(0, 0)),
+      passage("t1", "teleport", cell(0, 0), cell(4, 4)), passage("t2", "teleport", cell(4, 4), cell(0, 0)),
+    ], everywhere, defined(0));
+    expect(input.connections.filter((c) => c.state === "passage")).toHaveLength(1);
+    expect(input.elevators).toHaveLength(1);
+    expect(input.connections.filter((c) => c.state === "teleport_forward")).toEqual([{ from: { point: [0, 0] }, to: { point: [4, 4] }, state: "teleport_forward" }]);
+  });
+
   it("tells a basic passage from a teleport between the same cells", () => {
     const input = buildScenarioGenerationInput([
       component("a", "passage_event", { passageKind: "basic" }), component("b", "passage_event", { passageKind: "teleport" }),

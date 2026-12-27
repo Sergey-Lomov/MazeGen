@@ -91,7 +91,8 @@ function passagePresets(p: Extract<ScenarioPreset, { kind: "passage" }>, into: P
   if (!p.from || !p.to) return;
   const from = endpointOf(p.from);
   const to = endpointOf(p.to);
-  const key = `${p.passageKind}|${endpointKeyOf(p.from)}|${endpointKeyOf(p.to)}`;
+  // A passage is an unordered pair of nodes (GitHub issue #1167): naming it from either side plants one link, in the direction of the first component.
+  const key = `${p.passageKind}|${[endpointKeyOf(p.from), endpointKeyOf(p.to)].sort().join("|")}`;
   if (seen.has(key)) return;
   seen.add(key);
   switch (p.passageKind) {
@@ -104,7 +105,8 @@ function passagePresets(p: Extract<ScenarioPreset, { kind: "passage" }>, into: P
 
 /** Turns the components into what `buildGenerateConfig` sends. `cellExists` tells whether a cell is in the field of its floor. A preset with a cell
  *  outside the field is skipped with a warning and generation goes on. Several presets in one position are fine: the events of one node (or passage)
- *  go into one entry in map order, the conditions of one passage are all required. */
+ *  go into one entry in map order, the conditions of one passage are all required. A passage is named by an unordered pair of nodes: components
+ *  naming it from either side share its entry. */
 export function buildScenarioGenerationInput(components: readonly ScenarioComponent[], cellExists: (cell: ScenarioCell) => boolean, variables: readonly ScenarioVariable[] = []): ScenarioGenerationInput {
   const out: ScenarioGenerationInput = { scenario: undefined, components: undefined, connections: [], verticalPassages: [], elevators: [], warnings: [] };
   const nodeEvents = new Map<string, NodeEventsRequestDto>();
@@ -146,7 +148,8 @@ export function buildScenarioGenerationInput(components: readonly ScenarioCompon
       continue;
     }
     passagePresets(p, out, seenPassages);
-    const key = `${p.passageKind}|${endpointKeyOf(p.from)}|${endpointKeyOf(p.to)}`;
+    // A passage is its unordered pair of nodes plus kind (GitHub issue #1167): both directions of a two-way passage share one entry.
+    const key = `${p.passageKind}|${[endpointKeyOf(p.from), endpointKeyOf(p.to)].sort().join("|")}`;
     if (p.event) {
       const entry = passageEvents.get(key) ?? { from: endpointOf(p.from), to: endpointOf(p.to), kind: p.passageKind, events: [] };
       entry.events.push(eventDto(p.event));

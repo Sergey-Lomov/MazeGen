@@ -9,9 +9,11 @@
 use crate::graph::{EdgeKind, Graph};
 use crate::ids::{EdgeId, NodeId};
 use crate::space::{MultiLevelField, Tessellation};
+use std::collections::btree_map::Entry;
+use std::collections::hash_map::DefaultHasher;
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::fmt;
-use std::hash::Hash;
+use std::hash::{Hash, Hasher};
 use std::sync::atomic::{AtomicU64, Ordering};
 
 /// Deepest allowed condition tree (a lone comparison has depth 1).
@@ -164,6 +166,89 @@ pub struct EdgeKey<N = NodeId> {
     pub kind: EdgeKind,
 }
 
+impl<N: PartialEq> EdgeKey<N> {
+    /// Whether both keys name the same passage: the same pair of nodes and kind, in either
+    /// direction. A two-way passage is two edges but one passage, so a key of either direction
+    /// finds the events and the restriction of the other.
+    pub fn same_passage(&self, other: &Self) -> bool {
+        self.kind == other.kind
+            && ((self.from == other.from && self.to == other.to)
+                || (self.from == other.to && self.to == other.from))
+    }
+}
+
+/// Identity of a passage inside the resolved model: the unordered pair of its nodes and its kind.
+/// Nothing in it names a direction or an edge, so a two-way passage is one passage whichever of
+/// its two edges is asked about, and a passage keeps its identity when an edge of it is added,
+/// removed or turned around. `low` is the smaller `NodeId`, only so that both directions build
+/// the same key.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
+struct PassageKey {
+    low: NodeId,
+    high: NodeId,
+    kind: EdgeKind,
+}
+
+impl PassageKey {
+    fn of(from: NodeId, to: NodeId, kind: EdgeKind) -> Self {
+        Self {
+            low: from.min(to),
+            high: from.max(to),
+            kind,
+        }
+    }
+
+    /// The passage `edge` belongs to; `None` for an edge `graph` does not have.
+    fn of_edge(graph: &Graph, edge: EdgeId) -> Option<Self> {
+        graph.edge(edge).map(|e| Self::of(e.from, e.to, e.kind))
+    }
+
+    /// Whether `graph` has an edge of this passage, in either direction.
+    fn exists_in(&self, graph: &Graph) -> bool {
+        self.edge_key_in(graph).is_some()
+    }
+
+    /// The key of an edge of this passage that `graph` has, `low` to `high` first; `None` when
+    /// it has none.
+    fn edge_key_in(&self, graph: &Graph) -> Option<EdgeKey> {
+        [(self.low, self.high), (self.high, self.low)]
+            .into_iter()
+            .find(|(from, to)| graph.edge_between_kind(*from, *to, &self.kind).is_some())
+            .map(|(from, to)| EdgeKey {
+                from,
+                to,
+                kind: self.kind,
+            })
+    }
+}
+
+/// An `EdgeKey` that compares and hashes by passage (`same_passage`), for maps keyed by passage.
+#[derive(Clone)]
+struct PassageId<N>(EdgeKey<N>);
+
+impl<N: PartialEq> PartialEq for PassageId<N> {
+    fn eq(&self, other: &Self) -> bool {
+        self.0.same_passage(&other.0)
+    }
+}
+
+impl<N: PartialEq> Eq for PassageId<N> {}
+
+impl<N: Hash> Hash for PassageId<N> {
+    fn hash<H: Hasher>(&self, state: &mut H) {
+        let end = |node: &N| {
+            let mut hasher = DefaultHasher::new();
+            node.hash(&mut hasher);
+            hasher.finish()
+        };
+        let (a, b) = (end(&self.0.from), end(&self.0.to));
+        self.0.kind.hash(state);
+        // Order-free, so both directions hash alike.
+        a.min(b).hash(state);
+        a.max(b).hash(state);
+    }
+}
+
 /// Declarative form of the conditions of one maze: the input of `MazeScenario::resolve` and the
 /// editable document of `scenario_edit`. `N` names a node: `NodeId` for `resolve`, a wire point
 /// for an editor that has no field.
@@ -299,8 +384,10 @@ impl<N: Clone + Eq + Hash> ScenarioSpec<N> {
     /// counter only ever catches up, never goes back). Edits run it first; wire input goes through
     /// it too.
     pub fn normalize(&mut self) {
-        self.node_events = merge_entries(std::mem::take(&mut self.node_events));
-        self.edge_events = merge_entries(std::mem::take(&mut self.edge_events));
+        self.node_events = merge_entries(std::mem::take(&mut self.node_events), Clone::clone);
+        self.edge_events = merge_entries(std::mem::take(&mut self.edge_events), |key| {
+            PassageId(key.clone())
+        });
 
         let next_var = self
             .variables
@@ -447,7 +534,11 @@ impl<N: Clone + Eq + Hash> ScenarioSpec<N> {
                 delta,
                 apply,
             };
-            match s.edge_events.iter_mut().find(|(k, _)| *k == passage) {
+            match s
+                .edge_events
+                .iter_mut()
+                .find(|(k, _)| k.same_passage(&passage))
+            {
                 Some((_, events)) => events.push(event),
                 None => s.edge_events.push((passage, vec![event])),
             }
@@ -494,7 +585,11 @@ impl<N: Clone + Eq + Hash> ScenarioSpec<N> {
         condition: Condition,
     ) -> Result<(), ScenarioEditError> {
         self.transact(|s| {
-            match s.edge_conditions.iter_mut().find(|(k, _)| *k == key) {
+            match s
+                .edge_conditions
+                .iter_mut()
+                .find(|(k, _)| k.same_passage(&key))
+            {
                 Some((_, existing)) => *existing = condition,
                 None => s.edge_conditions.push((key, condition)),
             }
@@ -510,7 +605,7 @@ impl<N: Clone + Eq + Hash> ScenarioSpec<N> {
             let position = s
                 .edge_conditions
                 .iter()
-                .position(|(k, _)| k == key)
+                .position(|(k, _)| k.same_passage(key))
                 .ok_or(ScenarioEditError::UnknownPassage)?;
             s.edge_conditions.remove(position);
             Ok(())
@@ -520,19 +615,21 @@ impl<N: Clone + Eq + Hash> ScenarioSpec<N> {
 
 /// Merges the entries of one key into the first one, drops empty entries, keeps first-appearance
 /// order.
-fn merge_entries<K: Clone + Eq + Hash>(
+fn merge_entries<K, Q: Eq + Hash>(
     entries: Vec<(K, Vec<ScenarioEvent>)>,
+    identity: impl Fn(&K) -> Q,
 ) -> Vec<(K, Vec<ScenarioEvent>)> {
     let mut merged: Vec<(K, Vec<ScenarioEvent>)> = Vec::new();
-    let mut slot_of: HashMap<K, usize> = HashMap::new();
+    let mut slot_of: HashMap<Q, usize> = HashMap::new();
     for (key, events) in entries {
         if events.is_empty() {
             continue;
         }
-        match slot_of.get(&key) {
+        let id = identity(&key);
+        match slot_of.get(&id) {
             Some(&slot) => merged[slot].1.extend(events),
             None => {
-                slot_of.insert(key.clone(), merged.len());
+                slot_of.insert(id, merged.len());
                 merged.push((key, events));
             }
         }
@@ -689,14 +786,14 @@ pub struct MazeScenario {
     variables: Vec<ScenarioVar>,
     var_index: HashMap<ScenarioVarId, usize>,
     node_events: BTreeMap<NodeId, Vec<ScenarioEvent>>,
-    edge_events: BTreeMap<EdgeId, Vec<ScenarioEvent>>,
-    edge_conditions: BTreeMap<EdgeId, Condition>,
+    edge_events: BTreeMap<PassageKey, Vec<ScenarioEvent>>,
+    edge_conditions: BTreeMap<PassageKey, Condition>,
     /// Nodes with at least one `FirstVisit` event, ascending; the position is the node's bit in
     /// `PlayerState::fired`.
     first_visit_slots: Vec<NodeId>,
     /// Passages with at least one `FirstVisit` event, ascending; the bit of entry `i` in
     /// `PlayerState::fired` is `first_visit_slots.len() + i`.
-    first_visit_edge_slots: Vec<EdgeId>,
+    first_visit_edge_slots: Vec<PassageKey>,
     /// Id counters of the spec this was resolved from, caught up with the ids in use: what an
     /// editor needs to carry on from this state without reusing an id (`to_spec`).
     next_variable_id: u64,
@@ -735,31 +832,45 @@ impl MazeScenario {
             }
         }
 
-        let edge_of = |key: &EdgeKey| -> Result<EdgeId, ScenarioConfigError> {
+        // The passage a key names: it exists when the graph has an edge of its kind between the
+        // nodes in either direction, so a key survives its passage being turned around.
+        let edge_of = |key: &EdgeKey| -> Result<PassageKey, ScenarioConfigError> {
             for node in [key.from, key.to] {
                 if field.cell_of(node).is_none() {
                     return Err(ScenarioConfigError::UnknownNode(node));
                 }
             }
-            graph
-                .edge_between_kind(key.from, key.to, &key.kind)
-                .ok_or(ScenarioConfigError::MissingEdge(*key))
+            let passage = PassageKey::of(key.from, key.to, key.kind);
+            if passage.exists_in(graph) {
+                Ok(passage)
+            } else {
+                Err(ScenarioConfigError::MissingEdge(*key))
+            }
         };
 
-        let mut edge_events: BTreeMap<EdgeId, Vec<ScenarioEvent>> = BTreeMap::new();
+        let mut edge_events: BTreeMap<PassageKey, Vec<ScenarioEvent>> = BTreeMap::new();
         for (key, events) in &spec.edge_events {
-            let id = edge_of(key)?;
+            let passage = edge_of(key)?;
             if !events.is_empty() {
                 edge_events
-                    .entry(id)
+                    .entry(passage)
                     .or_default()
                     .extend(events.iter().copied());
             }
         }
 
-        let mut edge_conditions: BTreeMap<EdgeId, Condition> = BTreeMap::new();
+        let mut edge_conditions: BTreeMap<PassageKey, Condition> = BTreeMap::new();
         for (key, condition) in &spec.edge_conditions {
-            edge_conditions.insert(edge_of(key)?, condition.clone());
+            // Both directions of a two-way passage named: every restriction is required.
+            match edge_conditions.entry(edge_of(key)?) {
+                Entry::Occupied(mut slot) => {
+                    let both = vec![slot.get().clone(), condition.clone()];
+                    slot.insert(Condition::All(both));
+                }
+                Entry::Vacant(slot) => {
+                    slot.insert(condition.clone());
+                }
+            }
         }
 
         let first_visit_slots = first_visit_slots_of(&node_events);
@@ -808,13 +919,7 @@ impl MazeScenario {
     /// that `graph` no longer has is skipped, which cannot happen right after `prune_dangling`.
     /// Feeding the result to `resolve` on the same graph gives an equal model, version aside.
     pub fn to_spec(&self, graph: &Graph) -> ScenarioSpec {
-        let key_of = |edge: EdgeId| {
-            graph.edge(edge).map(|e| EdgeKey {
-                from: e.from,
-                to: e.to,
-                kind: e.kind,
-            })
-        };
+        let key_of = |passage: &PassageKey| passage.edge_key_in(graph);
         ScenarioSpec {
             variables: self.variables.clone(),
             node_events: self
@@ -825,12 +930,12 @@ impl MazeScenario {
             edge_events: self
                 .edge_events
                 .iter()
-                .filter_map(|(edge, events)| Some((key_of(*edge)?, events.clone())))
+                .filter_map(|(passage, events)| Some((key_of(passage)?, events.clone())))
                 .collect(),
             edge_conditions: self
                 .edge_conditions
                 .iter()
-                .filter_map(|(edge, condition)| Some((key_of(*edge)?, condition.clone())))
+                .filter_map(|(passage, condition)| Some((key_of(passage)?, condition.clone())))
                 .collect(),
             next_variable_id: self.next_variable_id,
             next_event_id: self.next_event_id,
@@ -846,14 +951,19 @@ impl MazeScenario {
         self.node_events.get(&node).map_or(&[], Vec::as_slice)
     }
 
-    /// Visit events of the passage `edge`, in application order; empty for a passage without any.
-    pub fn edge_events(&self, edge: EdgeId) -> &[ScenarioEvent] {
-        self.edge_events.get(&edge).map_or(&[], Vec::as_slice)
+    /// Visit events of the passage `edge` belongs to, in application order; empty for a passage
+    /// without any. Either edge of a two-way passage gives the events of the passage.
+    pub fn edge_events(&self, graph: &Graph, edge: EdgeId) -> &[ScenarioEvent] {
+        PassageKey::of_edge(graph, edge)
+            .and_then(|passage| self.edge_events.get(&passage))
+            .map_or(&[], Vec::as_slice)
     }
 
-    /// The condition on the passage `edge`, if it has one.
-    pub fn edge_condition(&self, edge: EdgeId) -> Option<&Condition> {
-        self.edge_conditions.get(&edge)
+    /// The condition on the passage `edge` belongs to, if it has one. Either edge of a two-way
+    /// passage gives the condition of the passage.
+    pub fn edge_condition(&self, graph: &Graph, edge: EdgeId) -> Option<&Condition> {
+        let passage = PassageKey::of_edge(graph, edge)?;
+        self.edge_conditions.get(&passage)
     }
 
     /// Whether any node or passage is referenced (declared variables alone do not count).
@@ -870,10 +980,11 @@ impl MazeScenario {
             .ok_or(ScenarioError::UnknownVariable(var))
     }
 
-    /// Drops every event of a node that is no longer in `graph` and every condition on an edge
-    /// that no longer exists, returning how many entries went. A removed passage takes its
-    /// condition with it for good: a passage later re-added between the same nodes is a new edge
-    /// with a new id and starts unconditioned. Replaces `version` when anything was dropped.
+    /// Drops every event of a node that is no longer in `graph` and every event and condition of
+    /// a passage that has no edge left in either direction, returning how many entries went. A
+    /// passage that lost one of its two edges keeps what it held. A passage that lost every edge
+    /// takes it with it for good: one added between the same nodes later starts empty, provided
+    /// this ran in between. Replaces `version` when anything was dropped.
     pub fn prune_dangling(&mut self, graph: &Graph) -> usize {
         if !self.has_references() {
             return 0;
@@ -883,10 +994,10 @@ impl MazeScenario {
             .retain(|node, _| graph.contains_node(*node));
         let edges_before = self.edge_conditions.len();
         self.edge_conditions
-            .retain(|edge, _| graph.edge(*edge).is_some());
+            .retain(|passage, _| passage.exists_in(graph));
         let edge_events_before = self.edge_events.len();
         self.edge_events
-            .retain(|edge, _| graph.edge(*edge).is_some());
+            .retain(|passage, _| passage.exists_in(graph));
         let dropped = (nodes_before - self.node_events.len())
             + (edges_before - self.edge_conditions.len())
             + (edge_events_before - self.edge_events.len());
@@ -961,29 +1072,32 @@ impl PlayerState {
     }
 
     /// Takes the passage `edge` into `target`: the passage's events apply first, then those of
-    /// `target`, as one step. All or nothing, like `enter`. Neither the passage's condition (see
-    /// `condition_satisfied`) nor whether `edge` leads to `target` is looked at.
+    /// `target`, as one step. Either edge of a two-way passage is the same passage, with the same
+    /// events and the same one-time bit. All or nothing, like `enter`. Neither the passage's
+    /// condition (see `condition_satisfied`) nor whether `edge` leads to `target` is looked at.
+    /// An `edge` that `graph` does not have carries no events.
     pub fn traverse(
         &mut self,
         scenario: &MazeScenario,
+        graph: &Graph,
         edge: EdgeId,
         target: NodeId,
     ) -> Result<(), ScenarioError> {
-        self.step(scenario, Some(edge), target)
+        self.step(scenario, PassageKey::of_edge(graph, edge), target)
     }
 
     fn step(
         &mut self,
         scenario: &MazeScenario,
-        edge: Option<EdgeId>,
+        passage: Option<PassageKey>,
         node: NodeId,
     ) -> Result<(), ScenarioError> {
         self.check_version(scenario)?;
-        let on_edge = edge.and_then(|e| {
-            let events = scenario.edge_events.get(&e)?;
+        let on_edge = passage.and_then(|passage| {
+            let events = scenario.edge_events.get(&passage)?;
             let slot = scenario
                 .first_visit_edge_slots
-                .binary_search(&e)
+                .binary_search(&passage)
                 .ok()
                 .map(|i| scenario.first_visit_slots.len() + i);
             Some((events.as_slice(), slot))
@@ -1035,10 +1149,11 @@ impl PlayerState {
     pub fn condition_satisfied(
         &self,
         scenario: &MazeScenario,
+        graph: &Graph,
         edge: EdgeId,
     ) -> Result<bool, ScenarioError> {
         self.check_version(scenario)?;
-        match scenario.edge_conditions.get(&edge) {
+        match scenario.edge_condition(graph, edge) {
             Some(condition) => self.eval_inner(scenario, condition),
             None => Ok(true),
         }

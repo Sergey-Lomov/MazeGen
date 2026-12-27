@@ -53,7 +53,7 @@ describe("scenario edit over wasm", () => {
       { type: "add_variable", initial: 0 },
       { type: "add_event", node: { point: [1, 0] }, var: 1, delta: 1, apply: "every_visit" },
       { type: "set_passage_condition", from: { point: [0, 0] }, to: { point: [1, 0] }, kind: "basic", condition: compare(1, 1) },
-      { type: "set_passage_condition", from: { point: [1, 0] }, to: { point: [0, 0] }, kind: "basic", condition: compare(0, 1) },
+      { type: "set_passage_condition", from: { point: [1, 0] }, to: { point: [2, 0] }, kind: "basic", condition: compare(0, 1) },
     ]);
     const result = editScenario(config, { type: "remove_variable", id: 1 });
     expect(result.removed_events).toEqual([0]);
