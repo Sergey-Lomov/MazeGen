@@ -211,7 +211,8 @@ export function buildGenerateConfig(state: MazeStore): GenerateConfig | null {
     .map((s) => ({
       id: s.id,
       name: s.name,
-      rules: s.ruleIds
+      ...(s.scenario ? { scenario: true } : {}),
+      rules: s.scenario ? [] : s.ruleIds
         .map((id) => ruleById.get(id))
         // A rule with zero *effective* checks (every member disabled, or the rule left with no
         // members at all — see `QcRuleState.checks`'s "can become empty" doc comment) is omitted
@@ -277,6 +278,7 @@ export function buildGenerateConfig(state: MazeStore): GenerateConfig | null {
     generation_source_mode: state.generationSourceMode,
     ...(zone_overrides.length > 0 ? { zone_overrides } : {}),
     ...(scenarioInput.scenario ? { scenario: scenarioInput.scenario } : {}),
+    ...(scenarioInput.components ? { scenario_components: scenarioInput.components } : {}),
   };
 }
 
@@ -317,7 +319,7 @@ function applyGenerationResult(
   activeTessellation: ReturnType<typeof activeFloorTessellationOf>,
   debugMode: boolean,
 ): void {
-  const { snapshot, debugTape, scenario } = result;
+  const { snapshot, debugTape, scenario, scenarioWarnings } = result;
   {
     warmCartesianCache(activeTessellation, get().floorTopology[get().activeFloorId] ?? null);
     let debugArena: DebugArenaHandle | null = null;
@@ -386,6 +388,7 @@ function applyGenerationResult(
       start: snapshot.start,
       finish: snapshot.finish,
       scenario: scenario ?? null,
+      scenarioStageWarnings: scenarioWarnings ?? [],
       navNodes: snapshot.nav_nodes,
       navEdges: snapshot.nav_edges,
       statistics: snapshot.statistics,

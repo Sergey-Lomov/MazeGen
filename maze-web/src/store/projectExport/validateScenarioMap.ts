@@ -88,6 +88,7 @@ function validateComponent(raw: unknown, path: string, variableIds: ReadonlySet<
     y: assertNumber(obj.y, `${path}.y`),
     ...(known.length > 0 ? { variableIds: known } : {}),
     ...defaultComponentSettings(kind),
+    ...(obj.unplaced === true ? { unplaced: true } : {}),
     ...(obj.cell != null ? { cell: validateCell(obj.cell, `${path}.cell`) } : {}),
     ...(obj.from != null ? { from: validateCell(obj.from, `${path}.from`) } : {}),
     ...(obj.to != null ? { to: validateCell(obj.to, `${path}.to`) } : {}),

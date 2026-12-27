@@ -48,6 +48,8 @@ export interface ScenarioComponent {
   y: number;
   /** Scenario variables the component uses (`ScenarioVariable.id`); absent for none (GitHub issue #1162). */
   variableIds?: number[];
+  /** Node event, passage event and passage condition: no fixed position, the scenario stage chooses one at generation (GitHub issue #1164). */
+  unplaced?: boolean;
   /** Node event: the cell it is placed in. */
   cell?: ScenarioCell;
   /** Passage event and passage condition: the directed passage `from` to `to`, and its link type. */
@@ -69,7 +71,7 @@ export interface ScenarioVariable {
 }
 
 /** The fields of a component that the settings panel edits. */
-export type ScenarioComponentSettingsPatch = Partial<Pick<ScenarioComponent, "cell" | "from" | "to" | "passageKind" | "event" | "condition">>;
+export type ScenarioComponentSettingsPatch = Partial<Pick<ScenarioComponent, "unplaced" | "cell" | "from" | "to" | "passageKind" | "event" | "condition">>;
 
 /** The variable of an event or a comparison that the user has not chosen yet: the preset is skipped with a warning until a variable is picked. */
 export const NO_VARIABLE = -1;
@@ -167,7 +169,7 @@ export function withComponentAdded(map: ScenarioMap, kind: ScenarioComponentKind
   const id = `scenario_component_${map.nextComponentNumber}`;
   return {
     id,
-    map: { ...map, components: [...map.components, { id, kind, name, x, y, ...defaultComponentSettings(kind) }], nextComponentNumber: map.nextComponentNumber + 1 },
+    map: { ...map, components: [...map.components, { id, kind, name, x, y, ...defaultComponentSettings(kind), ...(isWaypointKind(kind) ? {} : { unplaced: true }) }], nextComponentNumber: map.nextComponentNumber + 1 },
   };
 }
 

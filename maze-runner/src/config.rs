@@ -12,6 +12,7 @@ pub use crate::config_dto::{
     TessellationKind, VerticalPassageDirectionDto, ZoneOverrideDto, ZoneOverrideParamsDto,
     ZoneScopeDto,
 };
+use crate::scenario_components::ScenarioComponentsDto;
 use crate::topology_wire::TopologyDto;
 use maze_core::{
     RepairLimits,
@@ -22,7 +23,7 @@ use maze_core::{
         TeleportDirection, VerticalPassageDirection, ZoneOverrideEntry, ZoneOverrideTable,
     },
     quality_control::ScopeCells,
-    quality_control::{MISSING_ENDPOINTS, UNREACHABLE_FINISH},
+    quality_control::UNREACHABLE_FINISH,
     space::{MultiLevelField, Tessellation},
 };
 use serde::Deserialize;
@@ -95,6 +96,10 @@ pub struct GenerateConfig {
     /// `Specs/maze-meta.md`). Resolved against the generated graph right before `build_maze`.
     #[serde(default)]
     pub scenario: ScenarioConfigDto,
+    /// The scenario components a scenario stage places (GitHub issue #1164); a component without a
+    /// position gets a random one.
+    #[serde(default)]
+    pub scenario_components: ScenarioComponentsDto,
     // Only consumed by `maze-wasm` (whether to build the narration-level debug event tree — see
     // GitHub issue #124) — `maze-runner`'s own native repro tests never read it.
     #[serde(default)]
@@ -112,27 +117,17 @@ impl Default for GenerateConfig {
             tessellation: TessellationConfig::default(),
             level_fields: default_level_fields(),
             topology: vec![],
-            stages: vec![StageConfig {
-                id: "stage_1".to_string(),
-                name: "Stage 1".to_string(),
-                rules: vec![
-                    QcRuleConfig {
-                        zone_scopes: None,
-                        id: "default_missing_endpoints".to_string(),
-                        checks: vec![CheckInstanceConfig {
-                            local_id: MISSING_ENDPOINTS.as_str().to_string(),
-                            type_id: MISSING_ENDPOINTS.as_str().to_string(),
-                            params: HashMap::new(),
-                        }],
-                        strategy: Some(StrategyConfig {
-                            id: "farthest_endpoints".to_string(),
-                            params: HashMap::new(),
-                            slot_id: None,
-                            nested: vec![],
-                        }),
-                        params: HashMap::new(),
-                    },
-                    QcRuleConfig {
+            stages: vec![
+                StageConfig {
+                    id: "scenario_stage".to_string(),
+                    name: "Scenario".to_string(),
+                    rules: vec![],
+                    scenario: true,
+                },
+                StageConfig {
+                    id: "stage_1".to_string(),
+                    name: "Stage 1".to_string(),
+                    rules: vec![QcRuleConfig {
                         zone_scopes: None,
                         id: "default_unreachable_finish".to_string(),
                         checks: vec![CheckInstanceConfig {
@@ -142,9 +137,10 @@ impl Default for GenerateConfig {
                         }],
                         strategy: None,
                         params: HashMap::new(),
-                    },
-                ],
-            }],
+                    }],
+                    scenario: false,
+                },
+            ],
             repair_max_iterations: default_repair_max_iterations(),
             repair_time_budget_secs: default_repair_time_budget_secs(),
             initial: InitialGenerationConfig::default(),
@@ -161,6 +157,7 @@ impl Default for GenerateConfig {
             split_generation: SplitGenerationConfigDto::default(),
             zone_overrides: vec![],
             scenario: ScenarioConfigDto::default(),
+            scenario_components: ScenarioComponentsDto::default(),
             debug_events: false,
             qc_experiment: false,
         }

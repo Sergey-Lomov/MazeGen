@@ -224,6 +224,8 @@ export interface StageConfig {
   id: string;
   name: string;
   rules: QcRuleConfig[];
+  /** A scenario stage (GitHub issue #1164): no rules, QC hands control to the scenario generation. */
+  scenario?: boolean;
 }
 
 /** Wire tessellation instance config, `{ kind, params }` — mirrors `maze-runner`'s
@@ -435,6 +437,40 @@ export interface PassageConditionDto {
   condition: ConditionDto;
 }
 
+/** Events of one node; no `node` lets the scenario stage choose it (GitHub issue #1164). */
+export interface NodeEventsRequestDto {
+  node?: PresetEndpointDto;
+  events: ScenarioEventDto[];
+}
+
+/** Events of one passage; no `from` / `to` lets the stage choose among the existing passages of `kind`. */
+export interface PassageEventsRequestDto {
+  from?: PresetEndpointDto;
+  to?: PresetEndpointDto;
+  kind: "basic" | "teleport" | "vertical_passage" | "elevator";
+  events: ScenarioEventDto[];
+}
+
+export interface PassageConditionRequestDto {
+  from?: PresetEndpointDto;
+  to?: PresetEndpointDto;
+  kind: "basic" | "teleport" | "vertical_passage" | "elevator";
+  condition: ConditionDto;
+}
+
+/** The scenario components a scenario stage places. Mirrors Rust's `GenerateConfig.scenario_components`. */
+export interface ScenarioComponentsConfig {
+  node_events?: NodeEventsRequestDto[];
+  passage_events?: PassageEventsRequestDto[];
+  passage_conditions?: PassageConditionRequestDto[];
+}
+
+/** A component the scenario stage skipped: nothing suitable to put it on. `index` counts within its kind. */
+export interface ScenarioStageWarning {
+  kind: "start" | "finish" | "node_event" | "passage_event" | "passage_condition";
+  index: number;
+}
+
 export interface ScenarioConfig {
   variables?: ScenarioVarDto[];
   node_events?: NodeEventsDto[];
@@ -485,6 +521,8 @@ export interface GenerateConfig {
   /** Variables, node scenario events and directional passage conditions (GitHub issue #1156,
    * `Specs/maze-meta.md`). Mirrors Rust's `GenerateConfig.scenario`; no web UI produces it yet. */
   scenario?: ScenarioConfig;
+  /** Scenario components for the scenario stages to place (GitHub issue #1164). */
+  scenario_components?: ScenarioComponentsConfig;
   debug_events?: boolean;
   qc_experiment?: boolean;
 }

@@ -1,4 +1,5 @@
 import type { ScenarioComponentKind } from "../../scenario/scenarioModel";
+import type { ScenarioStageWarning } from "../../wasm/types";
 import * as m from "~/paraglide/messages";
 
 /** A skipped preset as the store reports it: the component, its kind and why it is skipped. */
@@ -34,6 +35,23 @@ export function parseWarningDetails(detailKey: string): [string, ScenarioWarning
 /** The code of every skipped component from `scenarioWarningDetailKey`, by component id. */
 export function warningCodesById(detailKey: string): Map<string, ScenarioWarningEntry["code"]> {
   return new Map(parseWarningDetails(detailKey));
+}
+
+const STAGE_KIND_TEXT: Record<ScenarioStageWarning["kind"], () => string> = {
+  start: () => m["scenario_map.kind_start"](),
+  finish: () => m["scenario_map.kind_finish"](),
+  node_event: () => m["scenario_map.kind_node_event"](),
+  passage_event: () => m["scenario_map.kind_passage_event"](),
+  passage_condition: () => m["scenario_map.kind_passage_condition"](),
+};
+
+/** The components the scenario stage skipped at the last generation, as one warning: "Node event x2, Finish". */
+export function stageSkippedWarning(skipped: readonly ScenarioStageWarning[]): string[] {
+  if (skipped.length === 0) return [];
+  const counts = new Map<ScenarioStageWarning["kind"], number>();
+  for (const w of skipped) counts.set(w.kind, (counts.get(w.kind) ?? 0) + 1);
+  const names = [...counts].map(([kind, n]) => (n > 1 ? `${STAGE_KIND_TEXT[kind]()} x${n}` : STAGE_KIND_TEXT[kind]())).join(", ");
+  return [m["scenario_map.warning_stage_skipped"]({ names })];
 }
 
 /** One warning per kind of problem, each naming everything it concerns: "No component uses the variables: a, b". The warnings section of the

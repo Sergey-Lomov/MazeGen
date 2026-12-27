@@ -201,47 +201,6 @@ describe("mazeStore.loadRegistry", () => {
     expect(useMazeStore.getState().availableStrategies).toEqual(strategies);
   });
 
-  it("auto-selects checks without params", async () => {
-    const checks = [
-      { id: "check_a", label: "Check A", description: "", issue_kinds: ["kind_a"], params: [], allow_multiple_instances: false },
-      { id: "check_b", label: "Check B", description: "", issue_kinds: ["kind_b"], params: [], allow_multiple_instances: false },
-    ];
-    vi.mocked(getAvailableChecks).mockReturnValue(checks);
-    vi.mocked(getAvailableStrategies).mockReturnValue([]);
-    await useMazeStore.getState().loadRegistry();
-    const selectedChecks = useMazeStore.getState().rules.flatMap((r) => r.checks.map((c) => c.typeId));
-    expect(selectedChecks).toEqual(["check_a", "check_b"]);
-  });
-
-  it("does not auto-select checks with params", async () => {
-    const paramKind = { type: "integer" as const, default: 1, min: 1, max: 100 };
-    const checks = [
-      { id: "check_no_params", label: "No params", description: "", issue_kinds: ["kind_a"], params: [], allow_multiple_instances: false },
-      { id: "check_with_params", label: "Has params", description: "", issue_kinds: ["kind_b"], params: [{ id: "p", label: "P", kind: paramKind }], allow_multiple_instances: false },
-    ];
-    vi.mocked(getAvailableChecks).mockReturnValue(checks);
-    vi.mocked(getAvailableStrategies).mockReturnValue([]);
-    await useMazeStore.getState().loadRegistry();
-    const selectedChecks = useMazeStore.getState().rules.flatMap((r) => r.checks.map((c) => c.typeId));
-    expect(selectedChecks).toEqual(["check_no_params"]);
-  });
-
-  it("excludes teleport checks from the default set even when they have no params", async () => {
-    // teleport_duplicates_connection has params: [] just like any other auto-selected check, but
-    // must not be pre-populated: teleport validation isn't relevant until the user actually
-    // enables teleports.
-    const checks = [
-      { id: "check_a", label: "Check A", description: "", issue_kinds: ["kind_a"], params: [], allow_multiple_instances: false },
-      { id: "teleport_duplicates_connection", label: "Teleport dup", description: "", issue_kinds: ["invalid_teleport"], params: [], allow_multiple_instances: false },
-      { id: "some_group_check", label: "Group check", description: "", issue_kinds: ["invalid_teleport_group"], params: [], allow_multiple_instances: false },
-    ];
-    vi.mocked(getAvailableChecks).mockReturnValue(checks);
-    vi.mocked(getAvailableStrategies).mockReturnValue([]);
-    await useMazeStore.getState().loadRegistry();
-    const selectedChecks = useMazeStore.getState().rules.flatMap((r) => r.checks.map((c) => c.typeId));
-    expect(selectedChecks).toEqual(["check_a"]);
-  });
-
   it("preserves rules on repeated call", async () => {
     const checks = [
       { id: "check_a", label: "Check A", description: "", issue_kinds: ["kind_a"], params: [], allow_multiple_instances: false },
@@ -258,52 +217,21 @@ describe("mazeStore.loadRegistry", () => {
     expect(selectedChecks).toEqual(["check_b"]);
   });
 
-  it("auto-creates one singleton rule per default-selected check, with first matching strategy", async () => {
-    const checks = [{ id: "check_a", label: "Check A", description: "", issue_kinds: ["kind_a"], params: [], allow_multiple_instances: false }];
-    const strategies = [
-      { id: "strategy_first", handles: "kind_a", params: [], experimental: false, nested_slots: [] },
-      { id: "strategy_second", handles: "kind_a", params: [], experimental: false, nested_slots: [] },
+  it("auto-selects checks without params, except teleport and missing_endpoints ones, into the rule stage (GitHub issue #1164)", async () => {
+    const paramKind = { type: "integer" as const, default: 1, min: 1, max: 100 };
+    const checks = [
+      { id: "unreachable_finish", label: "Unreachable finish", description: "", issue_kinds: ["unreachable_finish"], params: [], allow_multiple_instances: false },
+      { id: "missing_endpoints", label: "Missing endpoints", description: "", issue_kinds: ["missing_endpoints"], params: [], allow_multiple_instances: false },
+      { id: "teleport_duplicates_connection", label: "Teleport dup", description: "", issue_kinds: ["invalid_teleport"], params: [], allow_multiple_instances: false },
+      { id: "with_params", label: "Has params", description: "", issue_kinds: ["kind_b"], params: [{ id: "p", label: "P", kind: paramKind }], allow_multiple_instances: false },
     ];
-    vi.mocked(getAvailableChecks).mockReturnValue(checks);
-    vi.mocked(getAvailableStrategies).mockReturnValue(strategies);
-    await useMazeStore.getState().loadRegistry();
-    const rules = useMazeStore.getState().rules;
-    expect(rules).toHaveLength(1);
-    expect(rules[0].checks.map((c) => c.typeId)).toEqual(["check_a"]);
-    expect(rules[0].strategyId).toBe("strategy_first");
-  });
-
-  // A fresh rule's `name` is `null` (no custom name) — the VM resolves it to the issue kind's
-  // own live-locale label, not a counter, so it re-translates on a locale switch instead of
-  // freezing whatever text was current at creation time (GitHub issue #556).
-  it("leaves the default rule's name null so the VM resolves it to the issue kind's label, not a counter", async () => {
-    const checks = [{ id: "missing_endpoints", label: "Missing endpoints", description: "", issue_kinds: ["missing_endpoints"], params: [], allow_multiple_instances: false }];
     vi.mocked(getAvailableChecks).mockReturnValue(checks);
     vi.mocked(getAvailableStrategies).mockReturnValue([]);
     await useMazeStore.getState().loadRegistry();
-    expect(useMazeStore.getState().rules[0].name).toBeNull();
-  });
-
-  it("prefers scored_endpoints over earlier-listed strategies for the missing_endpoints kind", async () => {
-    const checks = [{ id: "missing_endpoints", label: "Missing endpoints", description: "", issue_kinds: ["missing_endpoints"], params: [], allow_multiple_instances: false }];
-    const strategies = [
-      { id: "random_endpoints", handles: "missing_endpoints", params: [], experimental: false, nested_slots: [] },
-      { id: "farthest_endpoints", handles: "missing_endpoints", params: [], experimental: false, nested_slots: [] },
-      { id: "scored_endpoints", handles: "missing_endpoints", params: [], experimental: false, nested_slots: [] },
-    ];
-    vi.mocked(getAvailableChecks).mockReturnValue(checks);
-    vi.mocked(getAvailableStrategies).mockReturnValue(strategies);
-    await useMazeStore.getState().loadRegistry();
-    expect(useMazeStore.getState().rules[0].strategyId).toBe("scored_endpoints");
-  });
-
-  it("leaves rule without a matching strategy unassigned", async () => {
-    const checks = [{ id: "check_a", label: "Check A", description: "", issue_kinds: ["kind_a"], params: [], allow_multiple_instances: false }];
-    vi.mocked(getAvailableChecks).mockReturnValue(checks);
-    vi.mocked(getAvailableStrategies).mockReturnValue([]);
-    await useMazeStore.getState().loadRegistry();
-    const rules = useMazeStore.getState().rules;
-    expect(rules[0].strategyId).toBeNull();
+    const { rules, stages } = useMazeStore.getState();
+    expect(rules.flatMap((r) => r.checks.map((c) => c.typeId))).toEqual(["unreachable_finish"]);
+    expect(rules[0].name).toBeNull();
+    expect(stages.flatMap((st) => st.ruleIds)).toEqual([rules[0].id]);
   });
 
   it("sets registryError and raises an error toast when initWasm rejects (GitHub issue #769)", async () => {

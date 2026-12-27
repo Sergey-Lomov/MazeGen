@@ -39,7 +39,7 @@ describe("scenario warnings in the walls export warnings", () => {
 
   it("the sign in the text, or a drawn sign-colored element, clears it", () => {
     const withText = wallsSettings({ scenarioNodeEvents: { ...D, value: { ...D.value, signInText: true, signColored: [], hidePlus: false } } });
-    const withFill = wallsSettings({ scenarioNodeEvents: { ...D, value: { ...D.value, signInText: false, signColored: ["markerFill"], hidePlus: false } } });
+    const withFill = wallsSettings({ scenarioNodeEvents: { ...D, showBody: true, value: { ...D.value, signInText: false, signColored: ["markerFill"], hidePlus: false } } });
     expect(idsOf(withText, { scenario, splitPoints: {} })).not.toContain("scenario_sign_undetermined");
     expect(idsOf(withFill, { scenario, splitPoints: {} })).not.toContain("scenario_sign_undetermined");
   });

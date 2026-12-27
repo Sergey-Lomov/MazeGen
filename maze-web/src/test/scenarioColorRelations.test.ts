@@ -48,7 +48,7 @@ describe("related colors of the scenario node event markers", () => {
 describe("the project colors list", () => {
   it("lists every color of the scenario node event markers while the maze has variables (the pickers' related colors come from it)", () => {
     const rows = selectActiveProfileColors({
-      openRenderModeSettings: "vector_by_walls", vectorByWallsSettings: { ...DEFAULT_VECTOR_BY_WALLS_SETTINGS, scenarioNodeEvents: { ...DEFAULT_VECTOR_BY_WALLS_SETTINGS.scenarioNodeEvents, pictogram: "key" } }, vectorByCorridorsSettings: DEFAULT_VECTOR_BY_WALLS_SETTINGS,
+      openRenderModeSettings: "vector_by_walls", vectorByWallsSettings: { ...DEFAULT_VECTOR_BY_WALLS_SETTINGS, scenarioNodeEvents: { ...DEFAULT_VECTOR_BY_WALLS_SETTINGS.scenarioNodeEvents, pictogram: "key", showBody: true, value: { ...DEFAULT_VECTOR_BY_WALLS_SETTINGS.scenarioNodeEvents.value, signColored: [] } } }, vectorByCorridorsSettings: DEFAULT_VECTOR_BY_WALLS_SETTINGS,
       nodes: [], edges: [], floors: [], floorTopology: {}, scenario: { variables: [{ id: 0 }, { id: 1 }] },
     } as never).map((row) => row.key);
     for (const field of ["scenarioFill", "scenarioBorder", "scenarioPictogram", "scenarioValueText", "scenarioValueFill", "scenarioRepeatText", "scenarioRepeatFill"] as const) {

@@ -207,13 +207,13 @@ const SETTING_VALUES: { [K in keyof ParamActivitySettings]-?: NonNullable<ParamA
   ],
   randomWallColorMode: ["off", "per_pass", "per_segment"],
   scenarioNodeEvents: [
-    { pictogram: "none", value: { signColored: [], backgroundShape: "none", borderWidth: 0 }, repeat: { backgroundShape: "none", borderWidth: 0 } },
+    { showBody: true, pictogram: "none", value: { signInText: true, signColored: [], backgroundShape: "none", borderWidth: 0 }, repeat: { backgroundShape: "none", borderWidth: 0 } },
     // Every sign-colorable element drawn and colored by the sign: the own color rows give way to the "by sign" notes.
-    { pictogram: "key", value: { signColored: ["markerFill", "markerBorder", "pictogram", "valueText", "valuePlateFill", "valuePlateBorder", "repeatPlateFill", "repeatPlateBorder"], backgroundShape: "rectangle", borderWidth: 1 }, repeat: { backgroundShape: "rectangle", borderWidth: 1 } },
-    { pictogram: "key", value: { autoWidth: false, signInText: false, signColored: ["markerBorder"], backgroundShape: "parallelogram", borderWidth: 0 }, repeat: { autoWidth: false, backgroundShape: "parallelogram", borderWidth: 1 } },
-    { pictogram: "none", value: { signColored: ["valuePlateFill", "repeatPlateBorder"], backgroundShape: "capsule", borderWidth: 2 }, repeat: { backgroundShape: "capsule", borderWidth: 2 } },
+    { showBody: true, pictogram: "key", value: { signInText: true, signColored: ["markerFill", "markerBorder", "pictogram", "valueText", "valuePlateFill", "valuePlateBorder", "repeatPlateFill", "repeatPlateBorder"], backgroundShape: "rectangle", borderWidth: 1 }, repeat: { backgroundShape: "rectangle", borderWidth: 1 } },
+    { showBody: true, pictogram: "key", value: { autoWidth: false, signInText: false, signColored: ["markerBorder"], backgroundShape: "parallelogram", borderWidth: 0 }, repeat: { autoWidth: false, backgroundShape: "parallelogram", borderWidth: 1 } },
+    { showBody: true, pictogram: "none", value: { signInText: true, signColored: ["valuePlateFill", "repeatPlateBorder"], backgroundShape: "capsule", borderWidth: 2 }, repeat: { backgroundShape: "capsule", borderWidth: 2 } },
     // A hidden value label takes its elements out; the marker's own sign colors stay.
-    { pictogram: "key", value: { enabled: false, signColored: ["markerFill", "pictogram", "valueText"], backgroundShape: "capsule", borderWidth: 1 }, repeat: { enabled: false, backgroundShape: "capsule", borderWidth: 1 } },
+    { showBody: true, pictogram: "key", value: { enabled: false, signInText: true, signColored: ["markerFill", "pictogram", "valueText"], backgroundShape: "capsule", borderWidth: 1 }, repeat: { enabled: false, backgroundShape: "capsule", borderWidth: 1 } },
   ],
 };
 

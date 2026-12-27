@@ -7,6 +7,7 @@ import {
   applyMarkerLayout, buildSplitHostKeys, DEFAULT_MARKER_LAYOUT_MODE, DEFAULT_MARKER_SCALE, MARKER_LAYOUT_SPACING,
   type MarkerLayoutResult,
 } from "../domain/selectors/mazeSelectors/markerLayout";
+import type { EditorScenarioEvents } from "./editorScenarioEvents";
 
 /** Marker positioning layer (GitHub issue #735) for the editor canvases (`GenerationRenderer`,
  *  `PostEditRenderer`, `MazeOverlayRenderer`) — they expose no layout settings, so the default look
@@ -19,6 +20,8 @@ export function layoutEditorMarkers(args: {
   nodeById: Map<number, NodeDto>;
   edges: EdgeDto[];
   cfg: TessellationConfig;
+  /** Scenario variable event markers (see `editorScenarioEvents.ts`), laid out together with the other markers. */
+  events?: EditorScenarioEvents;
 }): MarkerLayoutResult {
   return layoutEditorMarkersOnHosts({ ...args, splitHostKeys: buildSplitHostKeys(args.nodeById, args.edges, args.cfg) });
 }
@@ -30,6 +33,7 @@ export function layoutEditorMarkersOnHosts(args: {
   teleportEdges: TeleportEdge[];
   verticalMarkers?: VerticalConnectionMarker[];
   splitHostKeys: Set<string>;
+  events?: EditorScenarioEvents;
 }): MarkerLayoutResult {
   const t = DEFAULT_MAZE_RENDER_STYLE.teleport;
   return applyMarkerLayout(
@@ -39,6 +43,8 @@ export function layoutEditorMarkersOnHosts(args: {
       verticalMarkers: args.verticalMarkers ?? [],
       teleportRadius: t.size / 2 + t.borderWidth + t.edgeGapWidth,
       verticalRadius: (m) => verticalMarkerFootprint(DEFAULT_VERTICAL_STYLE, m),
+      eventMarkers: args.events?.markers,
+      eventRadius: args.events?.radius,
       splitHostKeys: args.splitHostKeys,
     },
     { mode: DEFAULT_MARKER_LAYOUT_MODE, spacing: MARKER_LAYOUT_SPACING, scale: DEFAULT_MARKER_SCALE },

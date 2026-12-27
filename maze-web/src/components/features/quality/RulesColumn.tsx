@@ -124,6 +124,7 @@ export function RulesColumn({ stages, selection, onSelect }: Props) {
   const rules = useMazeStore((s) => s.rules);
   const moveRule = useMazeStore((s) => s.moveRule);
   const addStage = useMazeStore((s) => s.addStage);
+  const addScenarioStage = useMazeStore((s) => s.addScenarioStage);
   const renameStage = useMazeStore((s) => s.renameStage);
   const removeStage = useMazeStore((s) => s.removeStage);
   const moveStage = useMazeStore((s) => s.moveStage);
@@ -334,7 +335,7 @@ export function RulesColumn({ stages, selection, onSelect }: Props) {
           return (
             <QcSortable key={stage.stageId} id={stageDndId(stage.stageId)} title={m["quality.drag_stage"]()}>
             {({ handle: stageHandle }) => (
-            <div style={{ ...styles.stageSection, ...(stage.disabled ? styles.stageSectionDisabled : {}) }}>
+            <div style={{ ...styles.stageSection, ...(stage.scenario ? styles.stageSectionScenario : {}), ...(stage.disabled ? styles.stageSectionDisabled : {}) }}>
               <StageHead id={stageHeadDndId(stage.stageId)}>
               <div style={styles.stageHeader}>
                 {stageHandle}
@@ -356,7 +357,7 @@ export function RulesColumn({ stages, selection, onSelect }: Props) {
                   >
                     <Switch checked={!stage.disabled} onChange={() => toggleStageDisabled(stage.stageId)} />
                   </div></Tooltip>
-                  <AddIconButton title={m["quality.add_new_rule"]()} onClick={() => setNewRuleStep({ stage: "issue", targetStageId: stage.stageId })} />
+                  {!stage.scenario && <AddIconButton title={m["quality.add_new_rule"]()} onClick={() => setNewRuleStep({ stage: "issue", targetStageId: stage.stageId })} />}
                   <IconActionButton action="move-up" title={m["quality.move_stage_up"]()} disabled={isFirstStage} onClick={() => moveStage(stage.stageId, "up")} />
                   <IconActionButton action="move-down" title={m["quality.move_stage_down"]()} disabled={isLastStage} onClick={() => moveStage(stage.stageId, "down")} />
                   <EditIconButton title={m["quality.rename_stage"]()} fontSize={16} onClick={() => { ruleRename.dismissHint(); stageRename.start(stage.stageId, stage.name); }} />
@@ -381,7 +382,7 @@ export function RulesColumn({ stages, selection, onSelect }: Props) {
                 })}
                 </SortableContext>
                 {displaySlots(stage).length === 0 && (
-                  <span style={styles.stageEmptyHint}>{m["status.stage_empty"]()}</span>
+                  <span style={styles.stageEmptyHint}>{stage.scenario ? m["quality.scenario_stage_hint"]() : m["status.stage_empty"]()}</span>
                 )}
               </div>
               )}
@@ -406,9 +407,14 @@ export function RulesColumn({ stages, selection, onSelect }: Props) {
             style={{ position: "absolute", top: STAGE_GAP_PX, left: 0, right: 0, height: BOTTOM_ZONE_PX }}
           />
         </div>
-        <Button variant="primary" layoutStyle={styles.addStageBtn} onClick={() => addStage()}>
+        <div style={styles.addStageRow}>
+          <Button variant="primary" layoutStyle={styles.addStageBtn} onClick={() => addStage()}>
             {m["quality.add_stage"]()}
           </Button>
+          <Button variant="secondary" layoutStyle={styles.addStageBtn} onClick={() => addScenarioStage()}>
+            {m["quality.add_scenario_stage"]()}
+          </Button>
+        </div>
       </div>
       <NewStageZone
         id={NEW_STAGE_START_ID}

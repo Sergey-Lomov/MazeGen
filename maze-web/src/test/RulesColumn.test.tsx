@@ -10,7 +10,7 @@ import { getTooltipControl, getTooltipControlWithin, getTooltipControls } from "
 // so one stage containing every slot mirrors the pre-#65 flat-list shape these fixtures were
 // originally written against.
 function wrapStage(slots: StrategySlotVM[]): QualityStageVM[] {
-  return [{ stageId: "stage_1", name: "Stage 1", slots, disabled: false, collapsed: false }];
+  return [{ stageId: "stage_1", name: "Stage 1", slots, disabled: false, collapsed: false, scenario: false }];
 }
 
 vi.mock("../components/features/CheckSelectDialog", () => ({
@@ -139,13 +139,13 @@ describe("RulesColumn", () => {
 
   it("hides a stage's rule cards when the stage is collapsed", () => {
     const slots: StrategySlotVM[] = [{ ruleId: "g1", name: "Rule 1", kind: "k1", label: "Kind One", strategy, disabled: false, ruleDisabled: false, producedBy: [checkA], params: {}, nestedStrategies: [], collapsed: false }];
-    const stages: QualityStageVM[] = [{ stageId: "stage_1", name: "Stage 1", slots, disabled: false, collapsed: true }];
+    const stages: QualityStageVM[] = [{ stageId: "stage_1", name: "Stage 1", slots, disabled: false, collapsed: true, scenario: false }];
     render(<RulesColumn stages={stages} selection={null} onSelect={vi.fn()} />);
     expect(screen.queryByText("Rule 1")).not.toBeInTheDocument();
   });
 
   it("keeps the stage title and all stage controls in one header row, with the toggle before the buttons", () => {
-    const stages: QualityStageVM[] = [{ stageId: "stage_1", name: "Stage 1", slots: [], disabled: false, collapsed: false }];
+    const stages: QualityStageVM[] = [{ stageId: "stage_1", name: "Stage 1", slots: [], disabled: false, collapsed: false, scenario: false }];
     render(<RulesColumn stages={stages} selection={null} onSelect={vi.fn()} />);
     const row = screen.getByText("Stage 1").parentElement as HTMLElement;
     const stageSwitch = row.querySelector<HTMLElement>("input[type='checkbox']");

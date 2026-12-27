@@ -610,6 +610,18 @@ describe("buildExactGenerateCallPayload", () => {
     expect(payload?.config.locked_nodes).toEqual([]);
   });
 
+  it("sends a scenario stage as a rule-less stage flagged scenario, with a name of its own", () => {
+    useMazeStore.setState({ seed: 7, lastUsedSeed: 7, lastUsedQcExperiment: false, rules: [] });
+    useMazeStore.getState().addScenarioStage();
+    useMazeStore.getState().addScenarioStage();
+    const stages = buildExactGenerateCallPayload(useMazeStore.getState)?.config.stages ?? [];
+    const scenario = stages.filter((stage) => stage.scenario);
+    expect(scenario.length).toBeGreaterThanOrEqual(2);
+    expect(scenario.every((stage) => stage.rules.length === 0)).toBe(true);
+    expect(new Set(stages.map((stage) => stage.name)).size).toBe(stages.length);
+    expect(stages.filter((stage) => !stage.scenario).every((stage) => stage.scenario === undefined)).toBe(true);
+  });
+
   it("omits qc_experiment override when lastUsedQcExperiment is false", () => {
     useMazeStore.setState({
       seed: 7,

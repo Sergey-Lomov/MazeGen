@@ -81,6 +81,9 @@ pub struct GenerateResult {
     /// `maze_runner::runner::stages::scenario_output` builds it, pre-serialized by the caller for
     /// the same reason as `debug_all_nodes`. `UNDEFINED` until `with_scenario` sets it.
     scenario: JsValue,
+    /// The components the scenario stages skipped (GitHub issue #1164): a `ScenarioWarningDto[]`,
+    /// pre-serialized by the caller. `UNDEFINED` until `with_scenario_warnings` sets it.
+    scenario_warnings: JsValue,
 }
 
 impl GenerateResult {
@@ -95,12 +98,19 @@ impl GenerateResult {
             source_event_kinds: Vec::new(),
             debug_all_nodes: JsValue::UNDEFINED,
             scenario: JsValue::UNDEFINED,
+            scenario_warnings: JsValue::UNDEFINED,
         }
     }
 
     /// Attaches the conditions the finished maze kept (see the `conditions` field).
     pub fn with_scenario(mut self, scenario: JsValue) -> Self {
         self.scenario = scenario;
+        self
+    }
+
+    /// Attaches what the scenario stages skipped (see the `scenario_warnings` field).
+    pub fn with_scenario_warnings(mut self, warnings: JsValue) -> Self {
+        self.scenario_warnings = warnings;
         self
     }
 
@@ -135,6 +145,7 @@ impl GenerateResult {
             source_event_kinds,
             debug_all_nodes,
             scenario: JsValue::UNDEFINED,
+            scenario_warnings: JsValue::UNDEFINED,
         }
     }
 }
@@ -266,6 +277,12 @@ impl GenerateResult {
     #[wasm_bindgen(js_name = scenario)]
     pub fn scenario(&self) -> JsValue {
         self.scenario.clone()
+    }
+
+    /// The components the scenario stages skipped (GitHub issue #1164), `ScenarioWarningDto[]`.
+    #[wasm_bindgen(js_name = scenarioWarnings)]
+    pub fn scenario_warnings(&self) -> JsValue {
+        self.scenario_warnings.clone()
     }
 }
 

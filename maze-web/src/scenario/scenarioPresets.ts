@@ -1,6 +1,6 @@
 import type {
-  ConditionDto, ConditionNodeDto, PassageConditionDto, PassageEventsDto, PresetConnection, PresetElevatorDto, PresetEndpointDto,
-  PresetVerticalPassageDto, ScenarioConfig, ScenarioEventDto,
+  ConditionDto, ConditionNodeDto, NodeEventsRequestDto, PassageConditionRequestDto, PassageEventsRequestDto, PresetConnection, PresetElevatorDto,
+  PresetEndpointDto, PresetVerticalPassageDto, ScenarioComponentsConfig, ScenarioConfig, ScenarioEventDto,
 } from "../wasm/types";
 import { presetEndpoint, presetEndpointKey, presetEndpointToDto } from "../domain/presetEndpoint";
 import { NO_VARIABLE, collectConditionVariables } from "./scenarioModel";
@@ -8,10 +8,11 @@ import type {
   ScenarioCell, ScenarioComponent, ScenarioCondition, ScenarioEventSettings, ScenarioPassageKind, ScenarioVariable,
 } from "./scenarioModel";
 
-/** What a scenario component asks generation to place (GitHub issue #1160). Every event or restriction component makes exactly one. */
+/** What a scenario component asks generation to place (GitHub issues #1160, #1164). Every event or restriction component makes exactly one.
+ *  An unplaced component has no position: the scenario stage chooses one. */
 export type ScenarioPreset =
-  | { componentId: string; kind: "node_event"; cell: ScenarioCell; event: ScenarioEventSettings }
-  | { componentId: string; kind: "passage"; from: ScenarioCell; to: ScenarioCell; passageKind: ScenarioPassageKind; event?: ScenarioEventSettings; condition?: ScenarioCondition };
+  | { componentId: string; kind: "node_event"; cell?: ScenarioCell; event: ScenarioEventSettings }
+  | { componentId: string; kind: "passage"; from?: ScenarioCell; to?: ScenarioCell; passageKind: ScenarioPassageKind; event?: ScenarioEventSettings; condition?: ScenarioCondition };
 
 /** A preset that generation skips; `outside_field` also covers a position on the outer wall, which holds no cell, `no_variable` has no variable chosen yet, `unknown_variable` names a removed one. */
 export interface ScenarioPresetWarning {
@@ -20,8 +21,10 @@ export interface ScenarioPresetWarning {
 }
 
 export interface ScenarioGenerationInput {
-  /** The scenario to send; `undefined` while no preset is valid. */
+  /** The scenario to send (its variables); `undefined` while there are none. */
   scenario: ScenarioConfig | undefined;
+  /** The components the scenario stage places; `undefined` while no preset is valid. */
+  components: ScenarioComponentsConfig | undefined;
   /** Links the passage presets force: they are created before generation and always exist. */
   connections: PresetConnection[];
   verticalPassages: PresetVerticalPassageDto[];
@@ -31,13 +34,14 @@ export interface ScenarioGenerationInput {
 
 /** The preset of a component, or `null` for a start, a finish and a component that has no settings yet (a file of an older version). */
 export function scenarioPresetOf(c: ScenarioComponent): ScenarioPreset | null {
+  const free = c.unplaced === true;
   switch (c.kind) {
     case "node_event":
-      return c.cell && c.event ? { componentId: c.id, kind: "node_event", cell: c.cell, event: c.event } : null;
+      return (free || c.cell) && c.event ? { componentId: c.id, kind: "node_event", cell: free ? undefined : c.cell, event: c.event } : null;
     case "passage_event":
-      return c.from && c.to && c.passageKind && c.event ? { componentId: c.id, kind: "passage", from: c.from, to: c.to, passageKind: c.passageKind, event: c.event } : null;
+      return (free || (c.from && c.to)) && c.passageKind && c.event ? { componentId: c.id, kind: "passage", from: free ? undefined : c.from, to: free ? undefined : c.to, passageKind: c.passageKind, event: c.event } : null;
     case "passage_condition":
-      return c.from && c.to && c.passageKind && c.condition ? { componentId: c.id, kind: "passage", from: c.from, to: c.to, passageKind: c.passageKind, condition: c.condition } : null;
+      return (free || (c.from && c.to)) && c.passageKind && c.condition ? { componentId: c.id, kind: "passage", from: free ? undefined : c.from, to: free ? undefined : c.to, passageKind: c.passageKind, condition: c.condition } : null;
     default:
       return null;
   }
@@ -52,7 +56,8 @@ function endpointKeyOf(cell: ScenarioCell): string {
 }
 
 function presetCells(p: ScenarioPreset): ScenarioCell[] {
-  return p.kind === "node_event" ? [p.cell] : [p.from, p.to];
+  if (p.kind === "node_event") return p.cell ? [p.cell] : [];
+  return p.from && p.to ? [p.from, p.to] : [];
 }
 
 function presetVariables(p: ScenarioPreset): number[] {
@@ -83,6 +88,7 @@ export function conditionToDto(condition: ScenarioCondition): ConditionDto {
 
 /** Wire kind of a passage preset: a plain passage or a teleport, a vertical passage or an elevator. */
 function passagePresets(p: Extract<ScenarioPreset, { kind: "passage" }>, into: Pick<ScenarioGenerationInput, "connections" | "verticalPassages" | "elevators">, seen: Set<string>) {
+  if (!p.from || !p.to) return;
   const from = endpointOf(p.from);
   const to = endpointOf(p.to);
   const key = `${p.passageKind}|${endpointKeyOf(p.from)}|${endpointKeyOf(p.to)}`;
@@ -100,10 +106,11 @@ function passagePresets(p: Extract<ScenarioPreset, { kind: "passage" }>, into: P
  *  outside the field is skipped with a warning and generation goes on. Several presets in one position are fine: the events of one node (or passage)
  *  go into one entry in map order, the conditions of one passage are all required. */
 export function buildScenarioGenerationInput(components: readonly ScenarioComponent[], cellExists: (cell: ScenarioCell) => boolean, variables: readonly ScenarioVariable[] = []): ScenarioGenerationInput {
-  const out: ScenarioGenerationInput = { scenario: undefined, connections: [], verticalPassages: [], elevators: [], warnings: [] };
-  const nodeEvents = new Map<string, { node: PresetEndpointDto; events: ScenarioEventDto[] }>();
-  const passageEvents = new Map<string, PassageEventsDto>();
-  const passageConditions = new Map<string, { entry: Omit<PassageConditionDto, "condition">; conditions: ScenarioCondition[] }>();
+  const out: ScenarioGenerationInput = { scenario: undefined, components: undefined, connections: [], verticalPassages: [], elevators: [], warnings: [] };
+  const nodeEvents = new Map<string, NodeEventsRequestDto>();
+  const passageEvents = new Map<string, PassageEventsRequestDto>();
+  const passageConditions = new Map<string, { entry: Omit<PassageConditionRequestDto, "condition">; conditions: ScenarioCondition[] }>();
+  const free = { nodeEvents: [] as NodeEventsRequestDto[], passageEvents: [] as PassageEventsRequestDto[], passageConditions: [] as PassageConditionRequestDto[] };
   const defined = new Set(variables.map((v) => v.id));
   const seenPassages = new Set<string>();
   for (const component of components) {
@@ -123,10 +130,19 @@ export function buildScenarioGenerationInput(components: readonly ScenarioCompon
       continue;
     }
     if (p.kind === "node_event") {
+      if (!p.cell) {
+        free.nodeEvents.push({ events: [eventDto(p.event)] });
+        continue;
+      }
       const key = endpointKeyOf(p.cell);
       const entry = nodeEvents.get(key) ?? { node: endpointOf(p.cell), events: [] };
       entry.events.push(eventDto(p.event));
       nodeEvents.set(key, entry);
+      continue;
+    }
+    if (!p.from || !p.to) {
+      if (p.event) free.passageEvents.push({ kind: p.passageKind, events: [eventDto(p.event)] });
+      if (p.condition) free.passageConditions.push({ kind: p.passageKind, condition: conditionToDto(p.condition) });
       continue;
     }
     passagePresets(p, out, seenPassages);
@@ -142,15 +158,19 @@ export function buildScenarioGenerationInput(components: readonly ScenarioCompon
       passageConditions.set(key, entry);
     }
   }
-  if (variables.length + nodeEvents.size + passageEvents.size + passageConditions.size === 0) return out;
-  out.scenario = {
-    variables: variables.map((v) => ({ id: v.id, initial: v.initial })),
-    node_events: [...nodeEvents.values()],
-    passage_events: [...passageEvents.values()],
-    passage_conditions: [...passageConditions.values()].map(({ entry, conditions }) => ({
-      ...entry,
-      condition: conditionToDto(conditions.length === 1 ? conditions[0] : { type: "all", children: conditions }),
-    })),
+  if (variables.length > 0) out.scenario = { variables: variables.map((v) => ({ id: v.id, initial: v.initial })) };
+  const fixedCount = nodeEvents.size + passageEvents.size + passageConditions.size;
+  if (fixedCount + free.nodeEvents.length + free.passageEvents.length + free.passageConditions.length === 0) return out;
+  out.components = {
+    node_events: [...nodeEvents.values(), ...free.nodeEvents],
+    passage_events: [...passageEvents.values(), ...free.passageEvents],
+    passage_conditions: [
+      ...[...passageConditions.values()].map(({ entry, conditions }) => ({
+        ...entry,
+        condition: conditionToDto(conditions.length === 1 ? conditions[0] : { type: "all", children: conditions }),
+      })),
+      ...free.passageConditions,
+    ],
   };
   return out;
 }

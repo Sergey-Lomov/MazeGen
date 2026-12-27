@@ -1,3 +1,4 @@
+import { DEFAULT_MAZE_RENDER_STYLE } from "../domain/defaultMazeRenderStyle";
 import { describe, it, expect } from "vitest";
 import type { ScenarioConfig, NodeDto } from "../wasm/types";
 import {
@@ -24,7 +25,14 @@ import { isSignShownByColor, isSignTargetDrawn, scenarioElementColors, scenarioV
 
 const node = (id: number, x: number, y: number, level = 0) => ({ id, x, y, level }) as NodeDto;
 const event = (nodeId: number, variable: number, delta: number, repeatable = false): ScenarioNodeEvent => ({ nodeId, variable, delta, repeatable });
-const D = DEFAULT_SCENARIO_NODE_EVENT_SETTINGS;
+// The tests below assume the look the settings had before issue #1164 changed the defaults: a drawn body at the common marker size, the sign in the text.
+const D: typeof DEFAULT_SCENARIO_NODE_EVENT_SETTINGS = {
+  ...DEFAULT_SCENARIO_NODE_EVENT_SETTINGS,
+  size: DEFAULT_MAZE_RENDER_STYLE.startMarker.size,
+  showBody: true,
+  pictogramSize: DEFAULT_MAZE_RENDER_STYLE.startMarker.size - 2,
+  value: { ...DEFAULT_SCENARIO_NODE_EVENT_SETTINGS.value, signInText: true, signColored: [] },
+};
 const by = (...targets: ScenarioSignTarget[]): ScenarioSignTarget[] => targets;
 
 describe("listScenarioEvents", () => {
@@ -163,7 +171,7 @@ describe("scenario marker style", () => {
     expect(style.shape).toBe("star");
     expect(style.fillColor).toBe(0xff0000);
     expect(style.borderColor).not.toBe(D.borderColor);
-    expect(style.pictogramSize).toBe(28);
+    expect(style.pictogramSize).toBe(26);
     expect(resolveScenarioStyle(withOverride, 1).fillColor).toBe(D.fillColor);
   });
 });

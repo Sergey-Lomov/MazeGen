@@ -94,11 +94,33 @@ pub struct Stage<T: Tessellation> {
     pub id: String,
     pub name: String,
     rules: Vec<Box<dyn RuleTrait<T>>>,
+    /// A scenario stage (GitHub issue #1164) has no rules: QC hands control to the engine's
+    /// `ScenarioPlan` when it reaches it.
+    scenario: bool,
 }
 
 impl<T: Tessellation> Stage<T> {
     pub fn new(id: String, name: String, rules: Vec<Box<dyn RuleTrait<T>>>) -> Self {
-        Self { id, name, rules }
+        Self {
+            id,
+            name,
+            rules,
+            scenario: false,
+        }
+    }
+
+    /// A stage that runs the scenario generation instead of rules.
+    pub fn scenario(id: String, name: String) -> Self {
+        Self {
+            id,
+            name,
+            rules: Vec::new(),
+            scenario: true,
+        }
+    }
+
+    pub fn is_scenario(&self) -> bool {
+        self.scenario
     }
 
     pub fn rules(&self) -> &[Box<dyn RuleTrait<T>>] {

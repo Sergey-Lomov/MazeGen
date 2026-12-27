@@ -2,7 +2,7 @@
  *  comes back. Worker entry points import this module (not `mazeService.ts`), so a worker does not
  *  load the main-thread worker clients. */
 import { getWasm } from "./wasmLoader";
-import type { NodeDto, EdgeDto, NavNodeDto, NavEdgeDto, IssueDto, MazeSnapshot, GenerateConfig, ComputeAnalyticsConfig, ScenarioConfig } from "./types";
+import type { NodeDto, EdgeDto, NavNodeDto, NavEdgeDto, IssueDto, MazeSnapshot, GenerateConfig, ComputeAnalyticsConfig, ScenarioConfig, ScenarioStageWarning } from "./types";
 import type { DebugValueDescriptor, DebugValueKind } from "../debug/eventTape";
 
 function isNodeDto(v: unknown): v is NodeDto {
@@ -100,6 +100,8 @@ export interface GenerateMazeResult {
    *  `editScenario` or back into `GenerateConfig.scenario`. Always set by `generateMaze`;
    *  optional only so a mocked result need not carry it. */
   scenario?: ScenarioConfig;
+  /** Components the scenario stage skipped for lack of a suitable cell or passage (GitHub issue #1164). */
+  scenarioWarnings?: ScenarioStageWarning[];
 }
 
 /** Zips `GenerateResult::debugValueNames()`/`debugValueKinds()`'s parallel arrays (see
@@ -139,6 +141,13 @@ export function validateSnapshot(raw: unknown): MazeSnapshot {
     if (!nodeIds.has(e.to)) throw new Error(`WASM snapshot: edge.to ${e.to} not in nodes`);
   }
   return s as unknown as MazeSnapshot;
+}
+
+/** The skipped scenario components of a result; `[]` for a build that predates the getter or an unexpected shape. */
+function readScenarioWarnings(result: object): ScenarioStageWarning[] {
+  const raw = (result as { scenarioWarnings?: () => unknown }).scenarioWarnings?.();
+  if (!Array.isArray(raw)) return [];
+  return raw.filter((w): w is ScenarioStageWarning => typeof w === "object" && w !== null && typeof (w as ScenarioStageWarning).kind === "string" && typeof (w as ScenarioStageWarning).index === "number");
 }
 
 function validateScenario(raw: unknown): ScenarioConfig {
@@ -185,7 +194,7 @@ export function generateMaze(seed: number, config: GenerateConfig, onProgress?: 
       };
     }
 
-    return { snapshot, debugTape, scenario: validateScenario(result.scenario()) };
+    return { snapshot, debugTape, scenario: validateScenario(result.scenario()), scenarioWarnings: readScenarioWarnings(result) };
   } finally {
     // `GenerateResult` is a wasm-bindgen class — its Rust-side allocation (including the debug
     // tape buffers) is only released on an explicit `free()`, not by JS garbage collection.

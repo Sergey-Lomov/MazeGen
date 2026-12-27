@@ -39,7 +39,7 @@ const NOT_TRANSIENT: Record<string, readonly string[]> = {
     "postEditDraftSplitPoints", "postEditDraftSplitPointIds", "postEditEdges", "postEditTeleportEdges",
     "postEditMeta", "postEditAnalytics", "postEditRefreshError", "_postEditRequestId", "_generatedStart",
     "_generatedFinish", "_generatedNodes", "_generatedEdges", "postEditDraftVerticalPassages",
-    "postEditDraftElevators", "scenario",
+    "postEditDraftElevators", "scenario", "scenarioStageWarnings",
   ],
   "app-wide, independent of the project": [
     "registryError", "registryLoaded", "availableChecks", "availableStrategies", "availableRuleParams",

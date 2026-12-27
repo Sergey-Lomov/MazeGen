@@ -20,6 +20,7 @@ import { NodeEdgeHighlightRenderer } from "./renderers/NodeEdgeHighlightRenderer
 import { RegionHighlightRenderer } from "./renderers/RegionHighlightRenderer";
 import { SplitJunctionRenderer, collectSplitWallPaths } from "./renderers/SplitJunctionRenderer";
 import { layoutEditorMarkers } from "./editorMarkerLayout";
+import { placeEditorScenarioEvents, EditorScenarioEventsLayer } from "./editorScenarioEvents";
 import { VerticalConnectionRenderer, DEFAULT_VERTICAL_STYLE } from "./renderers/VerticalConnectionRenderer";
 import { IssueHighlightOverlay } from "./IssueHighlightOverlay";
 import { CoordinateWarningHighlight } from "./CoordinateWarningHighlight";
@@ -57,6 +58,7 @@ export class PostEditRenderer extends BaseFieldRenderer {
   private readonly teleportContainer: Container;
   private readonly verticalContainer: Container;
   private readonly markersContainer: Container;
+  private readonly scenarioEventsContainer: Container;
   private readonly hoverContainer: Container;
   private readonly cellHoverContainer: Container;
   private readonly splitPanelTargetContainer: Container;
@@ -81,6 +83,7 @@ export class PostEditRenderer extends BaseFieldRenderer {
   private readonly teleports: TeleportRenderer;
   private readonly verticalConnections: VerticalConnectionRenderer;
   private readonly markers: WaypointsRenderer;
+  private readonly scenarioEvents: EditorScenarioEventsLayer;
   private readonly hover: EdgeHighlightRenderer;
   private readonly cellHover: CellFillRenderer;
   private readonly splitPanelTarget: CellFillRenderer;
@@ -137,6 +140,7 @@ export class PostEditRenderer extends BaseFieldRenderer {
     this.teleportContainer    = new Container();
     this.verticalContainer    = new Container();
     this.markersContainer     = new Container();
+    this.scenarioEventsContainer = new Container();
     this.hoverContainer       = new Container();
     this.splitPanelTargetContainer = new Container();
 
@@ -152,6 +156,7 @@ export class PostEditRenderer extends BaseFieldRenderer {
     this.root.addChild(this.teleportContainer);
     this.root.addChild(this.verticalContainer);
     this.root.addChild(this.markersContainer);
+    this.root.addChild(this.scenarioEventsContainer);
     this.root.addChild(this.hoverContainer);
     this.cellHoverContainer = new Container();
     this.root.addChild(this.cellHoverContainer);
@@ -188,6 +193,7 @@ export class PostEditRenderer extends BaseFieldRenderer {
     this.teleports   = new TeleportRenderer(this.teleportContainer);
     this.verticalConnections = new VerticalConnectionRenderer(this.verticalContainer);
     this.markers     = new WaypointsRenderer(this.markersContainer);
+    this.scenarioEvents = new EditorScenarioEventsLayer(this.scenarioEventsContainer);
     this.hover       = new EdgeHighlightRenderer(this.hoverContainer);
     this.cellHover   = new CellFillRenderer(this.cellHoverContainer);
     this.splitPanelTarget = new CellFillRenderer(this.splitPanelTargetContainer);
@@ -291,6 +297,8 @@ export class PostEditRenderer extends BaseFieldRenderer {
       state.edges !== prev.edges ||
       state.postEditDraftMeta !== prev.postEditDraftMeta ||
       state.postEditDraftSplitPoints !== prev.postEditDraftSplitPoints ||
+      state.scenario !== prev.scenario ||
+      state.vectorByWallsSettings.scenarioNodeEvents.variableOverrides !== prev.vectorByWallsSettings.scenarioNodeEvents.variableOverrides ||
       state.postEditActiveSplitNode !== prev.postEditActiveSplitNode ||
       state.panelStacks !== prev.panelStacks ||
       state.openCard !== prev.openCard ||
@@ -691,9 +699,17 @@ export class PostEditRenderer extends BaseFieldRenderer {
     // Keep orthogonal teleport connectors from cutting through start/finish markers (GitHub issue
     // #300), same as the image-export renderers — regressed on this canvas (GitHub issue #516).
     // Also avoid vertical passage/elevator markers and one-way wall indicators (GitHub issue #518).
+    // Scenario variable events: the default look of the export (see `editorScenarioEvents.ts`), laid out with the other markers.
+    const scenarioEvents = placeEditorScenarioEvents({
+      scenario: state.scenario, allNodes: state.nodes, splitPoints: state.postEditDraftSplitPoints, nodeById, edges: activeEdges, cfg,
+      fieldCells: nodes.map((n): [number, number] => [n.x, n.y]), endpointNodes: [start, finish],
+      teleportEdges, verticalMarkers: verticalConnectionMarkers, wallEdges,
+      variableOverrides: state.vectorByWallsSettings.scenarioNodeEvents.variableOverrides,
+    });
     const layout = layoutEditorMarkers({
       markers: markerData, teleportEdges, verticalMarkers: verticalConnectionMarkers,
       nodeById, edges: allMarkerEdges, cfg,
+      events: scenarioEvents,
     });
     const teleportWaypoints = buildTeleportAvoidanceWaypoints({
       markers: layout.markers,
@@ -717,6 +733,7 @@ export class PostEditRenderer extends BaseFieldRenderer {
     });
 
     this.markers.render({ markers: layout.markers });
+    this.scenarioEvents.draw(scenarioEvents, layout.eventMarkers, canvas.floor.default);
 
     this.hover.render({
       highlights: buildHoverEdgeHighlight(
@@ -758,6 +775,7 @@ export class PostEditRenderer extends BaseFieldRenderer {
     this.teleports.render({ edges: [], cfg, waypoints: [] });
     this.verticalConnections.render({ markers: [], style: DEFAULT_VERTICAL_STYLE });
     this.markers.render({ markers: [] });
+    this.scenarioEvents.clear();
     this.hover.render({ highlights: [] });
     this.entityLink = null;
     this.renderSeams();
@@ -781,6 +799,7 @@ export class PostEditRenderer extends BaseFieldRenderer {
     this.teleports.destroy();
     this.verticalConnections.destroy();
     this.markers.destroy();
+    this.scenarioEvents.destroy();
     this.hover.destroy();
     this.cellHover.destroy();
     this.splitPanelTarget.destroy();
@@ -799,6 +818,7 @@ export class PostEditRenderer extends BaseFieldRenderer {
     this.teleportContainer.destroy();
     this.verticalContainer.destroy();
     this.markersContainer.destroy();
+    this.scenarioEventsContainer.destroy();
     this.hoverContainer.destroy();
     this.cellHoverContainer.destroy();
     this.splitPanelTargetContainer.destroy();

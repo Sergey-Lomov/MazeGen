@@ -3,6 +3,9 @@ use super::{
     bind_zone_scopes, build_qc_and_repair, preset_endpoint_dto_to_core, validate_cell_type_params,
 };
 use crate::config::{ScenarioConfigDto, GenerateConfig, build_repair_limits};
+use crate::scenario_components::{
+    PlanContext, ScenarioWarningDto, ScenarioWarningKindDto, build_scenario_plan,
+};
 use maze_core::{
     GenerationTiming, Maze, MazeScenario,
     event_log::EventLog,
@@ -14,10 +17,12 @@ use maze_core::{
     ids::{IdGenerator, NodeId},
     quality_control::{Issue, QcEvent},
     random::MazeRng,
+    scenario_placement::{PlacedKind, ScenarioPlan},
     space::{MultiLevelField, Tessellation},
 };
 use rand::SeedableRng;
 use std::collections::HashMap;
+use std::rc::Rc;
 
 /// The pipeline state right before generation: the field, the graph holding every node plus the
 /// preset connections, the resolved presets, and the generation start node. Every later stage
@@ -168,16 +173,81 @@ pub fn resolve_scenario<T: Tessellation>(
     MazeScenario::resolve(&spec, graph, field).map_err(|e| format!("scenario: {e}"))
 }
 
+/// The plan the scenario stages of `config` place (GitHub issue #1164), `None` when `config` has no
+/// scenario stage. Fixed positions are resolved now, against the field as it is before repair; the
+/// start and finish go to their `preset_start` / `preset_finish` marker, anywhere without one.
+pub fn scenario_plan_for<T: Tessellation>(
+    config: &GenerateConfig,
+    field: &MultiLevelField<T>,
+    preset_state: &PresetState,
+    cell_from_xy: fn(i32, i32) -> T::CellId,
+    cell_to_xy: fn(T::CellId) -> (i32, i32),
+    start: Option<NodeId>,
+    finish: Option<NodeId>,
+) -> Result<Option<Rc<ScenarioPlan>>, String> {
+    if !config.stages.iter().any(|stage| stage.scenario) {
+        return Ok(None);
+    }
+    let resolve_node = |dto: &crate::config::PresetEndpointDto| {
+        preset_state.resolve_endpoint(field, cell_from_xy, preset_endpoint_dto_to_core(dto))
+    };
+    let placeable = preset_state
+        .node_endpoints(field, cell_to_xy)
+        .into_keys()
+        .collect();
+    let used = config
+        .scenario
+        .node_events
+        .iter()
+        .flat_map(|entry| &entry.events)
+        .chain(config.scenario.passage_events.iter().flat_map(|entry| &entry.events))
+        .filter_map(|event| event.id)
+        .map(|id| u64::from(id) + 1)
+        .max()
+        .unwrap_or(0);
+    let first_event_id = config.scenario.next_event_id.unwrap_or(0).max(used);
+    let plan = build_scenario_plan(
+        &config.scenario_components,
+        PlanContext {
+            resolve_node: &resolve_node,
+            placeable,
+            first_event_id: u32::try_from(first_event_id)
+                .map_err(|_| "scenario: event ids are exhausted".to_string())?,
+            start,
+            finish,
+        },
+    )?;
+    Ok(Some(Rc::new(plan)))
+}
+
+/// What the scenario stages skipped, as the wire names it.
+pub fn scenario_warnings(plan: &ScenarioPlan) -> Vec<ScenarioWarningDto> {
+    plan.warnings()
+        .into_iter()
+        .map(|warning| ScenarioWarningDto {
+            kind: match warning.kind {
+                PlacedKind::Start => ScenarioWarningKindDto::Start,
+                PlacedKind::Finish => ScenarioWarningKindDto::Finish,
+                PlacedKind::NodeEvent => ScenarioWarningKindDto::NodeEvent,
+                PlacedKind::PassageEvent => ScenarioWarningKindDto::PassageEvent,
+                PlacedKind::PassageCondition => ScenarioWarningKindDto::PassageCondition,
+            },
+            index: warning.index,
+        })
+        .collect()
+}
+
 /// The wire endpoint of every node a condition may name, taken from `field` as it is before repair
 /// touches it (see `PresetState::node_endpoints`). Empty, and free, when `conditions` references
 /// nothing.
 pub fn scenario_endpoints<T: Tessellation>(
     scenario: &MazeScenario,
+    plan_present: bool,
     preset_state: &PresetState,
     field: &MultiLevelField<T>,
     cell_to_xy: impl Fn(T::CellId) -> (i32, i32),
 ) -> HashMap<NodeId, crate::config::PresetEndpointDto> {
-    if !scenario.has_references() {
+    if !scenario.has_references() && !plan_present {
         return HashMap::new();
     }
     preset_state
@@ -213,6 +283,8 @@ pub struct Repaired<T: Tessellation> {
     pub preset_state: PresetState,
     /// `maze.meta.conditions` as a config (see `scenario_output`).
     pub scenario_config: ScenarioConfigDto,
+    /// Components the scenario stages skipped (GitHub issue #1164).
+    pub scenario_warnings: Vec<ScenarioWarningDto>,
 }
 
 /// Runs the configured QC stages with repair on `seeded`'s graph (`build_maze`).
@@ -236,7 +308,25 @@ pub fn run_repair<T: Tessellation + 'static>(
 
     // A split hit on the traversal-seed node reassigns `start_id` mid-run (GitHub issue #222) —
     // only honored when there's no explicit `preset_start` pinning a human's fixed choice.
-    let preset_start = pinned_start.or_else(|| start_reassignment.map(|r| r.reassigned_to));
+    let mut preset_start = pinned_start.or_else(|| start_reassignment.map(|r| r.reassigned_to));
+    let mut preset_finish = pinned_finish;
+    // With a scenario stage the start and finish are placed by it, not before QC.
+    let plan = scenario_plan_for(
+        config,
+        &seeded.field,
+        &seeded.preset_state,
+        seeded.cell_from_xy,
+        seeded.cell_to_xy,
+        pinned_start,
+        pinned_finish,
+    )?;
+    if plan.is_some() {
+        preset_start = None;
+        preset_finish = None;
+    }
+    if let Some(plan) = &plan {
+        qc_engine = qc_engine.with_scenario_plan(Rc::clone(plan));
+    }
     let scenario = resolve_scenario(config, &seeded.field, &seeded.graph, |dto| {
         seeded.preset_state.resolve_endpoint(
             &seeded.field,
@@ -246,6 +336,7 @@ pub fn run_repair<T: Tessellation + 'static>(
     })?;
     let endpoints = scenario_endpoints(
         &scenario,
+        plan.is_some(),
         &seeded.preset_state,
         &seeded.field,
         seeded.cell_to_xy,
@@ -259,7 +350,7 @@ pub fn run_repair<T: Tessellation + 'static>(
         &preset_state,
         limits,
         preset_start,
-        pinned_finish,
+        preset_finish,
         scenario,
         qc_log,
         None,
@@ -271,6 +362,7 @@ pub fn run_repair<T: Tessellation + 'static>(
         timing,
         preset_state,
         scenario_config,
+        scenario_warnings: plan.as_deref().map(scenario_warnings).unwrap_or_default(),
     })
 }
 

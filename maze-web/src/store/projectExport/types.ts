@@ -195,6 +195,8 @@ export interface ProjectFileStage {
   /** Mirrors `RepairStageState.collapsed` — UI-only stage section collapse state (GitHub issue
    * #320). */
   collapsed: boolean;
+  /** Mirrors `RepairStageState.scenario` (GitHub issue #1164); absent for an ordinary stage. */
+  scenario?: boolean;
 }
 
 /** Quality control settings — the project file's `quality` section, also the whole payload of a

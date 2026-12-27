@@ -61,6 +61,8 @@ function ScenarioComponentPanel({ component }: { component: ScenarioComponent })
   const event = component.event ?? defaults.event;
   const condition = component.condition ?? defaults.condition;
   const passageKind = component.passageKind ?? defaults.passageKind;
+  // No fixed position: the scenario stage chooses one at generation (GitHub issue #1164).
+  const unplaced = component.unplaced === true;
 
   return (
     <SidePanel title={m["scenario_map.panel_title"]({ type: SCENARIO_KIND_UI[component.kind].label() })}>
@@ -68,19 +70,30 @@ function ScenarioComponentPanel({ component }: { component: ScenarioComponent })
       <Stack gap="groupGap">
         <TextFieldRow label={m["scenario_map.name"]()} value={component.name} onChange={(name) => rename(component.id, name)} isValid={(raw) => raw.trim() !== ""} inputWidth={140} />
         {(component.kind === "start" || component.kind === "finish") && <WaypointRows kind={component.kind} floorCount={floorCount} />}
-        {cell && (
+        {(cell || (from && to)) && (
+          <ToggleRow
+            label={m["scenario_map.preset_coordinates"]()}
+            checked={!unplaced}
+            onChange={(on) => patch(component.id, { unplaced: on ? undefined : true })}
+          />
+        )}
+        {cell && !unplaced && (
           <StaticSubGroup label={m["scenario_map.position"]()}>
             <CellRows cell={cell} floorCount={floorCount} onChange={(next) => patch(component.id, { cell: next })} />
           </StaticSubGroup>
         )}
         {from && to && passageKind && (
           <>
-            <StaticSubGroup label={m["scenario_map.passage_from"]()}>
-              <CellRows cell={from} floorCount={floorCount} onChange={(next) => patch(component.id, { from: next })} />
-            </StaticSubGroup>
-            <StaticSubGroup label={m["scenario_map.passage_to"]()}>
-              <CellRows cell={to} floorCount={floorCount} onChange={(next) => patch(component.id, { to: next })} />
-            </StaticSubGroup>
+            {!unplaced && (
+              <>
+                <StaticSubGroup label={m["scenario_map.passage_from"]()}>
+                  <CellRows cell={from} floorCount={floorCount} onChange={(next) => patch(component.id, { from: next })} />
+                </StaticSubGroup>
+                <StaticSubGroup label={m["scenario_map.passage_to"]()}>
+                  <CellRows cell={to} floorCount={floorCount} onChange={(next) => patch(component.id, { to: next })} />
+                </StaticSubGroup>
+              </>
+            )}
             <SelectRow
               label={m["scenario_map.link_type"]()}
               value={passageKind}

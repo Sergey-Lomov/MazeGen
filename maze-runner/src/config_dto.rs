@@ -66,6 +66,10 @@ pub struct StageConfig {
     pub id: String,
     pub name: String,
     pub rules: Vec<QcRuleConfig>,
+    /// A scenario stage (GitHub issue #1164): it has no rules, QC hands control to the scenario
+    /// generation, which places the start, the finish and the scenario components.
+    #[serde(default)]
+    pub scenario: bool,
 }
 
 /// Registered tessellation kinds. Branching on a kind is allowed only in the tessellation factory

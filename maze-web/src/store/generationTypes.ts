@@ -1,4 +1,4 @@
-import type { NodeDto, EdgeDto, NavNodeDto, NavEdgeDto, CheckDescriptor, StrategyDescriptor, RuleParamDescriptor, GenerationParams, ElementsConfig, ElementCellTypeRestrictions, InitialGenerationConfig, RouteInfoDto, MazeStatisticsDto, IssueDto, GenerationTimingDto, SplitPattern, ScenarioConfig } from "../wasm/types";
+import type { NodeDto, EdgeDto, NavNodeDto, NavEdgeDto, CheckDescriptor, StrategyDescriptor, RuleParamDescriptor, GenerationParams, ElementsConfig, ElementCellTypeRestrictions, InitialGenerationConfig, RouteInfoDto, MazeStatisticsDto, IssueDto, GenerationTimingDto, SplitPattern, ScenarioConfig, ScenarioStageWarning } from "../wasm/types";
 import type { FeatureId } from "./tessellationTypes";
 import type { QcRuleState, QcProblem, RepairStageState, PathSegment, QcZoneScopeTarget } from "./qcRuleTypes";
 import type { DebugArenaHandle, HoveredDebugRef } from "./debugArenaTypes";
@@ -18,6 +18,8 @@ export interface GenerationState {
   finish: number | null;
   /** Progress-variable config the last generation returned (variables and node events), `null` when none. Transient like `start`/`finish`: regenerated on project load, never serialized. */
   scenario: ScenarioConfig | null;
+  /** Scenario components the last generation skipped for lack of a suitable cell or passage (GitHub issue #1164). Transient like `scenario`. */
+  scenarioStageWarnings: ScenarioStageWarning[];
   navNodes: NavNodeDto[];
   navEdges: NavEdgeDto[];
   statistics: MazeStatisticsDto | null;
@@ -284,6 +286,8 @@ export interface GenerationActions {
   /** Appends a new empty stage, default name `Stage N` (N = current stage count + 1 at creation
    * time, not renumbered later). */
   addStage: () => void;
+  /** Appends a scenario stage (GitHub issue #1164) at the end; several are allowed. */
+  addScenarioStage: () => void;
   renameStage: (stageId: string, name: string) => void;
   /** Removes the stage and every rule it holds (cascading delete) — see `RepairStageState`'s
    * doc comment on the "no minimum stage count" invariant. `RulesColumn` gates this behind a

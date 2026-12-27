@@ -18,6 +18,10 @@ pub fn build_qc_and_repair<T: Tessellation + 'static>(
         if !seen_stage_ids.insert(stage_cfg.id.as_str()) {
             return Err(format!("duplicate stage id: {}", stage_cfg.id));
         }
+        if stage_cfg.scenario {
+            stages.push(Stage::scenario(stage_cfg.id.clone(), stage_cfg.name.clone()));
+            continue;
+        }
         let mut rules: Vec<Box<dyn RuleTrait<T>>> = Vec::with_capacity(stage_cfg.rules.len());
 
         for rule_cfg in &stage_cfg.rules {

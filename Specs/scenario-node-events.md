@@ -2,8 +2,7 @@
 
 Markers for the events the maze's nodes apply to its **scenario variables** (the core's `MazeScenario`, see
 `maze-meta.md`). The UI calls the section "Scenario" and the markers "events" (code: `ScenarioNodeEvent*`); it never says "conditional passages" or "progress": displaying passage conditions is
-out of scope. Drawn by **Vector by walls only**; "Vector by corridors" ignores them. Export only: the editing features
-do not show them yet.
+out of scope. Drawn by **Vector by walls** and by the editing features (see "Editing features"); "Vector by corridors" ignores them.
 
 ## Data
 
@@ -27,17 +26,17 @@ do not show them yet.
 Section "Scenario" > subsection "Events", shown only when the maze has at least one variable (schema rule
 `scenarioVariables`); no migration or validation of old projects.
 
-- **Marker group** (`ScenarioMarkerStyle`): `showBody` (on; off: the fill, border and gap ring are not drawn, while the icon and the labels still are; with the marker border colored by the sign (see "Sign colors"), that border ring of the marker's shape and size is still drawn; the labels are then anchored to the icon's square (`pictogramSize`) instead of the marker's, or to the marker's while there is no icon; the footprint and size adaptation are unchanged), `shape` (circle), `fillColor` (bright blue), `size` (follows the start marker size),
+- **Marker group** (`ScenarioMarkerStyle`): `showBody` (off by default since #1164; off: the fill, border and gap ring are not drawn, while the icon and the labels still are; with the marker border colored by the sign (see "Sign colors"), that border ring of the marker's shape and size is still drawn; the labels are then anchored to the icon's square (`pictogramSize`) instead of the marker's, or to the marker's while there is no icon; the footprint and size adaptation are unchanged), `shape` (circle), `fillColor` (bright blue), `size` (24 by default since #1164; its link from the common marker size is disabled by default),
   `sizeAdaptation`, `borderColor` (follows `fillColor`, OKLCH lightness -20), `borderWidth` (0; the border width sliders of the marker and of both plates end at 5, a larger width can be typed), `gapWidth` (follows the common gap),
   `cornerStyle`, `pictogram` (`none`; a curated set of ~30 Lucide icons, `domain/scenarioPictograms.ts`), `pictogramFilled` (off: the icon is
   stroked only; on: its shapes are also filled with the icon color), `pictogramStrokeWidth` (2, "Line width", 0.5-4 in the slider; the line width in the icon's own 24-unit grid, so it scales with the icon size; shown and used only while the icon is not filled, a filled icon keeps width 2), `pictogramColor` (follows the corridor color), `pictogramSize`
-  (follows `size` minus 2). The UI calls the pictogram select "Symbol" (the subgroup is "Icon", so "Icon" would be a tautology) and the value group "Value"; the setting keys keep the `pictogram` name. The panel has no icon preview.
+  (follows `size` minus 4 through a link; 20 by default). The UI calls the pictogram select "Symbol" (the subgroup is "Icon", so "Icon" would be a tautology) and the value group "Value"; the setting keys keep the `pictogram` name. The panel has no icon preview.
   An icon path is drawn from explicit path data (`explicitPathData`, `scenarioPictogramSvg.ts`): the Pixi SVG parser misreads the implicit lineto after a moveto (`M3.29 7 12 12`, used by the Lucide "package"), so every
   extra argument set of a command is written out as a command of its own.
   The panel splits the group into two non-collapsible subgroups (`StaticSubGroup`, structure only): **Body** (`showBody` as "Show", then the shape, size, color and border rows; while `showBody` is off only the "Show" switch stays: the other rows are hidden by the schema rule `scenarioBodyShown`, and the fill and border colors are not offered either) and **Icon**
   (the pictogram select, "Fill", "Line width", "Color", "Size"); the rows are named for their subgroup, so there is no "Icon" in their labels.
 - **Value** (`value`, the common settings, a variable can override the look of the label, see "Overrides"; defaults: yellow text of size 10 on a 16x12 capsule plate, the plate color following the corridor color through an enabled `floorColor` link): `enabled` ("Show value"; off draws no value text and no sign in the text, and hides the label's own rows: sign in text, "Hide +" / "Hide 1", the position and the text and plate rows;
-  the sign colors of the marker's own elements are not affected), `signInText` ("Sign in text", on by default: the value text starts with "+" / "-"), `signColored` (which colors are the sign's, see "Sign colors"; empty by default),
+  the sign colors of the marker's own elements are not affected), `signInText` ("Sign in text", off by default since #1164: the value text starts with "+" / "-"), `signColored` (which colors are the sign's, see "Sign colors"; `["pictogram"]` by default since #1164: the icon is colored by the sign),
   `positiveColor`, `negativeColor` (shown while a drawn element is sign-colored; the defaults are muted green and red), `position`
   (`AnchorPosition`, default bottom-right), `hidePlus` ("Hide +": a positive change is written without its plus; shown while the sign is in the text) and `hideOne` ("Hide 1": a change by 1 is written without the 1), both judged per event, see "Labels", the standard text parameters (`TextStyleFields`)
   and backplate (`TextPlateStyle`). The panel puts the "Show value" switch on top, outside the subgroups, then the non-collapsible subgroups **Settings** (the position first, then the two sign colors, sign in text,
@@ -119,6 +118,17 @@ the label has no plate, with the tooltip "No plate to fit the text size to", or 
   `Graphics.svg()`, `scenarioPictogramSvg.ts`) and the labels (`drawTextPlate` + `makeCenteredLabel`), above the connection markers
   and below the marker-index plates. Cut transfers: the event layer is a seam copy source (`scenarioNodeEventSource`), drawn once
   per `CutPlan` offset like the markers.
+
+## Editing features
+
+The generation, post-edit and analytics ("maze" overlay) canvases draw the events of the scenario (`state.scenario`) too. Each feature
+renderer owns its own `ScenarioNodeEventRenderer` in a container above its markers layer (same ownership as `WaypointsRenderer`; the
+analytics canvas gets it through `MazeOverlayRenderer`, which takes the container and the scenario as optional). They expose no scenario
+settings, so `pixi/editorScenarioEvents.ts` applies the standard look: `DEFAULT_VECTOR_BY_WALLS_SETTINGS` (only the variables' icons, project data kept in `variableOverrides`, are taken from the export settings), with the same placement
+(`placeFloorScenarioEvents`) and drawables (`buildScenarioDrawables`) as the export. The event markers are laid out together with the other
+markers by `layoutEditorMarkers` (`events`). There is no marker scaler (the editors have none) and no navigation labels. Events resolve over
+every node of the maze, with the draft split points on the post-edit and analytics canvases and none on the generation canvas.
+The preset connections editor and the field editor show no events.
 
 ## Colors
 

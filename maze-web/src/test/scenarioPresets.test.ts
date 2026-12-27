@@ -34,7 +34,7 @@ describe("scenario presets", () => {
       defined(0),
     );
     expect(input.warnings).toEqual([{ componentId: "out", code: "outside_field" }, { componentId: "edge", code: "outside_field" }]);
-    expect(input.scenario?.node_events).toHaveLength(1);
+    expect(input.components?.node_events).toHaveLength(1);
     expect(input.connections).toEqual([]);
   });
 
@@ -44,7 +44,7 @@ describe("scenario presets", () => {
       component("b", "node_event", { cell: cell(2, 3), event: { variable: 0, delta: -2, apply: "first_visit" } }),
     ], everywhere, defined(0));
     expect(input.warnings).toEqual([]);
-    expect(input.scenario?.node_events).toEqual([{ node: { point: [2, 3] }, events: [{ var: 0, delta: 3, apply: "every_visit" }, { var: 0, delta: -2, apply: "first_visit" }] }]);
+    expect(input.components?.node_events).toEqual([{ node: { point: [2, 3] }, events: [{ var: 0, delta: 3, apply: "every_visit" }, { var: 0, delta: -2, apply: "first_visit" }] }]);
     expect(input.scenario?.variables).toEqual([{ id: 0, initial: 0 }]);
   });
 
@@ -59,14 +59,14 @@ describe("scenario presets", () => {
     ]);
     expect(input.verticalPassages).toEqual([{ from: { point: [0, 0] }, to: { point: [0, 0], level: 1 }, one_way: "forward" }]);
     expect(input.elevators).toEqual([{ floors: [{ point: [0, 0] }, { point: [0, 0], level: 1 }] }]);
-    expect(input.scenario?.passage_events?.find((p) => p.kind === "basic")?.events).toHaveLength(2);
+    expect(input.components?.passage_events?.find((p) => p.kind === "basic")?.events).toHaveLength(2);
   });
 
   it("tells a basic passage from a teleport between the same cells", () => {
     const input = buildScenarioGenerationInput([
       component("a", "passage_event", { passageKind: "basic" }), component("b", "passage_event", { passageKind: "teleport" }),
     ], everywhere, defined(0));
-    expect(input.scenario?.passage_events?.map((p) => p.kind)).toEqual(["basic", "teleport"]);
+    expect(input.components?.passage_events?.map((p) => p.kind)).toEqual(["basic", "teleport"]);
   });
 
   it("flattens a condition tree with the root last and requires all conditions of one passage", () => {
@@ -78,8 +78,8 @@ describe("scenario presets", () => {
     const input = buildScenarioGenerationInput([
       component("a", "passage_condition", { condition: tree }), component("b", "passage_condition", { condition: { type: "compare", variable: 0, op: "eq", value: 1 } }),
     ], everywhere, defined(0, 2));
-    expect(input.scenario?.passage_conditions).toHaveLength(1);
-    expect(input.scenario?.passage_conditions?.[0].condition.nodes.at(-1)).toMatchObject({ type: "all" });
+    expect(input.components?.passage_conditions).toHaveLength(1);
+    expect(input.components?.passage_conditions?.[0].condition.nodes.at(-1)).toMatchObject({ type: "all" });
     expect(input.scenario?.variables?.map((v) => v.id)).toEqual([0, 2]);
     expect(input.scenario?.variables?.map((v) => v.initial)).toEqual([0, 2]);
   });
@@ -87,7 +87,21 @@ describe("scenario presets", () => {
   it("skips a preset naming a removed variable and declares unused defined variables", () => {
     const input = buildScenarioGenerationInput([component("a", "node_event", { event: { variable: 5, delta: 1, apply: "first_visit" } })], everywhere, defined(0));
     expect(input.warnings).toEqual([{ componentId: "a", code: "unknown_variable" }]);
-    expect(input.scenario).toEqual({ variables: [{ id: 0, initial: 0 }], node_events: [], passage_events: [], passage_conditions: [] });
+    expect(input.scenario).toEqual({ variables: [{ id: 0, initial: 0 }] });
+    expect(input.components).toBeUndefined();
+  });
+
+  it("sends an unplaced component without a position and plants no passage link for it (GitHub issue #1164)", () => {
+    const input = buildScenarioGenerationInput([
+      component("n", "node_event", { unplaced: true, cell: cell(9, 9) }),
+      component("p", "passage_event", { unplaced: true, passageKind: "teleport", from: cell(9, 9), to: cell(8, 8) }),
+      component("c", "passage_condition", { unplaced: true, passageKind: "basic" }),
+    ], (c) => c.x < 5, defined(0));
+    expect(input.warnings).toEqual([]);
+    expect(input.connections).toEqual([]);
+    expect(input.components?.node_events).toEqual([{ events: [{ var: 0, delta: 1, apply: "first_visit" }] }]);
+    expect(input.components?.passage_events?.map((p) => [p.kind, p.from, p.to])).toEqual([["teleport", undefined, undefined]]);
+    expect(input.components?.passage_conditions?.map((p) => [p.kind, p.from, p.to])).toEqual([["basic", undefined, undefined]]);
   });
 
   it("sends no scenario while nothing is valid", () => {

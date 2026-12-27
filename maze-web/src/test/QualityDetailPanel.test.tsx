@@ -28,7 +28,7 @@ function makeVm(overrides: Partial<QualityViewModel> = {}): QualityViewModel {
   const slots = [{ ruleId: "g1", name: "Rule 1", kind: "i1", label: "Issue One", strategy: null, disabled: false, ruleDisabled: false, producedBy: [check], params: {}, nestedStrategies: [], collapsed: false }];
   return {
     checks: [check],
-    stages: [{ stageId: "stage_1", name: "Stage 1", slots, disabled: false, collapsed: false }],
+    stages: [{ stageId: "stage_1", name: "Stage 1", slots, disabled: false, collapsed: false, scenario: false }],
     strategySlots: slots,
     ...overrides,
   };
