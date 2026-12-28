@@ -32,6 +32,7 @@ import * as m from "~/paraglide/messages";
 import { topologyKey } from "../topologyWire";
 import { createPostEditSplitActions } from "./postEditSplitActions";
 import { createPostEditVerticalActions } from "./postEditVerticalActions";
+import { presetStartOf, presetFinishOf } from "../presetMarkers";
 
 const REFRESH_FAILED = "post_edit.refresh_failed";
 registerNotificationCode(REFRESH_FAILED, { severity: "error", message: () => m[REFRESH_FAILED]() });
@@ -479,6 +480,8 @@ export const createPostEditSlice: StateCreator<MazeStore, [], [], PostEditState 
     // `buildGenerateConfig`'s own `level_fields` derivation.
     const level_fields = state.floors.map((floor) => configAllCells(floorTessellationOf(state, floor.id), state.smoothPrimitives));
 
+    const startMarker = presetStartOf(state);
+    const finishMarker = presetFinishOf(state);
     const config = {
       tessellation: fieldConfigToWasm(activeFieldConfig),
       level_fields,
@@ -513,8 +516,8 @@ export const createPostEditSlice: StateCreator<MazeStore, [], [], PostEditState 
       // repair, so a `start`/`finish` element of a flagged cross-element group must be flagged
       // `preset_locked`. Sent unfiltered (same contract as `preset_connections` above — the Rust
       // side silently skips a marker it can't resolve against the rebuilt field).
-      ...(state.presetStart ? { preset_start: presetEndpointToDto(state.presetStart) } : {}),
-      ...(state.presetFinish ? { preset_finish: presetEndpointToDto(state.presetFinish) } : {}),
+      ...(startMarker ? { preset_start: presetEndpointToDto(startMarker) } : {}),
+      ...(finishMarker ? { preset_finish: presetEndpointToDto(finishMarker) } : {}),
     };
     try {
       // Project loading owns a single modal progress view through its final analytics pass; a

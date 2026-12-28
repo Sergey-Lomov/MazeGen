@@ -1,6 +1,5 @@
 import { Crosshair } from "lucide-react";
 import { FlatIconButton } from "../FlatIconButton";
-import type { PresetEndpoint } from "../../domain/presetEndpoint";
 import { useMazeStore } from "../../store/mazeStore";
 import { SidePanel } from "../SidePanel";
 import { Stack } from "../Layout";
@@ -9,9 +8,7 @@ import { TextFieldRow } from "../TextFieldRow";
 import { IntegerRow } from "../IntegerRow";
 import { NumberInput } from "../NumberInput";
 import { sharedStyles } from "../../styles/shared";
-import { ToggleRow } from "../ToggleRow";
 import { Button } from "../Button";
-import { presetEndpoint } from "../../domain/presetEndpoint";
 import { WarningBubble } from "../WarningBubble";
 import { StaticSubGroup } from "./StaticSubGroup";
 import { ScenarioConditionEditor } from "./ScenarioConditionEditor";
@@ -88,7 +85,6 @@ function ScenarioComponentPanel({ component, uid }: { component: ScenarioCompone
       <div style={{ padding: spacing.groupGap }}>
       <Stack gap="groupGap">
         <TextFieldRow label={m["scenario_map.name"]()} value={component.name} onChange={(name) => rename(component.id, name)} isValid={(raw) => raw.trim() !== ""} inputWidth={140} />
-        {(component.kind === "start" || component.kind === "finish") && <WaypointRows kind={component.kind} floorCount={floorCount} />}
         {(cell || (from && to)) && (
           <SelectRow
             label={m["scenario_map.location"]()}
@@ -162,31 +158,6 @@ function switchLocation(component: ScenarioComponent, preset: boolean): Scenario
   return { unplaced: undefined, zone: undefined, cell, from, to };
 }
 
-/** Start and finish share their coordinates with the preset marker of the same name (GitHub issue #1160): the marker is the one entity, so
- *  a start placed in Preset connections shows here and the other way round. No coordinates means no marker. */
-function WaypointRows({ kind, floorCount }: { kind: "start" | "finish"; floorCount: number }) {
-  const marker = useMazeStore((s) => (kind === "start" ? s.presetStart : s.presetFinish));
-  const setWaypointMarker = useMazeStore((s) => s.setScenarioWaypointMarker);
-  const setMarker = (endpoint: PresetEndpoint | null) => setWaypointMarker(kind, endpoint);
-  const cell: ScenarioCell | null = marker ? { x: marker.point[0], y: marker.point[1], level: marker.level ?? 0 } : null;
-  return (
-    <StaticSubGroup label={m["scenario_map.position"]()}>
-      <ToggleRow
-        label={m["scenario_map.place_in_maze"]()}
-        checked={cell !== null}
-        onChange={(on) => setMarker(on ? presetEndpoint([0, 0]) : null)}
-      />
-      {cell && (
-        <CellRows
-          cell={cell}
-          floorCount={floorCount}
-          onChange={(next) => setMarker(presetEndpoint([next.x, next.y], undefined, next.level === 0 ? undefined : next.level))}
-        />
-      )}
-    </StaticSubGroup>
-  );
-}
-
 /** The label and every coordinate field of a cell in one line: "Position  X [ ]  Y [ ]  L [ ]  [pick]" (the floor only while the maze has several, the pick button where the position can be picked on the maze). */
 function CellRow({ label, cell, floorCount, onChange, onPick }: { label: string; cell: ScenarioCell; floorCount: number; onChange: (cell: ScenarioCell) => void; onPick?: () => void }) {
   return (
@@ -228,16 +199,6 @@ const cellRowStyles: Record<string, React.CSSProperties> = {
   label: { flex: 1, display: "flex", alignItems: "center", ...typography.body },
   fieldLabel: typography.body,
 };
-
-function CellRows({ cell, floorCount, onChange }: { cell: ScenarioCell; floorCount: number; onChange: (cell: ScenarioCell) => void }) {
-  return (
-    <>
-      <IntegerRow label="X" value={cell.x} onChange={(x) => onChange({ ...cell, x })} />
-      <IntegerRow label="Y" value={cell.y} onChange={(y) => onChange({ ...cell, y })} />
-      {floorCount > 1 && <IntegerRow label={m["scenario_map.floor"]()} value={cell.level + 1} min={1} max={floorCount} onChange={(floor) => onChange({ ...cell, level: floor - 1 })} />}
-    </>
-  );
-}
 
 function EventRows({ event, onChange }: { event: ScenarioEventSettings; onChange: (event: ScenarioEventSettings) => void }) {
   return (

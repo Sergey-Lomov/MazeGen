@@ -16,6 +16,7 @@ import { buildSplitNodeResolver, resolveEndpoint } from "../domain/postEditEndpo
 import { buildMultiFloorPointNodeMap } from "../store/slices/postEditBaselineBuilders";
 import type { NodeDto, EdgeDto } from "../wasm/types";
 import type { FeatureId } from "../store/tessellationTypes";
+import { presetStartOf, presetFinishOf } from "../store/presetMarkers";
 
 type MazeState = ReturnType<typeof useMazeStore.getState>;
 
@@ -159,7 +160,7 @@ export function resolveCellInspection(st: MazeState, x: number, y: number): stri
     };
     return buildPresetCellInspection(
       x, y, activeFloorIndex,
-      st.presetSplitPoints, st.presetStart, st.presetFinish, st.presetGenSource,
+      st.presetSplitPoints, presetStartOf(st), presetFinishOf(st), st.presetGenSource,
       st.presetTeleports, st.presetVerticalPassages, st.presetElevators,
       st.lockedNodes, st.autoLockedNodes,
       cfg, inFieldCells, presetConnections, splitCtx,

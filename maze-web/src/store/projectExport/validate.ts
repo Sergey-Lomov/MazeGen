@@ -143,8 +143,6 @@ export function parseAndValidate(raw: unknown): ProjectFile {
   if (defaultEdgeState !== "undefined" && defaultEdgeState !== "wall" && defaultEdgeState !== "passage")
     throw new Error(`Invalid defaultEdgeState: ${defaultEdgeState}`);
   const autoLock = assertBoolean(presetsObj.autoLock, "presets.autoLock");
-  const presetStart = presetsObj.start == null ? null : validatePresetEndpoint(presetsObj.start, "presets.start");
-  const presetFinish = presetsObj.finish == null ? null : validatePresetEndpoint(presetsObj.finish, "presets.finish");
   const genSource = presetsObj.genSource == null ? null : validatePresetEndpoint(presetsObj.genSource, "presets.genSource");
   // Optional — absent in project files saved before GitHub issue #640. Defaults to "default"
   // (today's centroid-nearest behavior), never "random", so opening an old project never silently
@@ -305,8 +303,6 @@ export function parseAndValidate(raw: unknown): ProjectFile {
       lockedNodes,
       defaultEdgeState: defaultEdgeState as "undefined" | "wall" | "passage",
       autoLock,
-      start: presetStart,
-      finish: presetFinish,
       genSource,
       generationSourceMode,
       teleports,

@@ -45,6 +45,7 @@ import { ui, spacing, inset } from "../styles/theme";
 import type { FieldConfig } from "../fieldConfig";
 import { useScenarioWarnings } from "./features/useScenarioWarnings";
 import * as m from "~/paraglide/messages";
+import { presetStartOf, presetFinishOf } from "../store/presetMarkers";
 
 /** Pause between raising the project-load dialog and the first heavy synchronous step of `loadProject`, so the dialog gets a frame. */
 const PROJECT_LOAD_PAINT_DELAY_MS = 50;
@@ -273,8 +274,8 @@ export function FeaturesPanel({ onRefit, onExportPng, onFocusTeleportConnector }
   const zoneOverrides = useMazeStore((s) => s.zoneOverrides);
   const zoneProblems = useMazeStore(selectZoneProblems);
   const presetConnections = useMazeStore((s) => s.presetConnections);
-  const presetStart = useMazeStore((s) => s.presetStart);
-  const presetFinish = useMazeStore((s) => s.presetFinish);
+  const presetStart = useMazeStore((s) => presetStartOf(s));
+  const presetFinish = useMazeStore((s) => presetFinishOf(s));
   const presetTeleports = useMazeStore((s) => s.presetTeleports);
   const presetVerticalPassages = useMazeStore((s) => s.presetVerticalPassages);
   const presetElevators = useMazeStore((s) => s.presetElevators);

@@ -3,8 +3,8 @@ import { Container, Graphics } from "pixi.js";
 import { useMazeStore } from "../store/mazeStore";
 import type { FieldConfig } from "../fieldConfig";
 import { presetViewShown, scenarioEditedComponentId } from "../store/scenarioMazeView";
-import { placePresetScenarioEvents, withScenarioPassages } from "./presetScenarioEvents";
-import { EditorScenarioEventsLayer, type EditorScenarioEvents } from "./editorScenarioEvents";
+import { placePresetScenarioEvents, scenarioWaypointMarkers, withScenarioPassages } from "./presetScenarioEvents";
+import { type EditorScenarioEvents } from "./editorScenarioEvents";
 import type { ScenarioNodeEventMarker } from "../domain/selectors/mazeSelectors/scenarioNodeEvents";
 import { ui } from "../styles/theme";
 import { hexToNumber } from "../styles/palette";
@@ -19,7 +19,7 @@ import { makeProjection } from "../domain/tessellationProjection";
 import { CellFillRenderer } from "./renderers/CellFillRenderer";
 import { RegionHighlightRenderer } from "./renderers/RegionHighlightRenderer";
 import { WallRenderer } from "./renderers/WallRenderer";
-import { WaypointsRenderer } from "./renderers/WaypointsRenderer";
+import { EditorMarkerScene } from "./EditorMarkerScene";
 import { selectPresetFocusedPoint } from "../store/focusedPointSelectors";
 import { LockRenderer } from "./renderers/LockRenderer";
 import { OriginRenderer } from "./renderers/OriginRenderer";
@@ -27,15 +27,11 @@ import { GenSourceRenderer } from "./renderers/GenSourceRenderer";
 import { GridRenderer } from "./renderers/GridRenderer";
 import { EdgeHighlightRenderer } from "./renderers/EdgeHighlightRenderer";
 import { NodeEdgeHighlightRenderer } from "./renderers/NodeEdgeHighlightRenderer";
-import { TeleportRenderer } from "./renderers/TeleportRenderer";
 import { drawTeleportPreview } from "./renderers/teleportPreviewGlyph";
 import { SplitJunctionRenderer, collectSplitWallPaths } from "./renderers/SplitJunctionRenderer";
-import { VerticalConnectionRenderer, DEFAULT_VERTICAL_STYLE } from "./renderers/VerticalConnectionRenderer";
 import { buildPresetTeleportEdges, buildPresetVerticalMarkers, buildPresetTeleportBadgeBlockedCells } from "./presetConnectionsGeometry";
-import { buildTeleportAvoidanceWaypoints } from "../domain/selectors/mazeSelectors";
 import {
   buildPresetWallGroups,
-  buildPresetMarkers,
   buildPresetNodePositions,
   buildPresetSplitHostKeys,
   buildLocks,
@@ -45,7 +41,6 @@ import {
   presetEndpointScreenPos,
 } from "./selectors/presetSelectors";
 import { presetEndpoint, withoutLevel, type PresetEndpoint } from "../domain/presetEndpoint";
-import { layoutEditorMarkersOnHosts } from "./editorMarkerLayout";
 import { canvas } from "../domain/colorTokens";
 import { WALL_THICKNESS } from "../domain/renderConstants";
 import { DEFAULT_MAZE_RENDER_STYLE } from "../domain/defaultMazeRenderStyle";
@@ -55,7 +50,9 @@ import { BaseFieldRenderer } from "./BaseFieldRenderer";
 import { BackgroundImageHost, backgroundImageChanged } from "./BackgroundImageLayer";
 import { activeFloorLevel } from "../store/storeHelpers";
 import { isPresetLockTool } from "../store/storeTypes";
+import { presetStartOf, presetFinishOf } from "../store/presetMarkers";
 
+import { hasFixedCell } from "../scenario/scenarioWaypoints";
 /** The violet frame of the scenario component being edited: its padding around a marker and its line width, px. */
 const SCENARIO_FRAME_PAD = 4;
 const SCENARIO_FRAME_WIDTH = 2;
@@ -94,18 +91,13 @@ export class PresetConnectionsRenderer extends BaseFieldRenderer {
   private readonly undecidedWalls: WallRenderer;
   private readonly presetWalls: WallRenderer;
   private readonly splitJunctions: SplitJunctionRenderer;
-  private readonly teleports: TeleportRenderer;
   /** The teleports of the last draw and their edges, in the same order. */
   private drawnTeleports: PresetTeleportEntry[] = [];
   private drawnTeleportEdges: readonly TeleportEdge[] = [];
-  /** Own `VerticalConnectionRenderer` instance for preset `VerticalPassage`/`Elevator` links
-   *  (GitHub issue #357) — same marker-based primitive `GenerationRenderer` uses for the resolved
-   *  edges after generation, so a preset reads identically to its own generated result instead of
-   *  looking like a teleport. Own instance per `maze-web/CLAUDE.md`'s feature-renderer ownership
-   *  rule (never a shared instance across features/layers). */
-  private readonly verticals: VerticalConnectionRenderer;
+  /** Teleports, vertical passages/elevators and the scenario components (GitHub issue #357, #1172): own instance per `maze-web/CLAUDE.md`'s feature-renderer
+   *  ownership rule (never shared across features/layers). */
+  private readonly markerScene: EditorMarkerScene;
   private readonly locks: LockRenderer;
-  private readonly markers: WaypointsRenderer;
   private readonly origin: OriginRenderer;
   private readonly genSource: GenSourceRenderer;
   private readonly hover: EdgeHighlightRenderer;
@@ -120,7 +112,6 @@ export class PresetConnectionsRenderer extends BaseFieldRenderer {
   private readonly entityHighlightContainer: Container;
   private readonly coordinateWarningContainer: Container;
   private readonly scenarioEventsContainer: Container;
-  private readonly scenarioEvents: EditorScenarioEventsLayer;
   /** The violet frame of the scenario component being edited (GitHub issue #1166). */
   private readonly scenarioEditedFrame: Graphics;
   private readonly scenarioEditedCell: CellFillRenderer;
@@ -194,10 +185,7 @@ export class PresetConnectionsRenderer extends BaseFieldRenderer {
     this.undecidedWalls = new WallRenderer(this.undecidedWallsContainer);
     this.presetWalls    = new WallRenderer(this.presetWallsContainer);
     this.splitJunctions = new SplitJunctionRenderer(this.splitJunctionContainer);
-    this.teleports      = new TeleportRenderer(this.teleportContainer);
-    this.verticals      = new VerticalConnectionRenderer(this.verticalContainer);
     this.locks          = new LockRenderer(this.locksContainer);
-    this.markers        = new WaypointsRenderer(this.markersContainer);
     this.origin         = new OriginRenderer(this.originContainer);
     this.genSource      = new GenSourceRenderer(this.genSourceContainer);
     this.hover          = new EdgeHighlightRenderer(this.hoverContainer);
@@ -209,7 +197,7 @@ export class PresetConnectionsRenderer extends BaseFieldRenderer {
     this.boundaryHover = new Graphics();
     this.linkHoverContainer.addChild(this.boundaryHover);
     this.entityHighlight = new RegionHighlightRenderer(this.entityHighlightContainer);
-    this.scenarioEvents = new EditorScenarioEventsLayer(this.scenarioEventsContainer);
+    this.markerScene = new EditorMarkerScene({ teleports: this.teleportContainer, verticals: this.verticalContainer, waypoints: this.markersContainer, events: this.scenarioEventsContainer });
     this.scenarioEditedCell = new CellFillRenderer(this.scenarioEventsContainer);
     this.scenarioEditedFrame = new Graphics();
     this.scenarioEventsContainer.addChild(this.scenarioEditedFrame);
@@ -275,7 +263,7 @@ export class PresetConnectionsRenderer extends BaseFieldRenderer {
    *  floor in order, so an edge's position in them is its teleport's. */
   getTeleportConnectorHits(): { teleport: PresetTeleportEntry; points: readonly number[] }[] {
     const hits: { teleport: PresetTeleportEntry; points: readonly number[] }[] = [];
-    for (const path of this.teleports.getConnectorPaths()) {
+    for (const path of this.markerScene.getConnectorPaths()) {
       const teleport = this.drawnTeleports[this.drawnTeleportEdges.indexOf(path.edge)];
       if (teleport) hits.push({ teleport, points: path.points });
     }
@@ -310,8 +298,6 @@ export class PresetConnectionsRenderer extends BaseFieldRenderer {
       state.scenarioComponents !== prev.scenarioComponents ||
       state.scenarioVariables !== prev.scenarioVariables ||
       state.vectorByWallsSettings.scenarioNodeEvents.variableOverrides !== prev.vectorByWallsSettings.scenarioNodeEvents.variableOverrides ||
-      state.presetStart !== prev.presetStart ||
-      state.presetFinish !== prev.presetFinish ||
       state.presetGenSource !== prev.presetGenSource ||
       state.lockedNodes !== prev.lockedNodes ||
       state.autoLockedNodes !== prev.autoLockedNodes ||
@@ -391,14 +377,6 @@ export class PresetConnectionsRenderer extends BaseFieldRenderer {
     // Live marker-drag override (GitHub issue #613) — while a start/finish marker drag is live,
     // nothing is committed to `presetStart`/`presetFinish` yet (see `presetDragOverride`'s own doc
     // comment), so the dragged marker's on-screen position is substituted here.
-    const presetStart = override?.kind === "marker" && override.marker === "start"
-      ? withoutLevel(presetEndpoint(override.point))
-      : (state.presetStart && (state.presetStart.level ?? 0) === (level ?? 0))
-        ? withoutLevel(state.presetStart) : null;
-    const presetFinish = override?.kind === "marker" && override.marker === "finish"
-      ? withoutLevel(presetEndpoint(override.point))
-      : (state.presetFinish && (state.presetFinish.level ?? 0) === (level ?? 0))
-        ? withoutLevel(state.presetFinish) : null;
     const presetGenSource = override?.kind === "marker" && override.marker === "gen_source"
       ? presetEndpoint(override.point, undefined, level)
       : (state.presetGenSource && (state.presetGenSource.level ?? 0) === (level ?? 0)) ? state.presetGenSource : null;
@@ -445,8 +423,8 @@ export class PresetConnectionsRenderer extends BaseFieldRenderer {
       teleportSpread = {
         allTeleports: state.presetTeleports,
         blockedCellsByFloor: buildPresetTeleportBadgeBlockedCells(
-          state.presetStart ?? null,
-          state.presetFinish ?? null,
+          presetStartOf(state) ?? null,
+          presetFinishOf(state) ?? null,
           splitPointsByLevel,
           state.presetVerticalPassages,
           state.presetElevators,
@@ -464,47 +442,35 @@ export class PresetConnectionsRenderer extends BaseFieldRenderer {
       state.scenarioComponents, level ?? 0, { cfg, fieldCells: cells, teleportEdges, verticalMarkers: presetVerticalMarkers },
       new Set(state.scenarioVariables.map((v) => v.id)), state.vectorByWallsSettings.scenarioNodeEvents.variableOverrides,
     );
-    const layout = layoutEditorMarkersOnHosts({
-      markers: buildPresetMarkers(presetStart, presetFinish, cfg, presetSplitPoints, presetConnections, nodePositions),
-      teleportEdges,
-      verticalMarkers: presetVerticalMarkers,
-      splitHostKeys: buildPresetSplitHostKeys(presetSplitPoints, nodePositions),
-      events: scenarioEvents,
-    });
-    const markerData = layout.markers;
-    this.markers.render({ markers: markerData });
-    this.scenarioEvents.draw(scenarioEvents, layout.eventMarkers, canvas.floor.default);
-    this.drawScenarioEditedFrame(state, cfg, scenarioEvents, layout.eventMarkers);
-    // Keep orthogonal teleport connectors from cutting through start/finish markers (GitHub issue
-    // #300), same as the image-export renderers — regressed on this canvas (GitHub issue #516).
-    // Also avoid vertical passage/elevator markers (GitHub issue #518) — preset connections have no
-    // one-way wall indicator concept, unlike a generated maze's own walls.
-    this.drawnTeleports = presetTeleports;
-    this.drawnTeleportEdges = layout.teleportEdges;
     // The scenario map picks on this view (GitHub issue #1166): a click there chooses, it never switches the floor.
     const embedded = state.openCard !== "preset_connections";
-    this.teleports.render({
-      edges: layout.teleportEdges,
-      cfg,
-      floorNavigable: !embedded && state.presetConnectionsTool !== "clear",
-      waypoints: buildTeleportAvoidanceWaypoints({
-        markers: markerData,
-        verticalMarkers: layout.verticalMarkers,
-        splitPassages,
-      }),
-    });
     // Click-to-switch-floor (GitHub issue #341 follow-up): withheld while the clear tool is
     // active (its own click means "delete this connection", not "navigate") and, for a one-way
     // passage marker specifically (`filled === false`), while the one-way passage tool is active
     // too (that tool's own click on the marker cycles its direction instead).
-    this.verticals.render({
-      markers: layout.verticalMarkers,
-      style: DEFAULT_VERTICAL_STYLE,
-      interactive: (marker) =>
+    const layout = this.markerScene.render({
+      cfg,
+      waypoints: scenarioWaypointMarkers(
+        state.scenarioComponents, level ?? 0, cfg, presetSplitPoints, presetConnections, nodePositions,
+        override?.kind === "marker" && override.marker !== "gen_source" ? { marker: override.marker, point: override.point } : null,
+      ),
+      teleportEdges,
+      verticalMarkers: presetVerticalMarkers,
+      events: scenarioEvents,
+      splitHostKeys: buildPresetSplitHostKeys(presetSplitPoints, nodePositions),
+      // Preset connections have no one-way wall indicator concept, unlike a generated maze's own walls.
+      oneWayWallEdges: undefined,
+      splitPassages,
+      floorColor: canvas.floor.default,
+      teleportNavigable: !embedded && state.presetConnectionsTool !== "clear",
+      verticalInteractive: (marker) =>
         !embedded &&
         state.presetConnectionsTool !== "clear" &&
         !(marker.filled === false && state.presetConnectionsTool === "vertical_passage_one_way"),
     });
+    this.drawScenarioEditedFrame(state, cfg, scenarioEvents, layout.eventMarkers);
+    this.drawnTeleports = presetTeleports;
+    this.drawnTeleportEdges = layout.teleportEdges;
 
     this.redrawOrigin(state.showPresetOrigin);
     this.redrawGenSource(presetGenSource, level, nodePositions);    this.splitPanelTarget.render({
@@ -525,7 +491,8 @@ export class PresetConnectionsRenderer extends BaseFieldRenderer {
     const componentId = scenarioEditedComponentId(state);
     const color = hexToNumber(ui.topology.runA.text);
     const level = activeFloorLevel(state) ?? 0;
-    const cell = state.scenarioComponents.find((c) => c.id === componentId)?.cell;
+    const edited = state.scenarioComponents.find((c) => c.id === componentId);
+    const cell = edited && hasFixedCell(edited) ? edited.cell : undefined;
     this.scenarioEditedCell.render({
       cells: cell && cell.level === level ? [[cell.x, cell.y]] : [], color, alpha: 0, ...SPLIT_PANEL_TARGET_FRAME,
     }, cfg);
@@ -628,9 +595,7 @@ export class PresetConnectionsRenderer extends BaseFieldRenderer {
     this.presetWalls.render({ edges: [] }, cfg);
     this.splitJunctions.render({ passages: [], wallFaces: [] });
     this.locks.render({ locks: [] }, cfg);
-    this.markers.render({ markers: [] });
-    this.teleports.render({ edges: [], cfg, waypoints: [] });
-    this.verticals.render({ markers: [], style: DEFAULT_VERTICAL_STYLE });
+    this.markerScene.clear(cfg);
     this.origin.render({ show: false }, cfg);
     this.genSource.render({ sourceScreen: null });
     this.hover.render({ highlights: [] });
@@ -643,7 +608,6 @@ export class PresetConnectionsRenderer extends BaseFieldRenderer {
   }
 
   protected destroyChildren(): void {
-    this.scenarioEvents.destroy();
     this.scenarioEditedCell.destroy();
     this.scenarioEventsContainer.destroy();
     this.seamLayer.destroy();
@@ -655,10 +619,8 @@ export class PresetConnectionsRenderer extends BaseFieldRenderer {
     this.undecidedWalls.destroy();
     this.presetWalls.destroy();
     this.splitJunctions.destroy();
-    this.teleports.destroy();
-    this.verticals.destroy();
     this.locks.destroy();
-    this.markers.destroy();
+    this.markerScene.destroy();
     this.origin.destroy();
     this.genSource.destroy();
     this.hover.destroy();

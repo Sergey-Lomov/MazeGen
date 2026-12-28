@@ -35,7 +35,7 @@ describe("withPositionsReset (GitHub issue #1166)", () => {
   it("moves placed and zoned components to the whole maze and reports the loss", () => {
     const { map, nodeId, passageId } = placedMap();
     const zoned = withComponentPatched(map, passageId, { unplaced: true, from: undefined, to: undefined, zone: { kind: "zone", id: 3 } });
-    const { components, lost } = withPositionsReset(zoned.components, () => false);
+    const { components, lost } = withPositionsReset(zoned.components);
     expect(lost).toBe(true);
     for (const id of [nodeId, passageId]) {
       expect(components.find((c) => c.id === id)).toMatchObject({ unplaced: true, zone: undefined, cell: undefined, from: undefined, to: undefined });
@@ -44,16 +44,20 @@ describe("withPositionsReset (GitHub issue #1166)", () => {
 
   it("reports no loss when nothing had a position or zone", () => {
     const node = withComponentAdded(defaultScenarioMap(), "node_event", "Node", 0, 0);
-    const { components, lost } = withPositionsReset(node.map.components, () => false);
+    const { components, lost } = withPositionsReset(node.map.components);
     expect(lost).toBe(false);
     expect(components).toEqual(node.map.components);
   });
 
-  it("counts a set start marker as a lost position", () => {
-    const start = defaultScenarioMap().components.find((c) => c.kind === "start");
-    if (!start) return;
-    expect(withPositionsReset([start], (kind) => kind === "start").lost).toBe(true);
-    expect(withPositionsReset([start], () => false).lost).toBe(false);
+  it("resets a placed start like any other component and reports the loss", () => {
+    const map = defaultScenarioMap();
+    const start = map.components.find((c) => c.kind === "start");
+    if (!start) throw new Error("no start");
+    const placed = { ...start, unplaced: undefined, cell: { x: 1, y: 1, level: 0 } };
+    const { components, lost } = withPositionsReset([placed]);
+    expect(lost).toBe(true);
+    expect(components[0]).toMatchObject({ unplaced: true, cell: undefined });
+    expect(withPositionsReset([start]).lost).toBe(false);
   });
 });
 

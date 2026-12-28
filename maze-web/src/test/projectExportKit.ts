@@ -1,6 +1,5 @@
 import { parseAndValidate, serializeProject } from "../store/projectExport";
 import type { MazeState } from "../store/mazeStore";
-import { presetEndpoint } from "../domain/presetEndpoint";
 import { buildPostEditBaseline } from "../store/slices/postEditBaselineBuilders";
 import type { PostEditEdgeState } from "../store/postEditTypes";
 import type { PostEditEndpoint } from "../domain/postEditEndpoint";
@@ -52,8 +51,6 @@ export function makeState(overrides: Partial<MazeState> = {}): MazeState {
     lockedNodes: new Map(),
     defaultEdgeState: "undefined",
     autoLock: true,
-    presetStart: presetEndpoint([1, 2]),
-    presetFinish: presetEndpoint([3, 4]),
     presetGenSource: null,
     generationSourceMode: "default",
     presetTeleports: [],

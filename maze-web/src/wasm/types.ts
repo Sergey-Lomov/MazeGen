@@ -463,8 +463,16 @@ export interface PassageConditionRequestDto {
   condition: ConditionDto;
 }
 
+/** Where the start or the finish goes (GitHub issue #1172): a fixed `node`, or a node among `zone_cells`; neither means anywhere. */
+export interface WaypointRequestDto {
+  node?: PresetEndpointDto;
+  zone_cells?: [number, number, number][];
+}
+
 /** The scenario components a scenario stage places. Mirrors Rust's `GenerateConfig.scenario_components`. */
 export interface ScenarioComponentsConfig {
+  start?: WaypointRequestDto;
+  finish?: WaypointRequestDto;
   node_events?: NodeEventsRequestDto[];
   passage_events?: PassageEventsRequestDto[];
   passage_conditions?: PassageConditionRequestDto[];

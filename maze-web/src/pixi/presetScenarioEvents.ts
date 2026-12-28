@@ -5,7 +5,10 @@ import type { ScenarioNodeEvent } from "../domain/selectors/mazeSelectors/scenar
 import type { ScenarioVariableOverride } from "../store/imageExportTypes";
 import { canvas } from "../domain/colorTokens";
 import { placeResolvedEditorScenarioEvents, type EditorScenarioEvents } from "./editorScenarioEvents";
-import { presetEndpoint } from "../domain/presetEndpoint";
+import { presetEndpoint, withoutLevel, type PresetEndpoint } from "../domain/presetEndpoint";
+import { waypointMarkerOf } from "../scenario/scenarioWaypoints";
+import { buildPresetMarkers } from "./selectors/presetSelectors";
+import type { MarkerData } from "../domain/renderers/types";
 import { presetEdgeKey } from "../domain/presetSplitResolve";
 import type { PresetConnectionEntry } from "../domain/fieldEditUtils";
 import type { FieldConfig } from "../fieldConfig";
@@ -32,6 +35,31 @@ export function presetScenarioEventsOf(components: readonly ScenarioComponent[],
     }
   }
   return events;
+}
+
+/** A start or finish being dragged on the canvas (`presetDragOverride`'s `marker` variant): drawn at the pointer until the drop writes the component. */
+export interface WaypointDragOverride {
+  marker: "start" | "finish";
+  point: [number, number];
+}
+
+/** The start and finish components of the floor as markers (GitHub issue #1172): a waypoint is drawn from its component like the other scenario
+ *  components, not from preset state. A waypoint without a fixed cell, or on another floor, draws nothing. */
+export function scenarioWaypointMarkers(
+  components: readonly ScenarioComponent[],
+  level: number,
+  cfg: FieldConfig,
+  presetSplitPoints: Record<string, number[]>,
+  connections: Map<string, PresetConnectionEntry>,
+  nodePositions: Map<string, { x: number; y: number }>,
+  drag?: WaypointDragOverride | null,
+): MarkerData[] {
+  const endpointOf = (kind: "start" | "finish"): PresetEndpoint | null => {
+    if (drag?.marker === kind) return withoutLevel(presetEndpoint(drag.point));
+    const marker = waypointMarkerOf(components, kind);
+    return marker && (marker.level ?? 0) === level ? withoutLevel(marker) : null;
+  };
+  return buildPresetMarkers(endpointOf("start"), endpointOf("finish"), cfg, presetSplitPoints, connections, nodePositions);
 }
 
 /** The synthetic nodes `presetScenarioEventsOf` refers to: one per cell, on `level`. */

@@ -9,6 +9,8 @@ import {
 } from "../notifications/editRefusalNotifications";
 import { setActiveFieldConfig, usePresetStateReset } from "./presetConnectionsSliceKit";
 import { selectPresetFocusedPoint } from "../store/focusedPointSelectors";
+import { presetStartOf, presetFinishOf } from "../store/presetMarkers";
+import { markersPatch } from "./presetMarkerHelpers";
 
 vi.mock("../wasm/mazeService", async (importActual) =>
   (await import("./postEditSliceMocks")).mazeServiceMock(await importActual<typeof import("../wasm/mazeService")>()));
@@ -147,13 +149,12 @@ describe("mazeStore preset connections", () => {
   it("clearInvalidPresetConnections clears start/finish markers that fall outside the field", () => {
     setActiveFieldConfig({ fieldConfig: fieldOf("square", { shape: "rect", cols: 1, rows: 1 }) });
     useMazeStore.setState({
-      presetStart: presetEndpoint([5, 5]),
-      presetFinish: presetEndpoint([0, 0]),
+      ...markersPatch({ start: presetEndpoint([5, 5]), finish: presetEndpoint([0, 0]) }),
     });
     useMazeStore.getState().clearInvalidPresetConnections();
     const s = useMazeStore.getState();
-    expect(s.presetStart).toBeNull();
-    expect(s.presetFinish).toEqual(presetEndpoint([0, 0]));
+    expect(presetStartOf(s)).toBeNull();
+    expect(presetFinishOf(s)).toEqual(presetEndpoint([0, 0]));
   });
 
   it("clearInvalidPresetConnections clears a generation source outside the field", () => {
@@ -195,8 +196,7 @@ describe("mazeStore preset connections", () => {
     useMazeStore.setState({
       presetConnections: new Map([["0,0-1,0", { from: presetEndpoint([0, 0]), to: presetEndpoint([1, 0]), state: "wall", source: "user" }]]),
       defaultEdgeState: "wall",
-      presetStart: presetEndpoint([0, 0]),
-      presetFinish: presetEndpoint([1, 1]),
+      ...markersPatch({ start: presetEndpoint([0, 0]), finish: presetEndpoint([1, 1]) }),
       presetGenSource: presetEndpoint([2, 2]),
       lockedNodes: new Map([["0,0", "both"]]),
       autoLockedNodes: new Set(["0,0"]),
@@ -205,8 +205,8 @@ describe("mazeStore preset connections", () => {
     const s = useMazeStore.getState();
     expect(s.presetConnections.size).toBe(0);
     expect(s.defaultEdgeState).toBe("undefined");
-    expect(s.presetStart).toBeNull();
-    expect(s.presetFinish).toBeNull();
+    expect(presetStartOf(s)).toBeNull();
+    expect(presetFinishOf(s)).toBeNull();
     expect(s.presetGenSource).toBeNull();
     expect(s.lockedNodes.size).toBe(0);
     expect(s.autoLockedNodes.size).toBe(0);
@@ -217,8 +217,8 @@ describe("mazeStore preset connections", () => {
     useMazeStore.getState().setPresetFinish([2, 2]);
     useMazeStore.getState().setPresetGenSource([3, 3]);
     const s = useMazeStore.getState();
-    expect(s.presetStart).toEqual(presetEndpoint([1, 1]));
-    expect(s.presetFinish).toEqual(presetEndpoint([2, 2]));
+    expect(presetStartOf(s)).toEqual(presetEndpoint([1, 1]));
+    expect(presetFinishOf(s)).toEqual(presetEndpoint([2, 2]));
     expect(s.presetGenSource).toEqual(presetEndpoint([3, 3]));
   });
 

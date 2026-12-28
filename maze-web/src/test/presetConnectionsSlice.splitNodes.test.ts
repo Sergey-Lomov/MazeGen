@@ -5,6 +5,8 @@ import { fieldOf } from "./fieldConfigFixtures";
 import { noticeCodes } from "./notificationTestHelpers";
 import { setActiveFieldConfig, usePresetStateReset } from "./presetConnectionsSliceKit";
 import { selectPresetFocusedPoint } from "../store/focusedPointSelectors";
+import { presetStartOf, presetFinishOf } from "../store/presetMarkers";
+import { markersPatch } from "./presetMarkerHelpers";
 
 vi.mock("../wasm/mazeService", async (importActual) =>
   (await import("./postEditSliceMocks")).mazeServiceMock(await importActual<typeof import("../wasm/mazeService")>()));
@@ -68,7 +70,7 @@ describe("mazeStore preset split nodes, point reset and blueprints", () => {
     it("removePresetSplitNode is rejected when the slot is assigned as presetStart, and does not mutate state", () => {
       useMazeStore.setState({
         presetSplitPoints: { "0,0": [0] },
-        presetStart: presetEndpoint([0, 0], 0),
+        ...markersPatch({ start: presetEndpoint([0, 0], 0) }),
       });
       useMazeStore.getState().removePresetSplitNode([0, 0], 0);
       const s = useMazeStore.getState();
@@ -79,7 +81,7 @@ describe("mazeStore preset split nodes, point reset and blueprints", () => {
     it("removePresetSplitNode is rejected when the slot is assigned as presetFinish", () => {
       useMazeStore.setState({
         presetSplitPoints: { "0,0": [0] },
-        presetFinish: presetEndpoint([0, 0], 0),
+        ...markersPatch({ finish: presetEndpoint([0, 0], 0) }),
       });
       useMazeStore.getState().removePresetSplitNode([0, 0], 0);
       expect(useMazeStore.getState().presetSplitPoints["0,0"]).toEqual([0]);
@@ -177,14 +179,13 @@ describe("mazeStore preset split nodes, point reset and blueprints", () => {
 
     it("clears presetStart/presetFinish/presetGenSource when they address the point", () => {
       useMazeStore.setState({
-        presetStart: presetEndpoint([0, 0]),
-        presetFinish: presetEndpoint([1, 1]),
+        ...markersPatch({ start: presetEndpoint([0, 0]), finish: presetEndpoint([1, 1]) }),
         presetGenSource: presetEndpoint([0, 0]),
       });
       useMazeStore.getState().resetPresetPoint([0, 0]);
       const s = useMazeStore.getState();
-      expect(s.presetStart).toBeNull();
-      expect(s.presetFinish).toEqual(presetEndpoint([1, 1]));
+      expect(presetStartOf(s)).toBeNull();
+      expect(presetFinishOf(s)).toEqual(presetEndpoint([1, 1]));
       expect(s.presetGenSource).toBeNull();
     });
 
@@ -272,12 +273,12 @@ describe("mazeStore preset split nodes, point reset and blueprints", () => {
       setActiveFieldConfig({ fieldConfig: wideField });
       useMazeStore.setState({
         presetSplitPoints: { "0,0": [0] },
-        presetStart: presetEndpoint([0, 0], 0),
+        ...markersPatch({ start: presetEndpoint([0, 0], 0) }),
       });
       useMazeStore.getState().applyPresetSplitBlueprint([0, 0], square);
       const s = useMazeStore.getState();
       expect(s.presetSplitPoints["0,0"]).toEqual([0]);
-      expect(s.presetStart).toEqual(presetEndpoint([0, 0], 0));
+      expect(presetStartOf(s)).toEqual(presetEndpoint([0, 0], 0));
       expect(noticeCodes()).toEqual([]);
     });
 
@@ -287,8 +288,7 @@ describe("mazeStore preset split nodes, point reset and blueprints", () => {
       setActiveFieldConfig({ fieldConfig: wideField });
       useMazeStore.setState({
         presetSplitPoints: { "0,0": [5] },
-        presetStart: oldSlot,
-        presetFinish: oldSlot,
+        ...markersPatch({ start: oldSlot, finish: oldSlot }),
         presetGenSource: oldSlot,
         presetTeleports: [{ id: 1, from: oldSlot, to: presetEndpoint([1, 0]), direction: "forward" }],
         presetVerticalPassages: [{ id: 2, from: oldSlot, to: presetEndpoint([1, 0], undefined, 1), direction: "two_way" }],
@@ -299,8 +299,8 @@ describe("mazeStore preset split nodes, point reset and blueprints", () => {
       const s = useMazeStore.getState();
       const original = presetEndpoint([0, 0]);
       expect(s.presetSplitPoints["0,0"]).toBeUndefined();
-      expect(s.presetStart).toEqual(original);
-      expect(s.presetFinish).toEqual(original);
+      expect(presetStartOf(s)).toEqual(original);
+      expect(presetFinishOf(s)).toEqual(original);
       expect(s.presetGenSource).toEqual(original);
       expect(s.presetTeleports[0]).toMatchObject({ from: original });
       expect(s.presetVerticalPassages[0]).toMatchObject({ from: original });
@@ -336,8 +336,7 @@ describe("mazeStore preset split nodes, point reset and blueprints", () => {
       useMazeStore.setState({
         presetSplitPoints: { "0,0": [0, 1] },
         presetActiveSplitNode: {},
-        presetStart: null,
-        presetFinish: null,
+        ...markersPatch({ start: null, finish: null }),
         presetGenSource: null,
       });
       useMazeStore.getState().applyPresetSplitBlueprint([0, 0], singleNode);

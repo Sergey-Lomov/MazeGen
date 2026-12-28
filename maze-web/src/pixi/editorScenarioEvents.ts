@@ -7,7 +7,7 @@ import { DEFAULT_VECTOR_BY_WALLS_SETTINGS } from "../store/slices/imageExportDef
 import { placeFloorScenarioEvents } from "./imageExport/scenarioPassageData";
 import { buildScenarioDrawables, scenarioCalloutColor, scenarioFootprintRadius } from "./imageExport/scenarioNodeEventData";
 import type { Container } from "pixi.js";
-import { ScenarioNodeEventRenderer, type ScenarioNodeEventDrawable, type ScenarioNodeEventRenderData } from "./renderers/ScenarioNodeEventRenderer";
+import { ScenarioEventRenderer, type ScenarioNodeEventDrawable, type ScenarioNodeEventRenderData } from "./renderers/ScenarioEventRenderer";
 
 /** Scenario variable events (GitHub issue #1164 follow-up) for the editor canvases (`GenerationRenderer`, `PostEditRenderer`, `MazeOverlayRenderer`).
  *  They expose no scenario settings, so the default look of the image export applies: `DEFAULT_VECTOR_BY_WALLS_SETTINGS`, with the same placement
@@ -28,7 +28,7 @@ function editorSettings(overrides: VariableOverrides | undefined): VectorByWalls
 }
 
 export interface EditorScenarioEvents {
-  /** The markers before the marker layout (it runs together with the other markers, see `layoutEditorMarkers`). */
+  /** The markers before the marker layout (it runs together with the other markers, see `layoutEditorMarkersOnHosts`). */
   markers: ScenarioNodeEventMarker[];
   drawables: ScenarioNodeEventDrawable[];
   /** Footprint radius of a marker, for the marker layout. */
@@ -70,7 +70,7 @@ export function placeResolvedEditorScenarioEvents(events: readonly ScenarioNodeE
   return { markers, drawables, radius: (marker) => radii.get(marker) ?? 0 };
 }
 
-/** The render data of `ScenarioNodeEventRenderer` for the laid-out markers (`MarkerLayoutResult.eventMarkers`). */
+/** The render data of `ScenarioEventRenderer` for the laid-out markers (`MarkerLayoutResult.eventMarkers`). */
 function editorScenarioRenderData(events: EditorScenarioEvents, laidOut: readonly ScenarioNodeEventMarker[], floorColor: number): ScenarioNodeEventRenderData {
   const { passage } = EDITOR_SCENARIO_SETTINGS.scenarioNodeEvents;
   return {
@@ -82,10 +82,10 @@ function editorScenarioRenderData(events: EditorScenarioEvents, laidOut: readonl
 
 /** The layer a feature renderer owns for the events: the base renderer on the feature's own container, fed with the laid-out markers. */
 export class EditorScenarioEventsLayer {
-  private readonly renderer: ScenarioNodeEventRenderer;
+  private readonly renderer: ScenarioEventRenderer;
 
   constructor(container: Container) {
-    this.renderer = new ScenarioNodeEventRenderer(container);
+    this.renderer = new ScenarioEventRenderer(container);
   }
 
   /** Draws `events` at the positions the marker layout gave them (`MarkerLayoutResult.eventMarkers`); no events clears the layer. */

@@ -20,13 +20,14 @@ import { SplitJunctionRenderer, collectSplitWallPaths } from "../renderers/Split
 import { oneWayIndicatorSpan } from "../renderers/wallUtils";
 import { RegionHighlightRenderer } from "../renderers/RegionHighlightRenderer";
 import { VerticalConnectionRenderer, type VerticalConnectionRenderData } from "../renderers/VerticalConnectionRenderer";
-import { buildMazeWalls, buildMazeMarkers, buildTeleportEdges, buildTeleportFloorInputs, buildClosedCells, buildSplitPassages, maxSplitNodeCount, selectFloorScopedMaze, selectNodeLevelResolver, buildVerticalConnectionMarkers, selectVerticalPassagePairSet, buildMarkerIndexLabels, markerIndexPlateFootprint, buildTeleportAvoidanceWaypoints, buildWaypointOpenings, isOpeningWall, openingGapReach } from "../../domain/selectors/mazeSelectors";
+import { buildMazeWalls, buildMazeMarkers, buildTeleportEdges, buildTeleportFloorInputs, buildClosedCells, buildSplitPassages, maxSplitNodeCount, selectFloorScopedMaze, selectNodeLevelResolver, buildVerticalConnectionMarkers, selectVerticalPassagePairSet, buildMarkerIndexLabels, markerIndexPlateFootprint, buildWaypointOpenings, isOpeningWall, openingGapReach } from "../../domain/selectors/mazeSelectors";
 import type { ElevatorBadgeObstacle } from "../renderers/elevatorBadgeLayout";
 import { hasAnyGlue } from "../selectors/colorFieldRegistry";
 import { buildSplitHostKeys, shiftMarkerIndexLabels } from "../../domain/selectors/mazeSelectors/markerLayout";
 import { MarkerIndexRenderer, type MarkerIndexRenderData } from "../renderers/MarkerIndexRenderer";
 import { NavigationRenderer, type NavigationRenderData } from "../renderers/NavigationRenderer";
-import { ScenarioNodeEventRenderer, type ScenarioNodeEventRenderData } from "../renderers/ScenarioNodeEventRenderer";
+import { teleportAvoidanceOf } from "../editorMarkerLayout";
+import { ScenarioEventRenderer, type ScenarioNodeEventRenderData } from "../renderers/ScenarioEventRenderer";
 import { buildScenarioDrawables, footprintsOfEvents, scenarioCalloutColor, scenarioFootprintRadius } from "./scenarioNodeEventData";
 import { placeFloorScenarioEvents } from "./scenarioPassageData";
 import { resolveScenarioNodeEvents } from "../../domain/selectors/mazeSelectors/scenarioNodeEvents";
@@ -391,7 +392,7 @@ export class VectorByWallsRenderer {
   /** Own instance, per `maze-web/CLAUDE.md`'s feature-renderer ownership rule (GitHub issue #471). */
   private markerIndex!: VariantPool<MarkerIndexRenderer>;
   private navigation!: NavigationRenderer;
-  private scenarioNodeEvents!: ScenarioNodeEventRenderer;
+  private scenarioNodeEvents!: ScenarioEventRenderer;
   /** Marker index plates and elevator badges carried over a glued face (GitHub issue #981). */
   private readonly seamCopies: SeamCopyRenderer;
   private readonly floorLabel: FloorLabelRenderer;
@@ -527,7 +528,7 @@ export class VectorByWallsRenderer {
     this.teleports = new VariantPool(() => new TeleportRenderer(this.teleportContainer, erase));
     this.verticalConnections = new VariantPool(() => new VerticalConnectionRenderer(this.verticalContainer, erase));
     this.markers = new WaypointsRenderer(this.markersContainer, erase);
-    this.scenarioNodeEvents = new ScenarioNodeEventRenderer(this.scenarioContainer, erase);
+    this.scenarioNodeEvents = new ScenarioEventRenderer(this.scenarioContainer, erase);
     this.markerIndex = new VariantPool(() => new MarkerIndexRenderer(this.markerIndexGapContainer, this.markerIndexBodyContainer, erase));
     this.navigation = new NavigationRenderer(this.markerIndexBodyContainer, erase);
   }
@@ -966,9 +967,7 @@ export class VectorByWallsRenderer {
     };
     const markerData = layout.markers;
     // Also avoid vertical passage/elevator markers and one-way wall indicators (GitHub issue #518).
-    const teleportWaypoints = buildTeleportAvoidanceWaypoints({
-      markers: markerData,
-      verticalMarkers: layout.verticalMarkers,
+    const teleportWaypoints = teleportAvoidanceOf(layout, {
       oneWayWallEdges: cache.wallEdges,
       cfg,
       splitPassages: cache.splitPassages,

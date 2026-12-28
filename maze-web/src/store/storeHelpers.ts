@@ -15,6 +15,8 @@ import type {
   MazeState, TessellationKind, HexOrientation, TriOrientation, DebugArenaHandle, FloorFieldConfig,
 } from "./storeTypes";
 import { withPresetCreases, withPresetTopology } from "./presetTopology";
+import { presetStartOf, presetFinishOf } from "./presetMarkers";
+import { withWaypointMarkers } from "../scenario/scenarioWaypoints";
 
 /** The active floor's own field-shape state — the per-floor scoping point every field-editing
  * helper below reads/writes through (GitHub issue #338). */
@@ -59,8 +61,7 @@ export function activeFloorLevel(state: { floors: MazeState["floors"]; activeFlo
  * traded places. */
 export function remapPresetLevelsOnFloorSwap(state: MazeState, swap: [number, number]): {
   presetConnections: Map<string, PresetConnectionEntry>;
-  presetStart: PresetEndpoint | null;
-  presetFinish: PresetEndpoint | null;
+  scenarioComponents: MazeState["scenarioComponents"];
   presetGenSource: PresetEndpoint | null;
   lockedNodes: Map<string, import("../wasm/types").NodeLockKind>;
   presetTeleports: PresetTeleportEntry[];
@@ -94,8 +95,10 @@ export function remapPresetLevelsOnFloorSwap(state: MazeState, swap: [number, nu
 
   return {
     presetConnections,
-    presetStart: remapEpOrNull(state.presetStart),
-    presetFinish: remapEpOrNull(state.presetFinish),
+    scenarioComponents: withWaypointMarkers(state.scenarioComponents, {
+      start: remapEpOrNull(presetStartOf(state)),
+      finish: remapEpOrNull(presetFinishOf(state)),
+    }),
     presetGenSource: remapEpOrNull(state.presetGenSource),
     lockedNodes,
     presetTeleports,
@@ -113,8 +116,7 @@ export function remapPresetLevelsOnFloorSwap(state: MazeState, swap: [number, nu
  * deletes the removed id's own `floorFields` entry. */
 export function dropPresetLevelOnFloorRemove(state: MazeState, removedLevel: number): {
   presetConnections: Map<string, PresetConnectionEntry>;
-  presetStart: PresetEndpoint | null;
-  presetFinish: PresetEndpoint | null;
+  scenarioComponents: MazeState["scenarioComponents"];
   presetGenSource: PresetEndpoint | null;
   lockedNodes: Map<string, import("../wasm/types").NodeLockKind>;
   presetTeleports: PresetTeleportEntry[];
@@ -187,8 +189,10 @@ export function dropPresetLevelOnFloorRemove(state: MazeState, removedLevel: num
 
   return {
     presetConnections,
-    presetStart: shiftEpOrNull(state.presetStart),
-    presetFinish: shiftEpOrNull(state.presetFinish),
+    scenarioComponents: withWaypointMarkers(state.scenarioComponents, {
+      start: shiftEpOrNull(presetStartOf(state)),
+      finish: shiftEpOrNull(presetFinishOf(state)),
+    }),
     presetGenSource: shiftEpOrNull(state.presetGenSource),
     lockedNodes,
     presetTeleports,

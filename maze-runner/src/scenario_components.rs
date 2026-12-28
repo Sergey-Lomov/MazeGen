@@ -60,10 +60,26 @@ pub struct PassageConditionRequestDto {
     pub condition: ConditionDto,
 }
 
+/// Where the start or the finish goes (GitHub issue #1172): at a node, among the cells of a zone, or
+/// anywhere when both are absent. Absent from `ScenarioComponentsDto` it falls back to the
+/// `preset_start` / `preset_finish` marker of the config.
+#[derive(Serialize, Deserialize, Default, Clone, PartialEq, Debug)]
+pub struct WaypointRequestDto {
+    #[serde(default)]
+    pub node: Option<PresetEndpointDto>,
+    /// Cells (`[floor, x, y]`) the stage may choose the node among. Ignored with a fixed `node`.
+    #[serde(default)]
+    pub zone_cells: Option<Vec<[i32; 3]>>,
+}
+
 /// The scenario components of a generation, in map order. The index of an entry within its list
 /// is how a placement warning names it (`ScenarioWarningDto`).
 #[derive(Serialize, Deserialize, Default, Clone, PartialEq, Debug)]
 pub struct ScenarioComponentsDto {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub start: Option<WaypointRequestDto>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub finish: Option<WaypointRequestDto>,
     #[serde(default)]
     pub node_events: Vec<NodeEventsRequestDto>,
     #[serde(default)]
@@ -93,7 +109,9 @@ pub struct ScenarioWarningDto {
 
 impl ScenarioComponentsDto {
     pub fn is_empty(&self) -> bool {
-        self.node_events.is_empty()
+        self.start.is_none()
+            && self.finish.is_none()
+            && self.node_events.is_empty()
             && self.passage_events.is_empty()
             && self.passage_conditions.is_empty()
     }
@@ -166,9 +184,26 @@ pub fn build_scenario_plan(
 
     let region_of = |cells: &Option<Vec<[i32; 3]>>| cells.as_deref().map(|c| (ctx.resolve_cells)(c));
 
+    let waypoint = |label: &str,
+                    request: &Option<WaypointRequestDto>,
+                    marker: Option<NodeId>|
+     -> Result<WaypointRequest, String> {
+        let Some(request) = request else {
+            return Ok(marker.map_or(WaypointRequest::Anywhere, WaypointRequest::At));
+        };
+        match (&request.node, &request.zone_cells) {
+            (Some(dto), _) => Ok(WaypointRequest::At(resolve(
+                format!("scenario_components.{label}"),
+                dto,
+            )?)),
+            (None, Some(cells)) => Ok(WaypointRequest::In((ctx.resolve_cells)(cells))),
+            (None, None) => Ok(WaypointRequest::Anywhere),
+        }
+    };
+
     let mut input = ScenarioPlanInput {
-        start: Some(ctx.start.map_or(WaypointRequest::Anywhere, WaypointRequest::At)),
-        finish: Some(ctx.finish.map_or(WaypointRequest::Anywhere, WaypointRequest::At)),
+        start: Some(waypoint("start", &components.start, ctx.start)?),
+        finish: Some(waypoint("finish", &components.finish, ctx.finish)?),
         placeable: Some(ctx.placeable),
         ..ScenarioPlanInput::default()
     };

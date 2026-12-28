@@ -17,6 +17,7 @@ import type { TileFace } from "../../domain/tileFace";
 import { splitNodeLabel } from "../../domain/splitNodeLabels";
 import { resolveActiveSplitEndpoint, splitPointKey, useSplitDialogFieldCells, useSplitNodesDialogOrchestration } from "./splitNodesOrchestration";
 import * as m from "~/paraglide/messages";
+import { presetStartOf, presetFinishOf } from "../../store/presetMarkers";
 
 interface Props {
   point: [number, number];
@@ -42,8 +43,8 @@ export function PresetSplitNodesDialog({ point }: Props) {
   const presetTeleports = useMazeStore((s) => s.presetTeleports);
   const presetVerticalPassages = useMazeStore((s) => s.presetVerticalPassages);
   const presetElevators = useMazeStore((s) => s.presetElevators);
-  const presetStart = useMazeStore((s) => s.presetStart);
-  const presetFinish = useMazeStore((s) => s.presetFinish);
+  const presetStart = useMazeStore((s) => presetStartOf(s));
+  const presetFinish = useMazeStore((s) => presetFinishOf(s));
   const presetGenSource = useMazeStore((s) => s.presetGenSource);
   const lockedNodes = useMazeStore((s) => s.lockedNodes);
   const autoLockedNodes = useMazeStore((s) => s.autoLockedNodes);

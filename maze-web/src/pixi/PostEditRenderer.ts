@@ -11,20 +11,18 @@ import type { FieldEdge } from "../domain/fieldEditUtils";
 import { CellFillRenderer } from "./renderers/CellFillRenderer";
 import { WallRenderer } from "./renderers/WallRenderer";
 import { selectPostEditFocusedPoint, selectPostEditFocusedPointCovered } from "../store/focusedPointSelectors";
-import { WaypointsRenderer } from "./renderers/WaypointsRenderer";
-import { TeleportRenderer } from "./renderers/TeleportRenderer";
+import { EditorMarkerScene } from "./EditorMarkerScene";
 import { drawTeleportPreview } from "./renderers/teleportPreviewGlyph";
 import { GridRenderer } from "./renderers/GridRenderer";
 import { EdgeHighlightRenderer } from "./renderers/EdgeHighlightRenderer";
 import { NodeEdgeHighlightRenderer } from "./renderers/NodeEdgeHighlightRenderer";
 import { RegionHighlightRenderer } from "./renderers/RegionHighlightRenderer";
 import { SplitJunctionRenderer, collectSplitWallPaths } from "./renderers/SplitJunctionRenderer";
-import { layoutEditorMarkers } from "./editorMarkerLayout";
-import { placeEditorScenarioEvents, EditorScenarioEventsLayer } from "./editorScenarioEvents";
-import { VerticalConnectionRenderer, DEFAULT_VERTICAL_STYLE } from "./renderers/VerticalConnectionRenderer";
+import { buildSplitHostKeys } from "../domain/selectors/mazeSelectors/markerLayout";
+import { placeEditorScenarioEvents } from "./editorScenarioEvents";
 import { IssueHighlightOverlay } from "./IssueHighlightOverlay";
 import { CoordinateWarningHighlight } from "./CoordinateWarningHighlight";
-import { buildMazeWalls, buildMazeMarkers, buildTeleportEdges, buildTeleportFloorInputs, postEditEdgesToDto, buildClosedCells, buildSplitPassages, buildHoveredEntityHighlight, selectFloorScopedMaze, selectNodeLevelResolver, selectVerticalPassagePairSet, buildVerticalConnectionMarkers, buildTeleportAvoidanceWaypoints } from "../domain/selectors/mazeSelectors";
+import { buildMazeWalls, buildMazeMarkers, buildTeleportEdges, buildTeleportFloorInputs, postEditEdgesToDto, buildClosedCells, buildSplitPassages, buildHoveredEntityHighlight, selectFloorScopedMaze, selectNodeLevelResolver, selectVerticalPassagePairSet, buildVerticalConnectionMarkers } from "../domain/selectors/mazeSelectors";
 import { postEditTeleportsToDto, floorScopedTeleportEdges, postEditVerticalToDto, pruneRemovedSplitNodes } from "../domain/postEditUtils";
 import { buildHoverEdgeHighlight } from "./selectors/presetSelectors";
 import { canvas } from "../domain/colorTokens";
@@ -80,10 +78,7 @@ export class PostEditRenderer extends BaseFieldRenderer {
   private readonly backgroundImage: BackgroundImageHost;
   private readonly closedCells: CellFillRenderer;
   private readonly walls: WallRenderer;
-  private readonly teleports: TeleportRenderer;
-  private readonly verticalConnections: VerticalConnectionRenderer;
-  private readonly markers: WaypointsRenderer;
-  private readonly scenarioEvents: EditorScenarioEventsLayer;
+  private readonly markerScene: EditorMarkerScene;
   private readonly hover: EdgeHighlightRenderer;
   private readonly cellHover: CellFillRenderer;
   private readonly splitPanelTarget: CellFillRenderer;
@@ -190,10 +185,7 @@ export class PostEditRenderer extends BaseFieldRenderer {
     this.closedCells = new CellFillRenderer(this.closedCellsContainer);
     this.walls       = new WallRenderer(this.wallsContainer);
     this.splitJunctions = new SplitJunctionRenderer(this.splitJunctionContainer);
-    this.teleports   = new TeleportRenderer(this.teleportContainer);
-    this.verticalConnections = new VerticalConnectionRenderer(this.verticalContainer);
-    this.markers     = new WaypointsRenderer(this.markersContainer);
-    this.scenarioEvents = new EditorScenarioEventsLayer(this.scenarioEventsContainer);
+    this.markerScene = new EditorMarkerScene({ teleports: this.teleportContainer, verticals: this.verticalContainer, waypoints: this.markersContainer, events: this.scenarioEventsContainer });
     this.hover       = new EdgeHighlightRenderer(this.hoverContainer);
     this.cellHover   = new CellFillRenderer(this.cellHoverContainer);
     this.splitPanelTarget = new CellFillRenderer(this.splitPanelTargetContainer);
@@ -706,34 +698,25 @@ export class PostEditRenderer extends BaseFieldRenderer {
       teleportEdges, verticalMarkers: verticalConnectionMarkers, wallEdges,
       variableOverrides: state.vectorByWallsSettings.scenarioNodeEvents.variableOverrides,
     });
-    const layout = layoutEditorMarkers({
-      markers: markerData, teleportEdges, verticalMarkers: verticalConnectionMarkers,
-      nodeById, edges: allMarkerEdges, cfg,
-      events: scenarioEvents,
-    });
-    const teleportWaypoints = buildTeleportAvoidanceWaypoints({
-      markers: layout.markers,
-      verticalMarkers: layout.verticalMarkers,
-      oneWayWallEdges: wallEdges,
-      cfg,
-      splitPassages,
-    });
-    this.teleports.render({ edges: layout.teleportEdges, cfg, floorNavigable: state.postEditTool !== "reset", waypoints: teleportWaypoints });
-
     // Click-to-switch-floor (GitHub issue #341 follow-up): withheld while the reset tool is
     // active (its own click means "delete this connection", not "navigate") and, for a one-way
     // passage marker specifically (`filled === false`), while the one-way passage tool is active
     // too (that tool's own click on the marker cycles its direction instead).
-    this.verticalConnections.render({
-      markers: layout.verticalMarkers,
-      style: DEFAULT_VERTICAL_STYLE,
-      interactive: (marker) =>
+    this.markerScene.render({
+      cfg,
+      waypoints: markerData,
+      teleportEdges,
+      verticalMarkers: verticalConnectionMarkers,
+      events: scenarioEvents,
+      splitHostKeys: buildSplitHostKeys(nodeById, allMarkerEdges, cfg),
+      oneWayWallEdges: wallEdges,
+      splitPassages,
+      floorColor: canvas.floor.default,
+      teleportNavigable: state.postEditTool !== "reset",
+      verticalInteractive: (marker) =>
         state.postEditTool !== "reset" &&
         !(marker.filled === false && state.postEditTool === "vertical_passage_one_way"),
     });
-
-    this.markers.render({ markers: layout.markers });
-    this.scenarioEvents.draw(scenarioEvents, layout.eventMarkers, canvas.floor.default);
 
     this.hover.render({
       highlights: buildHoverEdgeHighlight(
@@ -772,10 +755,7 @@ export class PostEditRenderer extends BaseFieldRenderer {
     this.closedCells.render({ cells: [], color: canvas.wall.default, alpha: 1 }, cfg);
     this.walls.render({ edges: [] }, cfg);
     this.splitJunctions.render({ passages: [], wallFaces: [] });
-    this.teleports.render({ edges: [], cfg, waypoints: [] });
-    this.verticalConnections.render({ markers: [], style: DEFAULT_VERTICAL_STYLE });
-    this.markers.render({ markers: [] });
-    this.scenarioEvents.clear();
+    this.markerScene.clear(cfg);
     this.hover.render({ highlights: [] });
     this.entityLink = null;
     this.renderSeams();
@@ -796,10 +776,7 @@ export class PostEditRenderer extends BaseFieldRenderer {
     this.closedCells.destroy();
     this.walls.destroy();
     this.splitJunctions.destroy();
-    this.teleports.destroy();
-    this.verticalConnections.destroy();
-    this.markers.destroy();
-    this.scenarioEvents.destroy();
+    this.markerScene.destroy();
     this.hover.destroy();
     this.cellHover.destroy();
     this.splitPanelTarget.destroy();

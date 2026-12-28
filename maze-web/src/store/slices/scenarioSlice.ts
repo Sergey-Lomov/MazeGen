@@ -198,10 +198,6 @@ export const createScenarioSlice: StateCreator<MazeStore, [], [], ScenarioState 
     if (id !== null) get().removeScenarioComponent(id);
   },
   cancelRemoveScenarioComponent: () => set({ scenarioRemovalRequest: null }),
-  setScenarioWaypointMarker: (kind, endpoint) => {
-    if (kind === "start") get().setPresetStartEndpoint(endpoint);
-    else get().setPresetFinishEndpoint(endpoint);
-  },
   confirmScenarioEdit: () => {
     const pending = get().scenarioEditConfirmation;
     if (!pending) return;

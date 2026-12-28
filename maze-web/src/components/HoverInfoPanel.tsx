@@ -11,6 +11,7 @@ import { Tooltip } from "./Tooltip";
 import * as m from "~/paraglide/messages";
 import { EMPTY_FIELD_SIZE_READOUT, formatCellsSize, type FieldSizeReadout } from "../pixi/fieldSizeReadout";
 import { selectActiveExportModePanel } from "../store/sidePanelSelectors";
+import { presetStartOf, presetFinishOf } from "../store/presetMarkers";
 
 interface HoverInfoPanelProps {
   scene: MazeScene | null;
@@ -69,8 +70,8 @@ export function HoverInfoPanel({ scene }: HoverInfoPanelProps) {
   useMazeStore((s) => s.presetConnections);
   useMazeStore((s) => s.activeFieldConfig);
   useMazeStore((s) => s.floorFields);
-  useMazeStore((s) => s.presetStart);
-  useMazeStore((s) => s.presetFinish);
+  useMazeStore((s) => presetStartOf(s));
+  useMazeStore((s) => presetFinishOf(s));
   useMazeStore((s) => s.presetGenSource);
   useMazeStore((s) => s.presetTeleports);
   useMazeStore((s) => s.presetVerticalPassages);

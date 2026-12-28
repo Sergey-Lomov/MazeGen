@@ -75,8 +75,6 @@ export function ScenarioCanvas() {
   const requestRemove = useMazeStore((s) => s.requestRemoveScenarioComponent);
   const closePanels = useMazeStore((s) => s.closePanelsOfKind);
   const floorCount = useMazeStore((s) => s.floors.length);
-  const presetStart = useMazeStore((s) => s.presetStart);
-  const presetFinish = useMazeStore((s) => s.presetFinish);
   // The focus frame of a card is the settings panel of its component: framed while the panel is open, never otherwise.
   const focusedId = useMazeStore((s) => openScenarioComponentId(s));
   const selectedVariable = useMazeStore((s) => s.scenarioSelectedVariable);
@@ -339,7 +337,7 @@ export function ScenarioCanvas() {
                 </div>
               </div>
               <span style={styles.kindLabel}>{kindLabelOf(c, variables)}</span>
-              <PositionLine component={c} floorCount={floorCount} outsideCells={outsideCells} marker={c.kind === "start" ? presetStart : c.kind === "finish" ? presetFinish : undefined} />
+              <PositionLine component={c} floorCount={floorCount} outsideCells={outsideCells} />
             </div>
           );
         })}
@@ -379,12 +377,10 @@ function cardSizeOfState(state: ReturnType<typeof useMazeStore.getState>) {
 }
 
 /** The third line of a card: "Position: not set", or the bubble of the cell (two bubbles with an arrow for a passage), in the warning style for a cell
- *  outside the field. A start and a finish take their cell from the preset marker they share. */
-function PositionLine({ component: c, floorCount, outsideCells, marker }: { component: ScenarioComponent; floorCount: number; outsideCells: ReadonlySet<string>; marker: { point: [number, number]; level?: number } | null | undefined }) {
-  const cells: ScenarioCell[] = marker !== undefined
-    ? (marker ? [{ x: marker.point[0], y: marker.point[1], level: marker.level ?? 0 }] : [])
-    : c.cell ? [c.cell] : c.from && c.to ? [c.from, c.to] : [];
-  if (c.unplaced && marker === undefined) {
+ *  outside the field. */
+function PositionLine({ component: c, floorCount, outsideCells }: { component: ScenarioComponent; floorCount: number; outsideCells: ReadonlySet<string> }) {
+  const cells: ScenarioCell[] = c.cell ? [c.cell] : c.from && c.to ? [c.from, c.to] : [];
+  if (c.unplaced) {
     return (
       <span style={styles.position}>
         <span style={muted(typography.body)}>{m["scenario_map.position"]()}:</span>

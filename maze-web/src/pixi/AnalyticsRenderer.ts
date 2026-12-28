@@ -13,7 +13,6 @@ import { RouteOverlay } from "./RouteOverlay";
 import { PureCyclesOverlay } from "./PureCyclesOverlay";
 import { IssueHighlightOverlay } from "./IssueHighlightOverlay";
 import { CoordinateWarningHighlight } from "./CoordinateWarningHighlight";
-import { VerticalConnectionRenderer, DEFAULT_VERTICAL_STYLE } from "./renderers/VerticalConnectionRenderer";
 import { postEditEdgesToDto, selectFloorScopedMaze, selectNodeLevelResolver, selectVerticalPassagePairSet, buildVerticalConnectionMarkers, buildTeleportEdges, buildTeleportFloorInputs } from "../domain/selectors/mazeSelectors";
 import { type PostEditEndpoint, resolveEndpoint, buildSplitNodeResolver, floorScopedEndpoint } from "../domain/postEditEndpoint";
 import { recordOnLevel } from "../domain/fieldEditUtils";
@@ -58,7 +57,6 @@ export class AnalyticsRenderer {
   private readonly mazeOverlay: MazeOverlayRenderer;
   private readonly regionsRenderer: RegionsRenderer;
   private readonly regionClassesRenderer: RegionClassesRenderer;
-  private readonly verticalConnections: VerticalConnectionRenderer;
   private readonly graphRenderer: MazeGraphRenderer;
   private readonly navGraphRenderer: NavGraphRenderer;
   private readonly pureCyclesRenderer: PureCyclesOverlay;
@@ -127,12 +125,12 @@ export class AnalyticsRenderer {
       walls: this.wallsContainer,
       splitJunctions: this.splitJunctionContainer,
       teleports: this.teleportContainer,
+      verticals: this.verticalContainer,
       markers: this.markersContainer,
       scenarioEvents: this.scenarioEventsContainer,
     });
     this.regionsRenderer = new RegionsRenderer(this.regionsContainer, this.regionBadgesContainer);
     this.regionClassesRenderer = new RegionClassesRenderer(this.regionClassesContainer, this.regionClassBadgesContainer);
-    this.verticalConnections = new VerticalConnectionRenderer(this.verticalContainer);
     this.graphRenderer = new MazeGraphRenderer(this.graphContainer);
     this.navGraphRenderer = new NavGraphRenderer(this.navGraphContainer);
     this.pureCyclesRenderer = new PureCyclesOverlay(this.pureCyclesContainer);
@@ -302,23 +300,20 @@ export class AnalyticsRenderer {
       ? buildTeleportEdges(nodeById, edges, cfg, teleportFloorContext, teleportBadgeSpread)
       : undefined;
 
-    if (showMaze) {
-      this.mazeOverlay.render({ nodes, edges, start, finish, cfg, teleportFloorContext, teleportBadgeSpread, teleportFloorNavigable: true, allEdges: state.edges,
-        scenario: { config: state.scenario, allNodes: state.nodes, splitPoints: state.postEditDraftSplitPoints, variableOverrides: state.vectorByWallsSettings.scenarioNodeEvents.variableOverrides } });
-    }
-
     // Vertical passage/elevator markers — read from the confirmed `state.nodes`/`state.edges`
     // graph (survives post-edit confirm, see `floors.md`'s "VerticalPassage/Elevator edges survive
     // a post-edit confirm"), not from `edges` above (post-edit's own draft basic/teleport edges) —
     // mirrors `PostEditRenderer`'s identical split between `activeEdges` and `state.edges` for this.
     const showVertical = showMaze;
     this.verticalContainer.visible = showVertical;
-    if (showVertical) {
-      const verticalConnectionMarkers = buildVerticalConnectionMarkers(
+    const verticalConnectionMarkers = showVertical ? buildVerticalConnectionMarkers(
         nodeById, floorScopedStateEdges, cfg, resolveNodeLevel, resolvedActiveFloorIndex,
         selectVerticalPassagePairSet(state.edges), state.edges,
-      );
-      this.verticalConnections.render({ markers: verticalConnectionMarkers, style: DEFAULT_VERTICAL_STYLE, interactive: true });
+      ) : [];
+
+    if (showMaze) {
+      this.mazeOverlay.render({ nodes, edges, start, finish, cfg, teleportFloorContext, teleportBadgeSpread, teleportFloorNavigable: true, allEdges: state.edges, verticalMarkers: verticalConnectionMarkers,
+        scenario: { config: state.scenario, allNodes: state.nodes, splitPoints: state.postEditDraftSplitPoints, variableOverrides: state.vectorByWallsSettings.scenarioNodeEvents.variableOverrides } });
     }
 
     // Components list shared by both Regions and Region classes overlays — built from
@@ -436,7 +431,6 @@ export class AnalyticsRenderer {
     this.mazeOverlay.destroy();
     this.regionsRenderer.destroy();
     this.regionClassesRenderer.destroy();
-    this.verticalConnections.destroy();
     this.graphRenderer.destroy();
     this.navGraphRenderer.destroy();
     this.pureCyclesRenderer.destroy();

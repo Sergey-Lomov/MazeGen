@@ -211,8 +211,6 @@ export const useMazeStore = create<MazeStore>()((...a) => {
       defaultEdgeState: file.presets.defaultEdgeState,
       autoLock: file.presets.autoLock,
       autoLockedNodes,
-      presetStart: file.presets.start,
-      presetFinish: file.presets.finish,
       presetGenSource: file.presets.genSource,
       // `validate.ts` already resolves a missing field to "default" (never "random") for project
       // files predating GitHub issue #640, so opening an old project never silently changes its

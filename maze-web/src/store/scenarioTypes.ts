@@ -1,5 +1,4 @@
 import type { ScenarioView } from "../scenario/scenarioGeometry";
-import type { PresetEndpoint } from "../domain/presetEndpoint";
 import type { PickedScenarioPosition } from "../scenario/scenarioPositionPick";
 import type { PanelCloseReason } from "./sidePanelTypes";
 import type { PendingScenarioEdit } from "./scenarioEditGuard";
@@ -89,8 +88,6 @@ export interface ScenarioActions {
   requestScenarioRefit: () => void;
   requestScenarioZoomReset: () => void;
   setScenarioView: (view: ScenarioView | ((view: ScenarioView) => ScenarioView)) => void;
-  /** Places the start or the finish marker of the maze (or removes it with `null`): the same entity as in Preset connections. */
-  setScenarioWaypointMarker: (kind: "start" | "finish", endpoint: PresetEndpoint | null) => void;
   confirmScenarioEdit: () => void;
   cancelScenarioEdit: () => void;
   requestRemoveScenarioRouteConstraint: (id: string) => void;

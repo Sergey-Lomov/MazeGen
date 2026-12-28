@@ -54,9 +54,9 @@ Clicking the one-way tool on an undecided or non-one-way edge sets `one_way_forw
 
 ## Markers
 
-`presetStart`, `presetFinish`, and `presetGenSource` each store a single `PresetEndpoint | null` (point + optional slot — see "Split nodes" below; a plain marker with no slot addresses the point's original node). These are independent of the edge connection map. All three markers count toward the preset subtitle total and status logic.
+`presetGenSource` stores a single `PresetEndpoint | null` (point + optional slot — see "Split nodes" below; a plain marker with no slot addresses the point's original node). These are independent of the edge connection map. The start and finish markers are not store state (GitHub issue #1172): they are the cells of the start and finish scenario components (`presetStartOf` / `presetFinishOf`, `Specs/scenario-map.md`, "Start and finish are ordinary components"), a `PresetEndpoint` view of the same data, written back through `withWaypointMarkers`. They are not rows of the preset list. Everything below that says `presetStart` / `presetFinish` means that derived marker; setting one places the component, clearing one makes it unplaced (the component is never deleted from here).
 
-`presetGenSource` sets where the generation algorithm starts (`preset_gen_source` field). `presetStart` sets the maze start endpoint shown after generation (`preset_start` field). The two are independent: if both are set, generation seeds from `presetGenSource` and the start marker is placed at `presetStart`.
+`presetGenSource` sets where the generation algorithm starts (`preset_gen_source` field). the start component cell (`presetStartOf`) sets the maze start endpoint shown after generation (`preset_start` field). The two are independent: if both are set, generation seeds from `presetGenSource` and the start marker is placed at that cell.
 
 If `presetGenSource` is not set, the geometric fallback start point is governed by `generationSourceMode` (GitHub issue #640), persisted per project alongside the other preset state:
 
@@ -133,7 +133,7 @@ A press that doesn't move to a different cell is resolved as a click on `pointer
 
 ### Validity
 
-`presetStart`/`presetFinish` are **invalid** if their cell is outside the current field (`computeInvalidMarkers`, same field-resolution logic as `computeInvalidKeys`). Invalid markers:
+The start/finish component cells are **invalid** if the cell is outside the current field (`computeInvalidMarkers`, same field-resolution logic as `computeInvalidKeys`). Invalid markers:
 - count toward the combined invalid total shown in the UI (`invalidKeys.size + invalidTeleportIds.size + invalidMarkerCount`)
 - are excluded from `generate()` (`preset_start`/`preset_finish` omitted from the payload)
 - are cleared (set to `null`) by "Clear invalid" alongside invalid edge presets and teleports
@@ -360,9 +360,7 @@ Used by `computeInvalidKeys`. Renderer and Controller skip this at render time b
 | `presetConnections` | `Map<string, PresetConnectionEntry>` | Edge key → entry |
 | `presetConnectionsTool` | `PresetConnectionTool` | Active tool |
 | `defaultEdgeState` | `"undefined" \| "wall" \| "passage"` | Implicit state for unset edges |
-| `presetStart` | `PresetEndpoint \| null` | Start marker point (+ optional slot) |
-| `presetFinish` | `PresetEndpoint \| null` | Finish marker point (+ optional slot) |
-| `presetGenSource` | `PresetEndpoint \| null` | Generator start point (+ optional slot; overrides `presetStart` in WASM config) |
+| `presetGenSource` | `PresetEndpoint \| null` | Generator start point (+ optional slot; overrides the start cell in WASM config) |
 | `lockedNodes` | `Map<string, NodeLockKind>` | Manually locked nodes, keyed by `PresetEndpointKey`: `"x,y"` for the original node, `"x,y:slot"` for a split slot, with optional `@level` |
 | `autoLock` | `boolean` | Whether auto-lock is enabled |
 | `autoLockedNodes` | `Set<string>` | Nodes auto-locked because all their interior edges are preset |
@@ -398,7 +396,7 @@ All tools live in one **Tools** section of the feature card, rendered as a wrapp
 | `passage` | Sets edge to `passage` |
 | `reset` | Clears the edge's user override, re-materializing it as the current default (`{ state: "undefined" }`/deleted if `defaultEdgeState` is `"undefined"`) |
 | `one_way` | Cycles one-way direction |
-| `set_start` | Sets `presetStart` to clicked cell (when no vertex element is under the cursor). See "Shared vertex editing mode" above for drag/right-click, which apply to all vertex elements regardless of active vertex tool. |
+| `set_start` | Places the start component at the clicked cell (when no vertex element is under the cursor). See "Shared vertex editing mode" above for drag/right-click, which apply to all vertex elements regardless of active vertex tool. |
 | `set_finish` | Sets `presetFinish` to clicked cell (when no vertex element is under the cursor). See "Shared vertex editing mode" above for drag/right-click, which apply to all vertex elements regardless of active vertex tool. |
 | `teleport_one_way` | Two-click placement of a one-way teleport — see "Preset teleports" |
 | `teleport_two_way` | Two-click placement of a two-way teleport — see "Preset teleports" |
@@ -449,7 +447,7 @@ Both sets are merged when rendering (`buildLocks`) and when checking for isolate
 | `set` | Field ready, no invalids, `presetConnections.size + markerCount > 0` |
 | `set-default` | Field ready, no invalids, nothing set |
 
-`markerCount = (presetStart ? 1 : 0) + (presetFinish ? 1 : 0)`. `presetGenSource` is not counted here.
+`markerCount = (start component has a fixed cell ? 1 : 0) + (finish component has a fixed cell ? 1 : 0)`. `presetGenSource` is not counted here.
 
 Subtitle: `"N preset(s)"` where `N = presetConnections.size + markerCount + presetTeleports.length + presetVerticalPassages.length + presetElevators.length`. Invalid presets are reported in the Problems subsection and remain reflected in the feature-card warning status; they are not repeated in the subtitle. "Clear invalid" removes all invalid edge presets, teleports, vertical passages/elevators, markers, locks, and split points together.
 
@@ -744,7 +742,7 @@ Every `PresetEndpoint` resolves to exactly one `NodeId`: `slotId: None` → the 
 
 ```ts
 preset_connections: Array<{ from: PresetEndpointDto, to: PresetEndpointDto, state: PresetConnectionState }>
-preset_start?: PresetEndpointDto       // explicit start endpoint (presetStart)
+preset_start?: PresetEndpointDto       // legacy fallback: the web sends the start as scenario_components.start (GitHub issue #1172)
 preset_finish?: PresetEndpointDto
 preset_gen_source?: PresetEndpointDto  // generation algorithm seed (presetGenSource)
 locked_nodes: Array<{ point: PresetEndpointDto, kind: NodeLockKind }>
@@ -782,7 +780,7 @@ Each maze-bearing card's inspector reads the graph that card actually draws:
 - **Analytics / image export** — the confirmed `state.nodes`/`state.edges` (these cards show the confirmed graph, not the draft), but start/finish resolved through `postEditMeta` via `resolveConfirmedEndpoints` (`postEditMeta`'s endpoints once post-edit has confirmed at least once, else `state.start`/`state.finish`) — `confirmPostEdit` never writes `state.start`/`state.finish` back, and both cards' renderers already draw start/finish this way (GitHub issue #303).
 
 Marker lines shown per node (exact `PresetEndpoint` match via `presetEndpointsEqual`):
-- `Start` / `Finish` / `Gen source` — `presetStart`/`presetFinish`/`presetGenSource`
+- `Gen source` — `presetGenSource` (the start and finish are scenario components now, GitHub issue #1172)
 - `Teleport <arrow> (target)` — from `presetTeleports`, direction arrow (`<->`/`->`/`<-`) same convention as post-generation; cross-floor target shows the floor label (`L{n}`), same-floor shows coordinates
 - `Vertical passage <arrow> (L{n})` — from `presetVerticalPassages`, always floor-label target
 - `Elevator (L{a}, L{b}, ...)` — from `presetElevators`, no arrow (always bidirectional), sorted/deduped floor list

@@ -92,7 +92,7 @@ export const createTessellationSlice: StateCreator<MazeStore, [], [], Tessellati
         { tessellation: tessellationOf(state), hexOrientation: state.hexOrientation, triOrientation: state.triOrientation },
       );
       const freshField = defaultFloorFieldConfig(tessellation, hexOrientation, triOrientation);
-      const scenarioReset = withPositionsReset(state.scenarioComponents, (kind) => (kind === "start" ? state.presetStart : state.presetFinish) !== null);
+      const scenarioReset = withPositionsReset(state.scenarioComponents);
       if (clearMaze) scenarioPositionsLost = scenarioReset.lost;
       // Re-confirming unchanged settings keeps every floor's field as it is.
       const unchanged = !clearMaze;
@@ -127,8 +127,6 @@ export const createTessellationSlice: StateCreator<MazeStore, [], [], Tessellati
           presetConnections: new Map<string, PresetConnectionEntry>(),
           lockedNodes: new Map<string, NodeLockKind>(),
           autoLockedNodes: new Set<string>(),
-          presetStart: null,
-          presetFinish: null,
           presetGenSource: null,
           defaultEdgeState: "undefined" as const,
           presetTeleports: [],

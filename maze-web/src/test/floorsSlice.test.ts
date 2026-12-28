@@ -5,6 +5,8 @@ import { presetEndpoint } from "../domain/presetEndpoint";
 import { presetEdgeKey } from "../domain/presetSplitResolve";
 import { fieldOf } from "./fieldConfigFixtures";
 import { DEFAULT_VECTOR_BY_WALLS_SETTINGS, DEFAULT_VECTOR_BY_CORRIDORS_SETTINGS } from "../store/slices/imageExportDefaults";
+import { presetStartOf, presetFinishOf } from "../store/presetMarkers";
+import { markersPatch } from "./presetMarkerHelpers";
 
 beforeEach(() => {
   useMazeStore.setState({
@@ -147,16 +149,15 @@ describe("floorsSlice", () => {
       const epF2 = presetEndpoint([0, 0], undefined, 1); // on the floor about to be removed
       const epF3 = presetEndpoint([1, 1], undefined, 2); // on the floor above it
       useMazeStore.setState({
-        presetStart: epF2,
-        presetFinish: epF3,
+        ...markersPatch({ start: epF2, finish: epF3 }),
         lockedNodes: new Map([["0,0@1", "both"], ["1,1@2", "in"]]),
         presetSplitPoints: { "1,1@2": [0] },
       });
 
       useMazeStore.getState().removeFloor(f2.id);
 
-      expect(useMazeStore.getState().presetStart).toBeNull(); // orphaned along with its floor
-      expect(useMazeStore.getState().presetFinish).toEqual(presetEndpoint([1, 1], undefined, 1)); // level 2 -> 1
+      expect(presetStartOf(useMazeStore.getState())).toBeNull(); // orphaned along with its floor
+      expect(presetFinishOf(useMazeStore.getState())).toEqual(presetEndpoint([1, 1], undefined, 1)); // level 2 -> 1
       expect(useMazeStore.getState().lockedNodes.has("0,0@1")).toBe(false);
       expect(useMazeStore.getState().lockedNodes.has("1,1@1")).toBe(true);
       expect(useMazeStore.getState().presetSplitPoints).toEqual({ "1,1@1": [0] });
@@ -167,9 +168,9 @@ describe("floorsSlice", () => {
       useMazeStore.getState().addFloor();
       const [, f2] = useMazeStore.getState().floors;
       const epFloor0 = presetEndpoint([3, 3]);
-      useMazeStore.setState({ presetStart: epFloor0 });
+      useMazeStore.setState({ ...markersPatch({ start: epFloor0 })});
       useMazeStore.getState().removeFloor(f2.id);
-      expect(useMazeStore.getState().presetStart).toEqual(epFloor0);
+      expect(presetStartOf(useMazeStore.getState())).toEqual(epFloor0);
     });
   });
 
@@ -285,8 +286,7 @@ describe("floorsSlice", () => {
       const epF2 = presetEndpoint([0, 0], undefined, 1);
       const epF3 = presetEndpoint([1, 1], undefined, 2);
       useMazeStore.setState({
-        presetStart: epF2,
-        presetFinish: epF3,
+        ...markersPatch({ start: epF2, finish: epF3 }),
         lockedNodes: new Map([["0,0@1", "both"]]),
         presetSplitPoints: { "1,1@2": [0] },
       });
@@ -297,9 +297,9 @@ describe("floorsSlice", () => {
       expect(floors[1].id).toBe(f3.id);
       expect(floors[2].id).toBe(f2.id);
       // presetStart was on f2, which is now at level 2.
-      expect(useMazeStore.getState().presetStart).toEqual(presetEndpoint([0, 0], undefined, 2));
+      expect(presetStartOf(useMazeStore.getState())).toEqual(presetEndpoint([0, 0], undefined, 2));
       // presetFinish was on f3, which is now at level 1.
-      expect(useMazeStore.getState().presetFinish).toEqual(presetEndpoint([1, 1], undefined, 1));
+      expect(presetFinishOf(useMazeStore.getState())).toEqual(presetEndpoint([1, 1], undefined, 1));
       expect(useMazeStore.getState().lockedNodes.has("0,0@2")).toBe(true);
       expect(useMazeStore.getState().presetSplitPoints).toEqual({ "1,1@1": [0] });
       expect(f1).toBeDefined(); // f1 (level 0) untouched by the swap, sanity check on fixture setup
@@ -308,9 +308,9 @@ describe("floorsSlice", () => {
     it("leaves floor-0 presets untouched when swapping two floors above it", () => {
       const [, f2, f3] = useMazeStore.getState().floors;
       const epFloor0 = presetEndpoint([2, 2]);
-      useMazeStore.setState({ presetStart: epFloor0 });
+      useMazeStore.setState({ ...markersPatch({ start: epFloor0 })});
       useMazeStore.getState().moveFloor(f2.id, "down");
-      expect(useMazeStore.getState().presetStart).toEqual(epFloor0);
+      expect(presetStartOf(useMazeStore.getState())).toEqual(epFloor0);
       expect(f3).toBeDefined();
     });
 

@@ -43,6 +43,7 @@ import { generateMaze, startGenerateMaze, computeAnalytics, computeAnalyticsAsyn
 import { initWasm } from "../wasm/wasmLoader";
 import { fieldOf } from "./fieldConfigFixtures";
 import { configAllCells } from "../domain/tessellationCells";
+import { markersPatch } from "./presetMarkerHelpers";
 
 beforeEach(() => {
   // `loadProject` waits for the registry unless it is already loaded (GitHub issue #967).
@@ -57,44 +58,35 @@ beforeEach(() => {
   vi.mocked(computeAnalyticsAsync).mockResolvedValue(mockSnapshot);
 });
 
-describe("buildGenerateConfig — preset_start/preset_finish", () => {
-  it("includes preset_start and preset_finish when set inside the field", () => {
+describe("buildGenerateConfig: start and finish as scenario components (GitHub issue #1172)", () => {
+  const generateWith = (cols: number, rows: number, patch: ReturnType<typeof markersPatch>) => {
     vi.mocked(generateMaze).mockReturnValue(mockGenerateMazeResult);
     useMazeStore.setState({
-      floorFields: { [TEST_FLOOR_ID]: baseFloorFieldConfig({ fieldConfig: fieldOf("square", { shape: "rect", cols: 3, rows: 3 }) }) },
-      presetStart: presetEndpoint([0, 0]),
-      presetFinish: presetEndpoint([1, 1]),
+      floorFields: { [TEST_FLOOR_ID]: baseFloorFieldConfig({ fieldConfig: fieldOf("square", { shape: "rect", cols, rows }) }) },
+      ...patch,
     });
     useMazeStore.getState().generate();
-    const call = vi.mocked(generateMaze).mock.calls[0];
-    expect(call[1].preset_start).toEqual({ point: [0, 0] });
-    expect(call[1].preset_finish).toEqual({ point: [1, 1] });
+    return vi.mocked(generateMaze).mock.calls[0][1];
+  };
+
+  it("sends the fixed start and finish as waypoint requests, not as preset markers", () => {
+    const config = generateWith(3, 3, markersPatch({ start: presetEndpoint([0, 0]), finish: presetEndpoint([1, 1]) }));
+    expect(config.scenario_components?.start).toEqual({ node: { point: [0, 0] } });
+    expect(config.scenario_components?.finish).toEqual({ node: { point: [1, 1] } });
+    expect(config.preset_start).toBeUndefined();
+    expect(config.preset_finish).toBeUndefined();
   });
 
-  it("omits preset_start and preset_finish when unset", () => {
-    vi.mocked(generateMaze).mockReturnValue(mockGenerateMazeResult);
-    useMazeStore.setState({
-      floorFields: { [TEST_FLOOR_ID]: baseFloorFieldConfig({ fieldConfig: fieldOf("square", { shape: "rect", cols: 3, rows: 3 }) }) },
-      presetStart: null,
-      presetFinish: null,
-    });
-    useMazeStore.getState().generate();
-    const call = vi.mocked(generateMaze).mock.calls[0];
-    expect(call[1].preset_start).toBeUndefined();
-    expect(call[1].preset_finish).toBeUndefined();
+  it("sends no request for an unplaced start and finish", () => {
+    const config = generateWith(3, 3, markersPatch({ start: null, finish: null }));
+    expect(config.scenario_components?.start).toBeUndefined();
+    expect(config.scenario_components?.finish).toBeUndefined();
   });
 
-  it("omits preset_start and preset_finish when they fall outside the field", () => {
-    vi.mocked(generateMaze).mockReturnValue(mockGenerateMazeResult);
-    useMazeStore.setState({
-      floorFields: { [TEST_FLOOR_ID]: baseFloorFieldConfig({ fieldConfig: fieldOf("square", { shape: "rect", cols: 1, rows: 1 }) }) },
-      presetStart: presetEndpoint([5, 5]),
-      presetFinish: presetEndpoint([9, 9]),
-    });
-    useMazeStore.getState().generate();
-    const call = vi.mocked(generateMaze).mock.calls[0];
-    expect(call[1].preset_start).toBeUndefined();
-    expect(call[1].preset_finish).toBeUndefined();
+  it("leaves a start outside the field out of the request", () => {
+    const config = generateWith(1, 1, markersPatch({ start: presetEndpoint([5, 5]), finish: presetEndpoint([9, 9]) }));
+    expect(config.scenario_components?.start?.node).toBeUndefined();
+    expect(config.scenario_components?.finish?.node).toBeUndefined();
   });
 });
 

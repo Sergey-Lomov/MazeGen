@@ -13,6 +13,8 @@ import { notifyVerticalDragFailure } from "../../notifications/editRefusalNotifi
 import { createPresetSplitActions } from "./presetSplitActions";
 import { createPresetVerticalActions } from "./presetVerticalActions";
 import { resetEdgeToDefault, appendPresetEntityOrder, removePresetEntityOrder, edgeEntityKey, splitEntityKey, removeDeletedUserEdgeOrder, addNewUserEdgeOrder, commitPresetVerticalPassage, dispatchPresetElevatorPlacement, applyDefaultEdgeState } from "./presetConnectionsHelpers";
+import { presetStartOf, presetFinishOf } from "../presetMarkers";
+import { withWaypointMarkers } from "../../scenario/scenarioWaypoints";
 export { applyDefaultEdgeState } from "./presetConnectionsHelpers";
 
 /** Plain 0-based active floor index (0 = floor 0), unlike `activeFloorLevel` (`undefined` = floor
@@ -59,12 +61,18 @@ export const presetConnectionsTransientUi = {
   presetLockSettingsPrompt: null,
 } satisfies Partial<PresetConnectionsState>;
 
+/** The state change of setting (or clearing) the start or the finish marker: it is the cell of the scenario component (GitHub issue #1172). */
+function setWaypointMarkerState(state: MazeStore, kind: "start" | "finish", endpoint: PresetEndpoint | null): Partial<MazeStore> {
+  return {
+    scenarioComponents: withWaypointMarkers(state.scenarioComponents, kind === "start" ? { start: endpoint } : { finish: endpoint }),
+    debugStale: debugStaleOf(state),
+  };
+}
+
 export const createPresetConnectionsSlice: StateCreator<MazeStore, [], [], PresetConnectionsState & PresetConnectionsActions> = (set, get) => ({
   presetConnections: new Map<string, PresetConnectionEntry>(),
   ...presetConnectionsTransientUi,
   defaultEdgeState: "undefined" as const,
-  presetStart: null,
-  presetFinish: null,
   presetGenSource: null,
   generationSourceMode: "random",
   showPresetOrigin: false,
@@ -170,12 +178,9 @@ export const createPresetConnectionsSlice: StateCreator<MazeStore, [], [], Prese
     const invalidElevatorIds = computeInvalidElevatorIds(state.presetElevators, resolveFieldAt);
     const presetElevators = state.presetElevators.filter(e => !invalidElevatorIds.has(e.id));
     for (const id of invalidElevatorIds) removedEntityKeys.add(`elevator:${id}`);
-    const invalidMarkers = computeInvalidMarkers(state.presetStart, state.presetFinish, resolveFieldAt);
-    const presetStart = invalidMarkers.start ? null : state.presetStart;
-    const presetFinish = invalidMarkers.finish ? null : state.presetFinish;
+    const invalidMarkers = computeInvalidMarkers(presetStartOf(state), presetFinishOf(state), resolveFieldAt);
+    const scenarioComponents = withWaypointMarkers(state.scenarioComponents, { start: invalidMarkers.start ? null : undefined, finish: invalidMarkers.finish ? null : undefined });
     const presetGenSource = computeInvalidEndpoint(state.presetGenSource, resolveFieldAt) ? null : state.presetGenSource;
-    if (invalidMarkers.start) removedEntityKeys.add("start");
-    if (invalidMarkers.finish) removedEntityKeys.add("finish");
     if (presetGenSource === null && state.presetGenSource !== null) removedEntityKeys.add("gen_source");
     const invalidLockedKeys = computeInvalidLockedNodeKeys(state.lockedNodes, resolveFieldAt);
     const lockedNodes = new Map(state.lockedNodes);
@@ -191,7 +196,7 @@ export const createPresetConnectionsSlice: StateCreator<MazeStore, [], [], Prese
     }
     return withRecomputedAutoLock(state, {
       presetConnections, presetTeleports, presetVerticalPassages, presetElevators,
-      presetStart, presetFinish, presetGenSource, lockedNodes, presetSplitPoints, presetSplitPointIds,
+      scenarioComponents, presetGenSource, lockedNodes, presetSplitPoints, presetSplitPointIds,
       presetEntityOrder: removeDeletedUserEdgeOrder(state.presetConnections, presetConnections, state.presetEntityOrder)
         .filter((key) => !removedEntityKeys.has(key)),
     });
@@ -200,8 +205,7 @@ export const createPresetConnectionsSlice: StateCreator<MazeStore, [], [], Prese
   resetPresetConnections: () => set((state) => ({
     presetConnections: new Map<string, PresetConnectionEntry>(),
     defaultEdgeState: "undefined" as const,
-    presetStart: null,
-    presetFinish: null,
+    scenarioComponents: withWaypointMarkers(state.scenarioComponents, { start: null, finish: null }),
     presetGenSource: null,
     lockedNodes: new Map<string, NodeLockKind>(),
     autoLockedNodes: new Set<string>(),
@@ -236,34 +240,10 @@ export const createPresetConnectionsSlice: StateCreator<MazeStore, [], [], Prese
     debugStale: debugStaleOf(state),
   })),
 
-  setPresetStart: (cell) => set((state) => ({
-    presetStart: cell === null ? null : resolvePresetActiveEndpoint(cell, state.presetActiveSplitNode, activeFloorLevel(state)),
-    presetEntityOrder: cell === null
-      ? removePresetEntityOrder(state.presetEntityOrder, "start")
-      : appendPresetEntityOrder(state.presetEntityOrder, "start"),
-    debugStale: debugStaleOf(state),
-  })),
-  setPresetFinish: (cell) => set((state) => ({
-    presetFinish: cell === null ? null : resolvePresetActiveEndpoint(cell, state.presetActiveSplitNode, activeFloorLevel(state)),
-    presetEntityOrder: cell === null
-      ? removePresetEntityOrder(state.presetEntityOrder, "finish")
-      : appendPresetEntityOrder(state.presetEntityOrder, "finish"),
-    debugStale: debugStaleOf(state),
-  })),
-  setPresetStartEndpoint: (endpoint) => set((state) => ({
-    presetStart: endpoint,
-    presetEntityOrder: endpoint === null
-      ? removePresetEntityOrder(state.presetEntityOrder, "start")
-      : appendPresetEntityOrder(state.presetEntityOrder, "start"),
-    debugStale: debugStaleOf(state),
-  })),
-  setPresetFinishEndpoint: (endpoint) => set((state) => ({
-    presetFinish: endpoint,
-    presetEntityOrder: endpoint === null
-      ? removePresetEntityOrder(state.presetEntityOrder, "finish")
-      : appendPresetEntityOrder(state.presetEntityOrder, "finish"),
-    debugStale: debugStaleOf(state),
-  })),
+  setPresetStart: (cell) => set((state) => setWaypointMarkerState(state, "start", cell === null ? null : resolvePresetActiveEndpoint(cell, state.presetActiveSplitNode, activeFloorLevel(state)))),
+  setPresetFinish: (cell) => set((state) => setWaypointMarkerState(state, "finish", cell === null ? null : resolvePresetActiveEndpoint(cell, state.presetActiveSplitNode, activeFloorLevel(state)))),
+  setPresetStartEndpoint: (endpoint) => set((state) => setWaypointMarkerState(state, "start", endpoint)),
+  setPresetFinishEndpoint: (endpoint) => set((state) => setWaypointMarkerState(state, "finish", endpoint)),
   setGenerationSourceMode: (mode) => set((state) => ({
     generationSourceMode: mode,
     debugStale: debugStaleOf(state),
@@ -367,8 +347,11 @@ export const createPresetConnectionsSlice: StateCreator<MazeStore, [], [], Prese
     const presetActiveSplitNode = { ...state.presetActiveSplitNode };
     delete presetActiveSplitNode[key];
 
-    const presetStart = state.presetStart !== null && touchesPoint(state.presetStart) ? null : state.presetStart;
-    const presetFinish = state.presetFinish !== null && touchesPoint(state.presetFinish) ? null : state.presetFinish;
+    const startMarker = presetStartOf(state);
+    const finishMarker = presetFinishOf(state);
+    const startGone = startMarker !== null && touchesPoint(startMarker);
+    const finishGone = finishMarker !== null && touchesPoint(finishMarker);
+    const scenarioComponents = withWaypointMarkers(state.scenarioComponents, { start: startGone ? null : undefined, finish: finishGone ? null : undefined });
     const presetGenSource = state.presetGenSource !== null && touchesPoint(state.presetGenSource) ? null : state.presetGenSource;
 
     const removedEntityKeys = new Set<string>();
@@ -386,8 +369,6 @@ export const createPresetConnectionsSlice: StateCreator<MazeStore, [], [], Prese
     for (const entry of state.presetElevators) {
       if (entry.floors.some(touchesPoint)) removedEntityKeys.add(`elevator:${entry.id}`);
     }
-    if (presetStart === null && state.presetStart !== null) removedEntityKeys.add("start");
-    if (presetFinish === null && state.presetFinish !== null) removedEntityKeys.add("finish");
     if (presetGenSource === null && state.presetGenSource !== null) removedEntityKeys.add("gen_source");
 
     const lockedNodes = new Map(state.lockedNodes);
@@ -405,7 +386,7 @@ export const createPresetConnectionsSlice: StateCreator<MazeStore, [], [], Prese
     return withRecomputedAutoLock(state, {
       presetConnections, presetTeleports, presetVerticalPassages, presetElevators,
       presetSplitPoints, presetSplitPointIds, presetActiveSplitNode,
-      presetStart, presetFinish, presetGenSource,
+      scenarioComponents, presetGenSource,
       lockedNodes,
       presetEntityOrder: state.presetEntityOrder.filter((entityKey) => !removedEntityKeys.has(entityKey)),
       presetsDirty: true,
@@ -541,8 +522,8 @@ export const createPresetConnectionsSlice: StateCreator<MazeStore, [], [], Prese
     const state = get();
     const entities = buildPresetPointEntities(point, level, activeFloorIndex(state), scope, {
       presetSplitPoints: state.presetSplitPoints,
-      presetStart: state.presetStart,
-      presetFinish: state.presetFinish,
+      presetStart: presetStartOf(state),
+      presetFinish: presetFinishOf(state),
       presetGenSource: state.presetGenSource,
       presetTeleports: state.presetTeleports,
       presetVerticalPassages: state.presetVerticalPassages,
@@ -747,8 +728,8 @@ export const createPresetConnectionsSlice: StateCreator<MazeStore, [], [], Prese
     const stateAfter = get();
     const remaining = buildPresetPointEntities(prompt.point, prompt.level, activeFloorIndex(stateAfter), prompt.scope, {
       presetSplitPoints: stateAfter.presetSplitPoints,
-      presetStart: stateAfter.presetStart,
-      presetFinish: stateAfter.presetFinish,
+      presetStart: presetStartOf(stateAfter),
+      presetFinish: presetFinishOf(stateAfter),
       presetGenSource: stateAfter.presetGenSource,
       presetTeleports: stateAfter.presetTeleports,
       presetVerticalPassages: stateAfter.presetVerticalPassages,
@@ -767,8 +748,8 @@ export const createPresetConnectionsSlice: StateCreator<MazeStore, [], [], Prese
     const state = get();
     const entities = buildPresetPointEntities(prompt.point, prompt.level, activeFloorIndex(state), prompt.scope, {
       presetSplitPoints: state.presetSplitPoints,
-      presetStart: state.presetStart,
-      presetFinish: state.presetFinish,
+      presetStart: presetStartOf(state),
+      presetFinish: presetFinishOf(state),
       presetGenSource: state.presetGenSource,
       presetTeleports: state.presetTeleports,
       presetVerticalPassages: state.presetVerticalPassages,

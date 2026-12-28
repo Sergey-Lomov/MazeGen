@@ -30,6 +30,7 @@ import * as m from "~/paraglide/messages";
 import { PanelHost } from "../PanelHost";
 import { hasPanelOfKind } from "../../store/sidePanelSelectors";
 import { presetToolShortcut } from "../../pixi/toolShortcuts";
+import { presetStartOf, presetFinishOf } from "../../store/presetMarkers";
 
 function getEdgeTools(): [PresetConnectionTool, string, string?][] {
   return [
@@ -79,8 +80,9 @@ export function PresetConnectionsFeature() {
   const tool = useMazeStore((s) => s.presetConnectionsTool);
   const setTool = useMazeStore((s) => s.setPresetConnectionsTool);
   const presetConnections = useMazeStore((s) => s.presetConnections);
-  const presetStart = useMazeStore((s) => s.presetStart);
-  const presetFinish = useMazeStore((s) => s.presetFinish);
+  const scenarioComponents = useMazeStore((s) => s.scenarioComponents);
+  const presetStart = useMazeStore((s) => presetStartOf(s));
+  const presetFinish = useMazeStore((s) => presetFinishOf(s));
   const presetGenSource = useMazeStore((s) => s.presetGenSource);
   const clearInvalidPresetConnections = useMazeStore((s) => s.clearInvalidPresetConnections);
   const resetPresetConnections = useMazeStore((s) => s.resetPresetConnections);
@@ -141,9 +143,9 @@ export function PresetConnectionsFeature() {
   // The preset data every warning below is counted from; the Features panel status counts from the same input.
   const activeSplitNode = useMazeStore((s) => s.presetActiveSplitNode);
   const warningInput = useMemo<PresetWarningInput>(() => ({
-    presetConnections, presetSplitPoints, presetTeleports, presetVerticalPassages, presetElevators, presetStart, presetFinish,
+    presetConnections, presetSplitPoints, presetTeleports, presetVerticalPassages, presetElevators, scenarioComponents,
     presetGenSource, lockedNodes, autoLockedNodes, presetActiveSplitNode: activeSplitNode, floors, floorFields,
-  }), [presetConnections, presetSplitPoints, presetTeleports, presetVerticalPassages, presetElevators, presetStart, presetFinish, presetGenSource, lockedNodes, autoLockedNodes, activeSplitNode, floors, floorFields]);
+  }), [presetConnections, presetSplitPoints, presetTeleports, presetVerticalPassages, presetElevators, scenarioComponents, presetGenSource, lockedNodes, autoLockedNodes, activeSplitNode, floors, floorFields]);
   // Face diagnostics shared with the split edit panel (GitHub issue #1107): a node with only walls
   // or no connections is unreachable. Counted per flagged node.
   const splitProblems = useMemo(() => computePresetSplitProblemsOf(warningInput), [warningInput]);

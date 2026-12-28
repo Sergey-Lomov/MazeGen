@@ -408,3 +408,20 @@ describe("buildPresetSplitHostKeys", () => {
     expect(keys.has(`${plain.x.toFixed(2)},${plain.y.toFixed(2)}`)).toBe(false);
   });
 });
+
+describe("scenarioWaypointMarkers (GitHub issue #1172)", () => {
+  it("draws the placed start and finish of the floor from their components, and nothing for unplaced or other-floor ones", async () => {
+    const { scenarioWaypointMarkers } = await import("../pixi/presetScenarioEvents");
+    const { defaultScenarioMap, withComponentPatched } = await import("../scenario/scenarioModel");
+    const map = defaultScenarioMap();
+    const [start, finish] = map.components;
+    const draw = (components: typeof map.components, level = 0, drag = null as null | { marker: "start" | "finish"; point: [number, number] }) =>
+      scenarioWaypointMarkers(components, level, cfg, {}, new Map(), buildPresetNodePositions(cfg, {}, new Map()), drag);
+    expect(draw(map.components)).toEqual([]);
+
+    const placed = withComponentPatched(withComponentPatched(map, start.id, { unplaced: undefined, cell: { x: -1, y: 0, level: 0 } }), finish.id, { unplaced: undefined, cell: { x: 0, y: 0, level: 1 } }).components;
+    expect(draw(placed).map((m) => m.pos)).toEqual(buildPresetMarkers(presetEndpoint([-1, 0]), null, cfg).map((m) => m.pos));
+    expect(draw(placed, 1)).toHaveLength(1);
+    expect(draw(placed, 0, { marker: "finish", point: [0, 0] })).toHaveLength(2);
+  });
+});

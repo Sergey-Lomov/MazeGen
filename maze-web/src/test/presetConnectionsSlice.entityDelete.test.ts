@@ -4,6 +4,8 @@ import * as m from "~/paraglide/messages";
 import { presetEndpoint, presetEndpointsEqual } from "../domain/presetEndpoint";
 import { buildPresetPointEntities } from "../domain/pointEntities";
 import { usePresetStateReset } from "./presetConnectionsSliceKit";
+import { presetStartOf, presetFinishOf } from "../store/presetMarkers";
+import { markersPatch } from "./presetMarkerHelpers";
 
 vi.mock("../wasm/mazeService", async (importActual) =>
   (await import("./postEditSliceMocks")).mazeServiceMock(await importActual<typeof import("../wasm/mazeService")>()));
@@ -16,7 +18,7 @@ describe("mazeStore preset entity delete", () => {
   describe("preset entity-delete dialog (GitHub issue #540)", () => {
     beforeEach(() => {
       useMazeStore.setState({
-        presetStart: null, presetFinish: null, presetGenSource: null,
+        ...markersPatch({ start: null, finish: null }), presetGenSource: null,
         presetTeleports: [], presetVerticalPassages: [], presetElevators: [],
         presetConnections: new Map(), lockedNodes: new Map(), autoLockedNodes: new Set(),
         presetSplitPoints: {}, presetActiveSplitNode: {},
@@ -30,11 +32,11 @@ describe("mazeStore preset entity delete", () => {
     });
 
     it("requestPresetEntityDelete with exactly one entity removes it directly, no dialog", () => {
-      useMazeStore.setState({ presetStart: presetEndpoint([0, 0]) });
+      useMazeStore.setState({ ...markersPatch({ start: presetEndpoint([0, 0]) })});
       useMazeStore.getState().requestPresetEntityDelete([0, 0], undefined, { kind: "point_all" });
       const s = useMazeStore.getState();
       expect(s.presetEntityDeletePrompt).toBeNull();
-      expect(s.presetStart).toBeNull();
+      expect(presetStartOf(s)).toBeNull();
     });
 
     it("treats a multi-node split tile as one entity for deletion dispatch", () => {
@@ -59,8 +61,7 @@ describe("mazeStore preset entity delete", () => {
 
     it("requestPresetEntityDelete with more than one entity opens the dialog", () => {
       useMazeStore.setState({
-        presetStart: presetEndpoint([0, 0]),
-        presetFinish: presetEndpoint([0, 0]),
+        ...markersPatch({ start: presetEndpoint([0, 0]), finish: presetEndpoint([0, 0]) }),
       });
       useMazeStore.getState().requestPresetEntityDelete([0, 0], undefined, { kind: "point_all" });
       expect(useMazeStore.getState().presetEntityDeletePrompt).not.toBeNull();
@@ -68,31 +69,29 @@ describe("mazeStore preset entity delete", () => {
 
     it("requestPresetEntityDelete with bulk:true removes everything at once, no dialog", () => {
       useMazeStore.setState({
-        presetStart: presetEndpoint([0, 0]),
-        presetFinish: presetEndpoint([0, 0]),
+        ...markersPatch({ start: presetEndpoint([0, 0]), finish: presetEndpoint([0, 0]) }),
       });
       useMazeStore.getState().requestPresetEntityDelete([0, 0], undefined, { kind: "point_all" }, true);
       const s = useMazeStore.getState();
       expect(s.presetEntityDeletePrompt).toBeNull();
-      expect(s.presetStart).toBeNull();
-      expect(s.presetFinish).toBeNull();
+      expect(presetStartOf(s)).toBeNull();
+      expect(presetFinishOf(s)).toBeNull();
     });
 
     it("requestPresetEntityDelete with bulk:true on a vertex_markers scope removes only that scope's entities", () => {
       useMazeStore.setState({
-        presetStart: presetEndpoint([0, 0]),
-        presetFinish: presetEndpoint([1, 0]),
+        ...markersPatch({ start: presetEndpoint([0, 0]), finish: presetEndpoint([1, 0]) }),
       });
       useMazeStore.getState().requestPresetEntityDelete([0, 0], undefined, { kind: "vertex_markers", endpoints: [presetEndpoint([0, 0])] }, true);
       const s = useMazeStore.getState();
       expect(s.presetEntityDeletePrompt).toBeNull();
-      expect(s.presetStart).toBeNull();
-      expect(s.presetFinish).not.toBeNull();
+      expect(presetStartOf(s)).toBeNull();
+      expect(presetFinishOf(s)).not.toBeNull();
     });
 
     it("requestPresetEntityDelete closes an open split-target prompt (mutual exclusion)", () => {
       useMazeStore.getState().requestPresetSplitTarget({ point: [0, 0], slotIds: [0], action: { tool: "set_start" } });
-      useMazeStore.setState({ presetStart: presetEndpoint([0, 0]), presetFinish: presetEndpoint([0, 0]) });
+      useMazeStore.setState({ ...markersPatch({ start: presetEndpoint([0, 0]), finish: presetEndpoint([0, 0]) })});
       useMazeStore.getState().requestPresetEntityDelete([0, 0], undefined, { kind: "point_all" });
       const s = useMazeStore.getState();
       expect(s.presetSplitTargetPrompt).toBeNull();
@@ -102,8 +101,7 @@ describe("mazeStore preset entity delete", () => {
     it("requestPresetSplitTarget closes an open entity-delete prompt (mutual exclusion)", () => {
       useMazeStore.setState({
         presetSplitPoints: { "0,0": [0] },
-        presetStart: presetEndpoint([0, 0]),
-        presetFinish: presetEndpoint([0, 0], 0),
+        ...markersPatch({ start: presetEndpoint([0, 0]), finish: presetEndpoint([0, 0], 0) }),
       });
       useMazeStore.getState().requestPresetEntityDelete([0, 0], undefined, { kind: "point_all" });
       expect(useMazeStore.getState().presetEntityDeletePrompt).not.toBeNull();
@@ -114,32 +112,29 @@ describe("mazeStore preset entity delete", () => {
     it("vertex_markers scope on a split point only sees the endpoint(s) passed, not the neighbor node", () => {
       useMazeStore.setState({
         presetSplitPoints: { "0,0": [0] },
-        presetStart: presetEndpoint([0, 0]),
-        presetFinish: presetEndpoint([0, 0], 0),
+        ...markersPatch({ start: presetEndpoint([0, 0]), finish: presetEndpoint([0, 0], 0) }),
       });
       useMazeStore.getState().requestPresetEntityDelete([0, 0], undefined, { kind: "vertex_markers", endpoints: [presetEndpoint([0, 0])] });
       // Only presetStart is in scope (bound to the original node) -> count is 1, direct removal, no dialog.
       const s = useMazeStore.getState();
       expect(s.presetEntityDeletePrompt).toBeNull();
-      expect(s.presetStart).toBeNull();
-      expect(presetEndpointsEqual(s.presetFinish!, presetEndpoint([0, 0], 0))).toBe(true);
+      expect(presetStartOf(s)).toBeNull();
+      expect(presetEndpointsEqual(presetFinishOf(s)!, presetEndpoint([0, 0], 0))).toBe(true);
     });
 
     it("removePresetPointEntity removes exactly the targeted entity and leaves others", () => {
       useMazeStore.setState({
-        presetStart: presetEndpoint([0, 0]),
-        presetFinish: presetEndpoint([1, 1]),
+        ...markersPatch({ start: presetEndpoint([0, 0]), finish: presetEndpoint([1, 1]) }),
       });
       useMazeStore.getState().requestPresetEntityDelete([0, 0], undefined, { kind: "point_all" });
       const s0 = useMazeStore.getState();
-      expect(s0.presetStart).toBeNull(); // count===1 -> direct removal already happened
-      expect(s0.presetFinish).toEqual(presetEndpoint([1, 1]));
+      expect(presetStartOf(s0)).toBeNull(); // count===1 -> direct removal already happened
+      expect(presetFinishOf(s0)).toEqual(presetEndpoint([1, 1]));
     });
 
     it("removePresetPointEntity on the last remaining row closes the open prompt", () => {
       useMazeStore.setState({
-        presetStart: presetEndpoint([0, 0]),
-        presetFinish: presetEndpoint([0, 0]),
+        ...markersPatch({ start: presetEndpoint([0, 0]), finish: presetEndpoint([0, 0]) }),
       });
       useMazeStore.getState().requestPresetEntityDelete([0, 0], undefined, { kind: "point_all" });
       const prompt = useMazeStore.getState().presetEntityDeletePrompt!;
@@ -156,15 +151,14 @@ describe("mazeStore preset entity delete", () => {
 
     it("cancelPresetEntityDelete drops the prompt without removing anything", () => {
       useMazeStore.setState({
-        presetStart: presetEndpoint([0, 0]),
-        presetFinish: presetEndpoint([0, 0]),
+        ...markersPatch({ start: presetEndpoint([0, 0]), finish: presetEndpoint([0, 0]) }),
       });
       useMazeStore.getState().requestPresetEntityDelete([0, 0], undefined, { kind: "point_all" });
       useMazeStore.getState().cancelPresetEntityDelete();
       const s = useMazeStore.getState();
       expect(s.presetEntityDeletePrompt).toBeNull();
-      expect(s.presetStart).not.toBeNull();
-      expect(s.presetFinish).not.toBeNull();
+      expect(presetStartOf(s)).not.toBeNull();
+      expect(presetFinishOf(s)).not.toBeNull();
     });
 
     it("removeAllPresetPointEntities on point_all scope matches resetPresetPoint's end state", () => {
@@ -173,8 +167,7 @@ describe("mazeStore preset entity delete", () => {
           ["0,0-1,0", { from: presetEndpoint([0, 0]), to: presetEndpoint([1, 0]), state: "wall" as const, source: "user" as const }],
         ]),
         presetTeleports: [{ id: 1, from: presetEndpoint([0, 0]), to: presetEndpoint([5, 5]), direction: "forward" as const }],
-        presetStart: presetEndpoint([0, 0]),
-        presetFinish: presetEndpoint([1, 1]),
+        ...markersPatch({ start: presetEndpoint([0, 0]), finish: presetEndpoint([1, 1]) }),
         presetGenSource: presetEndpoint([0, 0]),
         lockedNodes: new Map([["0,0", "both" as const]]),
       });
@@ -190,8 +183,8 @@ describe("mazeStore preset entity delete", () => {
 
       expect(viaDialog.presetConnections).toEqual(viaLegacy.presetConnections);
       expect(viaDialog.presetTeleports).toEqual(viaLegacy.presetTeleports);
-      expect(viaDialog.presetStart).toEqual(viaLegacy.presetStart);
-      expect(viaDialog.presetFinish).toEqual(viaLegacy.presetFinish);
+      expect(presetStartOf(viaDialog)).toEqual(presetStartOf(viaLegacy));
+      expect(presetFinishOf(viaDialog)).toEqual(presetFinishOf(viaLegacy));
       expect(viaDialog.presetGenSource).toEqual(viaLegacy.presetGenSource);
       expect(viaDialog.lockedNodes).toEqual(viaLegacy.lockedNodes);
     });
@@ -202,14 +195,13 @@ describe("mazeStore preset entity delete", () => {
           ["0,0-1,0", { from: presetEndpoint([0, 0]), to: presetEndpoint([1, 0]), state: "wall" as const, source: "user" as const }],
         ]),
         lockedNodes: new Map([["0,0", "both" as const]]),
-        presetStart: presetEndpoint([0, 0]),
-        presetFinish: presetEndpoint([0, 0]),
+        ...markersPatch({ start: presetEndpoint([0, 0]), finish: presetEndpoint([0, 0]) }),
       });
       useMazeStore.getState().requestPresetEntityDelete([0, 0], undefined, { kind: "vertex_markers", endpoints: [presetEndpoint([0, 0])] });
       useMazeStore.getState().removeAllPresetPointEntities();
       const s = useMazeStore.getState();
-      expect(s.presetStart).toBeNull();
-      expect(s.presetFinish).toBeNull();
+      expect(presetStartOf(s)).toBeNull();
+      expect(presetFinishOf(s)).toBeNull();
       // Edge and lock are out of vertex_markers scope — untouched.
       expect(s.presetConnections.has("0,0-1,0")).toBe(true);
       expect(s.lockedNodes.has("0,0")).toBe(true);
@@ -260,15 +252,14 @@ describe("mazeStore preset entity delete", () => {
 
     it("builds endpoint bubbles while leaving start and finish rows without coordinate bubbles", () => {
       useMazeStore.setState({
-        presetStart: presetEndpoint([0, 0]),
-        presetFinish: presetEndpoint([0, 0]),
+        ...markersPatch({ start: presetEndpoint([0, 0]), finish: presetEndpoint([0, 0]) }),
         presetConnections: new Map([
           ["0,0-1,0", { from: presetEndpoint([0, 0]), to: presetEndpoint([1, 0]), state: "wall" as const, source: "user" as const }],
         ]),
       });
       const state = useMazeStore.getState();
       const entities = buildPresetPointEntities([0, 0], undefined, 0, { kind: "point_all" }, {
-        presetSplitPoints: {}, presetStart: state.presetStart, presetFinish: state.presetFinish, presetGenSource: null,
+        presetSplitPoints: {}, presetStart: presetStartOf(state), presetFinish: presetFinishOf(state), presetGenSource: null,
         presetTeleports: [], presetVerticalPassages: [], presetElevators: [], presetConnections: state.presetConnections,
         lockedNodes: new Map(), autoLockedNodes: new Set(),
       });
@@ -482,12 +473,12 @@ describe("mazeStore preset entity delete", () => {
     it("removePresetSplitAll migrates presetStart off a removed slot instead of refusing", () => {
       useMazeStore.setState({
         presetSplitPoints: { "0,0": [0] },
-        presetStart: presetEndpoint([0, 0], 0),
+        ...markersPatch({ start: presetEndpoint([0, 0], 0) }),
       });
       useMazeStore.getState().removePresetSplitAll([0, 0], undefined);
       const s = useMazeStore.getState();
       expect(s.presetSplitPoints["0,0"]).toBeUndefined();
-      expect(presetEndpointsEqual(s.presetStart!, presetEndpoint([0, 0]))).toBe(true);
+      expect(presetEndpointsEqual(presetStartOf(s)!, presetEndpoint([0, 0]))).toBe(true);
     });
   });
 });

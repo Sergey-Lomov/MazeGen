@@ -5,6 +5,8 @@ import { openScenarioComponentId, scenarioProjectState, scenarioTransientUi } fr
 import { defaultScenarioMap, canAddComponent, componentPictogram, NO_VARIABLE, defaultComponentSettings, withComponentAdded, type ScenarioComponent, type ScenarioCondition } from "../scenario/scenarioModel";
 import { buildScenarioGenerationInput, conditionToDto, scenarioPresetOf } from "../scenario/scenarioPresets";
 import { makeState, toJson } from "./projectExportKit";
+import { presetStartOf } from "../store/presetMarkers";
+import { markersPatch } from "./presetMarkerHelpers";
 
 const cell = (x: number, y: number, level = 0) => ({ x, y, level });
 
@@ -19,12 +21,28 @@ const everywhere = () => true;
 const defined = (...ids: number[]) => ids.map((id) => ({ id, name: `v${id}`, initial: id, icon: "none" as const }));
 
 describe("scenario presets", () => {
-  it("makes exactly one preset per event or restriction component and none for start and finish", () => {
-    expect(scenarioPresetOf(component("a", "start"))).toBeNull();
-    expect(scenarioPresetOf(component("b", "finish"))).toBeNull();
+  it("makes exactly one preset per component, start and finish included (GitHub issue #1172)", () => {
+    expect(scenarioPresetOf(component("a", "start"))).toMatchObject({ kind: "waypoint", waypoint: "start" });
+    expect(scenarioPresetOf(component("b", "finish"))).toMatchObject({ kind: "waypoint", waypoint: "finish" });
     expect(scenarioPresetOf(component("c", "node_event"))?.kind).toBe("node_event");
     expect(scenarioPresetOf(component("d", "passage_event"))?.kind).toBe("passage");
     expect(scenarioPresetOf(component("e", "passage_condition"))?.kind).toBe("passage");
+  });
+
+  it("asks for the start and finish at their cell, in a zone, or nowhere in particular (GitHub issue #1172)", () => {
+    const fixed = buildScenarioGenerationInput([component("s", "start", { cell: cell(2, 3) }), component("f", "finish", { unplaced: true })], everywhere);
+    expect(fixed.start).toEqual({ node: { point: [2, 3] } });
+    expect(fixed.finish).toBeUndefined();
+    expect(fixed.components?.start).toEqual({ node: { point: [2, 3] } });
+    expect(fixed.components?.finish).toBeUndefined();
+    const zoned = buildScenarioGenerationInput([component("s", "start", { unplaced: true, zone: { kind: "zone", id: 1 } })], everywhere, [], () => [[1, 1, 0], [2, 1, 0]]);
+    expect(zoned.start).toEqual({ zone_cells: [[1, 1, 0], [2, 1, 0]] });
+  });
+
+  it("skips a start outside the field with a warning", () => {
+    const input = buildScenarioGenerationInput([component("s", "start", { cell: cell(9, 9) })], (c) => c.x < 5);
+    expect(input.start).toBeUndefined();
+    expect(input.warnings).toEqual([{ componentId: "s", code: "outside_field" }]);
   });
 
   it("skips a preset outside the field with a warning and keeps the others", () => {
@@ -237,17 +255,17 @@ describe("scenario component settings", () => {
 
   it("shares start and finish coordinates with the preset markers", () => {
     const { setPresetStartEndpoint } = useMazeStore.getState();
-    expect(useMazeStore.getState().presetStart).toBeNull();
+    expect(presetStartOf(useMazeStore.getState())).toBeNull();
     setPresetStartEndpoint({ point: [3, 4] });
-    expect(useMazeStore.getState().presetStart).toEqual({ point: [3, 4] });
+    expect(presetStartOf(useMazeStore.getState())).toEqual({ point: [3, 4] });
     setPresetStartEndpoint(null);
-    expect(useMazeStore.getState().presetStart).toBeNull();
+    expect(presetStartOf(useMazeStore.getState())).toBeNull();
   });
 });
 
 describe("scenario edit guard", () => {
   beforeEach(() => {
-    useMazeStore.setState({ ...scenarioProjectState(defaultScenarioMap()), ...scenarioTransientUi, openCard: "scenario_map", panelStacks: {}, mazeDirty: false, postEditDirty: false, presetStart: null });
+    useMazeStore.setState({ ...scenarioProjectState(defaultScenarioMap()), ...scenarioTransientUi, openCard: "scenario_map", panelStacks: {}, mazeDirty: false, postEditDirty: false, ...markersPatch({ start: null })});
   });
 
   it("applies an edit at once while nothing is generated", () => {
@@ -262,10 +280,10 @@ describe("scenario edit guard", () => {
     const id = s().scenarioComponents[2].id;
     useMazeStore.setState({ mazeDirty: true });
     s().patchScenarioComponentSettings(id, { cell: cell(2, 2) });
-    s().setScenarioWaypointMarker("start", { point: [1, 1] });
+    s().patchScenarioComponentSettings(s().scenarioComponents[0].id, { cell: cell(1, 1), unplaced: undefined });
     expect(s().scenarioEditConfirmation).not.toBeNull();
     expect(s().scenarioComponents[2].cell).not.toEqual(cell(2, 2));
-    expect(s().presetStart).toBeNull();
+    expect(presetStartOf(s())).toBeNull();
     s().cancelScenarioEdit();
     s().addScenarioRouteConstraint(id, s().scenarioComponents[0].id);
     expect(s().scenarioRouteConstraints).toHaveLength(1);

@@ -8,7 +8,7 @@ import { NavigationRenderer, type NavigationRenderData } from "../renderers/Navi
 import { navigationLabelSize } from "../../domain/selectors/mazeSelectors/navigationMarkers";
 import { VerticalConnectionRenderer, verticalMarkerFootprint, type VerticalConnectionRenderData } from "../renderers/VerticalConnectionRenderer";
 import { WaypointsRenderer } from "../renderers/WaypointsRenderer";
-import { ScenarioNodeEventRenderer, type ScenarioNodeEventRenderData } from "../renderers/ScenarioNodeEventRenderer";
+import { ScenarioEventRenderer, type ScenarioNodeEventRenderData } from "../renderers/ScenarioEventRenderer";
 import type { SeamCopySource } from "../renderers/SeamCopyRenderer";
 import { DEFAULT_MARKER_TEXT_SIZE } from "../../domain/renderConstants";
 import { NO_MARKER_SCALING, type MarkerScaler } from "../../domain/markerScale";
@@ -130,7 +130,7 @@ export function scenarioNodeEventSource(data: ScenarioNodeEventRenderData | null
   return {
     disks: scenarioNodeEventDisks(data),
     draw: (layers, indices) => {
-      const renderer = new ScenarioNodeEventRenderer(layers.markers, eraseGaps);
+      const renderer = new ScenarioEventRenderer(layers.markers, eraseGaps);
       renderer.render({ ...data, markers: subset(data.markers, indices) });
       return () => renderer.destroy();
     },
