@@ -96,15 +96,22 @@ function VariableCell({ variable }: { variable: ScenarioVariable }) {
   );
 }
 
-/** The edit panel of one variable (GitHub issue #1162): name, initial value and icon, changed live. An empty or a taken name
+/** The edit panel of one variable (GitHub issue #1162): name, initial value and icon, changed live; the cross takes the changes back (a variable just created is removed), "Confirm" keeps them. An empty or a taken name
  *  is refused by a field hint and not stored; leaving the field restores the stored name. */
 export function ScenarioVariableEditPanel() {
-  const { params } = usePanelEntry("scenario-variable-edit");
+  const { params, uid } = usePanelEntry("scenario-variable-edit");
   const variable = useMazeStore((s) => s.scenarioVariables.find((v) => v.id === params.variableId));
   const variables = useMazeStore((s) => s.scenarioVariables);
   const patch = useMazeStore((s) => s.patchScenarioVariable);
   const hint = useFieldHint();
+  const finishPanel = useMazeStore((s) => s.finishPanel);
+  const closePanel = useMazeStore((s) => s.closePanel);
+  const remove = useMazeStore((s) => s.removeScenarioVariable);
+  const isNew = useMazeStore((s) => s.scenarioVariableEditBase?.isNew === true);
+  const components = useMazeStore((s) => s.scenarioComponents);
+  const [confirmingRemove, setConfirmingRemove] = useState(false);
   const [name, setName] = useState(variable?.name ?? "");
+  const usage = useMemo(() => variableUsage(components, params.variableId), [components, params.variableId]);
   if (!variable) return null;
 
   const onName = (text: string) => {
@@ -153,8 +160,19 @@ export function ScenarioVariableEditPanel() {
           />
         </Inline>
         <SelectRow label={m["scenario_map.variable_icon"]()} value={variable.icon} options={pictogramOptions()} onChange={(icon) => patch(variable.id, { icon })} />
+        <Button variant="primary" layoutStyle={{ width: "100%", marginTop: spacing.groupGap }} onClick={() => finishPanel(uid)}>{m["common.confirm"]()}</Button>
+        {!isNew && <Button variant="destructive" layoutStyle={{ width: "100%" }} onClick={() => setConfirmingRemove(true)}>{m["scenario_map.remove_button"]()}</Button>}
       </Stack>
       {hint.hint}
+      {confirmingRemove && (
+        <ConfirmModal
+          message={usage.total === 0
+            ? m["scenario_map.variable_delete_confirm_unused"]({ name: variable.name })
+            : m["scenario_map.variable_delete_confirm"]({ name: variable.name, count: usage.total })}
+          onConfirm={() => { setConfirmingRemove(false); closePanel(uid, "done"); remove(variable.id); }}
+          onCancel={() => setConfirmingRemove(false)}
+        />
+      )}
     </SidePanel>
   );
 }

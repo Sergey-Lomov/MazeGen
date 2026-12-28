@@ -11,6 +11,8 @@ import { PrimitivePreviewOverlay } from "./PrimitivePreviewOverlay";
 import { ZonesRenderer, ZoneHoverOverlay } from "./ZonesRenderer";
 import { PresetConnectionsRenderer } from "./PresetConnectionsRenderer";
 import { PresetConnectionsController } from "./PresetConnectionsController";
+import { ScenarioPositionController } from "./ScenarioPositionController";
+import { scenarioMazeShown } from "../store/scenarioMazeView";
 import { PostEditRenderer } from "./PostEditRenderer";
 import { PostEditController } from "./PostEditController";
 import { ImageExportRenderer } from "./imageExport/ImageExportRenderer";
@@ -65,7 +67,8 @@ export const TESSELLATION_CONFIG_BY_CARD: Record<FeatureId, ConfigResolver> = {
   rendering: (st) => st.activeFieldConfig,
   compositions: (st) => st.activeFieldConfig,
   image_export: (st) => st.activeFieldConfig,
-  scenario_map: (st) => st.activeFieldConfig,
+  // The scenario map shows the preset view of the active floor while it shows the maze (GitHub issue #1166).
+  scenario_map: (st) => st.floorFields[st.activeFloorId].fieldConfig,
 };
 
 export function shouldCancelFieldEditGesture(args: {
@@ -110,6 +113,7 @@ export class MazeScene {
   private presetConnectionsContainer: Container;
   private seamHoverTracker: SeamHoverTracker;
   private presetConnectionsController: PresetConnectionsController;
+  private scenarioPositionController: ScenarioPositionController;
   private postEditRenderer: PostEditRenderer;
   private postEditContainer: Container;
   private postEditController: PostEditController;
@@ -295,6 +299,11 @@ export class MazeScene {
       this.presetConnectionsRenderer,
       (x, y) => { this.viewport.x = x; this.viewport.y = y; this.syncLayersToViewport(); },
     );
+    this.scenarioPositionController = new ScenarioPositionController(
+      () => this.viewport,
+      this.presetConnectionsRenderer,
+      (x, y) => { this.viewport.x = x; this.viewport.y = y; this.syncLayersToViewport(); },
+    );
     this.postEditController = new PostEditController(
       () => this.viewport,
       this.postEditRenderer,
@@ -404,6 +413,7 @@ export class MazeScene {
     }
     if (fieldToolsActive(st)) return this.fieldEditController;
     if (st.openCard === "preset_connections") return this.presetConnectionsController;
+    if (scenarioMazeShown(st)) return this.scenarioPositionController;
     if (st.openCard === "post_edit") return this.postEditController;
     return null;
   }

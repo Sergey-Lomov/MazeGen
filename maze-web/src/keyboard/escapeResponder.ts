@@ -7,6 +7,8 @@
 export const escapePriority = {
   panel: 100,
   transient: 200,
+  /** A panel that is a mode of its own over the canvas (a pick on the maze): it ends before the tools of the canvas do. */
+  mode: 250,
   modal: 300,
 } as const;
 

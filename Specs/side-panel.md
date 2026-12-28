@@ -147,7 +147,7 @@ State that used to be stored mirrors of the panels is derived from the stacks
 
 ### Escape to close (issue #631)
 
-Escape goes through `claimEscape` at `escapePriority.panel` (see `keyboard-interactions.md`). The top
+Escape goes through `claimEscape` at `escapePriority.panel` (see `keyboard-interactions.md`); a panel whose behavior has `escapeFirst` (a pick over the canvas: `scenario-position-pick`, `scenario-zone-target`) claims at `escapePriority.mode` instead, which outranks the transient claims of canvas tools, so Escape ends the pick before it drops a tool picked on the canvas. The top
 displayed item claims it, and a close that needs confirmation shows the confirmation instead of closing.
 It closes the panel only when:
 - this instance is the top displayed item (`isTop`), and

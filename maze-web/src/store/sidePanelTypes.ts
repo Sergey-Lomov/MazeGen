@@ -41,6 +41,8 @@ export interface PanelParamsMap {
   "scenario-component": { componentId: string };
   /** The picker of a zone or group a scenario component may be placed in (GitHub issue #1165). */
   "scenario-zone-target": { componentId: string };
+  /** Picking the cell or the passage of a scenario component on the maze (GitHub issue #1166). */
+  "scenario-position-pick": { componentId: string; target: "cell" | "passage" };
 }
 
 export type PanelKind = keyof PanelParamsMap;

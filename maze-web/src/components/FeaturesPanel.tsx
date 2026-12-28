@@ -473,9 +473,9 @@ export function FeaturesPanel({ onRefit, onExportPng, onFocusTeleportConnector }
       </FeatureCard>
       <FeatureCard
         title={m["scenario_map.title"]()}
-        status={scenarioWarningCount > 0 ? "warning" : "set"}
-        comment={scenarioWarningCount > 0 ? m["status.warnings_count"]({ count: scenarioWarningCount }) : undefined}
-        subtitle={m["scenario_map.subtitle_count"]({ count: scenarioComponentCount })}
+        status={!tessellationConfirmed ? "unavailable" : scenarioWarningCount > 0 ? "warning" : "set"}
+        comment={!tessellationConfirmed ? m["status.confirm_tessellation_first"]() : scenarioWarningCount > 0 ? m["status.warnings_count"]({ count: scenarioWarningCount }) : undefined}
+        subtitle={tessellationConfirmed ? m["scenario_map.subtitle_count"]({ count: scenarioComponentCount }) : undefined}
         expanded={openCard === "scenario_map"}
         onOpen={() => handleToggle("scenario_map")}
       >

@@ -9,6 +9,7 @@ import { ZoneEditPanel } from "./features/ZoneEditPanel";
 import { ZoneCombinePanel } from "./features/ZoneCombinePanel";
 import { ZoneGroupsPanel, ZoneGroupEditPanel } from "./features/ZoneGroupsPanel";
 import { ScenarioZoneTargetView } from "./features/ScenarioZoneRows";
+import { ScenarioPositionPickView } from "./features/ScenarioPositionPickPanel";
 import { ScenarioVariablesPanel, ScenarioVariableEditPanel } from "./features/ScenarioVariablesPanel";
 import { PresetList } from "./features/PresetList";
 import { PresetSplitNodesView } from "./features/PresetSplitNodesDialog";
@@ -59,6 +60,7 @@ function buildViews(): Partial<Record<PanelKind, ComponentType>> {
     mirror: MirrorPanel,
     "scenario-component": ScenarioComponentView,
     "scenario-zone-target": ScenarioZoneTargetView,
+    "scenario-position-pick": ScenarioPositionPickView,
     zones: ZonesPanel,
     "zone-groups": ZoneGroupsPanel,
     "zone-edit": ZoneEditPanel,

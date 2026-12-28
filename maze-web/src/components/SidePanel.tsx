@@ -8,6 +8,7 @@ import { CloseIconButton } from "./CloseIconButton";
 import { SIDE_PANEL_SLOT_ID } from "./sidePanelSlot";
 import { FlatIconButton } from "./FlatIconButton";
 import { useMazeStore } from "../store/mazeStore";
+import { PANEL_BEHAVIOR } from "../store/panelBehavior";
 import { selectIsTopPanel, selectKeepsFlowWidth } from "../store/sidePanelSelectors";
 import { PanelEntryContext, usePanelState } from "./panelContext";
 import type React from "react";
@@ -178,8 +179,8 @@ export function SidePanel({ title, headerActions, subtitle, onClose, warnings, o
     return claimEscape(() => {
       onCloseRef.current();
       return true;
-    }, escapePriority.panel);
-  }, [isTop]);
+    }, entry && PANEL_BEHAVIOR[entry.kind].escapeFirst ? escapePriority.mode : escapePriority.panel);
+  }, [isTop, entry]);
 
   useEffect(() => {
     function handleMouseMove(e: MouseEvent) {

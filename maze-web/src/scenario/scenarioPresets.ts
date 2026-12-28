@@ -62,7 +62,7 @@ function presetCells(p: ScenarioPreset): ScenarioCell[] {
   return p.from && p.to ? [p.from, p.to] : [];
 }
 
-function presetVariables(p: ScenarioPreset): number[] {
+export function presetVariables(p: ScenarioPreset): number[] {
   const ids = new Set<number>();
   if (p.event) ids.add(p.event.variable);
   if (p.kind === "passage" && p.condition) collectConditionVariables(p.condition, ids);
@@ -126,22 +126,16 @@ export function buildScenarioGenerationInput(
   for (const component of components) {
     const p = scenarioPresetOf(component);
     if (!p) continue;
-    if (!presetCells(p).every(cellExists)) {
-      out.warnings.push({ componentId: component.id, code: "outside_field" });
-      continue;
-    }
+    // Every problem of a component is reported, a component with two of them has two warnings (GitHub issue #1166).
+    const problems: ScenarioPresetWarning["code"][] = [];
+    if (!presetCells(p).every(cellExists)) problems.push("outside_field");
     const named = presetVariables(p);
-    if (named.includes(NO_VARIABLE)) {
-      out.warnings.push({ componentId: component.id, code: "no_variable" });
-      continue;
-    }
-    if (!named.every((id) => defined.has(id))) {
-      out.warnings.push({ componentId: component.id, code: "unknown_variable" });
-      continue;
-    }
+    if (named.includes(NO_VARIABLE)) problems.push("no_variable");
+    if (!named.filter((id) => id !== NO_VARIABLE).every((id) => defined.has(id))) problems.push("unknown_variable");
     const zone = !presetCells(p).length ? zoneOf(p.zone) : "all";
-    if (zone === "deleted") {
-      out.warnings.push({ componentId: component.id, code: "zone_deleted" });
+    if (zone === "deleted") problems.push("zone_deleted");
+    if (problems.length > 0 || zone === "deleted") {
+      for (const code of problems) out.warnings.push({ componentId: component.id, code });
       continue;
     }
     const zoneCells = zone === "all" ? {} : { zone_cells: zone };

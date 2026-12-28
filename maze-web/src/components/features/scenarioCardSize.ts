@@ -1,6 +1,6 @@
 import { SCENARIO_KIND_UI } from "../../scenario/scenarioKindUi";
 import { cardSizeForContent, type CardSize } from "../../scenario/scenarioGeometry";
-import type { ScenarioComponent, ScenarioVariable } from "../../scenario/scenarioModel";
+import type { ScenarioCell, ScenarioComponent, ScenarioVariable } from "../../scenario/scenarioModel";
 import { spacing, typography } from "../../styles/theme";
 import { WHOLE_MAZE_ZONE_ID } from "../../domain/scenarioZones";
 import { zoneDisplayName, zoneGroupDisplayName } from "../../domain/selectors/zoneSelectors";
@@ -54,12 +54,26 @@ function zoneLineWidth(label: string): number {
   return textWidth(`${m["scenario_map.position"]()}:`) + spacing.itemGap + label.length * typography.caption.fontSize * 0.6 + 2 * spacing.itemGap + 2;
 }
 
+/** The text of a coordinate bubble: "3:4", with the floor ("L2 3:4") while the maze has several. */
+export function cellText(cell: ScenarioCell, floorCount: number): string {
+  return `${floorCount > 1 ? `L${cell.level + 1} ` : ""}${cell.x}:${cell.y}`;
+}
+
+/** Width of the position line of a component with fixed coordinates: the label and one bubble per cell, an arrow between a passage's two. */
+function cellsLineWidth(cells: readonly ScenarioCell[], floorCount: number): number {
+  const bubble = (cell: ScenarioCell) => cellText(cell, floorCount).length * typography.caption.fontSize * 0.6 + 2 * spacing.itemGap + 2;
+  const arrow = textWidth("->") + 2 * spacing.itemGap;
+  return textWidth(`${m["scenario_map.position"]()}:`) + spacing.itemGap + cells.reduce((sum, cell, i) => sum + bubble(cell) + (i > 0 ? arrow : 0) + (i > 0 ? spacing.itemGap : 0), 0);
+}
+
+const placedCells = (c: ScenarioComponent): ScenarioCell[] => (c.unplaced ? [] : c.cell ? [c.cell] : c.from && c.to ? [c.from, c.to] : []);
+
 /** The size every card of the map has: it grows with the longest name, kind line or zone name, within the bounds (`cardSizeForContent`). */
-export function scenarioCardSizeOf(components: readonly ScenarioComponent[], variables: readonly ScenarioVariable[], zoneLabelOf: ZoneLabelOf = () => undefined, warnedIds: ReadonlySet<string> = new Set()): CardSize {
+export function scenarioCardSizeOf(components: readonly ScenarioComponent[], variables: readonly ScenarioVariable[], zoneLabelOf: ZoneLabelOf = () => undefined, warnedIds: ReadonlySet<string> = new Set(), floorCount = 1): CardSize {
   let content = 0;
   for (const c of components) {
     const zoneLabel = zoneLabelOf(c);
-    content = Math.max(content, ICON_SLOT + textWidth(c.name) + DELETE_SLOT + (warnedIds.has(c.id) ? WARNING_SLOT : 0), textWidth(kindLabelOf(c, variables)), zoneLabel === undefined ? 0 : zoneLineWidth(zoneLabel));
+    content = Math.max(content, ICON_SLOT + textWidth(c.name) + DELETE_SLOT + (warnedIds.has(c.id) ? WARNING_SLOT : 0), textWidth(kindLabelOf(c, variables)), zoneLabel === undefined ? 0 : zoneLineWidth(zoneLabel), cellsLineWidth(placedCells(c), floorCount));
   }
   // The side padding and the border.
   return cardSizeForContent(content + 2 * spacing.groupGap + 2);

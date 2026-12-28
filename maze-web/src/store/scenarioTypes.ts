@@ -1,5 +1,7 @@
 import type { ScenarioView } from "../scenario/scenarioGeometry";
 import type { PresetEndpoint } from "../domain/presetEndpoint";
+import type { PickedScenarioPosition } from "../scenario/scenarioPositionPick";
+import type { PanelCloseReason } from "./sidePanelTypes";
 import type { PendingScenarioEdit } from "./scenarioEditGuard";
 import type { ScenarioComponent, ScenarioComponentKind, ScenarioComponentSettingsPatch, ScenarioRouteConstraint, ScenarioVariable } from "../scenario/scenarioModel";
 
@@ -28,6 +30,10 @@ export interface ScenarioState {
   scenarioRemovalRequest: string | null;
   /** The route constraint whose removal waits for the confirmation of the user; `null` while none does. */
   scenarioRouteConstraintRemovalRequest: string | null;
+  /** The variable as it was when its edit panel opened (`isNew`: just created), for the cross of the panel to go back to (GitHub issue #1166); `null` while none is edited. */
+  scenarioVariableEditBase: { variable: ScenarioVariable; isNew: boolean } | null;
+  /** The same for the component of the open settings panel. */
+  scenarioComponentEditBase: { component: ScenarioComponent; isNew: boolean } | null;
   /** A scenario edit waiting for the confirmation that it discards the generation; `null` while none does. */
   scenarioEditConfirmation: PendingScenarioEdit | null;
   /** Dragging a card snaps its borders to the borders of the other cards. */
@@ -49,8 +55,10 @@ export interface ScenarioActions {
   renameScenarioComponent: (id: string, name: string) => void;
   /** Edits the placement and event settings of a component (GitHub issue #1160). */
   patchScenarioComponentSettings: (id: string, patch: ScenarioComponentSettingsPatch) => void;
+  /** Commits a position picked on the maze to the component of the open `scenario-position-pick` panel and closes the panel (GitHub issue #1166). */
+  completeScenarioPositionPick: (position: PickedScenarioPosition) => void;
   /** Opens the settings side panel of a component (an open one is retargeted). */
-  openScenarioComponentPanel: (id: string) => void;
+  openScenarioComponentPanel: (id: string, isNew?: boolean) => void;
   moveScenarioComponent: (id: string, x: number, y: number) => void;
   addScenarioRouteConstraint: (from: string, to: string) => void;
   removeScenarioRouteConstraint: (id: string) => void;
@@ -67,7 +75,11 @@ export interface ScenarioActions {
   /** Picks the variable in the list (`null`, or the picked one again, clears it). */
   selectScenarioVariable: (id: number | null) => void;
   /** Starts a draft of the variable and opens its edit panel. */
-  editScenarioVariable: (id: number) => void;
+  editScenarioVariable: (id: number, isNew?: boolean) => void;
+  /** The edit panel of a variable closed: a cancel puts the variable back as it was when the panel opened, or removes it when it was created by that panel. */
+  endScenarioVariableEdit: (reason: PanelCloseReason) => void;
+  /** The same for the settings panel of a component. */
+  endScenarioComponentEdit: (reason: PanelCloseReason) => void;
   /** Changes a variable at once (the edit panel is live); a name that is empty or taken is ignored. */
   patchScenarioVariable: (id: number, patch: Partial<Omit<ScenarioVariable, "id">>) => void;
   /** Asks to remove a component: it is removed once confirmed. Ignored for the last start and the last finish. */

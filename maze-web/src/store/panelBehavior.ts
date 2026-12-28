@@ -12,6 +12,8 @@ export interface PanelBehavior<K extends PanelKind = PanelKind> {
   multiple: boolean;
   lifetime: PanelLifetime;
   display: PanelDisplay;
+  /** A mode over the canvas (a pick): Escape ends it before it cancels a tool picked on the canvas. */
+  escapeFirst?: boolean;
   /** Whether the entry still points at something that exists; a stale entry removes itself. */
   isValid?: (entry: PanelEntryOf<K>, store: MazeStore) => boolean;
   /** Asked only for a user-initiated cancel: true when closing would drop unapplied changes. */
@@ -63,6 +65,8 @@ export const PANEL_BEHAVIOR: Registry = {
   "scenario-variables": durable({ onClosed: (_entry, _reason, s) => s.selectScenarioVariable(null) }),
   "scenario-variable-edit": durable({
     isValid: (entry, s) => s.scenarioVariables.some((v) => v.id === (entry as PanelEntryOf<"scenario-variable-edit">).params.variableId),
+    // The edits are live; the cross takes them back, "Confirm" keeps them (GitHub issue #1166).
+    onClosed: (_entry, reason, s) => s.endScenarioVariableEdit(reason),
   }),
   "preset-list": durable(),
   // The split-node panels belong to their edge tool: they end when it does, and with the geometry they were drawn for.
@@ -74,7 +78,18 @@ export const PANEL_BEHAVIOR: Registry = {
   "vertex-based-settings": durable({ isValid: (_entry, s) => (s.initialConfig as { method?: string }).method === "custom_vertex_based" }),
   "zone-override-target": tool(),
   "scenario-zone-target": tool({
+    escapeFirst: true,
     isValid: (entry, s) => s.scenarioComponents.some((c) => c.id === (entry as PanelEntryOf<"scenario-zone-target">).params.componentId),
+  }),
+  // Ends with the component, or once the component has nothing to pick (a random location has no position).
+  "scenario-position-pick": tool({
+    escapeFirst: true,
+    isValid: (entry, s) => {
+      const { componentId, target } = (entry as PanelEntryOf<"scenario-position-pick">).params;
+      const c = s.scenarioComponents.find((x) => x.id === componentId);
+      if (!c || c.unplaced === true) return false;
+      return target === "cell" ? c.cell !== undefined : c.from !== undefined && c.to !== undefined;
+    },
   }),
   debug: durable({ isValid: (_entry, s) => s.debugMode }),
   "post-edit-changes": durable(),
@@ -110,6 +125,7 @@ export const PANEL_BEHAVIOR: Registry = {
   // A settings panel lasts while its component exists.
   "scenario-component": durable({
     isValid: (entry, s) => s.scenarioComponents.some((c) => c.id === (entry as PanelEntryOf<"scenario-component">).params.componentId),
+    onClosed: (_entry, reason, s) => s.endScenarioComponentEdit(reason),
   }),
   "image-export-mode": durable(),
   "image-export-topology": durable({ onClosed: (_entry, _reason, s) => s.setTopologyHover(null) }),

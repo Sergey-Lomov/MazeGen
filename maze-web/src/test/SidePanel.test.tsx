@@ -4,6 +4,10 @@ import { render, screen, fireEvent, waitFor } from "@testing-library/react";
 import { SidePanel } from "../components/SidePanel";
 import { ConfirmModal } from "../components/ConfirmModal";
 import { claimEscape, escapePriority } from "../keyboard/escapeResponder";
+import { renderPanelView } from "./panelRender";
+import { useMazeStore } from "../store/mazeStore";
+import { scenarioProjectState } from "../store/slices/scenarioSlice";
+import { defaultScenarioMap, withComponentAdded, withComponentPatched } from "../scenario/scenarioModel";
 
 // GitHub issue #629: independently-toggled features (e.g. `DebugPanel` and
 // `VertexBasedSettingsPanel`, or the post-edit "Changes" and "Manage split nodes" panels) may each
@@ -218,6 +222,24 @@ describe("SidePanel Escape-to-close (GitHub issue #631)", () => {
 
     fireEvent.keyDown(window, { key: "Escape" });
     expect(onClose).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("SidePanel Escape of a mode panel (GitHub issue #1166)", () => {
+  it("a pick panel ends before a tool picked on the canvas is cancelled", () => {
+    const onClose = vi.fn();
+    const cancelTool = vi.fn();
+    // The panel is valid only while its component has a position to pick.
+    const added = withComponentAdded(defaultScenarioMap(), "node_event", "Node", 0, 0);
+    const map = withComponentPatched(added.map, added.id, { unplaced: undefined, cell: { x: 1, y: 1, level: 0 } });
+    useMazeStore.setState(scenarioProjectState(map));
+    renderPanelView(() => <SidePanel title="Pick" onClose={onClose}>content</SidePanel>, "scenario_map", "scenario-position-pick", { componentId: added.id, target: "cell" });
+    const release = claimEscape(() => { cancelTool(); release(); return true; }, escapePriority.transient);
+
+    fireEvent.keyDown(window, { key: "Escape" });
+    expect(onClose).toHaveBeenCalledTimes(1);
+    expect(cancelTool).not.toHaveBeenCalled();
+    release();
   });
 });
 

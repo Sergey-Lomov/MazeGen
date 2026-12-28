@@ -5,6 +5,7 @@ import { MazeScene } from "./pixi/MazeScene";
 import { loadMsdfFont } from "./pixi/renderers/msdfFont";
 import { FeaturesPanel } from "./components/FeaturesPanel";
 import { QualityCanvas } from "./components/features/QualityCanvas";
+import { scenarioMazeShown } from "./store/scenarioMazeView";
 import { ScenarioCanvas } from "./components/features/ScenarioCanvas";
 import { HoverInfoPanel } from "./components/HoverInfoPanel";
 import { NoExportRendererHint } from "./components/NoExportRendererHint";
@@ -43,14 +44,16 @@ export function App() {
   const loadRegistry = useMazeStore((s) => s.loadRegistry);
   const openCard = useMazeStore((s) => s.openCard);
   const qualityOpen = openCard === "quality";
-  const scenarioOpen = openCard === "scenario_map";
+  // The scenario map draws its own view in place of the maze canvas, except while it shows the maze (GitHub issue #1166).
+  const mazeShownInScenario = useMazeStore(scenarioMazeShown);
+  const scenarioOpen = openCard === "scenario_map" && !mazeShownInScenario;
   // Quality control and the scenario map draw their own view in place of the maze canvas.
   const mazeCanvasHidden = qualityOpen || scenarioOpen;
   const floorCount = useMazeStore((s) => s.floors.length);
   const compositionCount = useMazeStore((s) => s.compositions.length);
   // The Compositions and Image Export cards scope the canvas by composition (GitHub issues #1105, #1120), so the floor switcher gives way to the composition one.
   const exportOpen = openCard === "compositions" || openCard === "image_export";
-  const showFloorSwitcher = floorCount > 1 && !exportOpen && !FLOOR_SWITCHER_HIDDEN_CARDS.has(openCard);
+  const showFloorSwitcher = floorCount > 1 && !exportOpen && (mazeShownInScenario || !FLOOR_SWITCHER_HIDDEN_CARDS.has(openCard));
   const showCompositionSwitcher = exportOpen && compositionCount > 1;
 
   useEffect(() => {

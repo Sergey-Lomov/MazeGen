@@ -128,7 +128,7 @@ settings, so `pixi/editorScenarioEvents.ts` applies the standard look: `DEFAULT_
 (`placeFloorScenarioEvents`) and drawables (`buildScenarioDrawables`) as the export. The event markers are laid out together with the other
 markers by `layoutEditorMarkers` (`events`). There is no marker scaler (the editors have none) and no navigation labels. Events resolve over
 every node of the maze, with the draft split points on the post-edit and analytics canvases and none on the generation canvas.
-The preset connections editor and the field editor show no events.
+The field editor shows no events. The preset connections view draws the events of the scenario components with a fixed position, see `scenario-map.md`, "Picking on the maze".
 
 ## Colors
 

@@ -1,3 +1,4 @@
+import { presetViewShown } from "../store/scenarioMazeView";
 import { useMazeStore } from "../store/mazeStore";
 import { selectDebugMazeView } from "../store/debugSelectors";
 import { buildCellInspection, postEditEdgesToDto } from "../domain/selectors/mazeSelectors";
@@ -135,7 +136,7 @@ export function resolveCellInspection(st: MazeState, x: number, y: number): stri
     return buildZonesCellInspection(st.zones, st.floors, activeFloorIndex, x, y);
   }
 
-  if (st.openCard === "preset_connections") {
+  if (presetViewShown(st)) {
     const field = st.floorFields[st.activeFloorId];
     const cfg = field.fieldConfig;
     const level = activeFloorIndex === 0 ? undefined : activeFloorIndex;

@@ -33,9 +33,11 @@ export function parseWarningDetails(detailKey: string): [string, ScenarioWarning
   });
 }
 
-/** The code of every skipped component from `scenarioWarningDetailKey`, by component id. */
-export function warningCodesById(detailKey: string): Map<string, ScenarioWarningEntry["code"]> {
-  return new Map(parseWarningDetails(detailKey));
+/** The codes of every skipped component from `scenarioWarningDetailKey`, by component id: a component may have several problems. */
+export function warningCodesById(detailKey: string): Map<string, ScenarioWarningEntry["code"][]> {
+  const byId = new Map<string, ScenarioWarningEntry["code"][]>();
+  for (const [id, code] of parseWarningDetails(detailKey)) byId.set(id, [...(byId.get(id) ?? []), code]);
+  return byId;
 }
 
 const STAGE_KIND_TEXT: Record<ScenarioStageWarning["kind"], () => string> = {

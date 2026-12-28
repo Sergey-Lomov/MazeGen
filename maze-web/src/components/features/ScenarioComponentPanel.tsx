@@ -1,3 +1,5 @@
+import { Crosshair } from "lucide-react";
+import { FlatIconButton } from "../FlatIconButton";
 import type { PresetEndpoint } from "../../domain/presetEndpoint";
 import { useMazeStore } from "../../store/mazeStore";
 import { SidePanel } from "../SidePanel";
@@ -23,7 +25,8 @@ import {
 } from "../../scenario/scenarioModel";
 import { scenarioMapOf } from "../../store/slices/scenarioSlice";
 import { controlRowHeight, spacing, typography } from "../../styles/theme";
-import { scenarioWarningDetailKey } from "../../store/scenarioGenerationInput";
+import { ScenarioCellBubbles } from "./ScenarioCellBubbles";
+import { outsideFieldCellsKey, scenarioWarningDetailKey } from "../../store/scenarioGenerationInput";
 import { componentWarningText, warningCodesById } from "./scenarioWarningTexts";
 import * as m from "~/paraglide/messages";
 
@@ -41,21 +44,28 @@ const APPLY_LABEL: Record<ScenarioEventApply, () => string> = {
 
 /** The panel view of a `scenario-component` entry: the component comes from its params (the pencil of a card opens it). */
 export function ScenarioComponentView() {
-  const { params } = usePanelEntry("scenario-component");
+  const { params, uid } = usePanelEntry("scenario-component");
   const component = useMazeStore((s) => s.scenarioComponents.find((c) => c.id === params.componentId));
   if (!component) return null;
-  return <ScenarioComponentPanel key={component.id} component={component} />;
+  return <ScenarioComponentPanel key={component.id} component={component} uid={uid} />;
 }
 
 /** Side panel with the settings of one scenario component (GitHub issue #1160): the name shown on the map, the kind-specific settings
  *  and the coordinates of the node or passage. Every edit goes to the store at once. */
-function ScenarioComponentPanel({ component }: { component: ScenarioComponent }) {
+function ScenarioComponentPanel({ component, uid }: { component: ScenarioComponent; uid: string }) {
   const rename = useMazeStore((s) => s.renameScenarioComponent);
   const patch = useMazeStore((s) => s.patchScenarioComponentSettings);
   const requestRemove = useMazeStore((s) => s.requestRemoveScenarioComponent);
   const removable = useMazeStore((s) => canRemoveComponent(scenarioMapOf(s), component.id));
   const floorCount = useMazeStore((s) => s.floors.length);
-  const warningCode = useMazeStore((s) => warningCodesById(scenarioWarningDetailKey(s)).get(component.id));
+  const pushPanel = useMazeStore((s) => s.pushPanel);
+  const setActiveFloorId = useMazeStore((s) => s.setActiveFloorId);
+  const floors = useMazeStore((s) => s.floors);
+  const finishPanel = useMazeStore((s) => s.finishPanel);
+  const isNew = useMazeStore((s) => s.scenarioComponentEditBase?.isNew === true);
+  const outsideCells = useMazeStore((s) => outsideFieldCellsKey(s));
+  const warningKey = useMazeStore((s) => scenarioWarningDetailKey(s));
+  const warningCodes = warningCodesById(warningKey).get(component.id) ?? [];
   // A component saved before it had settings starts from the defaults of its kind.
   const defaults = defaultComponentSettings(component.kind);
   const cell = component.cell ?? defaults.cell;
@@ -66,6 +76,12 @@ function ScenarioComponentPanel({ component }: { component: ScenarioComponent })
   const passageKind = component.passageKind ?? defaults.passageKind;
   // No fixed position: the scenario stage chooses one at generation (GitHub issue #1164).
   const unplaced = component.unplaced === true;
+  // The maze opens on the floor of the position being replaced, so the current cell is in view (GitHub issue #1166).
+  const startPick = (target: "cell" | "passage", at: ScenarioCell) => {
+    const floor = floors[at.level];
+    if (floor) setActiveFloorId(floor.id);
+    pushPanel("scenario-position-pick", { componentId: component.id, target });
+  };
 
   return (
     <SidePanel title={m["scenario_map.panel_title"]({ type: SCENARIO_KIND_UI[component.kind].label() })}>
@@ -85,15 +101,10 @@ function ScenarioComponentPanel({ component }: { component: ScenarioComponent })
           />
         )}
         {unplaced && (cell || (from && to)) && <ScenarioZoneRow component={component} />}
-        {cell && !unplaced && <CellRow label={m["scenario_map.position"]()} cell={cell} floorCount={floorCount} onChange={(next) => patch(component.id, { cell: next })} />}
+        {cell && !unplaced && <CellRow label={m["scenario_map.position"]()} cell={cell} floorCount={floorCount} onChange={(next) => patch(component.id, { cell: next })} onPick={() => startPick("cell", cell)} />}
         {from && to && passageKind && (
           <>
-            {!unplaced && (
-              <>
-                <CellRow label={m["scenario_map.passage_from"]()} cell={from} floorCount={floorCount} onChange={(next) => patch(component.id, { from: next })} />
-                <CellRow label={m["scenario_map.passage_to"]()} cell={to} floorCount={floorCount} onChange={(next) => patch(component.id, { to: next })} />
-              </>
-            )}
+            {!unplaced && <PassageRow from={from} to={to} floorCount={floorCount} isOutside={(i) => outsideCells.split(",").includes(`${component.id}:${i}`)} onPick={() => startPick("passage", from)} />}
             <SelectRow
               label={m["scenario_map.link_type"]()}
               value={passageKind}
@@ -112,19 +123,35 @@ function ScenarioComponentPanel({ component }: { component: ScenarioComponent })
             <ScenarioConditionEditor node={condition} onChange={(next) => patch(component.id, { condition: next })} />
           </StaticSubGroup>
         )}
-        <Button
-          variant="destructive"
-          disabled={!removable}
-          title={removable ? undefined : m["scenario_map.last_waypoint_hint"]()}
-          layoutStyle={{ width: "100%", marginTop: spacing.groupGap }}
-          onClick={() => requestRemove(component.id)}
-        >
-          {m["scenario_map.remove_button"]()}
+        <Button variant="primary" layoutStyle={{ width: "100%", marginTop: spacing.groupGap }} onClick={() => finishPanel(uid)}>
+          {m["common.confirm"]()}
         </Button>
-        {warningCode && <WarningBubble message={componentWarningText(warningCode)} />}
+        {!isNew && (
+          <Button
+            variant="destructive"
+            disabled={!removable}
+            title={removable ? undefined : m["scenario_map.last_waypoint_hint"]()}
+            layoutStyle={{ width: "100%" }}
+            onClick={() => requestRemove(component.id)}
+          >
+            {m["scenario_map.remove_button"]()}
+          </Button>
+        )}
+        {warningCodes.map((code) => <WarningBubble key={code} message={componentWarningText(code)} />)}
       </Stack>
       </div>
     </SidePanel>
+  );
+}
+
+/** The one row of a passage (GitHub issue #1166): its two ends as on the map, changed only by picking on the maze. */
+function PassageRow({ from, to, floorCount, isOutside, onPick }: { from: ScenarioCell; to: ScenarioCell; floorCount: number; isOutside: (index: number) => boolean; onPick: () => void }) {
+  return (
+    <div style={cellRowStyles.row}>
+      <span style={cellRowStyles.label}>{m["scenario_map.passage"]()}</span>
+      <ScenarioCellBubbles cells={[from, to]} floorCount={floorCount} isOutside={isOutside} />
+      <FlatIconButton title={m["scenario_map.pick_position"]()} onClick={onPick}><Crosshair size={14} /></FlatIconButton>
+    </div>
   );
 }
 
@@ -160,21 +187,22 @@ function WaypointRows({ kind, floorCount }: { kind: "start" | "finish"; floorCou
   );
 }
 
-/** The label and every coordinate field of a cell in one line: "Position  X [ ]  Y [ ]  Floor [ ]" (the floor only while the maze has several). */
-function CellRow({ label, cell, floorCount, onChange }: { label: string; cell: ScenarioCell; floorCount: number; onChange: (cell: ScenarioCell) => void }) {
+/** The label and every coordinate field of a cell in one line: "Position  X [ ]  Y [ ]  L [ ]  [pick]" (the floor only while the maze has several, the pick button where the position can be picked on the maze). */
+function CellRow({ label, cell, floorCount, onChange, onPick }: { label: string; cell: ScenarioCell; floorCount: number; onChange: (cell: ScenarioCell) => void; onPick?: () => void }) {
   return (
     <div style={cellRowStyles.row}>
       <span style={cellRowStyles.label}>{label}</span>
       <CellField label="X" value={cell.x} onChange={(x) => onChange({ ...cell, x })} />
       <CellField label="Y" value={cell.y} onChange={(y) => onChange({ ...cell, y })} />
       {floorCount > 1 && <CellField label={m["scenario_map.floor"]()} value={cell.level + 1} min={1} max={floorCount} onChange={(floor) => onChange({ ...cell, level: floor - 1 })} />}
+      {onPick && <FlatIconButton title={m["scenario_map.pick_position"]()} onClick={onPick}><Crosshair size={14} /></FlatIconButton>}
     </div>
   );
 }
 
 function CellField({ label, value, onChange, min, max }: { label: string; value: number; onChange: (value: number) => void; min?: number; max?: number }) {
   return (
-    <>
+    <span style={cellRowStyles.field}>
       <span style={cellRowStyles.fieldLabel}>{label}</span>
       <NumberInput
         name={label}
@@ -189,12 +217,14 @@ function CellField({ label, value, onChange, min, max }: { label: string; value:
           if (Number.isFinite(next)) onChange(next);
         }}
       />
-    </>
+    </span>
   );
 }
 
 const cellRowStyles: Record<string, React.CSSProperties> = {
-  row: { display: "flex", alignItems: "center", gap: spacing.itemGap, minHeight: controlRowHeight },
+  // The pairs of a label and its field sit apart (`groupGap`), the label stays close to its own field (`itemGap`).
+  row: { display: "flex", alignItems: "center", gap: spacing.groupGap, minHeight: controlRowHeight },
+  field: { display: "flex", alignItems: "center", gap: spacing.itemGap },
   label: { flex: 1, display: "flex", alignItems: "center", ...typography.body },
   fieldLabel: typography.body,
 };

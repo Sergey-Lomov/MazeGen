@@ -1,7 +1,7 @@
 import type { NodeDto, EdgeDto, ScenarioConfig } from "../wasm/types";
 import type { FieldConfig } from "../fieldConfig";
 import type { TeleportEdge, VerticalConnectionMarker, WallEdge } from "../domain/renderers/types";
-import { resolveScenarioNodeEvents, type ScenarioNodeEventMarker } from "../domain/selectors/mazeSelectors/scenarioNodeEvents";
+import { resolveScenarioNodeEvents, type ScenarioNodeEvent, type ScenarioNodeEventMarker } from "../domain/selectors/mazeSelectors/scenarioNodeEvents";
 import type { ScenarioVariableOverride, VectorByWallsSettings } from "../store/imageExportTypes";
 import { DEFAULT_VECTOR_BY_WALLS_SETTINGS } from "../store/slices/imageExportDefaults";
 import { placeFloorScenarioEvents } from "./imageExport/scenarioPassageData";
@@ -35,11 +35,7 @@ export interface EditorScenarioEvents {
   radius: (marker: ScenarioNodeEventMarker) => number;
 }
 
-export function placeEditorScenarioEvents(args: {
-  scenario: ScenarioConfig | null | undefined;
-  /** Every node of the maze (all floors): the events are resolved across them. */
-  allNodes: readonly NodeDto[];
-  splitPoints: Readonly<Record<string, number[]>>;
+interface PlaceArgs {
   /** The nodes and edges of the drawn floor. */
   nodeById: Map<number, NodeDto>;
   edges: EdgeDto[];
@@ -51,9 +47,20 @@ export function placeEditorScenarioEvents(args: {
   wallEdges: WallEdge[];
   /** `vectorByWallsSettings.scenarioNodeEvents.variableOverrides`: where the variables' icons are kept. */
   variableOverrides?: VariableOverrides;
+}
+
+export function placeEditorScenarioEvents(args: PlaceArgs & {
+  scenario: ScenarioConfig | null | undefined;
+  /** Every node of the maze (all floors): the events are resolved across them. */
+  allNodes: readonly NodeDto[];
+  splitPoints: Readonly<Record<string, number[]>>;
 }): EditorScenarioEvents {
+  return placeResolvedEditorScenarioEvents(resolveScenarioNodeEvents(args.scenario, args.allNodes, args.splitPoints), args);
+}
+
+/** The same for events already resolved to nodes (the preset view resolves its own, GitHub issue #1166). */
+export function placeResolvedEditorScenarioEvents(events: readonly ScenarioNodeEvent[], args: PlaceArgs): EditorScenarioEvents {
   const settings = editorSettings(args.variableOverrides);
-  const events = resolveScenarioNodeEvents(args.scenario, args.allNodes, args.splitPoints);
   const { markers } = placeFloorScenarioEvents({
     events, nodeById: args.nodeById, edges: args.edges, cfg: args.cfg, fieldCells: args.fieldCells, endpointNodes: args.endpointNodes,
     teleportEdges: args.teleportEdges, verticalMarkers: args.verticalMarkers, wallEdges: args.wallEdges, settings,
