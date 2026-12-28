@@ -102,6 +102,10 @@ export type ExportWarningId =
   /** "Vector by corridors" only — a thick passage plus both sides of a split gap exceeds the
    *  40px safe width used by split cells, so the rendered gap may be reduced. */
   | "split_gap_may_shrink"
+  /** "Vector by walls" only — the floor is hidden while gaps are simulated (painted in the floor color), so they show as colored outlines over what lies below the maze. */
+  | "floor_hidden_gaps_simulated"
+  /** "Vector by walls" only — a backdrop picture is chosen while the floor is shown and its cells fill the maze's whole frame, so the picture is never visible. */
+  | "backdrop_covered_by_floor"
   /** "Vector by corridors" only (GitHub issue #802) — a marker's corridor-colored widen patch
    *  reaches a corridor segment that does not belong to the marker's own node. */
   | "marker_extension_hits_corridor"

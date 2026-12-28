@@ -21,7 +21,8 @@ export class NavigationRenderer {
   /** The one Graphics of the shape markings, reused and cleared per render: a fresh one per render leaked memory on every redraw. */
   private readonly shapes = new Graphics();
 
-  constructor(bodyContainer: Container) {
+  /** With `eraseGaps` each label's gap ring is cut out of what lies below (the parent must be an isolated group) instead of painted in the floor color. */
+  constructor(bodyContainer: Container, private readonly eraseGaps = false) {
     this.bodyLayer = new Container();
     bodyContainer.addChild(this.bodyLayer);
   }
@@ -50,6 +51,17 @@ export class NavigationRenderer {
       const [cx, cy] = label.pos;
       if (shapes) {
         // The gap ring is drawn with the body, above the markers, so it clears the markers under the label.
+        if (gap > 0 && this.eraseGaps) {
+          // A blend mode belongs to a whole Graphics: the ring and the label on top of it get their own.
+          const cut = new Graphics();
+          cut.blendMode = "erase";
+          drawMarkerShape(cut, label.shape ?? "circle", cx, cy, w / 2 + gap + border, rounded);
+          cut.fill(0xffffff);
+          const body = new Graphics();
+          drawMarkerWithBorder(body, label.shape ?? "circle", cx, cy, w / 2, rounded, label.color ?? style.symbolColor, style.borderColor, border);
+          this.bodyLayer.addChild(cut, body);
+          continue;
+        }
         if (gap > 0) {
           drawMarkerShape(shapes, label.shape ?? "circle", cx, cy, w / 2 + gap + border, rounded);
           shapes.fill(data.floorColor);

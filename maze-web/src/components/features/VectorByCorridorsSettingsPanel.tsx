@@ -31,6 +31,7 @@ import { canvas } from "../../domain/colorTokens";
 import { TILE_SIZE } from "../../domain/constants";
 import { ColorVisibilityProvider } from "../ColorVisibilityContext";
 import { PC } from "../../pixi/selectors/projectColorsSelector";
+import { BackdropSubsection } from "./BackdropSubsection";
 import * as m from "~/paraglide/messages";
 
 const MAX_SPLIT_GAP_WIDTH = 10;
@@ -67,6 +68,9 @@ export function VectorByCorridorsSettingsPanel({ settingsOpen = false, onSetting
   const setBackground = useMazeStore((s) => s.setVectorByCorridorsBackground);
   const setShowGrid = useMazeStore((s) => s.setVectorByCorridorsShowGrid);
   const setGridColor = useMazeStore((s) => s.setVectorByCorridorsGridColor);
+  const setSimulateGaps = useMazeStore((s) => s.setVectorByCorridorsSimulateGaps);
+  const setBackdropUrl = useMazeStore((s) => s.setVectorByCorridorsBackdropUrl);
+  const setBackdropFit = useMazeStore((s) => s.setVectorByCorridorsBackdropFit);
   const setShowCutLines = useMazeStore((s) => s.setVectorByCorridorsShowCutLines);
   const setCutLinesGlueColor = useMazeStore((s) => s.setVectorByCorridorsCutLinesGlueColor);
   const setCutLinesColor = useMazeStore((s) => s.setVectorByCorridorsCutLinesColor);
@@ -200,6 +204,7 @@ export function VectorByCorridorsSettingsPanel({ settingsOpen = false, onSetting
           onScaleChange={setMarkerScale}
           isExpanded={isExpanded}
           onToggle={toggleSection}
+          simulateGaps={{ checked: settings.simulateGaps, onChange: setSimulateGaps }}
           priorityColors={{ fillColor: [PC.sharedMarkerBorder.at(settings.markerBorderColor), corridor, bg], borderColor: [PC.sharedMarkerFill.at(settings.markerFillColor), corridor, bg] }}
         />
       )}
@@ -231,6 +236,14 @@ export function VectorByCorridorsSettingsPanel({ settingsOpen = false, onSetting
             field={PC.bgGrid}
             priorityColors={[bg, corridor]}
             linkTarget="gridColor"
+          />
+          <BackdropSubsection
+            settings={settings}
+            simulateGaps={settings.simulateGaps}
+            setUrl={setBackdropUrl}
+            setFit={setBackdropFit}
+            expanded={isExpanded("background_backdrop")}
+            onToggle={() => toggleSection("background_backdrop")}
           />
         </div>
       )}

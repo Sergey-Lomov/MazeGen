@@ -76,60 +76,61 @@ function subset<T>(items: readonly T[], indices: readonly number[]): T[] {
   return indices.map((index) => items[index]);
 }
 
-export function markerIndexSource(data: MarkerIndexRenderData | null): SeamCopySource | null {
+/** `eraseGaps`: the copies cut their gap rings out of what lies below (the renderer's isolated group) instead of painting them in the floor color. */
+export function markerIndexSource(data: MarkerIndexRenderData | null, eraseGaps = false): SeamCopySource | null {
   if (!data || !data.style.enabled) return null;
   return {
     disks: markerIndexDisks(data.labels, data.style),
     draw: (layers, indices) => {
-      const renderer = new MarkerIndexRenderer(layers.indexGap, layers.indexBody);
+      const renderer = new MarkerIndexRenderer(layers.indexGap, layers.indexBody, eraseGaps);
       renderer.render({ ...data, labels: subset(data.labels, indices) });
       return () => renderer.destroy();
     },
   };
 }
 
-export function navigationSource(data: NavigationRenderData | null): SeamCopySource | null {
+export function navigationSource(data: NavigationRenderData | null, eraseGaps = false): SeamCopySource | null {
   if (!data || data.style.mode === "none" || data.labels.length === 0) return null;
   return {
     disks: navigationDisks(data),
     draw: (layers, indices) => {
-      const renderer = new NavigationRenderer(layers.indexBody);
+      const renderer = new NavigationRenderer(layers.indexBody, eraseGaps);
       renderer.render({ ...data, labels: subset(data.labels, indices) });
       return () => renderer.destroy();
     },
   };
 }
 
-export function verticalSource(data: VerticalConnectionRenderData | null): SeamCopySource | null {
+export function verticalSource(data: VerticalConnectionRenderData | null, eraseGaps = false): SeamCopySource | null {
   if (!data) return null;
   return {
     disks: verticalMarkerDisks(data.markers, data.style, data.scaler),
     draw: (layers, indices) => {
-      const renderer = new VerticalConnectionRenderer(layers.vertical);
+      const renderer = new VerticalConnectionRenderer(layers.vertical, eraseGaps);
       renderer.render({ ...data, markers: subset(data.markers, indices), interactive: false });
       return () => renderer.destroy();
     },
   };
 }
 
-export function waypointSource(data: { markers: MarkerData[]; scaler?: MarkerScaler } | null): SeamCopySource | null {
+export function waypointSource(data: { markers: MarkerData[]; scaler?: MarkerScaler } | null, eraseGaps = false): SeamCopySource | null {
   if (!data) return null;
   return {
     disks: waypointDisks(data.markers, data.scaler),
     draw: (layers, indices) => {
-      const renderer = new WaypointsRenderer(layers.markers);
+      const renderer = new WaypointsRenderer(layers.markers, eraseGaps);
       renderer.render({ ...data, markers: subset(data.markers, indices) });
       return () => renderer.destroy();
     },
   };
 }
 
-export function scenarioNodeEventSource(data: ScenarioNodeEventRenderData | null): SeamCopySource | null {
+export function scenarioNodeEventSource(data: ScenarioNodeEventRenderData | null, eraseGaps = false): SeamCopySource | null {
   if (!data || data.markers.length === 0) return null;
   return {
     disks: scenarioNodeEventDisks(data),
     draw: (layers, indices) => {
-      const renderer = new ScenarioNodeEventRenderer(layers.markers);
+      const renderer = new ScenarioNodeEventRenderer(layers.markers, eraseGaps);
       renderer.render({ ...data, markers: subset(data.markers, indices) });
       return () => renderer.destroy();
     },
@@ -143,9 +144,11 @@ export interface SeamCopyInputs {
   waypoints: { markers: MarkerData[]; scaler?: MarkerScaler } | null;
   /** Progress event markers (GitHub issue #1157); Vector by walls only. */
   scenarioNodeEvents?: ScenarioNodeEventRenderData | null;
+  /** Cut the copies' gap rings out instead of painting them (Vector by walls). */
+  eraseGaps?: boolean;
 }
 
 /** Every kind of artwork that may cross a seam on this floor, for `SeamCopyRenderer.render`. */
-export function buildSeamCopySources({ markerIndex, navigation = null, vertical, waypoints, scenarioNodeEvents = null }: SeamCopyInputs): SeamCopySource[] {
-  return [markerIndexSource(markerIndex), navigationSource(navigation), verticalSource(vertical), waypointSource(waypoints), scenarioNodeEventSource(scenarioNodeEvents)].filter((source): source is SeamCopySource => source !== null);
+export function buildSeamCopySources({ markerIndex, navigation = null, vertical, waypoints, scenarioNodeEvents = null, eraseGaps = false }: SeamCopyInputs): SeamCopySource[] {
+  return [markerIndexSource(markerIndex, eraseGaps), navigationSource(navigation, eraseGaps), verticalSource(vertical, eraseGaps), waypointSource(waypoints, eraseGaps), scenarioNodeEventSource(scenarioNodeEvents, eraseGaps)].filter((source): source is SeamCopySource => source !== null);
 }

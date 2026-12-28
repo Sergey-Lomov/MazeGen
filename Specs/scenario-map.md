@@ -32,7 +32,7 @@ GitHub issue #1158. The **Scenario map** feature card replaces the maze on the m
 - The usage tooltip lists the total first, then the node events, passage events and passage restrictions.
 - Picking a cell (`scenarioSelectedVariable`, transient) gives the cards of the components that use it a yellow (`ui.text.warning`) border; picking it again or closing the list clears it. One variable at a time.
 - Warning: a variable no component uses gets the shared `WarningIcon` after its name (`titleAddon`, like the preset cells); its tooltip says components may be added later in post-edit and the variable is sent anyway. It blocks nothing.
-- Generation: `buildDefinedScenario` sends `{ variables: [{ id, initial }] }` as `GenerateConfig.scenario`, unused variables included. While the map defines none, the old test set of `scenario-node-events.md` is sent instead; with defined variables the test node events and test passage events are not (they name the test variables 0 and 1).
+- Generation: `buildDefinedScenario` sends `{ variables: [{ id, initial }] }` as `GenerateConfig.scenario`, unused variables included. While the map defines none, no scenario is sent.
 
 ## Persistence
 

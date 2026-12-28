@@ -7,8 +7,8 @@ import { topologyKey } from "../topologyWire";
 import { presetTeleportEntryToState, presetVerticalPassageDirectionToDto } from "../../domain/fieldEditUtils";
 import { computeInvalidKeys, computeInvalidTeleportIds, computeInvalidMarkers, computeInvalidLockedNodeKeys, computeInvalidEndpoint, computeInvalidSplitPoints, computeInvalidVerticalPassageIds, computeInvalidElevatorIds, filterZonesToField } from "../../domain/fieldValidity";
 import { buildZoneOverrideWire } from "../../domain/zoneOverrides";
-import { presetEndpointFromKey, presetEndpointKey, presetEndpointToDto } from "../../domain/presetEndpoint";
-import { buildDefinedScenario, buildTestScenario, withTestPassageEvents } from "../testScenario";
+import { presetEndpointFromKey, presetEndpointToDto } from "../../domain/presetEndpoint";
+import { buildDefinedScenario } from "../definedScenario";
 import { configAllCells, resolveFieldConfig } from "../../domain/tessellationCells";
 import { postEditTeleportsToDto } from "../../domain/postEditUtils";
 import { derivedStateToLegacyFields as legacyFieldsFor, nextPostEditIdCounters, nextSplitSlotIdCounters } from "./postEditSliceHelpers";
@@ -250,12 +250,8 @@ export function buildGenerateConfig(state: MazeStore): GenerateConfig | null {
     ? buildZoneOverrideWire(state.zoneOverrides, fieldZones, state.zoneGroups)
     : [];
   const level_fields = state.floors.map((floor) => configAllCells(floorTessellationOf(state, floor.id), state.smoothPrimitives));
-  const scenarioExcluded = new Set([
-    ...[state.presetStart, state.presetFinish, state.presetGenSource].flatMap((endpoint) => (endpoint ? [presetEndpointKey({ point: endpoint.point, level: endpoint.level || undefined })] : [])),
-    ...Object.keys(state.presetSplitPoints),
-  ]);
-  // The variables the user defined (GitHub issue #1162); the test set stays until the first one is added.
-  const scenario = buildDefinedScenario(state.scenarioVariables) ?? buildTestScenario(level_fields, scenarioExcluded);
+  // The variables the user defined on the scenario map (GitHub issue #1162).
+  const scenario = buildDefinedScenario(state.scenarioVariables);
   return {
     tessellation: fieldConfigToWasm(activeTessellation),
     level_fields,
@@ -389,7 +385,7 @@ function applyGenerationResult(
       edges: snapshot.edges,
       start: snapshot.start,
       finish: snapshot.finish,
-      scenario: withTestPassageEvents(scenario, snapshot.nodes, snapshot.edges) ?? null,
+      scenario: scenario ?? null,
       navNodes: snapshot.nav_nodes,
       navEdges: snapshot.nav_edges,
       statistics: snapshot.statistics,

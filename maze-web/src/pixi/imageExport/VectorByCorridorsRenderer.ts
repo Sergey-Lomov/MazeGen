@@ -1,5 +1,7 @@
 import { CoordinateWarningHighlight } from "../CoordinateWarningHighlight";
-import { Container, Graphics, type GraphicsContext } from "pixi.js";
+import { AlphaFilter, Container, Graphics, type GraphicsContext } from "pixi.js";
+import { GapGraphics } from "../renderers/gapLayers";
+import { BackdropImageLayer } from "./backdropImage";
 import { floorIdsWithCut } from "./exportContent";
 import { useMazeStore } from "../../store/mazeStore";
 import { liveState, type StateSource } from "../floorView";
@@ -91,7 +93,24 @@ export class VectorByCorridorsRenderer implements ModeRenderer {
   private readonly corridors: Graphics;
   /** Split connectors and the other lines the split shapes draw on the corridor layer: in the overlay, below
    *  `splitShapesLayer`, so a shifted cut copy's corridors never cover a split line's caps (GitHub issue #888). */
-  private readonly splitLines: Graphics;
+  private splitSurface!: GapGraphics;
+  /** The split lines' own layer (the only one while gaps are simulated). */
+  get splitLines(): Graphics {
+    return this.splitSurface.first;
+  }
+  /** Holds the split lines' surface at its place in the overlay stack, so it can be made anew when the gap mode changes. */
+  private readonly splitLinesHolder: Container;
+  /** The shapes over the corridors, rendered in their own texture while the gaps are cut out (`erase`), so a cut reaches
+   *  them but never the corridor material, the background or the backdrop picture. */
+  private readonly ink: Container;
+  /** The shapes over the corridors: in the overlay of the backgrounds while gaps are simulated (GitHub issue #888), inside `ink` while they are cut out. */
+  private readonly top: Container;
+  /** The corridor material while the gaps are cut out: the network, the split lines and shapes and the marker widen patches, isolated from `ink`. */
+  private readonly material: Container;
+  private readonly materialFilter = new AlphaFilter({ alpha: 1, antialias: "on" });
+  private readonly inkFilter = new AlphaFilter({ alpha: 1, antialias: "on" });
+  private erase = false;
+  private readonly backdrop = new BackdropImageLayer(() => this.rerenderLoadedImage());
   /** One permanent overlay layer (above `corridorsContainer` and `splitLines`) holding every special split
    *  shape's (bridge/diagonal) own throwaway per-tile `Graphics` for this frame, in draw order —
    *  each `clipViewAt()` call appends its own `gapView` (background-colored gap patch) immediately
@@ -117,14 +136,14 @@ export class VectorByCorridorsRenderer implements ModeRenderer {
   private readonly markerWidenContainer: Container;
   private readonly markerWiden: Graphics;
   private readonly teleportContainer: Container;
-  private readonly teleports: VariantPool<TeleportRenderer>;
+  private teleports!: VariantPool<TeleportRenderer>;
   private readonly markersContainer: Container;
-  private readonly markers: WaypointsRenderer;
+  private markers!: WaypointsRenderer;
   /** Own instance, not shared with `VectorByWallsRenderer`'s own — per
    *  `maze-web/CLAUDE.md`'s feature-renderer ownership rule (GitHub issue #348, "Vector by
    *  corridors" parity follow-up to #347). */
   private readonly verticalContainer: Container;
-  private readonly verticalConnections: VariantPool<VerticalConnectionRenderer>;
+  private verticalConnections!: VariantPool<VerticalConnectionRenderer>;
   /** Own instance, per `maze-web/CLAUDE.md`'s feature-renderer ownership rule (GitHub issue #471).
    *  Two layers: gap rings below the connection markers, plate bodies above. */
   private readonly markerIndexGapContainer: Container;
@@ -134,8 +153,8 @@ export class VectorByCorridorsRenderer implements ModeRenderer {
   /** Cuts the plates and badges at a glued face, one mask per masked layer; set only while the floor has glues. */
   private readonly seamTrimMasks: readonly { mask: Graphics; target: Container }[];
   private seamTrimInputs: { nodes: NodeDto[]; floorId: string; cfg: FieldConfig; topology: unknown } | null = null;
-  private readonly markerIndex: VariantPool<MarkerIndexRenderer>;
-  private readonly navigation: NavigationRenderer;
+  private markerIndex!: VariantPool<MarkerIndexRenderer>;
+  private navigation!: NavigationRenderer;
   private readonly floorLabelContainer: Container;
   private readonly floorLabel: FloorLabelRenderer;
   private readonly warningHighlightContainer: Container;
@@ -160,6 +179,12 @@ export class VectorByCorridorsRenderer implements ModeRenderer {
   /** The navigation layer currently shows a previewed value, so the committed one must be drawn again once the preview ends. */
   private navigationPreviewed = false;
   private readonly navigationDeferral = new NavigationDeferral();
+  /** A backdrop picture that finished loading is drawn once it is there. */
+  private readonly rerenderLoadedImage = () => {
+    const state = this.source();
+    this.renderedInputs = null;
+    if (modeRendererCardOpen(state.openCard, this.card)) this.renderAll(state);
+  };
   private readonly rerenderLoadedFont = () => {
     this.marginMemo.clear();
     this.renderedInputs = null;
@@ -227,17 +252,20 @@ export class VectorByCorridorsRenderer implements ModeRenderer {
     this.backgroundGrid = new BackgroundGridLayer(root);
     this.glueTabRenderer = new GlueTabRenderer(this.backgroundGrid.glueTabs);
     // Only the corridors are content; everything else sits in the overlay, above the corridors of every cut copy (GitHub issue #888).
-    const container = this.backgroundGrid.overlay;
-
+    this.top = new Container();
+    this.backgroundGrid.overlay.addChild(this.top);
+    const container = this.top;
+    this.backgroundGrid.content.addChild(this.backdrop.container);
     this.corridorsContainer = new Container();
-    this.backgroundGrid.content.addChild(this.corridorsContainer);
+    this.material = new Container();
+    this.ink = new Container();
 
     this.corridorsContainer.addChild(this.corridorTiles.container);
     this.corridors = new Graphics();
     this.corridorsContainer.addChild(this.corridors);
 
-    this.splitLines = new Graphics();
-    container.addChild(this.splitLines);
+    this.splitLinesHolder = new Container();
+    container.addChild(this.splitLinesHolder);
 
     this.splitShapesLayer = new Container();
     container.addChild(this.splitShapesLayer);
@@ -252,20 +280,16 @@ export class VectorByCorridorsRenderer implements ModeRenderer {
 
     this.teleportContainer = new Container();
     container.addChild(this.teleportContainer);
-    this.teleports = new VariantPool(() => new TeleportRenderer(this.teleportContainer));
 
     this.markersContainer = new Container();
     container.addChild(this.markersContainer);
-    this.markers = new WaypointsRenderer(this.markersContainer);
 
     this.verticalContainer = new Container();
     container.addChild(this.verticalContainer);
-    this.verticalConnections = new VariantPool(() => new VerticalConnectionRenderer(this.verticalContainer));
 
     this.markerIndexBodyContainer = new Container();
     container.addChild(this.markerIndexBodyContainer);
-    this.markerIndex = new VariantPool(() => new MarkerIndexRenderer(this.markerIndexGapContainer, this.markerIndexBodyContainer));
-    this.navigation = new NavigationRenderer(this.markerIndexBodyContainer);
+    this.buildGapRenderers(!this.source().vectorByCorridorsSettings.simulateGaps);
     this.seamCopies = new SeamCopyRenderer(container);
     this.seamTrimMasks = [this.markerIndexGapContainer, this.verticalContainer, this.markersContainer, this.markerIndexBodyContainer].map((target) => {
       const mask = new Graphics();
@@ -287,6 +311,47 @@ export class VectorByCorridorsRenderer implements ModeRenderer {
 
     this.syncVisibility(this.source());
     this.subscribe();
+  }
+
+  /** The renderers that draw gaps, made for the gap mode: with `erase` they cut the gaps out of the ink, which is then rendered in its own texture. */
+  private buildGapRenderers(erase: boolean): void {
+    this.erase = erase;
+    this.material.filters = erase ? [this.materialFilter] : null;
+    this.ink.filters = erase ? [this.inkFilter] : null;
+    const content = this.backgroundGrid.content;
+    const materialParts = [this.splitLinesHolder, this.splitShapesLayer, this.markerWidenContainer];
+    if (erase) {
+      // The corridor material (the network, split lines and shapes, marker widen patches) is one isolated group: the gaps of a split shape
+      // cut the corridors under it, and no gap of the shapes over the corridors ever reaches it. Those shapes are the `ink` group above.
+      this.material.addChild(this.corridorsContainer, ...materialParts);
+      content.addChild(this.material);
+      this.ink.addChild(this.top);
+    } else {
+      // Gaps are painted: the corridors are content, everything else sits in the overlay of the backgrounds, above the corridors of every cut copy.
+      content.addChild(this.corridorsContainer);
+      materialParts.forEach((part, index) => this.top.addChildAt(part, index));
+      this.backgroundGrid.overlay.addChild(this.top);
+    }
+    content.addChild(this.ink);
+    this.splitSurface = new GapGraphics(this.splitLinesHolder, erase);
+    this.teleports = new VariantPool(() => new TeleportRenderer(this.teleportContainer, erase));
+    this.markers = new WaypointsRenderer(this.markersContainer, erase);
+    this.verticalConnections = new VariantPool(() => new VerticalConnectionRenderer(this.verticalContainer, erase));
+    this.markerIndex = new VariantPool(() => new MarkerIndexRenderer(this.markerIndexGapContainer, this.markerIndexBodyContainer, erase));
+    this.navigation = new NavigationRenderer(this.markerIndexBodyContainer, erase);
+  }
+
+  /** Switches the gap mode: the renderers of the old mode are dropped and the next draw makes them anew. */
+  private setGapMode(erase: boolean): void {
+    if (erase === this.erase) return;
+    this.splitSurface.destroy();
+    this.teleports.destroy();
+    this.markers.destroy();
+    this.verticalConnections.destroy();
+    this.markerIndex.destroy();
+    this.navigationPreview = null;
+    this.navigation.destroy();
+    this.buildGapRenderers(erase);
   }
 
   private subscribe(): void {
@@ -339,7 +404,8 @@ export class VectorByCorridorsRenderer implements ModeRenderer {
     const visible = modeRendererCardOpen(state.openCard, this.card);
     this.backgroundGrid.setVisible(visible);
     this.corridorsContainer.visible = visible;
-    this.splitLines.visible = visible;
+    this.splitLinesHolder.visible = visible;
+    this.backdrop.container.visible = visible;
     this.splitShapesLayer.visible = visible;
     this.markerWidenContainer.visible = visible;
     this.teleportContainer.visible = visible;
@@ -398,7 +464,7 @@ export class VectorByCorridorsRenderer implements ModeRenderer {
     const floorNodes = selectFloorScopedMaze(state.nodes, state.edges, state.floors, state.activeFloorId).nodes;
     const cellBounds = cellCenterBounds(floorNodes, state.activeFieldConfig);
     return this.marginMemo.set(inputs, measureContentMargin(
-      [this.backgroundGrid.glueTabs, this.corridorsContainer, this.splitLines, this.splitShapesLayer, this.markerWidenContainer, this.teleportContainer, this.markersContainer, this.verticalContainer, this.markerIndexGapContainer, this.markerIndexBodyContainer, this.floorLabelContainer],
+      [this.backgroundGrid.glueTabs, this.corridorsContainer, this.splitLinesHolder, this.splitShapesLayer, this.markerWidenContainer, this.teleportContainer, this.markersContainer, this.verticalContainer, this.markerIndexGapContainer, this.markerIndexBodyContainer, this.floorLabelContainer],
       cellBounds,
     ));
   }
@@ -449,6 +515,7 @@ export class VectorByCorridorsRenderer implements ModeRenderer {
       return;
     }
     const cfg = state.activeFieldConfig;
+    this.setGapMode(!state.vectorByCorridorsSettings.simulateGaps);
 
     this.glueTabRenderer.render(selectExportGlueTabs(state, state.vectorByCorridorsSettings.glueTabs), state.vectorByCorridorsSettings.glueTabs);
     this.backgroundGrid.render(state.vectorByCorridorsSettings, cfg);
@@ -459,6 +526,7 @@ export class VectorByCorridorsRenderer implements ModeRenderer {
     const { nodes, edges, start: effStart, finish: effFinish } = selectFloorScopedMaze(
       state.nodes, state.edges, state.floors, state.activeFloorId, rawEndpoints.start, rawEndpoints.finish,
     );
+    this.backdrop.render(state.vectorByCorridorsSettings, nodes.length > 0 ? exactCellBounds(nodes, cfg) : null);
     const resolveNodeLevel = selectNodeLevelResolver(state.nodes);
     const verticalPairs = selectVerticalPassagePairSet(state.edges);
     const activeFloorIndex = Math.max(state.floors.findIndex((f) => f.id === state.activeFloorId), 0);
@@ -552,7 +620,7 @@ export class VectorByCorridorsRenderer implements ModeRenderer {
     // Corridor network (GitHub issue #736): one tile per cell, shared per tile shape — see
     // `updateCorridorTiles`. Everything drawn into `corridors` below sits on top of the tiles.
     this.corridors.clear();
-    this.splitLines.clear();
+    this.splitSurface.clear();
     this.corridorFaceLimit(state, cfg);
     this.updateCorridorTiles(variants, this.geometryCache.segments, tileVariantOf, tileVariants);
 
@@ -793,7 +861,7 @@ export class VectorByCorridorsRenderer implements ModeRenderer {
     this.verticalConnections.drawAll(verticalData.length, (renderer, variant) => renderer.render(variant === null ? { ...verticalData[0], markers: [] } : verticalData[variant]));
     // A glued face cuts the plates and badges; what they lose is drawn on the other side (GitHub issue #981).
     const glued = this.updateSeamTrim(state, nodes);
-    const renderSeamCopies = (navigation: NavigationRenderData | null): void => this.seamCopies.render(cfg, glued ? verticalData.flatMap((vertical, variant) => buildSeamCopySources({ markerIndex: markerIndexData[variant] ?? null, navigation: variant === 0 ? navigation : null, vertical, waypoints: variant === 0 ? waypointData : null })) : []);
+    const renderSeamCopies = (navigation: NavigationRenderData | null): void => this.seamCopies.render(cfg, glued ? verticalData.flatMap((vertical, variant) => buildSeamCopySources({ markerIndex: markerIndexData[variant] ?? null, navigation: variant === 0 ? navigation : null, vertical, waypoints: variant === 0 ? waypointData : null, eraseGaps: this.erase })) : []);
     if (!navigationDeferred) renderSeamCopies(navigationData);
     this.navigationPreviewed = false;
     this.navigationPreview = (navigationSettings) => renderSeamCopies(drawNavigation(navigationSettings));
@@ -963,6 +1031,7 @@ export class VectorByCorridorsRenderer implements ModeRenderer {
   } {
     const clipViewAt = (): { clipView: Graphics; gapView: Graphics } => {
       const gapView = new Graphics();
+      if (this.erase) gapView.blendMode = "erase";
       this.splitShapesLayer.addChild(gapView);
       this.splitClipScratch.push(gapView);
 
@@ -983,7 +1052,7 @@ export class VectorByCorridorsRenderer implements ModeRenderer {
       cap: settings.oneWayJoin === "miter" ? ("square" as const) : ("round" as const),
     };
 
-    const drawConnectorLine = (from: { x: number; y: number }, to: { x: number; y: number }, color: number, oneWayOut: boolean | undefined, width: number = settings.thickness, target: Graphics = this.splitLines, capOverride?: "butt" | "round" | "square"): void => {
+    const drawConnectorLine = (from: { x: number; y: number }, to: { x: number; y: number }, color: number, oneWayOut: boolean | undefined, width: number = settings.thickness, target: Graphics = this.splitSurface.ink(), capOverride?: "butt" | "round" | "square"): void => {
       target.moveTo(from.x, from.y).lineTo(to.x, to.y).stroke({ width, color, cap: capOverride ?? cap, join: settings.join });
       if (oneWayOut === undefined) return;
       const dx = to.x - from.x, dy = to.y - from.y;
@@ -1089,8 +1158,8 @@ export class VectorByCorridorsRenderer implements ModeRenderer {
       if (segments.length === 0) continue;
       const contour = buildCorridorContour(segments, this.contourWidth(settings), settings.junctionRadius);
       if (contour.length === 0) continue;
-      traceCorridorContour(this.splitLines, contour);
-      this.splitLines.fill(settings.color);
+      traceCorridorContour(this.splitSurface.ink(), contour);
+      this.splitSurface.ink().fill(settings.color);
     }
   }
 
@@ -1102,7 +1171,7 @@ export class VectorByCorridorsRenderer implements ModeRenderer {
     for (const passage of passages) {
       for (const segment of passage.wallSegments) {
         const color = segment.isUndefined ? disabledOfNumber(passage.color) : settings.color;
-        drawConnectorLine(passage.center, segment.center, color, segment.oneWayOut, settings.thickness, this.splitLines);
+        drawConnectorLine(passage.center, segment.center, color, segment.oneWayOut, settings.thickness, this.splitSurface.ink());
       }
     }
   }
@@ -1267,19 +1336,20 @@ export class VectorByCorridorsRenderer implements ModeRenderer {
               if (settings.splitGapWidth > 0 && outerTurn.length === 2) {
                 const gridInset = 0.5 / (this.viewport.scale || 1);
                 const gapWidth = Math.min(settings.thickness + 2 * settings.splitGapWidth, TILE_SIZE - 2 * gridInset);
-                traceCorridorContour(this.splitLines, buildCorridorContour(outerTurn, gapWidth, settings.junctionRadius));
-                this.splitLines.fill(settings.background);
+                const gap = this.splitSurface.gap();
+                traceCorridorContour(gap, buildCorridorContour(outerTurn, gapWidth, settings.junctionRadius));
+                gap.fill(settings.background);
               }
-              traceCorridorContour(this.splitLines, buildCorridorContour(outerContourSegments, this.contourWidth(settings), settings.junctionRadius));
-              this.splitLines.fill(settings.color);
+              traceCorridorContour(this.splitSurface.ink(), buildCorridorContour(outerContourSegments, this.contourWidth(settings), settings.junctionRadius));
+              this.splitSurface.ink().fill(settings.color);
               if (outerTurn.length === 2) {
-                traceCorridorContour(this.splitLines, buildCorridorContour(outerTurn, this.contourWidth(settings), settings.junctionRadius));
-                this.splitLines.fill(settings.color);
+                traceCorridorContour(this.splitSurface.ink(), buildCorridorContour(outerTurn, this.contourWidth(settings), settings.junctionRadius));
+                this.splitSurface.ink().fill(settings.color);
               }
               break;
             }
             // Miter join from here on: the round join drew the whole node above and broke out.
-            drawConnectorLine(junction, segment.center, settings.color, segment.oneWayOut, settings.thickness, this.splitLines, "butt");
+            drawConnectorLine(junction, segment.center, settings.color, segment.oneWayOut, settings.thickness, this.splitSurface.ink(), "butt");
 
             // Patch the seam between this angled split ray and the ordinary corridor continuing
             // beyond the hex face. Both strokes are butt-cut at `segment.center`; the two-ray
@@ -1305,11 +1375,11 @@ export class VectorByCorridorsRenderer implements ModeRenderer {
             const inwardWedge = selectInwardJunctionWedge(rays, inward);
             if (inwardWedge) {
               const wedge = inwardWedge;
-              this.splitLines.moveTo(segment.center.x + wedge.points[0].x, segment.center.y + wedge.points[0].y);
+              this.splitSurface.ink().moveTo(segment.center.x + wedge.points[0].x, segment.center.y + wedge.points[0].y);
               for (let i = 1; i < wedge.points.length; i++) {
-                this.splitLines.lineTo(segment.center.x + wedge.points[i].x, segment.center.y + wedge.points[i].y);
+                this.splitSurface.ink().lineTo(segment.center.x + wedge.points[i].x, segment.center.y + wedge.points[i].y);
               }
-              this.splitLines.closePath().fill(settings.color);
+              this.splitSurface.ink().closePath().fill(settings.color);
             }
           }
         });
@@ -1486,7 +1556,7 @@ export class VectorByCorridorsRenderer implements ModeRenderer {
           if (!junction) return;
           for (const segment of passage.wallSegments) {
             drawConnectorLine(
-              junction, segment.center, settings.color, segment.oneWayOut, settings.thickness, this.splitLines,
+              junction, segment.center, settings.color, segment.oneWayOut, settings.thickness, this.splitSurface.ink(),
               settings.join === "miter" ? "butt" : "round",
             );
 
@@ -1516,11 +1586,11 @@ export class VectorByCorridorsRenderer implements ModeRenderer {
             const inwardWedge = selectInwardJunctionWedge(rays, inward);
             if (inwardWedge) {
               const wedge = inwardWedge;
-              this.splitLines.moveTo(segment.center.x + wedge.points[0].x, segment.center.y + wedge.points[0].y);
+              this.splitSurface.ink().moveTo(segment.center.x + wedge.points[0].x, segment.center.y + wedge.points[0].y);
               for (let i = 1; i < wedge.points.length; i++) {
-                this.splitLines.lineTo(segment.center.x + wedge.points[i].x, segment.center.y + wedge.points[i].y);
+                this.splitSurface.ink().lineTo(segment.center.x + wedge.points[i].x, segment.center.y + wedge.points[i].y);
               }
-              this.splitLines.closePath().fill(settings.color);
+              this.splitSurface.ink().closePath().fill(settings.color);
             }
           }
         });
@@ -1650,7 +1720,14 @@ export class VectorByCorridorsRenderer implements ModeRenderer {
     this.backgroundGrid.destroy();
     this.corridorTiles.destroy();
     this.corridors.destroy();
-    this.splitLines.destroy();
+    this.splitSurface.destroy();
+    this.splitLinesHolder.destroy();
+    this.backdrop.destroy();
+    this.inkFilter.destroy();
+    this.materialFilter.destroy();
+    this.ink.destroy();
+    this.material.destroy();
+    this.top.destroy();
     this.corridorsContainer.destroy();
     for (const g of this.splitClipScratch) g.destroy();
     this.splitShapesLayer.destroy();

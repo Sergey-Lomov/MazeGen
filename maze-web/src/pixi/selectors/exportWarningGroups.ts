@@ -45,7 +45,7 @@ import { effectiveNavigation, navigationColorOf, navigationShapeOf, type Navigat
 import { hasLowContrast } from "../colorContrast";
 import { resolveScenarioNodeEvents, type ScenarioNodeEvent } from "../../domain/selectors/mazeSelectors/scenarioNodeEvents";
 import { computeScenarioWarnings, SCENARIO_WARNING_IDS, warningTarget, type ScenarioWarningInput, type WarningTarget } from "./exportScenarioWarnings";
-import { nearestCellCoord } from "../../domain/tessellationGeometry";
+import { cellsFillBounds, nearestCellCoord } from "../../domain/tessellationGeometry";
 import { placeFloorScenarioEvents } from "../imageExport/scenarioPassageData";
 import { buildMazeWalls } from "../../domain/selectors/mazeSelectors";
 import { inputMemo } from "./trackedMemo";
@@ -450,6 +450,18 @@ const wallsWaypointOpening = group<VectorByWallsSettings>("waypointOpeningNoOute
   return out;
 });
 
+/** `floor_hidden_gaps_simulated`: "Show floor" is off while "Simulate gaps" is on. */
+const wallsFloorHiddenGaps = group<VectorByWallsSettings>("floorHiddenGapsSimulated", ["floor_hidden_gaps_simulated"], (_env, s) => (
+  !s.showFloor && s.simulateGaps ? [{ id: "floor_hidden_gaps_simulated", key: "floor_hidden_gaps_simulated", nodes: [], edges: [] }] : []
+));
+
+/** `backdrop_covered_by_floor`: a backdrop is chosen and shown floor cells fill the frame the picture is drawn over, so it is hidden entirely. */
+const wallsBackdropCovered = group<VectorByWallsSettings>("backdropCoveredByFloor", ["backdrop_covered_by_floor"], (env, s) => (
+  s.backdropUrl !== "" && s.showFloor && cellsFillBounds(env.nodes.map((node): [number, number] => [node.x, node.y]), env.cfg)
+    ? [{ id: "backdrop_covered_by_floor", key: "backdrop_covered_by_floor", nodes: [], edges: [] }]
+    : []
+));
+
 /** `markers_look_alike` (GitHub issue #959): markers of different kinds on the floor that render the same. */
 const markersLookAlike = group("markersLookAlike", ["markers_look_alike"], (env, s) => {
   // Markers of every floor are compared with one another, so the warning is computed once, on the first floor, and only where the
@@ -638,7 +650,7 @@ const wallsMarkerIndexStopLine = group<VectorByWallsSettings>("markerIndexStopLi
 
 /** Every warning group of "Vector by walls", in the order their warnings are listed. */
 export const WALLS_WARNING_GROUPS: readonly WarningGroup<VectorByWallsSettings>[] = [
-  teleportMarkerInvisible, teleportMergedWithoutConnectors, teleportGroupAmbiguous, teleportWaypointOverlap, markersLookAlike, waypointInvisible, wallsWaypointOpening, wallsTeleportConnectors,
+  teleportMarkerInvisible, teleportMergedWithoutConnectors, teleportGroupAmbiguous, teleportWaypointOverlap, markersLookAlike, waypointInvisible, wallsWaypointOpening, wallsFloorHiddenGaps, wallsBackdropCovered, wallsTeleportConnectors,
   ...contrastGroups,
   wallsTeleportConnectorContrast, wallsSplitContrast, wallsElevatorBadges,
   textOverflow, wallsMarkerIndexStopLine, elevatorIndistinguishable, wallsNavigation, wallsProgress,

@@ -13,7 +13,7 @@ import { InfoIconButton } from "../InfoIconButton";
 import { ContextsGeneralInfo, ContextsInfoSection } from "./ExportZoneOverrides";
 import { sharedStyles } from "../../styles/shared";
 import { MarkerAppearanceRows } from "./MarkerFieldRows";
-import { LinkedSelectRow, LinkedSliderRow } from "./LinkedRows";
+import { LinkedSelectRow, LinkedSliderRow, LinkedToggleRow } from "./LinkedRows";
 import { TEXT_MARGIN_RANGE } from "../../domain/renderConstants";
 import type { ProjectColorEntry } from "../../pixi/selectors/projectColorsSelector";
 import { PC } from "../../pixi/selectors/projectColorsSelector";
@@ -185,6 +185,7 @@ export function SharedStyleSection<P extends LinkPath>({
   priorityColors,
   isExpanded,
   onToggle,
+  simulateGaps,
 }: {
   settings: SharedStyleSourceFields & MarkerLayoutSettingsFields;
   onChange: (patch: Partial<SharedStyleSourceFields>) => void;
@@ -194,9 +195,26 @@ export function SharedStyleSection<P extends LinkPath>({
   onToggle: (id: string) => void;
   /** "Priority" project colors (GitHub issue #503) for the fill / border color rows. */
   priorityColors?: { fillColor?: ProjectColorEntry[]; borderColor?: ProjectColorEntry[] };
+  /** "Simulate gaps" switch of the modes that can cut real holes (Vector by walls); absent where gaps are always painted. */
+  simulateGaps?: { checked: boolean; onChange: (v: boolean) => void };
 }) {
+  const [gapsInfoOpen, setGapsInfoOpen] = useState(false);
   return (
     <div style={styles.block}>
+      {simulateGaps && (
+        <LinkedToggleRow
+          label={m["image_export.vector_by_walls.simulate_gaps"]()}
+          checked={simulateGaps.checked}
+          onChange={simulateGaps.onChange}
+          info={() => setGapsInfoOpen(true)}
+          linkTarget={"simulateGaps" as P}
+        />
+      )}
+      {gapsInfoOpen && (
+        <Modal title={m["image_export.vector_by_walls.simulate_gaps_info_title"]()} onClose={() => setGapsInfoOpen(false)}>
+          <div style={styles.infoText}>{m["image_export.vector_by_walls.simulate_gaps_info"]()}</div>
+        </Modal>
+      )}
       <LinkedSelectRow
         label={m["image_export.vector_by_walls.marker_corner_style"]()}
         value={settings.cornerStyle}

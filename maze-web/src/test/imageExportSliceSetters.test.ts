@@ -90,12 +90,16 @@ describe("flat vector setters write their settings path", () => {
     ["Background", "background", 0x111111],
     ["ShowGrid", "showGrid", false],
     ["GridColor", "gridColor", 0x222222],
+    ["SimulateGaps", "simulateGaps", false],
+    ["BackdropUrl", "backdropUrl", "data:image/png;base64,AA=="],
+    ["BackdropFit", "backdropFit", "fill"],
   ];
   const walls: [string, string, unknown][] = [
     ...common,
     ["ShowInnerGrid", "showInnerGrid", true],
     ["InnerGridColor", "innerGridColor", 0x333333],
     ["FloorColor", "floorColor", 0x444444],
+    ["ShowFloor", "showFloor", false],
     ["WallColor", "wallColor", 0x555555],
     ["RandomWallColorMode", "randomWallColorMode", "per_wall"],
     ["WallJoin", "wallJoin", "miter"],

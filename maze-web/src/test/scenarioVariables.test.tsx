@@ -4,7 +4,7 @@ import { useMazeStore } from "../store/mazeStore";
 import { parseAndValidate } from "../store/projectExport";
 import { withVariablePictogram, withoutVariableOverrides } from "../store/scenarioNodeEventStyle";
 import { scenarioMapOf, scenarioProjectState, scenarioTransientUi } from "../store/slices/scenarioSlice";
-import { buildDefinedScenario, withTestPassageEvents } from "../store/testScenario";
+import { buildDefinedScenario } from "../store/definedScenario";
 import {
   defaultScenarioMap, indexedVariableName, variableNameProblem, variableUsage, withComponentAdded, withVariableAdded, withVariableRemoved,
 } from "../scenario/scenarioModel";
@@ -140,11 +140,6 @@ describe("scenario variables in the project file and generation", () => {
     const { map } = mapWithUsers();
     expect(buildDefinedScenario(map.variables)).toEqual({ variables: [{ id: 0, initial: 0 }, { id: 1, initial: 0 }] });
     expect(buildDefinedScenario([])).toBeUndefined();
-  });
-
-  it("leaves the defined scenario without the test passage events", () => {
-    const scenario = buildDefinedScenario(mapWithUsers().map.variables);
-    expect(withTestPassageEvents(scenario, [], [])).toBe(scenario);
   });
 });
 

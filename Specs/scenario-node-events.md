@@ -16,12 +16,8 @@ do not show them yet.
   `repeatable` is `apply === "every_visit"` (`first_visit` draws no repeat symbol).
 - `listScenarioEvents(scenario)` (same file) is the node-free flat list (`variable`, `delta`, `repeatable`) of every node event, then every basic passage event, in
   scenario order; it feeds the vector-by-walls settings panel. Empty for a missing scenario.
-- Until the web has a scenario editor, every generation sends a **test set** as `GenerateConfig.scenario`
-  (`store/testScenario.ts`, called from `buildGenerateConfig`): variables 0 and 1 (initial 0), three node events each,
-  variable 0 `+1 -1 +1` (`every_visit`), variable 1 `+1 -2 +2` (`first_visit`), one event per cell (plus passage events, below), cells spread evenly over all floors in
-  order (alternating the variables); the start, finish, generation source and split-point cells are skipped. Variables defined on the scenario map (`scenario-map.md`, "Variables") replace the test set: they are sent alone, without events. Core returns them in
-  `GenerateResult.scenario()` and the store keeps them as `scenario`. Remove it when the editor lands.
-  Passage events are not sent: core refuses a passage that does not exist in the generated graph, so `withTestPassageEvents` adds them to the scenario the store keeps after generation, on basic passages of the result (the maze's edges between nodes alone at their point): two events on one passage (variable 0 `+1` every visit, variable 1 `-1` first visit), one on another (variable 1 `+2` every visit).
+- The variables defined on the scenario map (`scenario-map.md`, "Variables") are sent alone, without events, as `GenerateConfig.scenario` (`store/definedScenario.ts`, called from `buildGenerateConfig`). Core returns them in
+  `GenerateResult.scenario()` and the store keeps them as `scenario`. No variables defined: no scenario is sent.
 - `buildScenarioNodeEventMarkers` keeps the node events (no `fromNode`) on the drawn floor, positioned at the node's own point (a split node at its hub
   point, like the start/finish markers).
 

@@ -128,8 +128,8 @@ type GuardedSet = (partial: GuardedUpdate | ((s: MazeStore) => GuardedUpdate)) =
 /** Settings paths that are deliberately NOT linkable (not in the param registry) and so need no
  *  detach/propagate on write. Listing a registry path here is a compile error (`wallsPlain`/
  *  `corridorsPlain` constrain `path` to these) and a test failure (`imageExportLinkedSetters`). */
-export const WALLS_PLAIN_PATHS = ["randomWallColorMode", "markerLayout", "startMarker.text", "finishMarker.text", "startOpening.face", "finishOpening.face", "teleportGroupOverrides", "splitNodeColors"] as const;
-export const CORRIDORS_PLAIN_PATHS = ["renderStyle", "markerWidenShape", "markerLayout", "startMarker.text", "finishMarker.text", "teleportGroupOverrides", "splitNodeColors"] as const;
+export const WALLS_PLAIN_PATHS = ["randomWallColorMode", "markerLayout", "startMarker.text", "finishMarker.text", "startOpening.face", "finishOpening.face", "teleportGroupOverrides", "splitNodeColors", "backdropUrl", "backdropFit"] as const;
+export const CORRIDORS_PLAIN_PATHS = ["renderStyle", "markerWidenShape", "markerLayout", "startMarker.text", "finishMarker.text", "teleportGroupOverrides", "splitNodeColors", "backdropUrl", "backdropFit"] as const;
 
 const wallsPlain = (path: (typeof WALLS_PLAIN_PATHS)[number], value: unknown) => (s: MazeStore) => ({
   vectorByWallsSettings: markLinked(setParamValue(s.vectorByWallsSettings, path, value)),
@@ -383,6 +383,9 @@ const buildImageExportSlice = (set: GuardedSet): ImageExportState & ImageExportA
   setVectorByCorridorsBackground: (color) => set(corridorsParam("background", color)),
   setVectorByCorridorsShowGrid: (v) => set(corridorsParam("showGrid", v)),
   setVectorByCorridorsGridColor: (color) => set(corridorsParam("gridColor", color)),
+  setVectorByCorridorsSimulateGaps: (v) => set(corridorsParam("simulateGaps", v)),
+  setVectorByCorridorsBackdropUrl: (url) => set(corridorsPlain("backdropUrl", url)),
+  setVectorByCorridorsBackdropFit: (fit) => set(corridorsPlain("backdropFit", fit)),
   setVectorByCorridorsGlueTabs: (patch) => set(corridorsPatch({ glueTabs: patch }, corridorsPatchPaths("glueTabs"), (cur) => ({ ...cur, glueTabs: { ...cur.glueTabs, ...patch } }))),
   setVectorByCorridorsEdgeMarkers: (patch) => set(corridorsPatch({ edgeMarkers: patch }, corridorsPatchPaths("edgeMarkers"), (cur) => ({ ...cur, edgeMarkers: { ...cur.edgeMarkers, ...patch } }))),
   setVectorByCorridorsEdgeMarkerOverride: (floorId, key, patch) => set(corridorsPatch({}, [], (cur) => ({ ...cur, edgeMarkers: withEdgeMarkerOverride(cur.edgeMarkers, floorId, key, patch) }))),
@@ -499,6 +502,10 @@ const buildImageExportSlice = (set: GuardedSet): ImageExportState & ImageExportA
   setVectorByWallsShowInnerGrid: (v) => set(wallsParam("showInnerGrid", v)),
   setVectorByWallsInnerGridColor: (color) => set(wallsParam("innerGridColor", color)),
   setVectorByWallsFloorColor: (color) => set(wallsParam("floorColor", color)),
+  setVectorByWallsShowFloor: (v) => set(wallsParam("showFloor", v)),
+  setVectorByWallsSimulateGaps: (v) => set(wallsParam("simulateGaps", v)),
+  setVectorByWallsBackdropUrl: (url) => set(wallsPlain("backdropUrl", url)),
+  setVectorByWallsBackdropFit: (fit) => set(wallsPlain("backdropFit", fit)),
   setVectorByWallsWallColor: (color) => set(wallsParam("wallColor", color)),
   setVectorByWallsRandomWallColorMode: (mode) =>
     set(wallsPlain("randomWallColorMode", mode)),
