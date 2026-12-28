@@ -14,7 +14,7 @@ type ScenarioActionName = Extract<keyof ScenarioActions, string>;
  *  nothing generation depends on, so they pass. The removals ask their own confirmation first and are guarded when it is given. */
 export const GUARDED_SCENARIO_ACTIONS: ScenarioActionName[] = [
   "addScenarioComponent", "removeScenarioComponent", "patchScenarioComponentSettings",
-  "addScenarioRouteConstraint", "removeScenarioRouteConstraint", "setScenarioWaypointMarker", "addScenarioVariable", "removeScenarioVariable",
+  "addScenarioRouteConstraint", "removeScenarioRouteConstraint", "addScenarioVariable", "removeScenarioVariable",
   "patchScenarioVariable",
 ];
 

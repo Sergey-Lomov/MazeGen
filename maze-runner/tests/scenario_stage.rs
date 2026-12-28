@@ -2,9 +2,10 @@
 /// at fixed positions or at random ones, deterministically per seed.
 use maze_runner::config::{GenerateConfig, StageConfig};
 use maze_runner::run_from_config;
+use maze_runner::config::PresetEndpointDto;
 use maze_runner::scenario_components::{
     NodeEventsRequestDto, PassageConditionRequestDto, PassageEventsRequestDto,
-    ScenarioWarningDto, ScenarioWarningKindDto,
+    ScenarioWarningDto, ScenarioWarningKindDto, WaypointRequestDto,
 };
 use maze_runner::scenario_dto::{
     CmpOpDto, ConditionDto, ConditionNodeDto, EdgeKindDto, ScenarioEventApplyDto,
@@ -243,4 +244,70 @@ fn a_passage_lies_in_a_zone_when_one_of_its_cells_does() {
         let touches = [entry.from.point, entry.to.point].iter().any(|p| zone.contains(&[0, p[0], p[1]]));
         assert!(touches, "seed {seed}: the passage does not touch the zone");
     }
+}
+
+/// GitHub issue #1172: the start and the finish are requested like any other component, at a node or in a zone.
+fn waypoint_at(point: [i32; 2]) -> WaypointRequestDto {
+    WaypointRequestDto {
+        node: Some(PresetEndpointDto {
+            point,
+            slot: None,
+            level: None,
+        }),
+        zone_cells: None,
+    }
+}
+
+fn waypoint_in(cells: Vec<[i32; 3]>) -> WaypointRequestDto {
+    WaypointRequestDto {
+        node: None,
+        zone_cells: Some(cells),
+    }
+}
+
+#[test]
+fn a_waypoint_request_with_a_node_places_it_there() {
+    let mut config = base_config();
+    config.scenario_components.start = Some(waypoint_at([1, 1]));
+    config.scenario_components.finish = Some(waypoint_at([2, 2]));
+    let fixed = run_from_config(1, &config).expect("generation must succeed");
+    let (start, finish) = (fixed.start.expect("start"), fixed.finish.expect("finish"));
+    assert_ne!(start, finish);
+    // The same cells asked for as one-cell zones resolve to the same nodes, whatever the seed.
+    config.scenario_components.start = Some(waypoint_in(vec![[0, 1, 1]]));
+    config.scenario_components.finish = Some(waypoint_in(vec![[0, 2, 2]]));
+    for seed in [1, 2, 3] {
+        let zoned = run_from_config(seed, &config).expect("generation must succeed");
+        assert_eq!(zoned.start, Some(start), "seed {seed}");
+        assert_eq!(zoned.finish, Some(finish), "seed {seed}");
+        assert!(zoned.scenario_warnings.is_empty(), "seed {seed}");
+    }
+}
+
+#[test]
+fn a_waypoint_zone_with_several_cells_keeps_the_start_and_the_finish_apart() {
+    let mut config = base_config();
+    let zone = vec![[0, 0, 0], [0, 1, 0]];
+    config.scenario_components.start = Some(waypoint_in(zone.clone()));
+    config.scenario_components.finish = Some(waypoint_in(zone));
+    for seed in [1, 2, 3, 4] {
+        let result = run_from_config(seed, &config).expect("generation must succeed");
+        let (start, finish) = (result.start.expect("start"), result.finish.expect("finish"));
+        assert_ne!(start, finish, "seed {seed}");
+    }
+}
+
+#[test]
+fn a_waypoint_without_a_request_still_follows_the_legacy_preset_marker() {
+    let mut config = base_config();
+    config.preset_start = Some(PresetEndpointDto {
+        point: [1, 1],
+        slot: None,
+        level: None,
+    });
+    let legacy = run_from_config(1, &config).expect("generation must succeed");
+    config.preset_start = None;
+    config.scenario_components.start = Some(waypoint_at([1, 1]));
+    let requested = run_from_config(1, &config).expect("generation must succeed");
+    assert_eq!(legacy.start, requested.start);
 }

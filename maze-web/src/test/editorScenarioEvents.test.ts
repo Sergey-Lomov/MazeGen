@@ -3,7 +3,7 @@ import type { NodeDto, ScenarioConfig } from "../wasm/types";
 import { warmCartesianCache } from "../domain/cartesianCache";
 import { fieldOf } from "./fieldConfigFixtures";
 import { placeEditorScenarioEvents } from "../pixi/editorScenarioEvents";
-import { layoutEditorMarkers } from "../pixi/editorMarkerLayout";
+import { layoutEditorMarkersOnHosts } from "../pixi/editorMarkerLayout";
 import type { ScenarioPictogram } from "../domain/scenarioPictograms";
 import { DEFAULT_SCENARIO_NODE_EVENT_SETTINGS } from "../store/slices/imageExportDefaults";
 
@@ -44,7 +44,7 @@ describe("editor scenario events", () => {
 
   it("lays the events out with the other markers, one laid-out copy per event", () => {
     const events = place(scenario);
-    const layout = layoutEditorMarkers({ markers: [], teleportEdges: [], nodeById, edges: [], cfg, events });
+    const layout = layoutEditorMarkersOnHosts({ markers: [], teleportEdges: [], splitHostKeys: new Set(), events });
     expect(layout.eventMarkers).toHaveLength(events.drawables.length);
   });
 });

@@ -114,7 +114,7 @@ the label has no plate, with the tooltip "No plate to fit the text size to", or 
   scaled and positioned like a vertical marker (`marker.scale`). See `marker-layout.md`.
 - `buildMarkerScaler` gets one footprint per event (`outsetScales: true`, so border and gap shrink with the marker);
   render factor = `scaler.factorAt(pos, sizeAdaptation) * (marker.scale ?? 1)`.
-- `ScenarioNodeEventRenderer` draws the gap ring (floor color), the shape with its border, the pictogram (Lucide SVG through
+- `ScenarioEventRenderer` draws the gap ring (floor color), the shape with its border, the pictogram (Lucide SVG through
   `Graphics.svg()`, `scenarioPictogramSvg.ts`) and the labels (`drawTextPlate` + `makeCenteredLabel`), above the connection markers
   and below the marker-index plates. Cut transfers: the event layer is a seam copy source (`scenarioNodeEventSource`), drawn once
   per `CutPlan` offset like the markers.
@@ -122,13 +122,13 @@ the label has no plate, with the tooltip "No plate to fit the text size to", or 
 ## Editing features
 
 The generation, post-edit and analytics ("maze" overlay) canvases draw the events of the scenario (`state.scenario`) too. Each feature
-renderer owns its own `ScenarioNodeEventRenderer` in a container above its markers layer (same ownership as `WaypointsRenderer`; the
+renderer owns its own `ScenarioEventRenderer` in a container above its markers layer (same ownership as `WaypointsRenderer`; the
 analytics canvas gets it through `MazeOverlayRenderer`, which takes the container and the scenario as optional). They expose no scenario
 settings, so `pixi/editorScenarioEvents.ts` applies the standard look: `DEFAULT_VECTOR_BY_WALLS_SETTINGS` (only the variables' icons, project data kept in `variableOverrides`, are taken from the export settings), with the same placement
 (`placeFloorScenarioEvents`) and drawables (`buildScenarioDrawables`) as the export. The event markers are laid out together with the other
-markers by `layoutEditorMarkers` (`events`). There is no marker scaler (the editors have none) and no navigation labels. Events resolve over
+markers by `layoutEditorMarkersOnHosts` (`events`). There is no marker scaler (the editors have none) and no navigation labels. Events resolve over
 every node of the maze, with the draft split points on the post-edit and analytics canvases and none on the generation canvas.
-The preset connections editor and the field editor show no events.
+The field editor shows no events. The preset connections view draws the events of the scenario components with a fixed position, see `scenario-map.md`, "Picking on the maze".
 
 ## Colors
 

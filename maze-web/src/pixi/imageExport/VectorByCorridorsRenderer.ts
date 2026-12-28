@@ -8,7 +8,7 @@ import { floorIdsWithCut } from "./exportContent";
 import { useMazeStore } from "../../store/mazeStore";
 import { liveState, type StateSource } from "../floorView";
 import { modeRendererCardOpen, type ModeRendererCard } from "./modeRendererCard";
-import { buildCorridorSegments, shortestCorridorFaceAcrossFloors, buildMazeMarkers, buildTeleportEdges, buildTeleportFloorInputs, buildSplitPassages, maxSplitNodeCount, selectFloorScopedMaze, selectNodeLevelResolver, selectVerticalPassagePairSet, buildVerticalConnectionMarkers, buildMarkerIndexLabels, markerIndexPlateFootprint, buildTeleportAvoidanceWaypoints, type CorridorSegment } from "../../domain/selectors/mazeSelectors";
+import { buildCorridorSegments, shortestCorridorFaceAcrossFloors, buildMazeMarkers, buildTeleportEdges, buildTeleportFloorInputs, buildSplitPassages, maxSplitNodeCount, selectFloorScopedMaze, selectNodeLevelResolver, selectVerticalPassagePairSet, buildVerticalConnectionMarkers, buildMarkerIndexLabels, markerIndexPlateFootprint, type CorridorSegment } from "../../domain/selectors/mazeSelectors";
 import { LABEL_FONT_LOADED_EVENT } from "../../domain/renderers/fontChoice";
 import type { ElevatorBadgeObstacle } from "../renderers/elevatorBadgeLayout";
 import { hasAnyGlue } from "../selectors/colorFieldRegistry";
@@ -33,6 +33,7 @@ import { drawOneWayChevronRow } from "../renderers/wallUtils";
 import { buildTeleportGroups } from "../../domain/selectors/teleportGroups";
 import { withResolvedGroupOverrides } from "../../store/teleportGroupLinks";
 import { resolveRendererGroupOverrides, getProjectTeleportGroups } from "../selectors/projectTeleportGroups";
+import { teleportAvoidanceOf } from "../editorMarkerLayout";
 import { resolveEffectiveEndpoints, buildMarkerStyle, buildTeleportLineStyle, buildVerticalConnectionStyle, buildEffectiveSplitNodeColors, buildMarkerIndexEndpointResolver, layoutExportMarkers, BackgroundGridLayer, ExportWarningHighlight } from "./VectorByWallsRenderer";
 import { computeVectorByCorridorsWarningsAcrossFloors } from "../selectors/exportWarnings";
 import { buildExportZoneValues } from "../../store/exportZoneOverrides";
@@ -857,9 +858,7 @@ export class VectorByCorridorsRenderer implements ModeRenderer {
     // Same `TeleportRenderer` "Vector by walls" uses (GitHub issue #313) — teleports aren't tied to
     // the corridor-vs-wall visual model, so the settings and rendering transfer as-is.
     // Also avoid vertical passage/elevator markers and one-way corridor chevrons (GitHub issue #518).
-    const teleportWaypoints = buildTeleportAvoidanceWaypoints({
-      markers: markerData,
-      verticalMarkers: layout.verticalMarkers,
+    const teleportWaypoints = teleportAvoidanceOf(layout, {
       oneWayCorridorSegments: this.geometryCache.segments,
       splitPassages: this.geometryCache.splitFor(settings.thickness).passages,
     });

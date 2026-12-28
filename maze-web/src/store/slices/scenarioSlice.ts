@@ -8,6 +8,7 @@ import { notifyDuplicateRouteConstraint } from "../../notifications/scenarioNoti
 import { scenarioVariableKey, withVariablePictogram, withoutVariableOverrides } from "../scenarioNodeEventStyle";
 import type { ScenarioPictogram } from "../../domain/scenarioPictograms";
 import { SCENARIO_KIND_UI } from "../../scenario/scenarioKindUi";
+import { positionPatch } from "../../scenario/scenarioPositionPick";
 import {
   canAddComponent, canRemoveComponent, defaultScenarioMap, indexedComponentName, indexedVariableName, variableNameProblem, withComponentAdded, withComponentPatched,
   withComponentRemoved, hasRouteConstraintBetween, withRouteConstraintAdded, withRouteConstraintRemoved, withVariableAdded, withVariablePatched, withVariableRemoved, type ScenarioMap,
@@ -22,6 +23,8 @@ export const scenarioTransientUi = {
   scenarioRemovalRequest: null,
   scenarioRouteConstraintRemovalRequest: null,
   scenarioEditConfirmation: null,
+  scenarioVariableEditBase: null,
+  scenarioComponentEditBase: null,
   scenarioRefitTick: 0,
   scenarioZoomResetTick: 0,
   scenarioView: { zoom: 1, panX: 0, panY: 0 },
@@ -83,8 +86,8 @@ export const createScenarioSlice: StateCreator<MazeStore, [], [], ScenarioState 
     if (!canAddComponent(before, kind)) return;
     const { map, id } = withComponentAdded(before, kind, indexedComponentName(before, SCENARIO_KIND_UI[kind].label()), x, y);
     set(scenarioProjectState(map));
-    // A new component is selected at once: its settings panel opens.
-    get().openScenarioComponentPanel(id);
+    // A new component is selected at once: its settings panel opens, and its cross removes it again.
+    get().openScenarioComponentPanel(id, true);
   },
   removeScenarioComponent: (id) => set((s) => {
     const before = scenarioMapOf(s);
@@ -98,9 +101,19 @@ export const createScenarioSlice: StateCreator<MazeStore, [], [], ScenarioState 
     set((s) => scenarioProjectState(withComponentPatched(scenarioMapOf(s), id, { name: trimmed })));
   },
   patchScenarioComponentSettings: (id, patch) => set((s) => scenarioProjectState(withComponentPatched(scenarioMapOf(s), id, patch))),
-  openScenarioComponentPanel: (id) => {
+  completeScenarioPositionPick: (position) => {
+    const entry = topEntryOfKind(get(), "scenario-position-pick");
+    if (!entry || entry.params.target !== position.target) return;
+    get().patchScenarioComponentSettings(entry.params.componentId, positionPatch(position));
+    get().closePanel(entry.uid, "done");
+  },
+  openScenarioComponentPanel: (id, isNew = false) => {
+    const component = get().scenarioComponents.find((c) => c.id === id);
+    const keepsBase = get().scenarioComponentEditBase?.component.id === id;
     get().selectScenario({ kind: "component", id });
     get().pushOrRetargetPanel("scenario-component", { componentId: id });
+    // Set after the push: a panel it replaces ends first and clears the base. Reopening the component already being edited keeps the state it started from.
+    if (component && !keepsBase) set({ scenarioComponentEditBase: { component, isNew } });
   },
   moveScenarioComponent: (id, x, y) => set((s) => scenarioProjectState(withComponentPatched(scenarioMapOf(s), id, { x, y }))),
   addScenarioRouteConstraint: (from, to) => set((s) => scenarioProjectState(withRouteConstraintAdded(scenarioMapOf(s), from, to))),
@@ -129,7 +142,7 @@ export const createScenarioSlice: StateCreator<MazeStore, [], [], ScenarioState 
     const before = scenarioMapOf(get());
     const { map, id } = withVariableAdded(before, indexedVariableName(before, m["scenario_map.variable_default_name"]()));
     set(scenarioProjectState(map));
-    get().editScenarioVariable(id);
+    get().editScenarioVariable(id, true);
   },
   removeScenarioVariable: (id) => {
     // The rendering override of a removed variable would only linger: ids are never reused.
@@ -145,10 +158,12 @@ export const createScenarioSlice: StateCreator<MazeStore, [], [], ScenarioState 
     });
   },
   selectScenarioVariable: (id) => set((s) => ({ scenarioSelectedVariable: id === s.scenarioSelectedVariable ? null : id })),
-  editScenarioVariable: (id) => {
+  editScenarioVariable: (id, isNew = false) => {
     const variable = get().scenarioVariables.find((v) => v.id === id);
     if (!variable) return;
     get().pushPanel("scenario-variable-edit", { variableId: id });
+    // Set after the push: a panel it replaces ends first and clears the base.
+    set({ scenarioVariableEditBase: { variable, isNew } });
   },
   patchScenarioVariable: (id, patch) => {
     const map = scenarioMapOf(get());
@@ -157,6 +172,22 @@ export const createScenarioSlice: StateCreator<MazeStore, [], [], ScenarioState 
     if (patch.name !== undefined && variableNameProblem(map.variables, patch.name, id) !== null) return;
     set(scenarioProjectState(withVariablePatched(map, id, patch.name === undefined ? patch : { ...patch, name: patch.name.trim() })));
     if (patch.icon !== undefined && patch.icon !== current.icon) syncVariableIconOverride(get, id, patch.icon);
+  },
+  endScenarioVariableEdit: (reason) => {
+    const base = get().scenarioVariableEditBase;
+    set({ scenarioVariableEditBase: null });
+    if (reason !== "cancel" || !base) return;
+    const { variable, isNew } = base;
+    if (isNew) get().removeScenarioVariable(variable.id);
+    else get().patchScenarioVariable(variable.id, { name: variable.name, initial: variable.initial, icon: variable.icon });
+  },
+  endScenarioComponentEdit: (reason) => {
+    const base = get().scenarioComponentEditBase;
+    set({ scenarioComponentEditBase: null });
+    if (reason !== "cancel" || !base) return;
+    const { component, isNew } = base;
+    if (isNew) get().removeScenarioComponent(component.id);
+    else set((s) => ({ scenarioComponents: s.scenarioComponents.map((c) => (c.id === component.id ? component : c)) }));
   },
   requestRemoveScenarioComponent: (id) => {
     if (canRemoveComponent(scenarioMapOf(get()), id)) set({ scenarioRemovalRequest: id });
@@ -167,10 +198,6 @@ export const createScenarioSlice: StateCreator<MazeStore, [], [], ScenarioState 
     if (id !== null) get().removeScenarioComponent(id);
   },
   cancelRemoveScenarioComponent: () => set({ scenarioRemovalRequest: null }),
-  setScenarioWaypointMarker: (kind, endpoint) => {
-    if (kind === "start") get().setPresetStartEndpoint(endpoint);
-    else get().setPresetFinishEndpoint(endpoint);
-  },
   confirmScenarioEdit: () => {
     const pending = get().scenarioEditConfirmation;
     if (!pending) return;

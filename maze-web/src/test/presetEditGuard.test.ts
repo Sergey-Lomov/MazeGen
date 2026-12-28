@@ -4,10 +4,12 @@ import { presetEndpoint } from "../domain/presetEndpoint";
 import { GUARDED_PRESET_ACTIONS } from "../store/presetEditGuard";
 import { hasGeneration } from "../store/storeHelpers";
 import type { NodeDto } from "../wasm/types";
+import { presetStartOf, presetFinishOf } from "../store/presetMarkers";
+import { markersPatch } from "./presetMarkerHelpers";
 
 beforeEach(() => {
   useMazeStore.setState({
-    presetStart: null,
+    ...markersPatch({ start: null }),
     presetEntityOrder: [],
     presetEditConfirmation: null,
     mazeDirty: false,
@@ -24,7 +26,7 @@ describe("preset edit guard", () => {
   it("applies the edit immediately when nothing was generated", () => {
     useMazeStore.getState().setPresetStartEndpoint(presetEndpoint([1, 1], undefined, undefined));
     const s = useMazeStore.getState();
-    expect(s.presetStart).not.toBeNull();
+    expect(presetStartOf(s)).not.toBeNull();
     expect(s.presetEditConfirmation).toBeNull();
   });
 
@@ -33,7 +35,7 @@ describe("preset edit guard", () => {
     useMazeStore.getState().setPresetStartEndpoint(presetEndpoint([1, 1], undefined, undefined));
     const s = useMazeStore.getState();
     expect(s.presetEditConfirmation).not.toBeNull();
-    expect(s.presetStart).toBeNull();
+    expect(presetStartOf(s)).toBeNull();
     expect(s.nodes).toHaveLength(1);
   });
 
@@ -43,7 +45,7 @@ describe("preset edit guard", () => {
     useMazeStore.getState().cancelPresetEdit();
     const s = useMazeStore.getState();
     expect(s.presetEditConfirmation).toBeNull();
-    expect(s.presetStart).toBeNull();
+    expect(presetStartOf(s)).toBeNull();
     expect(s.nodes).toHaveLength(1);
   });
 
@@ -54,7 +56,7 @@ describe("preset edit guard", () => {
     useMazeStore.getState().confirmPresetEdit();
     const s = useMazeStore.getState();
     expect(s.presetEditConfirmation).toBeNull();
-    expect(s.presetStart).not.toBeNull();
+    expect(presetStartOf(s)).not.toBeNull();
     expect(s.nodes).toHaveLength(0);
     expect(s.mazeDirty).toBe(false);
     expect(s.postEditDirty).toBe(false);
@@ -66,8 +68,8 @@ describe("preset edit guard", () => {
     useMazeStore.getState().setPresetFinishEndpoint(presetEndpoint([2, 2], undefined, undefined));
     useMazeStore.getState().confirmPresetEdit();
     const s = useMazeStore.getState();
-    expect(s.presetStart).not.toBeNull();
-    expect(s.presetFinish).toBeNull();
+    expect(presetStartOf(s)).not.toBeNull();
+    expect(presetFinishOf(s)).toBeNull();
   });
 
   it("parks on post-edit state alone", () => {

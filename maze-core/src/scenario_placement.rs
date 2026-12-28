@@ -17,11 +17,13 @@ use rand::{Rng, RngCore};
 use std::cell::RefCell;
 use std::collections::{HashSet, VecDeque};
 
-/// Where a start or a finish goes.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+/// Where a start or a finish goes. `In` is a random node among a region (GitHub issues #1165,
+/// #1172); a region with no placeable node skips the waypoint with a warning.
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub enum WaypointRequest {
     At(NodeId),
     Anywhere,
+    In(HashSet<NodeId>),
 }
 
 /// Events of one node. `at: None` lets the stage choose the node, among `region` when there is one
@@ -245,10 +247,13 @@ impl ScenarioPlan {
         progress: &mut Progress,
     ) -> PlacedWaypoints {
         let mut placed = PlacedWaypoints::default();
-        if let (Some(request), false) = (self.input.start, progress.start) {
+        if let (Some(request), false) = (&self.input.start, progress.start) {
             let node = match request {
-                WaypointRequest::At(node) => maze.graph.contains_node(node).then_some(node),
+                WaypointRequest::At(node) => {
+                    maze.graph.contains_node(*node).then_some(*node)
+                }
                 WaypointRequest::Anywhere => self.random_node(&maze.graph, None, rng),
+                WaypointRequest::In(region) => self.random_node(&maze.graph, Some(region), rng),
             };
             match node {
                 Some(node) => {
@@ -262,10 +267,17 @@ impl ScenarioPlan {
                 }),
             }
         }
-        if let (Some(request), false) = (self.input.finish, progress.finish) {
+        if let (Some(request), false) = (&self.input.finish, progress.finish) {
             let node = match request {
-                WaypointRequest::At(node) => maze.graph.contains_node(node).then_some(node),
-                WaypointRequest::Anywhere => self.random_finish(&maze.graph, maze.meta.start, rng),
+                WaypointRequest::At(node) => {
+                    maze.graph.contains_node(*node).then_some(*node)
+                }
+                WaypointRequest::Anywhere => {
+                    self.random_finish(&maze.graph, maze.meta.start, None, rng)
+                }
+                WaypointRequest::In(region) => {
+                    self.random_finish(&maze.graph, maze.meta.start, Some(region), rng)
+                }
             };
             match node {
                 Some(node) => {
@@ -303,17 +315,23 @@ impl ScenarioPlan {
         pick(&nodes, rng)
     }
 
-    /// A node the player can reach from `start` when there is one, any other node otherwise.
+    /// A node the player can reach from `start` when there is one, any other node otherwise;
+    /// limited to `region` when there is one.
     fn random_finish(
         &self,
         graph: &Graph,
         start: Option<NodeId>,
+        region: Option<&HashSet<NodeId>>,
         rng: &mut dyn RngCore,
     ) -> Option<NodeId> {
         let all: Vec<NodeId> = graph
             .nodes()
             .map(|n| n.id)
-            .filter(|&n| self.is_placeable(n) && Some(n) != start)
+            .filter(|&n| {
+                self.is_placeable(n)
+                    && Some(n) != start
+                    && region.is_none_or(|r| r.contains(&n))
+            })
             .collect();
         let Some(start) = start else {
             return pick(&all, rng);
@@ -425,6 +443,30 @@ mod tests {
         assert_eq!(existing_direction(&graph, key(1, 2)), Some(key(2, 1)));
         assert_eq!(existing_direction(&graph, key(2, 1)), Some(key(2, 1)));
         assert_eq!(existing_direction(&graph, key(1, 3)), None);
+    }
+
+    /// GitHub issue #1172: a waypoint asked for in a region lands in it, the finish apart from the start.
+    #[test]
+    fn a_waypoint_region_limits_the_random_start_and_finish() {
+        use rand::SeedableRng;
+        let mut graph = Graph::new();
+        for node in 1..=6 {
+            graph.add_node(node);
+        }
+        graph.add_edge(1, 2, EdgeKind::Basic);
+        graph.add_edge(2, 1, EdgeKind::Basic);
+        let plan = ScenarioPlan::new(ScenarioPlanInput::default());
+        let region: HashSet<NodeId> = [2, 3].into_iter().collect();
+        let mut rng = rand::rngs::StdRng::seed_from_u64(3);
+        for _ in 0..50 {
+            let start = plan.random_node(&graph, Some(&region), &mut rng).unwrap();
+            assert!(region.contains(&start));
+            let finish = plan.random_finish(&graph, Some(start), Some(&region), &mut rng).unwrap();
+            assert!(region.contains(&finish));
+            assert_ne!(start, finish);
+        }
+        let empty: HashSet<NodeId> = HashSet::new();
+        assert_eq!(plan.random_node(&graph, Some(&empty), &mut rng), None);
     }
 }
 

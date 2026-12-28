@@ -1,3 +1,4 @@
+import { scenarioMazeShown } from "../store/scenarioMazeView";
 import React, { useEffect, useState } from "react";
 import { Search } from "lucide-react";
 import type { MazeScene } from "../pixi/MazeScene";
@@ -10,6 +11,7 @@ import { Tooltip } from "./Tooltip";
 import * as m from "~/paraglide/messages";
 import { EMPTY_FIELD_SIZE_READOUT, formatCellsSize, type FieldSizeReadout } from "../pixi/fieldSizeReadout";
 import { selectActiveExportModePanel } from "../store/sidePanelSelectors";
+import { presetStartOf, presetFinishOf } from "../store/presetMarkers";
 
 interface HoverInfoPanelProps {
   scene: MazeScene | null;
@@ -68,8 +70,8 @@ export function HoverInfoPanel({ scene }: HoverInfoPanelProps) {
   useMazeStore((s) => s.presetConnections);
   useMazeStore((s) => s.activeFieldConfig);
   useMazeStore((s) => s.floorFields);
-  useMazeStore((s) => s.presetStart);
-  useMazeStore((s) => s.presetFinish);
+  useMazeStore((s) => presetStartOf(s));
+  useMazeStore((s) => presetFinishOf(s));
   useMazeStore((s) => s.presetGenSource);
   useMazeStore((s) => s.presetTeleports);
   useMazeStore((s) => s.presetVerticalPassages);
@@ -88,8 +90,8 @@ export function HoverInfoPanel({ scene }: HoverInfoPanelProps) {
   useMazeStore((s) => s.postEditMeta);
   useMazeStore((s) => s.postEditDraftVerticalPassages);
   useMazeStore((s) => s.postEditDraftElevators);
-  // The Scenario map card has no maze scene: the bar shows the zoom of the scenario canvas and nothing of the maze.
-  const scenarioOpen = useMazeStore((s) => s.openCard === "scenario_map");
+  // The Scenario map card has no maze scene: the bar shows the zoom of the scenario canvas and nothing of the maze (unless it shows the maze, GitHub issue #1166).
+  const scenarioOpen = useMazeStore((s) => s.openCard === "scenario_map" && !scenarioMazeShown(s));
   const scenarioZoom = useMazeStore((s) => s.scenarioView.zoom);
   const requestScenarioZoomReset = useMazeStore((s) => s.requestScenarioZoomReset);
   const hoverText = scenarioOpen ? "" : hover ? resolveCellInspection(useMazeStore.getState(), hover.x, hover.y) : "";

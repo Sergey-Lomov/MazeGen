@@ -13,7 +13,7 @@ import { DEFAULT_SCENARIO_NODE_EVENT_SETTINGS, DEFAULT_VECTOR_BY_WALLS_SETTINGS 
 import { validateScenarioNodeEventSettings } from "../store/projectExport/validateImageExport";
 import { buildScenarioDrawables, footprintsOfEvents, scenarioFootprintRadius } from "../pixi/imageExport/scenarioNodeEventData";
 import { computeScenarioWarnings } from "../pixi/selectors/exportScenarioWarnings";
-import { scenarioLabelFrame, scenarioLabelPlateWidth, scenarioMarkerBoxRadius } from "../pixi/renderers/ScenarioNodeEventRenderer";
+import { scenarioLabelFrame, scenarioLabelPlateWidth, scenarioMarkerBoxRadius } from "../pixi/renderers/ScenarioEventRenderer";
 import { maxFittingFontSize, minFittingPlateWidth, textOverflows, UNBOUNDED_PLATE_WIDTH, type TextFitItem } from "../pixi/textFit";
 import { plainLabelFont } from "../domain/renderers/fontChoice";
 import { buildColorVisibility } from "../pixi/selectors/colorFieldRegistry";

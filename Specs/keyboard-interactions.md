@@ -7,8 +7,10 @@ independent `window` key listeners. A responder returns `true` only when it canc
 operation. The dispatcher tries responders in descending priority and then newest-first order;
 after the first `true`, it prevents the event and no lower responder sees that key.
 
-Priorities are `panel < transient < modal`. A side panel is therefore the fallback close action,
+Priorities are `panel < transient < mode < modal`. A side panel is therefore the fallback close action,
 an in-progress canvas operation cancels before its editor closes, and a modal closes before either.
+`mode` is for a side panel that is a mode of its own over the canvas (a position pick of the scenario map):
+its Escape ends the pick before a tool picked on the canvas is dropped (`escapeFirst` in `PanelBehavior`).
 Responder registrations must be released on unmount or controller destruction. A persistent
 controller may remain registered, but must return `false` when it has no cancellable state.
 

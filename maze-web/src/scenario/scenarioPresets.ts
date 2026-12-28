@@ -1,8 +1,9 @@
 import type {
   ConditionDto, ConditionNodeDto, NodeEventsRequestDto, PassageConditionRequestDto, PassageEventsRequestDto, PresetConnection, PresetElevatorDto,
-  PresetEndpointDto, PresetVerticalPassageDto, ScenarioComponentsConfig, ScenarioConfig, ScenarioEventDto,
+  PresetEndpointDto, PresetVerticalPassageDto, ScenarioComponentsConfig, ScenarioConfig, ScenarioEventDto, WaypointRequestDto,
 } from "../wasm/types";
-import { presetEndpoint, presetEndpointKey, presetEndpointToDto } from "../domain/presetEndpoint";
+import { presetEndpointKey, presetEndpointToDto } from "../domain/presetEndpoint";
+import { endpointOfCell } from "./scenarioWaypoints";
 import type { ZoneOverrideTarget } from "../store/zonesTypes";
 import type { ScenarioZoneResolution } from "../domain/scenarioZones";
 import { NO_VARIABLE, collectConditionVariables } from "./scenarioModel";
@@ -13,6 +14,7 @@ import type {
 /** What a scenario component asks generation to place (GitHub issues #1160, #1164). Every event or restriction component makes exactly one.
  *  An unplaced component has no position: the scenario stage chooses one. */
 export type ScenarioPreset =
+  | { componentId: string; kind: "waypoint"; waypoint: "start" | "finish"; cell?: ScenarioCell; zone?: ZoneOverrideTarget }
   | { componentId: string; kind: "node_event"; cell?: ScenarioCell; zone?: ZoneOverrideTarget; event: ScenarioEventSettings }
   | { componentId: string; kind: "passage"; from?: ScenarioCell; to?: ScenarioCell; zone?: ZoneOverrideTarget; passageKind: ScenarioPassageKind; event?: ScenarioEventSettings; condition?: ScenarioCondition };
 
@@ -27,6 +29,9 @@ export interface ScenarioGenerationInput {
   scenario: ScenarioConfig | undefined;
   /** The components the scenario stage places; `undefined` while no preset is valid. */
   components: ScenarioComponentsConfig | undefined;
+  /** Where the start and the finish go (GitHub issue #1172); `undefined` leaves it to the stage, anywhere. */
+  start: WaypointRequestDto | undefined;
+  finish: WaypointRequestDto | undefined;
   /** Links the passage presets force: they are created before generation and always exist. */
   connections: PresetConnection[];
   verticalPassages: PresetVerticalPassageDto[];
@@ -34,10 +39,13 @@ export interface ScenarioGenerationInput {
   warnings: ScenarioPresetWarning[];
 }
 
-/** The preset of a component, or `null` for a start, a finish and a component that has no settings yet (a file of an older version). */
+/** The preset of a component, or `null` for a component that has no settings yet (a file of an older version). */
 export function scenarioPresetOf(c: ScenarioComponent): ScenarioPreset | null {
   const free = c.unplaced === true;
   switch (c.kind) {
+    case "start":
+    case "finish":
+      return free || c.cell ? { componentId: c.id, kind: "waypoint", waypoint: c.kind, cell: free ? undefined : c.cell, zone: free ? c.zone : undefined } : null;
     case "node_event":
       return (free || c.cell) && c.event ? { componentId: c.id, kind: "node_event", cell: free ? undefined : c.cell, zone: free ? c.zone : undefined, event: c.event } : null;
     case "passage_event":
@@ -50,20 +58,21 @@ export function scenarioPresetOf(c: ScenarioComponent): ScenarioPreset | null {
 }
 
 function endpointOf(cell: ScenarioCell): PresetEndpointDto {
-  return presetEndpointToDto(presetEndpoint([cell.x, cell.y], undefined, cell.level === 0 ? undefined : cell.level));
+  return presetEndpointToDto(endpointOfCell(cell));
 }
 
 function endpointKeyOf(cell: ScenarioCell): string {
-  return presetEndpointKey(presetEndpoint([cell.x, cell.y], undefined, cell.level === 0 ? undefined : cell.level));
+  return presetEndpointKey(endpointOfCell(cell));
 }
 
 function presetCells(p: ScenarioPreset): ScenarioCell[] {
-  if (p.kind === "node_event") return p.cell ? [p.cell] : [];
+  if (p.kind === "node_event" || p.kind === "waypoint") return p.cell ? [p.cell] : [];
   return p.from && p.to ? [p.from, p.to] : [];
 }
 
-function presetVariables(p: ScenarioPreset): number[] {
+export function presetVariables(p: ScenarioPreset): number[] {
   const ids = new Set<number>();
+  if (p.kind === "waypoint") return [];
   if (p.event) ids.add(p.event.variable);
   if (p.kind === "passage" && p.condition) collectConditionVariables(p.condition, ids);
   return [...ids];
@@ -116,7 +125,7 @@ export function buildScenarioGenerationInput(
   /** What the zone of an unplaced component reaches; every component may land anywhere while it is left out. */
   zoneOf: (target: ZoneOverrideTarget | undefined) => ScenarioZoneResolution = () => "all",
 ): ScenarioGenerationInput {
-  const out: ScenarioGenerationInput = { scenario: undefined, components: undefined, connections: [], verticalPassages: [], elevators: [], warnings: [] };
+  const out: ScenarioGenerationInput = { scenario: undefined, components: undefined, start: undefined, finish: undefined, connections: [], verticalPassages: [], elevators: [], warnings: [] };
   const nodeEvents = new Map<string, NodeEventsRequestDto>();
   const passageEvents = new Map<string, PassageEventsRequestDto>();
   const passageConditions = new Map<string, { entry: Omit<PassageConditionRequestDto, "condition">; conditions: ScenarioCondition[] }>();
@@ -126,25 +135,24 @@ export function buildScenarioGenerationInput(
   for (const component of components) {
     const p = scenarioPresetOf(component);
     if (!p) continue;
-    if (!presetCells(p).every(cellExists)) {
-      out.warnings.push({ componentId: component.id, code: "outside_field" });
-      continue;
-    }
+    // Every problem of a component is reported, a component with two of them has two warnings (GitHub issue #1166).
+    const problems: ScenarioPresetWarning["code"][] = [];
+    if (!presetCells(p).every(cellExists)) problems.push("outside_field");
     const named = presetVariables(p);
-    if (named.includes(NO_VARIABLE)) {
-      out.warnings.push({ componentId: component.id, code: "no_variable" });
-      continue;
-    }
-    if (!named.every((id) => defined.has(id))) {
-      out.warnings.push({ componentId: component.id, code: "unknown_variable" });
-      continue;
-    }
+    if (named.includes(NO_VARIABLE)) problems.push("no_variable");
+    if (!named.filter((id) => id !== NO_VARIABLE).every((id) => defined.has(id))) problems.push("unknown_variable");
     const zone = !presetCells(p).length ? zoneOf(p.zone) : "all";
-    if (zone === "deleted") {
-      out.warnings.push({ componentId: component.id, code: "zone_deleted" });
+    if (zone === "deleted") problems.push("zone_deleted");
+    if (problems.length > 0 || zone === "deleted") {
+      for (const code of problems) out.warnings.push({ componentId: component.id, code });
       continue;
     }
     const zoneCells = zone === "all" ? {} : { zone_cells: zone };
+    if (p.kind === "waypoint") {
+      // A start or finish without a position or zone is left to the stage, anywhere: no request.
+      out[p.waypoint] = p.cell ? { node: endpointOf(p.cell) } : "zone_cells" in zoneCells ? zoneCells : undefined;
+      continue;
+    }
     if (p.kind === "node_event") {
       if (!p.cell) {
         free.nodeEvents.push({ ...zoneCells, events: [eventDto(p.event)] });
@@ -177,8 +185,10 @@ export function buildScenarioGenerationInput(
   }
   if (variables.length > 0) out.scenario = { variables: variables.map((v) => ({ id: v.id, initial: v.initial })) };
   const fixedCount = nodeEvents.size + passageEvents.size + passageConditions.size;
-  if (fixedCount + free.nodeEvents.length + free.passageEvents.length + free.passageConditions.length === 0) return out;
+  if (!out.start && !out.finish && fixedCount + free.nodeEvents.length + free.passageEvents.length + free.passageConditions.length === 0) return out;
   out.components = {
+    ...(out.start ? { start: out.start } : {}),
+    ...(out.finish ? { finish: out.finish } : {}),
     node_events: [...nodeEvents.values(), ...free.nodeEvents],
     passage_events: [...passageEvents.values(), ...free.passageEvents],
     passage_conditions: [

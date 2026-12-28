@@ -3,7 +3,7 @@ import type { ScenarioPassageEventSettings, VectorByWallsSettings } from "../../
 import { resolveScenarioVariable, type ScenarioVariableLook } from "../../store/scenarioNodeEventStyle";
 import { scenarioMarkerLabels, scenarioSign, type ScenarioNodeEventMarker } from "../../domain/selectors/mazeSelectors/scenarioNodeEvents";
 import { isSignColored, scenarioElementColors } from "../../domain/scenarioSignTargets";
-import type { ScenarioNodeEventDrawable } from "../renderers/ScenarioNodeEventRenderer";
+import type { ScenarioNodeEventDrawable } from "../renderers/ScenarioEventRenderer";
 
 type ScenarioSettingsSource = Pick<VectorByWallsSettings, "scenarioNodeEvents" | "links">;
 

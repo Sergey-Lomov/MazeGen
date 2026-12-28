@@ -15,6 +15,8 @@ export interface ScenarioNodeEvent {
   repeatable: boolean;
   /** Set for an event of the passage `fromNode` -> `nodeId` (GitHub issue #1159): `nodeId` is then the passage's target. */
   fromNode?: number;
+  /** The scenario component the event comes from (the preset view, GitHub issue #1166); carried to its marker. */
+  source?: string;
 }
 
 /** What a passage event's marker needs besides its position: the callout it leads out of, and how much the side shrinks it. */

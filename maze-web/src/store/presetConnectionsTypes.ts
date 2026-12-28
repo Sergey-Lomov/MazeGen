@@ -32,8 +32,6 @@ export interface PresetConnectionsState {
   presetConnections: Map<string, PresetConnectionEntry>;
   presetConnectionsTool: PresetConnectionTool;
   defaultEdgeState: "undefined" | "wall" | "passage";
-  presetStart: PresetEndpoint | null;
-  presetFinish: PresetEndpoint | null;
   presetGenSource: PresetEndpoint | null;
   /** Geometric fallback mode for the generation start point when `presetGenSource` is unset
    * (GitHub issue #640) — persisted per project. `"default"` is the long-standing centroid-nearest
@@ -190,7 +188,7 @@ export interface PresetConnectionsState {
    *  start/finish marker (GitHub issue #613) — set by `PresetConnectionsController` on every
    *  pointermove while such a drag is armed, cleared on pointerup. Purely visual, mirrors
    *  post-edit's own `postEditDragOverride`: nothing here is committed to
-   *  `presetVerticalPassages`/`presetElevators`/`presetStart`/`presetFinish` until release, so an
+   *  `presetVerticalPassages`/`presetElevators`/the start/finish components until release, so an
    *  intermediate cell the cursor passes over never gets written even transiently. Not persisted. */
   presetDragOverride: PresetDragOverride | null;
   /** Point whose elements the move or settings tool must disambiguate (GitHub issue #748) — set by
@@ -211,7 +209,7 @@ export type PresetDragOverride =
   | { kind: "verticalPassageEndpoint"; id: number; end: "from" | "to"; point: [number, number] }
   | { kind: "elevatorEndpoint"; id: number; level: number; point: [number, number] }
   /** Live preview for a start/finish marker drag (GitHub issue #613) — mirrors post-edit's own
-   *  `postEditDragOverride`'s `marker` variant: nothing is written to `presetStart`/`presetFinish`
+   *  `postEditDragOverride`'s `marker` variant: nothing is written to the start/finish components
    *  until pointerup, so a fast drag no longer forces a full store update (and canvas redraw) on
    *  every pointermove. */
   | { kind: "marker"; marker: "start" | "finish" | "gen_source"; point: [number, number] }
@@ -339,7 +337,7 @@ export interface PresetConnectionsActions {
   /** Removes every preset touching `point` on the active floor: every `presetConnections` entry
    *  with an endpoint there (original node or any declared slot), every `presetTeleports` entry
    *  with an endpoint there, the point's own declared split slots (and their active-node
-   *  selection), its own `lockedNodes` entry, and `presetStart`/`presetFinish`/`presetGenSource`
+   *  selection), its own `lockedNodes` entry, and the start/finish components and `presetGenSource`
    *  if any of them addresses this point. Mirrors post-edit's `resetPostEditPoint` cell-click
    *  behavior (GitHub issue #340's "clear" tool follow-up) — but presets have no prior generation
    *  to roll back to, so this deletes outright rather than restoring a generated snapshot. */

@@ -13,6 +13,8 @@ import { noticeCodes, noticeParams } from "./notificationTestHelpers";
 import { TELEPORT_OUTSIDE_FIELD, VERTICAL_PASSAGE_DRAG_FAILED } from "../notifications/editRefusalNotifications";
 import { formatTargetLabel } from "../domain/targetLabel";
 import { selectPresetFocusedPoint } from "../store/focusedPointSelectors";
+import { presetStartOf, presetFinishOf } from "../store/presetMarkers";
+import { markersPatch } from "./presetMarkerHelpers";
 
 vi.mock("../wasm/mazeService", async (importActual) => ({
   getFieldPreset: (await importActual<typeof import("../wasm/mazeService")>()).getFieldPreset,
@@ -106,8 +108,7 @@ beforeEach(() => {
   useMazeStore.setState({
     openCard: "preset_connections",
     presetConnectionsTool: "set_start",
-    presetStart: presetEndpoint([0, 0]),
-    presetFinish: null,
+    ...markersPatch({ start: presetEndpoint([0, 0]), finish: null }),
     presetDragOverride: null,
     presetSplitTargetPrompt: null,
     presetEntityDeletePrompt: null,
@@ -160,12 +161,12 @@ describe("PresetConnectionsController marker drag", () => {
     });
 
     controller.onPointerUp(0);
-    expect(useMazeStore.getState().presetStart).toEqual(presetEndpoint([2, 0]));
+    expect(presetStartOf(useMazeStore.getState())).toEqual(presetEndpoint([2, 0]));
     expect(useMazeStore.getState().presetDragOverride).toBeNull();
   });
 
   it("applies the same origin reset when dragging the finish marker", () => {
-    useMazeStore.setState({ presetStart: null, presetFinish: presetEndpoint([0, 0]) });
+    useMazeStore.setState({ ...markersPatch({ start: null, finish: presetEndpoint([0, 0]) })});
     const controller = makeController();
 
     controller.onPointerDown(20, -20, 0);
@@ -174,8 +175,8 @@ describe("PresetConnectionsController marker drag", () => {
     controller.onPointerMove(100, -20);
     controller.onPointerUp(0);
 
-    expect(useMazeStore.getState().presetStart).toBeNull();
-    expect(useMazeStore.getState().presetFinish).toEqual(presetEndpoint([2, 0]));
+    expect(presetStartOf(useMazeStore.getState())).toBeNull();
+    expect(presetFinishOf(useMazeStore.getState())).toEqual(presetEndpoint([2, 0]));
     expect(useMazeStore.getState().presetDragOverride).toBeNull();
   });
 });
@@ -188,7 +189,7 @@ describe("PresetConnectionsController lifecycle and marker interactions", () => 
     useMazeStore.setState({ openCard: "post_edit" });
     controller.onPointerDown(20, -20, 0);
     controller.onPointerMove(60, -20);
-    expect(useMazeStore.getState().presetStart).toEqual(presetEndpoint([0, 0]));
+    expect(presetStartOf(useMazeStore.getState())).toEqual(presetEndpoint([0, 0]));
     expect(renderer.updateHover).not.toHaveBeenCalled();
 
     useMazeStore.setState({
@@ -197,7 +198,7 @@ describe("PresetConnectionsController lifecycle and marker interactions", () => 
     });
     controller.onPointerDown(60, -20, 0);
     controller.onPointerMove(100, -20);
-    expect(useMazeStore.getState().presetStart).toEqual(presetEndpoint([0, 0]));
+    expect(presetStartOf(useMazeStore.getState())).toEqual(presetEndpoint([0, 0]));
     expect(renderer.updateCellHover).toHaveBeenCalledWith(null);
     expect(onPan).not.toHaveBeenCalled();
   });
@@ -240,13 +241,13 @@ describe("PresetConnectionsController lifecycle and marker interactions", () => 
     controller.cancelPointerGesture();
 
     expect(setStart).not.toHaveBeenCalled();
-    expect(useMazeStore.getState().presetStart).toEqual(presetEndpoint([0, 0]));
+    expect(presetStartOf(useMazeStore.getState())).toEqual(presetEndpoint([0, 0]));
     expect(useMazeStore.getState().presetDragOverride).toBeNull();
   });
 
   it("cancels pending placement and preview on Escape", () => {
     const { controller, renderer } = makeHarness();
-    useMazeStore.setState({ presetConnectionsTool: "teleport_one_way", presetStart: null });
+    useMazeStore.setState({ presetConnectionsTool: "teleport_one_way", ...markersPatch({ start: null })});
 
     controller.onPointerDown(...cellCenter(0), 0);
     expect(useMazeStore.getState().presetTeleportPendingFrom).toEqual(presetEndpoint([0, 0]));
@@ -258,21 +259,21 @@ describe("PresetConnectionsController lifecycle and marker interactions", () => 
 
   it("creates start and finish markers only on empty field cells", () => {
     const controller = makeController();
-    useMazeStore.setState({ presetConnectionsTool: "set_start", presetStart: null });
+    useMazeStore.setState({ presetConnectionsTool: "set_start", ...markersPatch({ start: null })});
     controller.onPointerDown(...cellCenter(1), 0);
-    expect(useMazeStore.getState().presetStart).toEqual(presetEndpoint([1, 0]));
+    expect(presetStartOf(useMazeStore.getState())).toEqual(presetEndpoint([1, 0]));
 
     useMazeStore.setState({ presetConnectionsTool: "set_finish" });
     controller.onPointerDown(...cellCenter(2), 0);
-    expect(useMazeStore.getState().presetFinish).toEqual(presetEndpoint([2, 0]));
+    expect(presetFinishOf(useMazeStore.getState())).toEqual(presetEndpoint([2, 0]));
 
     controller.onPointerDown(140, -20, 0);
-    expect(useMazeStore.getState().presetFinish).toEqual(presetEndpoint([2, 0]));
+    expect(presetFinishOf(useMazeStore.getState())).toEqual(presetEndpoint([2, 0]));
   });
 
   it("reports teleport placement outside the field once and accepts an in-field placement silently", () => {
     const controller = makeController();
-    useMazeStore.setState({ presetConnectionsTool: "teleport_one_way", presetStart: null });
+    useMazeStore.setState({ presetConnectionsTool: "teleport_one_way", ...markersPatch({ start: null })});
 
     controller.onPointerDown(140, -20, 0);
     controller.onPointerDown(140, -20, 0);
@@ -289,18 +290,17 @@ describe("PresetConnectionsController lifecycle and marker interactions", () => 
     const controller = makeController();
     useMazeStore.setState({
       presetConnectionsTool: "teleport_one_way",
-      presetStart: presetEndpoint([0, 0]),
-      presetFinish: presetEndpoint([0, 0]),
+      ...markersPatch({ start: presetEndpoint([0, 0]), finish: presetEndpoint([0, 0]) }),
     });
 
     controller.onPointerDown(...cellCenter(0), 0);
     controller.onPointerMove(...cellCenter(1));
     controller.onPointerUp(0);
-    expect(useMazeStore.getState().presetStart).toEqual(presetEndpoint([1, 0]));
-    expect(useMazeStore.getState().presetFinish).toEqual(presetEndpoint([0, 0]));
+    expect(presetStartOf(useMazeStore.getState())).toEqual(presetEndpoint([1, 0]));
+    expect(presetFinishOf(useMazeStore.getState())).toEqual(presetEndpoint([0, 0]));
 
     controller.onPointerDown(...cellCenter(0), 2);
-    expect(useMazeStore.getState().presetFinish).toBeNull();
+    expect(presetFinishOf(useMazeStore.getState())).toBeNull();
   });
 
   it("a plain click places the tool's marker again; a press that leaves the cell places nothing (GitHub issue #748)", () => {
@@ -316,7 +316,7 @@ describe("PresetConnectionsController lifecycle and marker interactions", () => 
     controller.onPointerMove(140, -20);
     expect(renderer.updateCellHover).toHaveBeenLastCalledWith(null);
     controller.onPointerUp(0);
-    expect(useMazeStore.getState().presetStart).toEqual(presetEndpoint([0, 0]));
+    expect(presetStartOf(useMazeStore.getState())).toEqual(presetEndpoint([0, 0]));
     expect(setStart).toHaveBeenCalledTimes(1);
   });
 });
@@ -328,7 +328,7 @@ describe("PresetConnectionsController teleport interactions", () => {
 
   it("places two endpoints, rejects the same cell, and preserves click-time floors", () => {
     const controller = makeController();
-    useMazeStore.setState({ presetConnectionsTool: "teleport_two_way", presetStart: null });
+    useMazeStore.setState({ presetConnectionsTool: "teleport_two_way", ...markersPatch({ start: null })});
 
     controller.onPointerDown(...cellCenter(0), 0);
     controller.onPointerDown(...cellCenter(0), 0);
@@ -353,7 +353,7 @@ describe("PresetConnectionsController teleport interactions", () => {
     const controller = makeController();
     useMazeStore.setState({
       presetConnectionsTool: "teleport_one_way",
-      presetStart: null,
+      ...markersPatch({ start: null }),
       presetTeleports: [teleport(1, [0, 0], [1, 0]), teleport(2, [0, 0], [2, 0], "two_way")],
     });
 
@@ -371,7 +371,7 @@ describe("PresetConnectionsController teleport interactions", () => {
     const controller = makeController();
     useMazeStore.setState({
       presetConnectionsTool: "teleport_one_way",
-      presetStart: null,
+      ...markersPatch({ start: null }),
       presetTeleportPendingFrom: presetEndpoint([1, 0]),
       presetTeleports: [teleport(1, [0, 0], [2, 0])],
       _nextPresetTeleportId: 2,
@@ -389,7 +389,7 @@ describe("PresetConnectionsController teleport interactions", () => {
     const controller = makeController();
     useMazeStore.setState({
       presetConnectionsTool: "teleport_one_way",
-      presetStart: null,
+      ...markersPatch({ start: null }),
       presetTeleports: [teleport(1, [0, 0], [2, 0])],
     });
     const move = spyStoreAction("movePresetTeleportEndpoint");
@@ -409,7 +409,7 @@ describe("PresetConnectionsController teleport interactions", () => {
 
   it("clears a pending teleport with RMB on empty space and cleans preview after completion", () => {
     const { controller, renderer } = makeHarness();
-    useMazeStore.setState({ presetConnectionsTool: "teleport_one_way", presetStart: null });
+    useMazeStore.setState({ presetConnectionsTool: "teleport_one_way", ...markersPatch({ start: null })});
     controller.onPointerDown(...cellCenter(0), 0);
     controller.onPointerMove(...cellCenter(1));
     expect(renderer.updateTeleportPreview).toHaveBeenLastCalledWith([0, 0], 60, -20);
@@ -440,7 +440,7 @@ describe("PresetConnectionsController vertical interactions", () => {
     setTwoFloors();
     useMazeStore.setState({
       presetConnectionsTool: "vertical_passage_one_way",
-      presetStart: null,
+      ...markersPatch({ start: null }),
       presetVerticalPassages: [passage(1)],
     });
     const controller = makeController();
@@ -464,7 +464,7 @@ describe("PresetConnectionsController vertical interactions", () => {
     setTwoFloors();
     useMazeStore.setState({
       presetConnectionsTool: "vertical_passage_one_way",
-      presetStart: null,
+      ...markersPatch({ start: null }),
       presetVerticalPassages: [passage(1)],
       _nextPresetVerticalPassageId: 2,
     });
@@ -479,7 +479,7 @@ describe("PresetConnectionsController vertical interactions", () => {
     setTwoFloors();
     useMazeStore.setState({
       presetConnectionsTool: "vertical_passage_two_way",
-      presetStart: null,
+      ...markersPatch({ start: null }),
       presetVerticalPassages: [passage(1, "two_way")],
     });
     const controller = makeController();
@@ -503,7 +503,7 @@ describe("PresetConnectionsController vertical interactions", () => {
         }),
       },
       presetConnectionsTool: "vertical_passage_two_way",
-      presetStart: null,
+      ...markersPatch({ start: null }),
       presetVerticalPassages: [passage(1, "two_way")],
     });
     const controller = makeController();
@@ -527,7 +527,7 @@ describe("PresetConnectionsController elevator interactions", () => {
 
   it("a click on an existing elevator starts a new elevator there (GitHub issue #748)", () => {
     setTwoFloors();
-    useMazeStore.setState({ presetConnectionsTool: "elevator", presetStart: null, presetElevators: [elevator(1)] });
+    useMazeStore.setState({ presetConnectionsTool: "elevator", ...markersPatch({ start: null }), presetElevators: [elevator(1)] });
     const controller = makeController();
     controller.onPointerDown(...cellCenter(0), 0);
     controller.onPointerUp(0);
@@ -537,7 +537,7 @@ describe("PresetConnectionsController elevator interactions", () => {
 
   it("drags an elevator endpoint live and commits both floor endpoints on release", () => {
     setTwoFloors();
-    useMazeStore.setState({ presetConnectionsTool: "elevator", presetStart: null, presetElevators: [elevator(1)] });
+    useMazeStore.setState({ presetConnectionsTool: "elevator", ...markersPatch({ start: null }), presetElevators: [elevator(1)] });
     const controller = makeController();
     const move = spyStoreAction("movePresetElevatorEndpoint");
 
@@ -552,7 +552,7 @@ describe("PresetConnectionsController elevator interactions", () => {
 
   it("cancels a pending elevator placement on Escape", () => {
     setTwoFloors();
-    useMazeStore.setState({ presetConnectionsTool: "elevator", presetStart: null });
+    useMazeStore.setState({ presetConnectionsTool: "elevator", ...markersPatch({ start: null })});
     const controller = makeController();
     controller.onPointerDown(...cellCenter(0), 0);
     expect(useMazeStore.getState().presetElevatorPending).not.toBeNull();
@@ -644,7 +644,7 @@ describe("PresetConnectionsController edge, cell, and renderer interactions", ()
     const controller = makeController();
     useMazeStore.setState({
       presetConnectionsTool: "set_start",
-      presetStart: null,
+      ...markersPatch({ start: null }),
       presetSplitPoints: { "1,0": [2] },
     });
 
@@ -653,7 +653,7 @@ describe("PresetConnectionsController edge, cell, and renderer interactions", ()
     expect(useMazeStore.getState().presetSplitTargetPrompt).toEqual({
       point: [1, 0], level: undefined, slotIds: [2], action: { tool: "set_start" },
     });
-    expect(useMazeStore.getState().presetStart).toBeNull();
+    expect(presetStartOf(useMazeStore.getState())).toBeNull();
   });
 
   it("captures Shift for bulk point deletion and bypasses the entity prompt", () => {
@@ -661,8 +661,7 @@ describe("PresetConnectionsController edge, cell, and renderer interactions", ()
     const requestDelete = spyStoreAction("requestPresetEntityDelete");
     useMazeStore.setState({
       presetConnectionsTool: "clear",
-      presetStart: presetEndpoint([0, 0]),
-      presetFinish: presetEndpoint([0, 0]),
+      ...markersPatch({ start: presetEndpoint([0, 0]), finish: presetEndpoint([0, 0]) }),
     });
 
     controller.onPointerDown(...cellCenter(0), 0, true);
@@ -692,11 +691,11 @@ describe("PresetConnectionsController move and settings tools (GitHub issue #748
     controller.onPointerUp(0);
     controller.onPointerMove(...cellCenter(1));
     expect(useMazeStore.getState().presetDragOverride).toEqual({ kind: "marker", marker: "start", point: [1, 0] });
-    expect(useMazeStore.getState().presetStart).toEqual(presetEndpoint([0, 0]));
+    expect(presetStartOf(useMazeStore.getState())).toEqual(presetEndpoint([0, 0]));
 
     controller.onPointerDown(...cellCenter(1), 0);
     controller.onPointerUp(0);
-    expect(useMazeStore.getState().presetStart).toEqual(presetEndpoint([1, 0]));
+    expect(presetStartOf(useMazeStore.getState())).toEqual(presetEndpoint([1, 0]));
     expect(useMazeStore.getState().presetDragOverride).toBeNull();
   });
 
@@ -707,7 +706,7 @@ describe("PresetConnectionsController move and settings tools (GitHub issue #748
     controller.onPointerDown(...cellCenter(0), 0);
     controller.onPointerMove(...cellCenter(2));
     controller.onPointerUp(0);
-    expect(useMazeStore.getState().presetStart).toEqual(presetEndpoint([2, 0]));
+    expect(presetStartOf(useMazeStore.getState())).toEqual(presetEndpoint([2, 0]));
   });
 
   it("Escape and a right click cancel a carried element without moving it", () => {
@@ -721,7 +720,7 @@ describe("PresetConnectionsController move and settings tools (GitHub issue #748
     expect(useMazeStore.getState().presetDragOverride).toBeNull();
     controller.onPointerDown(...cellCenter(1), 0);
     controller.onPointerUp(0);
-    expect(useMazeStore.getState().presetStart).toEqual(presetEndpoint([0, 0]));
+    expect(presetStartOf(useMazeStore.getState())).toEqual(presetEndpoint([0, 0]));
 
     controller.onPointerDown(...cellCenter(0), 0);
     controller.onPointerUp(0);
@@ -729,11 +728,11 @@ describe("PresetConnectionsController move and settings tools (GitHub issue #748
     controller.onPointerDown(...cellCenter(2), 2);
     controller.onPointerMove(...cellCenter(1));
     expect(useMazeStore.getState().presetDragOverride).toBeNull();
-    expect(useMazeStore.getState().presetStart).toEqual(presetEndpoint([0, 0]));
+    expect(presetStartOf(useMazeStore.getState())).toEqual(presetEndpoint([0, 0]));
   });
 
   it("several elements in a cell open the picker, and the picked one is carried", () => {
-    useMazeStore.setState({ presetConnectionsTool: "move", presetFinish: presetEndpoint([0, 0]) });
+    useMazeStore.setState({ presetConnectionsTool: "move", ...markersPatch({ finish: presetEndpoint([0, 0]) })});
     const controller = makeController();
 
     controller.onPointerDown(...cellCenter(0), 0);
@@ -745,12 +744,12 @@ describe("PresetConnectionsController move and settings tools (GitHub issue #748
     expect(useMazeStore.getState().presetDragOverride).toEqual({ kind: "marker", marker: "finish", point: [2, 0] });
     controller.onPointerDown(...cellCenter(2), 0);
     controller.onPointerUp(0);
-    expect(useMazeStore.getState().presetFinish).toEqual(presetEndpoint([2, 0]));
-    expect(useMazeStore.getState().presetStart).toEqual(presetEndpoint([0, 0]));
+    expect(presetFinishOf(useMazeStore.getState())).toEqual(presetEndpoint([2, 0]));
+    expect(presetStartOf(useMazeStore.getState())).toEqual(presetEndpoint([0, 0]));
   });
 
   it("moves the generation source, which no placement tool can drag", () => {
-    useMazeStore.setState({ presetConnectionsTool: "move", presetStart: null, presetGenSource: presetEndpoint([1, 0]) });
+    useMazeStore.setState({ presetConnectionsTool: "move", ...markersPatch({ start: null }), presetGenSource: presetEndpoint([1, 0]) });
     const controller = makeController();
 
     controller.onPointerDown(...cellCenter(1), 0);
@@ -763,7 +762,7 @@ describe("PresetConnectionsController move and settings tools (GitHub issue #748
   it("the move tool carries a teleport endpoint, and onto the other endpoint's split tile it takes the free node", () => {
     useMazeStore.setState({
       presetConnectionsTool: "move",
-      presetStart: null,
+      ...markersPatch({ start: null }),
       presetTeleports: [{ id: 4, from: presetEndpoint([0, 0]), to: presetEndpoint([2, 0]), direction: "forward" }],
     });
     const controller = makeController();
@@ -788,7 +787,7 @@ describe("PresetConnectionsController move and settings tools (GitHub issue #748
     const moveElevator = spyStoreAction("movePresetElevatorEndpoint");
     useMazeStore.setState({
       presetConnectionsTool: "move",
-      presetStart: null,
+      ...markersPatch({ start: null }),
       presetVerticalPassages: [{ id: 3, from: presetEndpoint([1, 0]), to: presetEndpoint([1, 0], undefined, 1), direction: "two_way" }],
       presetElevators: [{ id: 5, floors: [presetEndpoint([2, 0]), presetEndpoint([2, 0], undefined, 1)] }],
     });
@@ -821,7 +820,7 @@ describe("PresetConnectionsController move and settings tools (GitHub issue #748
 
     controller.onPointerDown(...cellCenter(2), 0);
     controller.onPointerUp(0);
-    expect(useMazeStore.getState().presetStart).toEqual(presetEndpoint([0, 0]));
+    expect(presetStartOf(useMazeStore.getState())).toEqual(presetEndpoint([0, 0]));
   });
 
   it("the settings tool highlights only cells with configurable elements", () => {
@@ -841,7 +840,7 @@ describe("PresetConnectionsController move and settings tools (GitHub issue #748
   it("the settings tool flips a one-way edge and opens a teleport's dialog", () => {
     useMazeStore.setState({
       presetConnectionsTool: "settings",
-      presetStart: null,
+      ...markersPatch({ start: null }),
       presetConnections: new Map([["0,0-1,0", { from: presetEndpoint([0, 0]), to: presetEndpoint([1, 0]), state: "one_way_forward", source: "user" }]]),
       presetTeleports: [{ id: 4, from: presetEndpoint([2, 0]), to: presetEndpoint([0, 0]), direction: "forward" }],
     });

@@ -5,7 +5,7 @@ import type { Zone } from "../../wasm/mazeService";
 import type { FieldConfig } from "../../fieldConfig";
 import { topologyKey } from "../topologyWire";
 import { presetTeleportEntryToState, presetVerticalPassageDirectionToDto } from "../../domain/fieldEditUtils";
-import { computeInvalidKeys, computeInvalidTeleportIds, computeInvalidMarkers, computeInvalidLockedNodeKeys, computeInvalidEndpoint, computeInvalidSplitPoints, computeInvalidVerticalPassageIds, computeInvalidElevatorIds, filterZonesToField } from "../../domain/fieldValidity";
+import { computeInvalidKeys, computeInvalidTeleportIds, computeInvalidLockedNodeKeys, computeInvalidEndpoint, computeInvalidSplitPoints, computeInvalidVerticalPassageIds, computeInvalidElevatorIds, filterZonesToField } from "../../domain/fieldValidity";
 import { buildZoneOverrideWire } from "../../domain/zoneOverrides";
 import { presetEndpointFromKey, presetEndpointToDto } from "../../domain/presetEndpoint";
 import { scenarioGenerationInputOf } from "../scenarioGenerationInput";
@@ -236,7 +236,6 @@ export function buildGenerateConfig(state: MazeStore): GenerateConfig | null {
     const endpoint = presetEndpointFromKey(key);
     return endpoint === null ? [] : [{ point: presetEndpointToDto(endpoint), kind }];
   });
-  const invalidMarkers = computeInvalidMarkers(state.presetStart, state.presetFinish, resolveFieldAt);
   const invalidGenSource = computeInvalidEndpoint(state.presetGenSource, resolveFieldAt);
   const invalidSplitKeys = computeInvalidSplitPoints(state.presetSplitPoints, resolveFieldAt);
   const split_points: [[number, number], number, number][] = Object.entries(state.presetSplitPoints)
@@ -272,9 +271,7 @@ export function buildGenerateConfig(state: MazeStore): GenerateConfig | null {
       max_split_nodes: state.splitMaxNodes,
       patterns: state.splitPatterns,
     },
-    ...(state.presetStart && !invalidMarkers.start ? { preset_start: presetEndpointToDto(state.presetStart) } : {}),
     ...(state.presetGenSource && !invalidGenSource ? { preset_gen_source: presetEndpointToDto(state.presetGenSource) } : {}),
-    ...(state.presetFinish && !invalidMarkers.finish ? { preset_finish: presetEndpointToDto(state.presetFinish) } : {}),
     generation_source_mode: state.generationSourceMode,
     ...(zone_overrides.length > 0 ? { zone_overrides } : {}),
     ...(scenarioInput.scenario ? { scenario: scenarioInput.scenario } : {}),

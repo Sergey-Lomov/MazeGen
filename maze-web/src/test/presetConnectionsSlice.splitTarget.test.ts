@@ -2,6 +2,8 @@ import { describe, it, expect, vi, beforeEach } from "vitest";
 import { useMazeStore } from "../store/mazeStore";
 import { presetEndpoint, presetEndpointsEqual } from "../domain/presetEndpoint";
 import { addFloor, usePresetStateReset } from "./presetConnectionsSliceKit";
+import { presetStartOf, presetFinishOf } from "../store/presetMarkers";
+import { markersPatch } from "./presetMarkerHelpers";
 
 vi.mock("../wasm/mazeService", async (importActual) =>
   (await import("./postEditSliceMocks")).mazeServiceMock(await importActual<typeof import("../wasm/mazeService")>()));
@@ -16,7 +18,7 @@ describe("mazeStore preset split target pick", () => {
 
     beforeEach(() => {
       useMazeStore.setState({
-        presetStart: null, presetFinish: null, presetGenSource: null,
+        ...markersPatch({ start: null, finish: null }), presetGenSource: null,
         presetTeleports: [], presetTeleportPendingFrom: null,
         presetVerticalPassages: [], presetVerticalPassagePending: null,
         presetElevators: [], presetElevatorPending: null,
@@ -36,13 +38,13 @@ describe("mazeStore preset split target pick", () => {
       useMazeStore.getState().applyPresetSplitTargetPick(0);
       const s = useMazeStore.getState();
       expect(s.presetSplitTargetPrompt).toBeNull();
-      expect(presetEndpointsEqual(s.presetStart!, presetEndpoint([0, 0], 0))).toBe(true);
+      expect(presetEndpointsEqual(presetStartOf(s)!, presetEndpoint([0, 0], 0))).toBe(true);
     });
 
     it("set_finish with slotId undefined attaches to the original node", () => {
       openPrompt({ tool: "set_finish" });
       useMazeStore.getState().applyPresetSplitTargetPick(undefined);
-      expect(presetEndpointsEqual(useMazeStore.getState().presetFinish!, presetEndpoint([0, 0]))).toBe(true);
+      expect(presetEndpointsEqual(presetFinishOf(useMazeStore.getState())!, presetEndpoint([0, 0]))).toBe(true);
     });
 
     it("lock pick sets its own kind on the exact split node, never toggling it off (GitHub issue #748)", () => {
@@ -124,7 +126,7 @@ describe("mazeStore preset split target pick", () => {
 
     it("is a no-op when no prompt is open", () => {
       useMazeStore.getState().applyPresetSplitTargetPick(0);
-      expect(useMazeStore.getState().presetStart).toBeNull();
+      expect(presetStartOf(useMazeStore.getState())).toBeNull();
     });
 
     it("cancelPresetSplitTarget drops the prompt without placing anything", () => {
@@ -132,7 +134,7 @@ describe("mazeStore preset split target pick", () => {
       useMazeStore.getState().cancelPresetSplitTarget();
       const s = useMazeStore.getState();
       expect(s.presetSplitTargetPrompt).toBeNull();
-      expect(s.presetStart).toBeNull();
+      expect(presetStartOf(s)).toBeNull();
     });
   });
 

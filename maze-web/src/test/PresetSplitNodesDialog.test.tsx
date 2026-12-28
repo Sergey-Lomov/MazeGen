@@ -7,6 +7,7 @@ import { useMazeStore } from "../store/mazeStore";
 import { presetEndpoint } from "../domain/presetEndpoint";
 import { baseStoreState } from "./storeTestHelpers";
 import { setCellFocusApplier } from "../pixi/viewportScaleBridge";
+import { markersPatch } from "./presetMarkerHelpers";
 
 vi.mock("../components/features/ToolGlyph", () => ({
   ToolGlyph: ({ tool }: { tool: string }) => tool,
@@ -21,8 +22,7 @@ beforeEach(() => {
     presetTeleports: [],
     presetVerticalPassages: [],
     presetElevators: [],
-    presetStart: null,
-    presetFinish: null,
+    ...markersPatch({ start: null, finish: null }),
     presetGenSource: presetEndpoint([2, 2], 0),
     lockedNodes: new Map(),
     autoLockedNodes: new Set(),

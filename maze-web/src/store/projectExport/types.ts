@@ -279,8 +279,6 @@ export interface ProjectFile {
     lockedNodes: [string, NodeLockKind][];
     defaultEdgeState: "undefined" | "wall" | "passage";
     autoLock: boolean;
-    start: PresetEndpoint | null;
-    finish: PresetEndpoint | null;
     genSource: PresetEndpoint | null;
     /** Geometric fallback mode for the generation start point when `genSource` is unset (GitHub
      * issue #640) — absent in a project file saved before this issue, defaulting to `"default"`

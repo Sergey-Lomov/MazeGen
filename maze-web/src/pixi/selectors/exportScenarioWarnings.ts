@@ -3,7 +3,7 @@ import type { ScenarioRepeatSettings, ScenarioValueSettings, VectorByWallsSettin
 import { anchoredBoxCenter, mixedSignVariables, type ScenarioNodeEvent } from "../../domain/selectors/mazeSelectors/scenarioNodeEvents";
 import { isSignColored, isSignShownByColor, type ScenarioSignTarget } from "../../domain/scenarioSignTargets";
 import { buildScenarioDrawables } from "../imageExport/scenarioNodeEventData";
-import { scenarioLabelPlateWidth, scenarioMarkerBoxRadius, type ScenarioNodeEventDrawable } from "../renderers/ScenarioNodeEventRenderer";
+import { scenarioLabelPlateWidth, scenarioMarkerBoxRadius, type ScenarioNodeEventDrawable } from "../renderers/ScenarioEventRenderer";
 import { plainLabelFont } from "../../domain/renderers/fontChoice";
 import { measureText, textOverflows } from "../textFit";
 import { visibleColor, unownedColor, type ColorVisibilityContext, type VisibleColor } from "./colorFieldRegistry";

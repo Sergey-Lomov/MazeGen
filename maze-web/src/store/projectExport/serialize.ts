@@ -91,8 +91,6 @@ export function serializeProject(state: MazeState): ProjectFile {
       lockedNodes: Array.from(state.lockedNodes.entries()),
       defaultEdgeState: state.defaultEdgeState,
       autoLock: state.autoLock,
-      start: state.presetStart,
-      finish: state.presetFinish,
       genSource: state.presetGenSource,
       generationSourceMode: state.generationSourceMode,
       teleports: state.presetTeleports,

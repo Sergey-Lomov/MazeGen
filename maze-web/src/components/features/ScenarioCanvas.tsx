@@ -3,15 +3,14 @@ import { useMazeStore } from "../../store/mazeStore";
 import { DeleteIconButton } from "../DeleteIconButton";
 import { DEFAULT_MAZE_RENDER_STYLE } from "../../domain/defaultMazeRenderStyle";
 import { cardEdgePoint, fitScenarioView, routeConstraintSegment, snapCard, zoomScenarioViewAt, type ScenarioView, type SnapGuide } from "../../scenario/scenarioGeometry";
-import { SCENARIO_KIND_UI } from "../../scenario/scenarioKindUi";
 import { ScenarioPictogramIcon } from "./ScenarioPictogramIcon";
 import { canRemoveComponent, componentPictogram, isDefaultWaypointLayout, isWaypointKind, type ScenarioCell, type ScenarioComponent } from "../../scenario/scenarioModel";
-import { Bubble, BubbleArrow } from "../Bubble";
 import { WarningIcon } from "../WarningIcon";
 import { ScenarioZoneBubble } from "./ScenarioZoneRows";
 import { openScenarioComponentId, scenarioMapOf } from "../../store/slices/scenarioSlice";
-import { scenarioWarningDetailKey } from "../../store/scenarioGenerationInput";
+import { outsideFieldCellsKey, scenarioWarningDetailKey } from "../../store/scenarioGenerationInput";
 import { componentWarningText, warningCodesById } from "./scenarioWarningTexts";
+import { ScenarioCellBubbles } from "./ScenarioCellBubbles";
 import { kindLabelOf, scenarioCardSizeOf, zoneLabelResolver } from "./scenarioCardSize";
 import { radius, spacing, typography, muted, ui } from "../../styles/theme";
 import * as m from "~/paraglide/messages";
@@ -70,13 +69,12 @@ export function ScenarioCanvas() {
   const openPanel = useMazeStore((s) => s.openScenarioComponentPanel);
   const skippedKey = useMazeStore((s) => scenarioWarningDetailKey(s));
   const warningCodes = warningCodesById(skippedKey);
+  const outsideCells = new Set(useMazeStore((s) => outsideFieldCellsKey(s)).split(","));
   const pickConstraintComponent = useMazeStore((s) => s.pickScenarioRouteConstraintComponent);
   const requestRemoveConstraint = useMazeStore((s) => s.requestRemoveScenarioRouteConstraint);
   const requestRemove = useMazeStore((s) => s.requestRemoveScenarioComponent);
   const closePanels = useMazeStore((s) => s.closePanelsOfKind);
   const floorCount = useMazeStore((s) => s.floors.length);
-  const presetStart = useMazeStore((s) => s.presetStart);
-  const presetFinish = useMazeStore((s) => s.presetFinish);
   // The focus frame of a card is the settings panel of its component: framed while the panel is open, never otherwise.
   const focusedId = useMazeStore((s) => openScenarioComponentId(s));
   const selectedVariable = useMazeStore((s) => s.scenarioSelectedVariable);
@@ -88,7 +86,7 @@ export function ScenarioCanvas() {
   const zones = useMazeStore((s) => s.zones);
   const zoneGroups = useMazeStore((s) => s.zoneGroups);
   const floors = useMazeStore((s) => s.floors);
-  const card = scenarioCardSizeOf(components, variables, zoneLabelResolver(zones, zoneGroups, floors), new Set(warningCodes.keys()));
+  const card = scenarioCardSizeOf(components, variables, zoneLabelResolver(zones, zoneGroups, floors), new Set(warningCodes.keys()), floorCount);
   const pictogramOf = (c: ScenarioComponent) => componentPictogram(c, variables);
   const view = useMazeStore((s) => s.scenarioView);
   const setView = useMazeStore((s) => s.setScenarioView);
@@ -293,14 +291,13 @@ export function ScenarioCanvas() {
           );
         })()}
         {components.map((c) => {
-          const kindUi = SCENARIO_KIND_UI[c.kind];
           const selected = focusedId === c.id;
           const usesSelectedVariable = selectedVariable !== null && (c.variableIds?.includes(selectedVariable) ?? false);
-          const warningCode = warningCodes.get(c.id);
-          const skipped = warningCode !== undefined;
-          // A skipped component is framed orange; one of the variable picked in the variables list (GitHub issue #1162) violet, the color of the
-          // targets marked in the other editors.
-          const frameColor = selected ? ui.accent.base : skipped ? ui.text.warning : usesSelectedVariable ? ui.topology.runA.text : undefined;
+          const codes = warningCodes.get(c.id);
+          const skipped = codes !== undefined;
+          // A skipped component is framed orange; one of the variable picked in the variables list (GitHub issue #1162) green, the color of the
+          // selection bar of the variables list.
+          const frameColor = selected ? ui.accent.base : skipped ? ui.text.warning : usesSelectedVariable ? ui.status.set : undefined;
           return (
             <div
               key={c.id}
@@ -313,7 +310,7 @@ export function ScenarioCanvas() {
                 left: c.x - card.width / 2,
                 top: c.y - card.height / 2,
                 // The focus frame (blue) wins over the warning one (orange); a plain card is gray.
-                borderColor: frameColor ?? (isWaypointKind(c.kind) ? kindUi.accent : ui.border.strong),
+                borderColor: frameColor ?? ui.border.strong,
                 boxShadow: frameColor ? `0 0 0 1px ${frameColor}` : undefined,
                 cursor: constraintTool ? "crosshair" : "grab",
               }}
@@ -327,7 +324,7 @@ export function ScenarioCanvas() {
                 {isWaypointKind(c.kind) && <WaypointMarker color={c.kind === "start" ? DEFAULT_MAZE_RENDER_STYLE.startMarker.fillColor : DEFAULT_MAZE_RENDER_STYLE.finishMarker.fillColor} zoom={view.zoom} />}
                 {pictogramOf(c) && <ScenarioPictogramIcon pictogram={pictogramOf(c)!} size={MARKER_DIAMETER} />}
                 <span style={styles.name}>{c.name}</span>
-                {warningCode && <WarningIcon messages={[componentWarningText(warningCode)]} />}
+                {codes && <WarningIcon messages={codes.map(componentWarningText)} />}
                 {/* The button must not start a card drag. */}
                 <div style={styles.deleteSlot} onPointerDown={(e) => e.stopPropagation()}>
                   <DeleteIconButton
@@ -340,7 +337,7 @@ export function ScenarioCanvas() {
                 </div>
               </div>
               <span style={styles.kindLabel}>{kindLabelOf(c, variables)}</span>
-              <PositionLine component={c} floorCount={floorCount} marker={c.kind === "start" ? presetStart : c.kind === "finish" ? presetFinish : undefined} />
+              <PositionLine component={c} floorCount={floorCount} outsideCells={outsideCells} />
             </div>
           );
         })}
@@ -376,20 +373,14 @@ function WaypointMarker({ color, zoom }: { color: string | number; zoom: number 
 }
 
 function cardSizeOfState(state: ReturnType<typeof useMazeStore.getState>) {
-  return scenarioCardSizeOf(state.scenarioComponents, state.scenarioVariables, zoneLabelResolver(state.zones, state.zoneGroups, state.floors), new Set(warningCodesById(scenarioWarningDetailKey(state)).keys()));
+  return scenarioCardSizeOf(state.scenarioComponents, state.scenarioVariables, zoneLabelResolver(state.zones, state.zoneGroups, state.floors), new Set(warningCodesById(scenarioWarningDetailKey(state)).keys()), state.floors.length);
 }
 
-function cellText(cell: ScenarioCell, floorCount: number): string {
-  return `${floorCount > 1 ? `L${cell.level + 1} ` : ""}${cell.x}:${cell.y}`;
-}
-
-/** The third line of a card: "Position: not set", or the bubble of the cell (two bubbles with an arrow for a passage). A start and a finish
- *  take their cell from the preset marker they share. */
-function PositionLine({ component: c, floorCount, marker }: { component: ScenarioComponent; floorCount: number; marker: { point: [number, number]; level?: number } | null | undefined }) {
-  const cells: ScenarioCell[] = marker !== undefined
-    ? (marker ? [{ x: marker.point[0], y: marker.point[1], level: marker.level ?? 0 }] : [])
-    : c.cell ? [c.cell] : c.from && c.to ? [c.from, c.to] : [];
-  if (c.unplaced && marker === undefined) {
+/** The third line of a card: "Position: not set", or the bubble of the cell (two bubbles with an arrow for a passage), in the warning style for a cell
+ *  outside the field. */
+function PositionLine({ component: c, floorCount, outsideCells }: { component: ScenarioComponent; floorCount: number; outsideCells: ReadonlySet<string> }) {
+  const cells: ScenarioCell[] = c.cell ? [c.cell] : c.from && c.to ? [c.from, c.to] : [];
+  if (c.unplaced) {
     return (
       <span style={styles.position}>
         <span style={muted(typography.body)}>{m["scenario_map.position"]()}:</span>
@@ -402,12 +393,7 @@ function PositionLine({ component: c, floorCount, marker }: { component: Scenari
       <span style={muted(typography.body)}>{m["scenario_map.position"]()}:</span>
       {cells.length === 0
         ? <span style={muted(typography.body)}>{m["scenario_map.position_not_set"]()}</span>
-        : cells.map((cell, i) => (
-          <span key={i} style={styles.positionBubble}>
-            {i > 0 && <BubbleArrow>{"->"}</BubbleArrow>}
-            <Bubble>{cellText(cell, floorCount)}</Bubble>
-          </span>
-        ))}
+        : <ScenarioCellBubbles cells={cells} floorCount={floorCount} isOutside={(i) => outsideCells.has(`${c.id}:${i}`)} />}
     </span>
   );
 }
@@ -459,7 +445,6 @@ const styles: Record<string, React.CSSProperties> = {
   deleteSlot: { height: LINE_HEIGHT, display: "flex", alignItems: "center", marginLeft: "auto" },
   titleRow: { height: LINE_HEIGHT, display: "flex", alignItems: "center", gap: spacing.itemGap, minWidth: 0 },
   position: { display: "flex", alignItems: "baseline", gap: spacing.itemGap, minWidth: 0, whiteSpace: "nowrap", overflow: "hidden" },
-  positionBubble: { display: "inline-flex", alignItems: "baseline", gap: spacing.itemGap },
   kindLabel: { ...muted(typography.body), overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" },
   name: { ...typography.body, flex: "0 1 auto", minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" },
 };

@@ -72,9 +72,9 @@ export function scenarioMarkerBoxRadius(style: Pick<ScenarioMarkerStyle, "size" 
   return (style.size / 2 + borderWidth) * factor;
 }
 
-/** "Scenario" > "Events" layer (GitHub issue #1157): a marker per node event with an optional pictogram, a value
+/** "Scenario" > "Events" layer (GitHub issue #1157): a marker per event, of a node or of a passage, with an optional pictogram, a value
  *  label and a repeatability label centered on anchors of the marker's square. The labels' gap ring is the floor's color and covers the marker. Drawn above the connection markers. */
-export class ScenarioNodeEventRenderer {
+export class ScenarioEventRenderer {
   private readonly layer: Container;
   // Stacked bottom to top: the gap rings, the callout lines, the bodies with their borders. A line runs over the gap, under the body and border.
   private readonly gaps = new Graphics();

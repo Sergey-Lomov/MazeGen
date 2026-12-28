@@ -29,7 +29,7 @@ Several markers on one side (no callout) share the contact point, so the marker 
 
 ## Drawing
 
-`ScenarioNodeEventRenderer` draws the callout lines (`ScenarioNodeEventRenderData.callout`) between the gap rings and the bodies (bottom to top: gaps, lines, bodies with borders), so a line runs over the marker's gap and under its body and border. It starts at the marker's center (hidden by the body; at the border's outer edge while the body is hidden) and is round capped or, for `cornerStyle` miter, keeps its width up to the border's edge and narrows to a point at the side. The event layer is a seam copy source, so lines are drawn per `CutPlan` offset with the markers.
+`ScenarioEventRenderer` draws the callout lines (`ScenarioNodeEventRenderData.callout`) between the gap rings and the bodies (bottom to top: gaps, lines, bodies with borders), so a line runs over the marker's gap and under its body and border. It starts at the marker's center (hidden by the body; at the border's outer edge while the body is hidden) and is round capped or, for `cornerStyle` miter, keeps its width up to the border's edge and narrows to a point at the side. The event layer is a seam copy source, so lines are drawn per `CutPlan` offset with the markers.
 
 ## Warning
 

@@ -24,8 +24,6 @@ import { fieldOf } from "./fieldConfigFixtures";
 
 const emptyInput = (): PresetListInput => ({
   presetConnections: new Map(),
-  presetStart: null,
-  presetFinish: null,
   presetGenSource: null,
   presetTeleports: [],
   presetVerticalPassages: [],
@@ -37,13 +35,13 @@ const emptyInput = (): PresetListInput => ({
 
 describe("buildPresetListCells", () => {
   it("exposes fifteen filters with twelve enabled by default", () => {
-    expect(PRESET_LIST_TYPES).toHaveLength(15);
-    expect(PRESET_LIST_TYPES.filter((type) => !PRESET_LIST_TYPES_OFF_BY_DEFAULT.includes(type as typeof PRESET_LIST_TYPES_OFF_BY_DEFAULT[number]))).toHaveLength(12);
+    expect(PRESET_LIST_TYPES).toHaveLength(13);
+    expect(PRESET_LIST_TYPES.filter((type) => !PRESET_LIST_TYPES_OFF_BY_DEFAULT.includes(type as typeof PRESET_LIST_TYPES_OFF_BY_DEFAULT[number]))).toHaveLength(10);
   });
 
   it("attaches the split problems of a point to its split cell only (GitHub issue #1107)", () => {
     const input = emptyInput();
-    input.presetStart = presetEndpoint([2, 2]);
+    input.presetGenSource = presetEndpoint([2, 2]);
     input.presetSplitPoints = { "5,5": [0], "6,6": [0] };
     input.presetSplitProblems = { "5,5": ["Node 1 is unreachable"] };
 
@@ -51,7 +49,7 @@ describe("buildPresetListCells", () => {
 
     expect(cells.find((cell) => cell.key === "split:5,5")?.problems).toEqual(["Node 1 is unreachable"]);
     expect(cells.find((cell) => cell.key === "split:6,6")?.problems).toBeUndefined();
-    expect(cells.find((cell) => cell.key === "start")?.problems).toBeUndefined();
+    expect(cells.find((cell) => cell.key === "gen_source")?.problems).toBeUndefined();
   });
 
   it("builds complete cells and excludes derived default edges", () => {
@@ -62,7 +60,7 @@ describe("buildPresetListCells", () => {
       ["default", { from, to, state: "wall", source: "default" }],
       ["user", { from, to: presetEndpoint([0, 1]), state: "one_way_backward", source: "user" }],
     ]);
-    input.presetStart = presetEndpoint([2, 2]);
+    input.presetGenSource = presetEndpoint([2, 2]);
     input.presetTeleports = [{ id: 4, from, to: presetEndpoint([3, 3]), direction: "forward" }];
     input.presetVerticalPassages = [{ id: 5, from, to: presetEndpoint([0, 0], undefined, 1), direction: "backward" }];
     input.presetElevators = [{ id: 6, floors: [from, presetEndpoint([0, 0], undefined, 1)] }];
@@ -73,7 +71,7 @@ describe("buildPresetListCells", () => {
 
     expect(cells.map((cell) => cell.key)).toEqual([
       "edge:0,0-0,1",
-      "start",
+      "gen_source",
       "teleport:4",
       "vertical_passage:5",
       "elevator:6",
@@ -92,7 +90,6 @@ describe("buildPresetListCells", () => {
     expect(cells.find((cell) => cell.key === "vertical_passage:5")?.id).toBe("v5");
     expect(cells.find((cell) => cell.key === "vertical_passage:5")?.link).toBeUndefined();
     expect(cells.find((cell) => cell.key === "elevator:6")?.id).toBe("e6");
-    expect(cells.find((cell) => cell.key === "start")?.id).toBe("s");
     expect(cells.find((cell) => cell.key === "lock:4,4")?.id).toBe("l1");
     expect(cells.find((cell) => cell.key === "split:5,5")?.id).toBe("s1");
     expect(cells.find((cell) => cell.key === "split:5,5")?.title).toBe("Split tile");
@@ -104,15 +101,11 @@ describe("buildPresetListCells", () => {
     const to = presetEndpoint([1, 0]);
     const input = emptyInput();
     input.presetConnections = new Map([["undefined", { from, to, state: "undefined", source: "user" }]]);
-    input.presetStart = from;
-    input.presetFinish = to;
     input.presetGenSource = presetEndpoint([2, 0]);
     input.lockedNodes = new Map([["3,0", "both"]]);
 
     const cells = buildPresetListCells(input);
 
-    expect(cells.find((cell) => cell.key === "start")?.id).toBe("s");
-    expect(cells.find((cell) => cell.key === "finish")?.id).toBe("f");
     expect(cells.find((cell) => cell.key === "gen_source")?.id).toBe("gs");
     expect(cells.find((cell) => cell.key === "lock:3,0")?.id).toBe("l1");
     expect(cells.find((cell) => cell.key === "edge:0,0-1,0")?.linkHighlightStyle).toBe("boundary");
@@ -122,7 +115,7 @@ describe("buildPresetListCells", () => {
   it("includes floor labels in every coordinate bubble for a multi-floor maze", () => {
     const input = emptyInput();
     input.multiFloor = true;
-    input.presetStart = presetEndpoint([2, 3], undefined, 1);
+    input.presetGenSource = presetEndpoint([2, 3], undefined, 1);
     input.presetTeleports = [{
       id: 1,
       from: presetEndpoint([0, 0]),
@@ -132,7 +125,7 @@ describe("buildPresetListCells", () => {
 
     const cells = buildPresetListCells(input);
 
-    expect(cells.find((cell) => cell.key === "start")?.bubbles[0].text).toBe("L2 2:3");
+    expect(cells.find((cell) => cell.key === "gen_source")?.bubbles[0].text).toBe("L2 2:3");
     expect(cells.find((cell) => cell.key === "teleport:1")?.bubbles.map((item) => item.text)).toEqual(["L1 0:0", "L2 2:3"]);
   });
 
@@ -162,7 +155,7 @@ describe("buildPresetListCells", () => {
     const input = emptyInput();
     input.splitCtx = splitCtx;
     input.presetSplitPoints = splitCtx.splitPoints;
-    input.presetStart = presetEndpoint([2, 2]);
+    input.presetGenSource = presetEndpoint([2, 2]);
     input.presetTeleports = [{
       id: 1,
       from: presetEndpoint([2, 2]),
@@ -172,7 +165,7 @@ describe("buildPresetListCells", () => {
 
     const cells = buildPresetListCells(input);
 
-    expect(cells.find((cell) => cell.key === "start")?.bubbles[0].text).toBe("2:2 (Cor)");
+    expect(cells.find((cell) => cell.key === "gen_source")?.bubbles[0].text).toBe("2:2 (Cor)");
     expect(cells.find((cell) => cell.key === "teleport:1")?.bubbles.map((item) => item.text)).toEqual([
       "2:2 (Cor)",
       "2:2 (Brg)",
@@ -243,17 +236,17 @@ describe("buildPresetListCells", () => {
       to: presetEndpoint([0, 0], undefined, 2),
       direction: "two_way",
     }];
-    input.presetStart = presetEndpoint([1, 1], undefined, 1);
+    input.presetGenSource = presetEndpoint([1, 1], undefined, 1);
     input.presetElevators = [{
       id: 2,
       floors: [presetEndpoint([2, 2], undefined, 1), presetEndpoint([2, 2], undefined, 2)],
     }];
 
     const cells = buildPresetListCells(input);
-    const allTypes = new Set<PresetListType>(["teleport", "start", "elevator"]);
+    const allTypes = new Set<PresetListType>(["teleport", "gen_source", "elevator"]);
 
     expect(filterPresetListCells(cells, { types: allTypes, floor: 0 }).map((cell) => cell.key)).toEqual(["teleport:1"]);
-    expect(filterPresetListCells(cells, { types: allTypes, floor: 1 }).map((cell) => cell.key)).toEqual(["start", "elevator:2"]);
+    expect(filterPresetListCells(cells, { types: allTypes, floor: 1 }).map((cell) => cell.key)).toEqual(["gen_source", "elevator:2"]);
     expect(filterPresetListCells(cells, { types: allTypes, floor: 2 }).map((cell) => cell.key)).toEqual(["teleport:1", "elevator:2"]);
   });
 });

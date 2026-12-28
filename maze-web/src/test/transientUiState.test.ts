@@ -11,7 +11,7 @@ const NOT_TRANSIENT: Record<string, readonly string[]> = {
     "previewKind", "previewParams", "previewHexOrientation", "previewTriOrientation", "previewFieldConfig",
     "activeFieldConfig", "showFieldOrigin", "showPaperLayout", "showCompositionPaperLayout", "showBackgroundImage", "backgroundImage",
     "backgroundImageManualPositioning", "backgroundImageCropping", "floorFields", "presetConnections",
-    "defaultEdgeState", "presetStart", "presetFinish", "presetGenSource", "generationSourceMode",
+    "defaultEdgeState", "presetGenSource", "generationSourceMode",
     "showPresetOrigin", "showPresetLocks", "lockedNodes", "autoLock", "autoLockedNodes", "presetsDirty",
     "presetTeleports", "_nextPresetTeleportId", "presetVerticalPassages", "_nextPresetVerticalPassageId",
     "presetElevators", "_nextPresetElevatorId", "presetSplitPoints", "presetSplitPointIds",

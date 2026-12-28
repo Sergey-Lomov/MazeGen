@@ -12,6 +12,8 @@ export interface ScenarioCell {
   x: number;
   y: number;
   level: number;
+  /** The split slot of the node in the cell (GitHub issue #1172); absent addresses the original node. */
+  slot?: number;
 }
 
 /** The kind of link a passage is: a plain passage between neighbors is not confused with a teleport between the same cells. */
@@ -83,11 +85,13 @@ export function defaultScenarioCondition(): ScenarioCondition {
   return { type: "compare", variable: NO_VARIABLE, op: "ge", value: 1 };
 }
 
-/** The settings a new component of `kind` starts with; start and finish have none. */
+/** The settings a new component of `kind` starts with; a start and a finish only have a cell (GitHub issue #1172). */
 export function defaultComponentSettings(kind: ScenarioComponentKind): ScenarioComponentSettingsPatch {
   const event: ScenarioEventSettings = { variable: NO_VARIABLE, delta: 1, apply: "first_visit" };
   const passage = { from: { x: 0, y: 0, level: 0 }, to: { x: 1, y: 0, level: 0 }, passageKind: "basic" as const };
   switch (kind) {
+    case "start":
+    case "finish": return { cell: { x: 0, y: 0, level: 0 } };
     case "node_event": return { cell: { x: 0, y: 0, level: 0 }, event };
     case "passage_event": return { ...passage, event };
     case "passage_condition": return { ...passage, condition: defaultScenarioCondition() };
@@ -95,7 +99,7 @@ export function defaultComponentSettings(kind: ScenarioComponentKind): ScenarioC
   }
 }
 
-/** Whether another component of `kind` may be added: the map supports one start and one finish for now. */
+/** Whether another component of `kind` may be added: the map supports one start and one finish for now (several are a separate issue). */
 export function canAddComponent(map: ScenarioMap, kind: ScenarioComponentKind): boolean {
   return !isWaypointKind(kind) || componentCountOfKind(map, kind) === 0;
 }
@@ -117,7 +121,7 @@ export interface ScenarioMap {
   nextVariableId: number;
 }
 
-/** Start and finish: the waypoints, of which the map keeps at least one each. */
+/** Start and finish: the waypoints, of which the map keeps exactly one each for now. */
 export function isWaypointKind(kind: ScenarioComponentKind): boolean {
   return kind === "start" || kind === "finish";
 }
@@ -145,8 +149,8 @@ export function isDefaultWaypointLayout(map: ScenarioMap): boolean {
 export function defaultScenarioMap(labelOf: (kind: ScenarioComponentKind) => string = (kind) => (kind === "start" ? "Start" : "Finish")): ScenarioMap {
   return {
     components: [
-      { id: "scenario_component_1", kind: "start", name: `${labelOf("start")} 1`, x: DEFAULT_WAYPOINT_POSITIONS.start.x, y: DEFAULT_WAYPOINT_POSITIONS.start.y },
-      { id: "scenario_component_2", kind: "finish", name: `${labelOf("finish")} 1`, x: DEFAULT_WAYPOINT_POSITIONS.finish.x, y: DEFAULT_WAYPOINT_POSITIONS.finish.y },
+      { id: "scenario_component_1", kind: "start", name: `${labelOf("start")} 1`, x: DEFAULT_WAYPOINT_POSITIONS.start.x, y: DEFAULT_WAYPOINT_POSITIONS.start.y, unplaced: true, cell: { x: 0, y: 0, level: 0 } },
+      { id: "scenario_component_2", kind: "finish", name: `${labelOf("finish")} 1`, x: DEFAULT_WAYPOINT_POSITIONS.finish.x, y: DEFAULT_WAYPOINT_POSITIONS.finish.y, unplaced: true, cell: { x: 0, y: 0, level: 0 } },
     ],
     // The way from the start to the finish exists from the beginning.
     routeConstraints: [{ id: "scenario_route_constraint_1", from: "scenario_component_1", to: "scenario_component_2" }],
@@ -172,7 +176,7 @@ export function withComponentAdded(map: ScenarioMap, kind: ScenarioComponentKind
   const id = `scenario_component_${map.nextComponentNumber}`;
   return {
     id,
-    map: { ...map, components: [...map.components, { id, kind, name, x, y, ...defaultComponentSettings(kind), ...(isWaypointKind(kind) ? {} : { unplaced: true }) }], nextComponentNumber: map.nextComponentNumber + 1 },
+    map: { ...map, components: [...map.components, { id, kind, name, x, y, ...defaultComponentSettings(kind), unplaced: true }], nextComponentNumber: map.nextComponentNumber + 1 },
   };
 }
 

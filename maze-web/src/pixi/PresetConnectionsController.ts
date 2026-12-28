@@ -16,6 +16,7 @@ import { notifyEditRefusal, TELEPORT_OUTSIDE_FIELD } from "../notifications/edit
 import { presetToolForShortcut } from "./toolShortcuts";
 import { claimEscape, escapePriority } from "../keyboard/escapeResponder";
 import { claimHotkeys } from "../keyboard/hotkeyClaims";
+import { presetStartOf, presetFinishOf } from "../store/presetMarkers";
 
 const DRAG_EDGE_TOOLS = new Set(["wall", "passage", "reset"]);
 const TELEPORT_TOOLS = new Set(["teleport_one_way", "teleport_two_way"]);
@@ -239,7 +240,7 @@ export class PresetConnectionsController extends BaseController {
       this.renderer.updateCellHover(inField ? [cell.x, cell.y] : null);
       if (!inField) return;
       const coords: [number, number] = [cell.x, cell.y];
-      const origin = marker === "start" ? state.presetStart : marker === "finish" ? state.presetFinish : state.presetGenSource;
+      const origin = marker === "start" ? presetStartOf(state) : marker === "finish" ? presetFinishOf(state) : state.presetGenSource;
       const originLevel = activeFloorLevel(state);
       const onOrigin = origin !== null && (origin.level ?? 0) === (originLevel ?? 0)
         && origin.point[0] === coords[0] && origin.point[1] === coords[1];
@@ -585,10 +586,12 @@ export class PresetConnectionsController extends BaseController {
       // one editing mode: whichever vertex tool is active, drag/RMB-delete applies to any of them
       // — but only among elements on the active floor (GitHub issue #340); a marker on another
       // floor is edited from that floor instead.
+      const startMarker = presetStartOf(store);
+      const finishMarker = presetFinishOf(store);
       const onStart =
-        store.presetStart !== null && (store.presetStart.level ?? 0) === (level ?? 0) && store.presetStart.point[0] === coords[0] && store.presetStart.point[1] === coords[1];
+        startMarker !== null && (startMarker.level ?? 0) === (level ?? 0) && startMarker.point[0] === coords[0] && startMarker.point[1] === coords[1];
       const onFinish =
-        store.presetFinish !== null && (store.presetFinish.level ?? 0) === (level ?? 0) && store.presetFinish.point[0] === coords[0] && store.presetFinish.point[1] === coords[1];
+        finishMarker !== null && (finishMarker.level ?? 0) === (level ?? 0) && finishMarker.point[0] === coords[0] && finishMarker.point[1] === coords[1];
       const teleportHit = pickTeleportEndpointAt(vpX, vpY, state.floorFields[state.activeFloorId].fieldConfig, teleportsOnLevel(store.presetTeleports, level));
       const verticalPassageHit = pickVerticalPassageEndpointAt(vpX, vpY, state.floorFields[state.activeFloorId].fieldConfig, store.presetVerticalPassages, level);
       const elevatorMarkerHit = pickElevatorEndpointAt(vpX, vpY, state.floorFields[state.activeFloorId].fieldConfig, store.presetElevators, level);
@@ -596,8 +599,8 @@ export class PresetConnectionsController extends BaseController {
 
       if (button === 2) {
         const endpoints: PresetEndpoint[] = [];
-        if (onStart && store.presetStart) endpoints.push(store.presetStart);
-        if (onFinish && store.presetFinish) endpoints.push(store.presetFinish);
+        if (onStart && startMarker) endpoints.push(startMarker);
+        if (onFinish && finishMarker) endpoints.push(finishMarker);
         if (teleportHit) {
           const entry = store.presetTeleports.find((t) => t.id === teleportHit.id);
           if (entry) endpoints.push(entry[teleportHit.end]);

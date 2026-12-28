@@ -2,9 +2,10 @@ import type { NodeDto, EdgeDto } from "../../wasm/types";
 import type { FieldConfig } from "../../fieldConfig";
 import type { VectorByWallsSettings, VectorByCorridorsSettings } from "../../store/storeTypes";
 import type { TeleportEdge, TeleportLineStyle, VerticalConnectionStyle, WallEdge } from "../../domain/renderers/types";
+import { teleportAvoidanceOf } from "../editorMarkerLayout";
 import {
   buildMazeWalls, buildMazeMarkers, buildCorridorSegments, buildSplitPassages, buildVerticalConnectionMarkers,
-  buildTeleportAvoidanceWaypoints, maxSplitNodeCount, selectNodeLevelResolver, selectVerticalPassagePairSet,
+  maxSplitNodeCount, selectNodeLevelResolver, selectVerticalPassagePairSet,
   type CorridorSegment,
 } from "../../domain/selectors/mazeSelectors";
 import { buildSplitHostKeys } from "../../domain/selectors/mazeSelectors/markerLayout";
@@ -98,9 +99,7 @@ export function buildTeleportConnectorContext(input: TeleportConnectorInput): Te
       input.mode === "corridors" ? input.settings.thickness : undefined,
     ).passages
     : [];
-  const waypoints = buildTeleportAvoidanceWaypoints({
-    markers: layout.markers,
-    verticalMarkers: layout.verticalMarkers,
+  const waypoints = teleportAvoidanceOf(layout, {
     cfg,
     splitPassages,
     ...(input.mode === "walls" ? { oneWayWallEdges: wallEdges } : { oneWayCorridorSegments: corridorSegments }),

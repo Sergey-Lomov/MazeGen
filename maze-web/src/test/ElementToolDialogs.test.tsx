@@ -11,6 +11,7 @@ import { presetEndpoint } from "../domain/presetEndpoint";
 import { nodeEndpoint } from "../domain/postEditEndpoint";
 import { baseStoreState, baseFloorFieldConfig, postEditStatePatch, TEST_FLOOR_ID } from "./storeTestHelpers";
 import * as m from "~/paraglide/messages";
+import { markersPatch } from "./presetMarkerHelpers";
 
 vi.mock("../wasm/mazeService", async (importActual) => ({
   getFieldPreset: (await importActual<typeof import("../wasm/mazeService")>()).getFieldPreset,
@@ -101,7 +102,7 @@ describe("PostEditConnectionSettingsDialog (GitHub issue #748)", () => {
 describe("element pick dialogs (GitHub issue #748)", () => {
   it("the preset picker lists the cell's movable elements and hands the chosen one to the move tool", () => {
     useMazeStore.setState({
-      presetStart: presetEndpoint([0, 0]),
+      ...markersPatch({ start: presetEndpoint([0, 0]) }),
       presetTeleports: [{ id: 4, from: presetEndpoint([0, 0]), to: presetEndpoint([2, 0]), direction: "forward" }],
       presetEntityPickPrompt: { point: [0, 0], purpose: "move" },
       presetMoveRequest: null,

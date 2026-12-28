@@ -4,6 +4,8 @@ import { presetEndpoint } from "../domain/presetEndpoint";
 import { buildPresetPointEntities } from "../domain/pointEntities";
 import { usePresetStateReset } from "./presetConnectionsSliceKit";
 import { selectPresetFocusedPoint } from "../store/focusedPointSelectors";
+import { presetStartOf, presetFinishOf } from "../store/presetMarkers";
+import { markersPatch } from "./presetMarkerHelpers";
 
 vi.mock("../wasm/mazeService", async (importActual) =>
   (await import("./postEditSliceMocks")).mazeServiceMock(await importActual<typeof import("../wasm/mazeService")>()));
@@ -15,7 +17,7 @@ usePresetStateReset();
 describe("preset move and settings tools (GitHub issue #748)", () => {
   beforeEach(() => {
     useMazeStore.setState({
-      presetStart: null, presetFinish: null, presetGenSource: null,
+      ...markersPatch({ start: null, finish: null }), presetGenSource: null,
       presetTeleports: [], presetVerticalPassages: [], presetElevators: [],
       presetSplitPoints: {}, presetSplitTargetPrompt: null, presetEntityDeletePrompt: null,
       presetEntityPickPrompt: null, presetMoveRequest: null,
@@ -32,7 +34,7 @@ describe("preset move and settings tools (GitHub issue #748)", () => {
   });
 
   it("requestPresetEntityPick hands a single movable element straight to the move request", () => {
-    useMazeStore.setState({ presetStart: presetEndpoint([1, 1]) });
+    useMazeStore.setState({ ...markersPatch({ start: presetEndpoint([1, 1]) })});
     useMazeStore.getState().requestPresetEntityPick([1, 1], undefined, "move");
     const s = useMazeStore.getState();
     expect(s.presetEntityPickPrompt).toBeNull();
@@ -42,11 +44,11 @@ describe("preset move and settings tools (GitHub issue #748)", () => {
   });
 
   it("requestPresetEntityPick opens the picker for several elements, and the pick becomes the move request", () => {
-    useMazeStore.setState({ presetStart: presetEndpoint([1, 1]), presetFinish: presetEndpoint([1, 1]) });
+    useMazeStore.setState({ ...markersPatch({ start: presetEndpoint([1, 1]), finish: presetEndpoint([1, 1]) })});
     useMazeStore.getState().requestPresetEntityPick([1, 1], undefined, "move");
     expect(useMazeStore.getState().presetEntityPickPrompt).toEqual({ point: [1, 1], level: undefined, purpose: "move" });
     const finish = buildPresetPointEntities([1, 1], undefined, 0, { kind: "point_all" }, {
-      ...useMazeStore.getState(),
+      ...useMazeStore.getState(), presetStart: presetStartOf(useMazeStore.getState()), presetFinish: presetFinishOf(useMazeStore.getState()),
     }).find((e) => e.kind === "finish")!;
     useMazeStore.getState().choosePresetEntityPick(finish);
     const s = useMazeStore.getState();
@@ -56,7 +58,7 @@ describe("preset move and settings tools (GitHub issue #748)", () => {
 
   it("the settings purpose skips elements without settings", () => {
     useMazeStore.setState({
-      presetStart: presetEndpoint([1, 1]),
+      ...markersPatch({ start: presetEndpoint([1, 1]) }),
       presetTeleports: [{ id: 3, from: presetEndpoint([1, 1]), to: presetEndpoint([2, 2]), direction: "forward" }],
     });
     useMazeStore.getState().requestPresetEntityPick([1, 1], undefined, "settings");
@@ -111,7 +113,7 @@ describe("preset move and settings tools (GitHub issue #748)", () => {
     useMazeStore.getState().movePresetMarker("start", [1, 1]);
     expect(useMazeStore.getState().presetSplitTargetPrompt).toMatchObject({ point: [1, 1], slotIds: [0], action: { tool: "set_start" } });
     useMazeStore.getState().applyPresetSplitTargetPick(0);
-    expect(useMazeStore.getState().presetStart).toEqual(presetEndpoint([1, 1], 0));
+    expect(presetStartOf(useMazeStore.getState())).toEqual(presetEndpoint([1, 1], 0));
   });
 
   it("movePresetTeleportEndpointTo keeps the endpoint's floor and asks for the node on a split point", () => {

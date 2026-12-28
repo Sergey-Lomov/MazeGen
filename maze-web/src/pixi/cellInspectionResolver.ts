@@ -1,3 +1,4 @@
+import { presetViewShown } from "../store/scenarioMazeView";
 import { useMazeStore } from "../store/mazeStore";
 import { selectDebugMazeView } from "../store/debugSelectors";
 import { buildCellInspection, postEditEdgesToDto } from "../domain/selectors/mazeSelectors";
@@ -15,6 +16,7 @@ import { buildSplitNodeResolver, resolveEndpoint } from "../domain/postEditEndpo
 import { buildMultiFloorPointNodeMap } from "../store/slices/postEditBaselineBuilders";
 import type { NodeDto, EdgeDto } from "../wasm/types";
 import type { FeatureId } from "../store/tessellationTypes";
+import { presetStartOf, presetFinishOf } from "../store/presetMarkers";
 
 type MazeState = ReturnType<typeof useMazeStore.getState>;
 
@@ -135,7 +137,7 @@ export function resolveCellInspection(st: MazeState, x: number, y: number): stri
     return buildZonesCellInspection(st.zones, st.floors, activeFloorIndex, x, y);
   }
 
-  if (st.openCard === "preset_connections") {
+  if (presetViewShown(st)) {
     const field = st.floorFields[st.activeFloorId];
     const cfg = field.fieldConfig;
     const level = activeFloorIndex === 0 ? undefined : activeFloorIndex;
@@ -158,7 +160,7 @@ export function resolveCellInspection(st: MazeState, x: number, y: number): stri
     };
     return buildPresetCellInspection(
       x, y, activeFloorIndex,
-      st.presetSplitPoints, st.presetStart, st.presetFinish, st.presetGenSource,
+      st.presetSplitPoints, presetStartOf(st), presetFinishOf(st), st.presetGenSource,
       st.presetTeleports, st.presetVerticalPassages, st.presetElevators,
       st.lockedNodes, st.autoLockedNodes,
       cfg, inFieldCells, presetConnections, splitCtx,
