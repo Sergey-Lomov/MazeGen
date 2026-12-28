@@ -146,13 +146,24 @@ function vertexDegrees(paths: Point[][]): Map<string, number> {
 
 export class WallRenderer {
   private readonly g: Graphics;
+  /** With `eraseGaps`, the one-way gap rings are cut out of the walls below them (a real mask) instead of painted in the gap
+   *  colour, and the indicators are drawn on a layer above the cut. Needs an isolated parent group. */
+  private readonly gapG: Graphics | null;
+  private readonly indicatorG: Graphics | null;
 
   /// `batchStrokes` merges the default-style solid walls into a single stroke instruction: same
   /// look, far fewer draw instructions on big mazes. Off by default so callers (and tests) that
   /// inspect per-edge strokes keep seeing one instruction per wall.
-  constructor(container: Container, private readonly batchStrokes = false) {
+  constructor(container: Container, private readonly batchStrokes = false, eraseGaps = false) {
     this.g = new Graphics();
     container.addChild(this.g);
+    this.gapG = eraseGaps ? new Graphics() : null;
+    this.indicatorG = eraseGaps ? new Graphics() : null;
+    if (this.gapG && this.indicatorG) {
+      this.gapG.blendMode = "erase";
+      container.addChild(this.gapG);
+      container.addChild(this.indicatorG);
+    }
   }
 
   render(
@@ -167,6 +178,8 @@ export class WallRenderer {
     zoneWallStyle?: (edge: WallEdge) => WallStyleOverride | undefined,
   ): void {
     this.g.clear();
+    this.gapG?.clear();
+    this.indicatorG?.clear();
     if (!cfg) return;
 
     // Edges on a field border name a cell outside the field; load them in one batch.
@@ -345,15 +358,24 @@ export class WallRenderer {
       join: effective.join,
       cap: effective.cap,
     };
-    switch (effective.pattern) {
-      case "chevron":
-        drawOneWayChevron(this.g, cx, cy, dx, dy, style);
-        break;
-      case "arrow":
-        drawOneWayArrow(this.g, cx, cy, dx, dy, style);
-        break;
-      default:
-        drawOneWayTriangle(this.g, cx, cy, dx, dy, style);
+    const draw = (g: Graphics, layer?: "gap" | "main") => {
+      const layered = layer ? { ...style, layer } : style;
+      switch (effective.pattern) {
+        case "chevron":
+          drawOneWayChevron(g, cx, cy, dx, dy, layered);
+          break;
+        case "arrow":
+          drawOneWayArrow(g, cx, cy, dx, dy, layered);
+          break;
+        default:
+          drawOneWayTriangle(g, cx, cy, dx, dy, layered);
+      }
+    };
+    if (this.gapG && this.indicatorG) {
+      draw(this.gapG, "gap");
+      draw(this.indicatorG, "main");
+    } else {
+      draw(this.g);
     }
   }
 
@@ -362,6 +384,8 @@ export class WallRenderer {
   }
 
   destroy(): void {
+    this.gapG?.destroy();
+    this.indicatorG?.destroy();
     this.g.destroy();
   }
 }

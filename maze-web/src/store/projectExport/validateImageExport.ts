@@ -21,6 +21,7 @@ import { VECTOR_BY_WALLS_PARAM_REGISTRY, VECTOR_BY_CORRIDORS_PARAM_REGISTRY, typ
 import { WAYPOINT_OPENING_MODES, type WaypointOpeningMode } from "../../domain/waypointOpeningMode";
 import { isMinimalIndexing, NAVIGATION_MODES, NAVIGATION_INDEXINGS, NAVIGATION_COVERAGES, NAVIGATION_POSITIONINGS, NAVIGATION_MARKINGS, NAVIGATION_PALETTE_MODES, NAVIGATION_SHAPE_LAYOUTS } from "../../domain/navigationOptions";
 import { MARKER_LAYOUT_MODES, type MarkerLayoutMode } from "../../domain/selectors/mazeSelectors/markerLayout";
+import { IMAGE_FIT_MODES } from "../../composition/imageData";
 import { isScenarioPictogram } from "../../domain/scenarioPictograms";
 import { SCENARIO_SIGN_TARGETS, type ScenarioSignTarget } from "../../domain/scenarioSignTargets";
 import { assertObject, assertArray, assertBoolRecord, optBool, optNumber, optEnum } from "../../validation/validatePrimitives";
@@ -923,6 +924,10 @@ export function validateVectorByWallsSettings(v: unknown, path: string, links: P
     glueTabs: glueTabStyle(obj, d.glueTabs),
     edgeMarkers: edgeMarkerStyle(obj, d.edgeMarkers),
     floorColor: optNumber(obj, "floorColor", d.floorColor),
+    showFloor: optBool(obj, "showFloor", d.showFloor),
+    simulateGaps: optBool(obj, "simulateGaps", d.simulateGaps),
+    backdropUrl: typeof obj.backdropUrl === "string" ? obj.backdropUrl : d.backdropUrl,
+    backdropFit: optEnum(obj, "backdropFit", IMAGE_FIT_MODES, d.backdropFit),
     wallColor: optNumber(obj, "wallColor", d.wallColor),
     randomWallColorMode: optEnum(obj, "randomWallColorMode", ["off", "per_pass", "per_segment"] as const, d.randomWallColorMode),
     wallJoin: optCornerStyle(obj, "wallJoin", d.wallJoin),
@@ -1138,6 +1143,9 @@ export function validateVectorByCorridorsSettings(v: unknown, path: string, link
     background: optNumber(obj, "background", d.background),
     showGrid: optBool(obj, "showGrid", d.showGrid),
     gridColor: optNumber(obj, "gridColor", d.gridColor),
+    simulateGaps: optBool(obj, "simulateGaps", d.simulateGaps),
+    backdropUrl: typeof obj?.backdropUrl === "string" ? obj.backdropUrl : d.backdropUrl,
+    backdropFit: optEnum(obj, "backdropFit", IMAGE_FIT_MODES, d.backdropFit),
     ...cutLineStyle(obj, d),
     creases: creaseStyle(obj, d.creases),
     glueTabs: glueTabStyle(obj, d.glueTabs),

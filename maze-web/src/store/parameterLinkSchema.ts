@@ -610,6 +610,11 @@ export const LINK_SCHEMA = {
   })),
   ...scenarioLabel("scenarioNodeEvents.repeat", G.scenarioRepeatText, G.scenarioRepeatBackplate, { shown: R.scenarioRepeatShown, textColor: R.scenarioRepeatShown, plate: R.scenarioRepeatPlate, fill: R.scenarioRepeatPlateFill, width: R.scenarioRepeatPlateWidth, rounded: R.scenarioRepeatPlateRounded, slanted: R.scenarioRepeatPlateSlanted, border: R.scenarioRepeatPlateBorderColor }),
 
+  // ---- shared style
+  ...section(BOTH, { group: G.sharedStyle }, {
+    simulateGaps: f("boolean", `${VW}.simulate_gaps`),
+  }),
+
   // ---- background, grid, topology
   ...section(BOTH, { group: G.background }, {
     background: f("color", `${VW}.background_color`),
@@ -676,6 +681,7 @@ export const LINK_SCHEMA = {
   // ---- "Vector by walls" tiles
   ...section(WALLS, { group: G.tiles }, {
     floorColor: f("color", `${VW}.floor_color`),
+    showFloor: f("boolean", `${VW}.show_floor`),
     wallColor: f("color", `${VW}.wall_color`, { active: R.singleWallColor }),
     wallThickness: f("number", `${VW}.wall_thickness`),
   }),

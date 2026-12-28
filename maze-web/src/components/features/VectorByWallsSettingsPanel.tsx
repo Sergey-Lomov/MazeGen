@@ -35,6 +35,7 @@ import { TILE_SIZE } from "../../domain/constants";
 import { VECTOR_BY_WALLS_PARAM_REGISTRY } from "../../store/parameterLinksRegistry";
 import { ColorVisibilityProvider, LayoutGate } from "../ColorVisibilityContext";
 import { PC } from "../../pixi/selectors/projectColorsSelector";
+import { BackdropSubsection } from "./BackdropSubsection";
 import * as m from "~/paraglide/messages";
 
 /** "Background", "Tiles", "Markers" and "One-ways" sections of the "Vector by walls" render mode's
@@ -82,6 +83,10 @@ export function VectorByWallsSettingsPanel({ settingsOpen = false, onSettingsClo
   const setShowInnerGrid = useMazeStore((s) => s.setVectorByWallsShowInnerGrid);
   const setInnerGridColor = useMazeStore((s) => s.setVectorByWallsInnerGridColor);
   const setFloorColor = useMazeStore((s) => s.setVectorByWallsFloorColor);
+  const setShowFloor = useMazeStore((s) => s.setVectorByWallsShowFloor);
+  const setSimulateGaps = useMazeStore((s) => s.setVectorByWallsSimulateGaps);
+  const setBackdropUrl = useMazeStore((s) => s.setVectorByWallsBackdropUrl);
+  const setBackdropFit = useMazeStore((s) => s.setVectorByWallsBackdropFit);
   const setWallColor = useMazeStore((s) => s.setVectorByWallsWallColor);
   const setRandomWallColorMode = useMazeStore((s) => s.setVectorByWallsRandomWallColorMode);
   const setMarkerLayout = useMazeStore((s) => s.setVectorByWallsMarkerLayout);
@@ -216,6 +221,7 @@ export function VectorByWallsSettingsPanel({ settingsOpen = false, onSettingsClo
           onScaleChange={setMarkerScale}
           isExpanded={isExpanded}
           onToggle={toggleSection}
+          simulateGaps={{ checked: settings.simulateGaps, onChange: setSimulateGaps }}
           priorityColors={{ fillColor: [PC.sharedMarkerBorder.at(settings.markerBorderColor), floor, background], borderColor: [PC.sharedMarkerFill.at(settings.markerFillColor), floor, background] }}
         />
       )}
@@ -258,6 +264,14 @@ export function VectorByWallsSettingsPanel({ settingsOpen = false, onSettingsClo
             priorityColors={[floor, wall, background, PC.bgGrid.at(settings.gridColor)]}
             linkTarget="innerGridColor"
           />
+          <BackdropSubsection
+            settings={settings}
+            simulateGaps={settings.simulateGaps}
+            setUrl={setBackdropUrl}
+            setFit={setBackdropFit}
+            expanded={isExpanded("background_backdrop")}
+            onToggle={() => toggleSection("background_backdrop")}
+          />
         </div>
       )}
 
@@ -279,6 +293,7 @@ export function VectorByWallsSettingsPanel({ settingsOpen = false, onSettingsClo
             priorityColors={[wall]}
             linkTarget="floorColor"
           />
+          <LinkedToggleRow label={m["image_export.vector_by_walls.show_floor"]()} checked={settings.showFloor} onChange={setShowFloor} linkTarget="showFloor" />
           <LinkedToggleRow
             label={m["image_export.vector_by_walls.random_wall_colors"]()}
             checked={settings.randomWallColorMode !== "off"}

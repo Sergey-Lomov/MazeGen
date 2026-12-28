@@ -93,6 +93,7 @@ const ALLOWED_CONDITIONS: Record<string, string> = {
   "TeleportSettingsSection.tsx: hasCollision": "warning icon of a group that looks like another one",
   "TeleportSettingsSection.tsx: teleportGroups.length > 0": "the group list is shown only when there are groups",
   "TextSettingsRows.tsx: details": "the caller says whether the plate is on: the floor label passes its schema gate, the text element its shape",
+  "SharedStyleSection.tsx: simulateGaps": "the caller opts into the row (only 'Vector by walls' can cut real gaps)",
   "TopologySettingsSection.tsx: onTrimWallsAtFaceBoundaries": "the caller opts into the row (only 'Vector by walls' trims walls)",
   "VectorByWallsSettingsPanel.tsx: PC.tilesWall.isVisible(colorVisibility)": "the colour-visibility registry decides whether the tile wall colour is drawn",
   "LinkedRows.tsx: canEdit": "a parameter the zone context cannot override is disabled",

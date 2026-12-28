@@ -1,5 +1,5 @@
 import { CoordinateWarningHighlight } from "../CoordinateWarningHighlight";
-import { Container, Graphics } from "pixi.js";
+import { AlphaFilter, Container, Graphics } from "pixi.js";
 import { floorIdsWithCut } from "./exportContent";
 import { useMazeStore } from "../../store/mazeStore";
 import { liveState, type StateSource } from "../floorView";
@@ -36,6 +36,7 @@ import type { NavigationSettings, NavigationSizeDraft } from "../../store/storeT
 import { wallsOneWayObstacles, alignmentMarkObstacles } from "./navigationObstacles";
 import { SeamCopyRenderer } from "../renderers/SeamCopyRenderer";
 import { buildSeamCopySources } from "./seamCopySources";
+import { BackdropImageLayer } from "./backdropImage";
 import { FloorLabelRenderer, floorLabelPosition } from "../renderers/FloorLabelRenderer";
 import { computeVectorByWallsWarningsAcrossFloors, EDGE_HIGHLIGHT_WARNING_IDS } from "../selectors/exportWarnings";
 import { computeTopologyWarnings } from "../selectors/topologyWarnings";
@@ -222,6 +223,8 @@ export class BackgroundGridLayer<TSettings extends { background: number; showGri
   private viewport: Viewport = { x: 0, y: 0, w: 0, h: 0, scale: 1 };
   private shown = true;
   private showGrid = false;
+  /** The mode shows no floor, so its background and grid stay undrawn too: a picture behind the maze must not be covered by them. */
+  private backdropHidden = false;
   private pass: RenderPass = "full";
   /** Everything the mode draws above the backdrop. A cut sheet (GitHub issue #859) draws the backdrop once, over the
    *  whole frame, and the content once per copy, clipped to the sheet's region, below the `overlay` of every copy. */
@@ -271,9 +274,14 @@ export class BackgroundGridLayer<TSettings extends { background: number; showGri
     this.overlay.visible = this.pass === "full" || this.pass === "overlay" || this.pass === "foreground";
     this.highlight.visible = this.pass === "full" || this.pass === "foreground";
     const visible = this.shown && (this.pass === "full" || this.pass === "backdrop");
-    this.backgroundContainer.visible = visible;
-    this.gridContainer.visible = visible && this.showGrid;
+    this.backgroundContainer.visible = visible && !this.backdropHidden;
+    this.gridContainer.visible = visible && this.showGrid && !this.backdropHidden;
     this.glueTabs.visible = visible;
+  }
+
+  setBackdropHidden(hidden: boolean): void {
+    this.backdropHidden = hidden;
+    this.applyVisibility();
   }
 
   /** Redraws the background rect + (if `showGrid`) the grid against the current viewport — call on
@@ -288,7 +296,7 @@ export class BackgroundGridLayer<TSettings extends { background: number; showGri
     this.background.rect(x, y, w, h).fill({ color: settings.background });
 
     this.applyVisibility();
-    if (settings.showGrid) this.grid.render({ viewport: this.viewport, color: settings.gridColor }, cfg);
+    if (settings.showGrid && !this.backdropHidden) this.grid.render({ viewport: this.viewport, color: settings.gridColor }, cfg);
   }
 
   onViewportChanged(viewport: Viewport): void {
@@ -333,6 +341,13 @@ export class VectorByWallsRenderer {
     return this.teleports.renderers.flatMap((renderer) => renderer.getConnectorPaths());
   }
   private readonly mazeContent: Container;
+  /** Everything over the floor, rendered in its own texture so the gaps can be cut out of it (`erase` blend mode). */
+  private readonly ink: Container;
+  /** The filter that renders the ink into its own texture; only while the gaps are cut out (`erase`), because it costs a render pass. */
+  private readonly inkFilter = new AlphaFilter({ alpha: 1, antialias: "on" });
+  /** Whether the gaps are cut out of the ink (real masks) instead of painted in the floor color ("Simulate gaps" off). */
+  private erase = false;
+  private readonly backdrop = new BackdropImageLayer(() => this.rerenderLoadedImage());
   private readonly trimMask = new Graphics();
   private trimMaskInputs: { nodes: NodeDto[]; floorId: string; cfg: FieldConfig; topology: unknown } | null = null;
   private readonly floorContainer: Container;
@@ -364,19 +379,19 @@ export class VectorByWallsRenderer {
   // The layers below draw once per settings variant (GitHub issue #1040), each over the elements its variant owns.
   private readonly floor: VariantPool<CellFillRenderer>;
   private readonly closedCells: VariantPool<CellFillRenderer>;
-  private readonly walls: VariantPool<WallRenderer>;
+  private walls!: VariantPool<WallRenderer>;
   /** Arrows of the start/finish openings (GitHub issue #330), drawn over the walls in the walls container. */
-  private readonly openings: WaypointOpeningRenderer;
-  private readonly splitJunctions: VariantPool<SplitJunctionRenderer>;
-  private readonly teleports: VariantPool<TeleportRenderer>;
+  private openings!: WaypointOpeningRenderer;
+  private splitJunctions!: VariantPool<SplitJunctionRenderer>;
+  private teleports!: VariantPool<TeleportRenderer>;
   /** Own instance, per `maze-web/CLAUDE.md`'s feature-renderer ownership rule (GitHub issue #347)
    *  — never shared with a future floor-aware `GenerationRenderer`'s own instance. */
-  private readonly verticalConnections: VariantPool<VerticalConnectionRenderer>;
-  private readonly markers: WaypointsRenderer;
+  private verticalConnections!: VariantPool<VerticalConnectionRenderer>;
+  private markers!: WaypointsRenderer;
   /** Own instance, per `maze-web/CLAUDE.md`'s feature-renderer ownership rule (GitHub issue #471). */
-  private readonly markerIndex: VariantPool<MarkerIndexRenderer>;
-  private readonly navigation: NavigationRenderer;
-  private readonly scenarioNodeEvents: ScenarioNodeEventRenderer;
+  private markerIndex!: VariantPool<MarkerIndexRenderer>;
+  private navigation!: NavigationRenderer;
+  private scenarioNodeEvents!: ScenarioNodeEventRenderer;
   /** Marker index plates and elevator badges carried over a glued face (GitHub issue #981). */
   private readonly seamCopies: SeamCopyRenderer;
   private readonly floorLabel: FloorLabelRenderer;
@@ -401,6 +416,12 @@ export class VectorByWallsRenderer {
   /** The navigation layer currently shows a previewed value, so the committed one must be drawn again once the preview ends. */
   private navigationPreviewed = false;
   private readonly navigationDeferral = new NavigationDeferral();
+  /** A backdrop picture that finished loading is drawn once it is there. */
+  private readonly rerenderLoadedImage = () => {
+    const state = this.source();
+    this.renderedInputs = null;
+    if (modeRendererCardOpen(state.openCard, this.card)) this.renderAll(state);
+  };
   private readonly rerenderLoadedFont = () => {
     this.marginMemo.clear();
     this.renderedInputs = null;
@@ -441,6 +462,7 @@ export class VectorByWallsRenderer {
     const container = this.backgroundGrid.content;
     this.mazeContent = new Container();
     container.addChild(this.mazeContent);
+    this.mazeContent.addChild(this.backdrop.container);
     container.addChild(this.trimMask);
 
     this.floorContainer = new Container();
@@ -459,19 +481,23 @@ export class VectorByWallsRenderer {
 
     this.mazeContent.addChild(this.floorContainer);
     this.mazeContent.addChild(this.closedCellsContainer);
-    this.mazeContent.addChild(this.innerGridContainer);
-    this.mazeContent.addChild(this.wallsContainer);
+    // Everything drawn over the floor is rendered in its own texture (the filter), so a gap cut out with the `erase` blend mode
+    // removes only the maze's ink and shows what lies below the maze: the floor, or a picture behind it.
+    const ink = this.ink = new Container();
+    this.mazeContent.addChild(ink);
+    ink.addChild(this.innerGridContainer);
+    ink.addChild(this.wallsContainer);
     // Own container above the walls: the wall renderers are created lazily, after this one, and would otherwise draw over the pointers.
-    this.mazeContent.addChild(this.openingsContainer);
-    this.mazeContent.addChild(this.splitJunctionContainer);
-    this.mazeContent.addChild(this.markerIndexGapContainer);
-    this.mazeContent.addChild(this.teleportContainer);
-    this.mazeContent.addChild(this.verticalContainer);
-    this.mazeContent.addChild(this.markersContainer);
-    this.mazeContent.addChild(this.scenarioContainer);
-    this.mazeContent.addChild(this.markerIndexBodyContainer);
-    this.seamCopies = new SeamCopyRenderer(this.mazeContent);
-    this.mazeContent.addChild(this.floorLabelContainer);
+    ink.addChild(this.openingsContainer);
+    ink.addChild(this.splitJunctionContainer);
+    ink.addChild(this.markerIndexGapContainer);
+    ink.addChild(this.teleportContainer);
+    ink.addChild(this.verticalContainer);
+    ink.addChild(this.markersContainer);
+    ink.addChild(this.scenarioContainer);
+    ink.addChild(this.markerIndexBodyContainer);
+    this.seamCopies = new SeamCopyRenderer(ink);
+    ink.addChild(this.floorLabelContainer);
     this.warningHighlightContainer = new Container();
     this.backgroundGrid.highlight.addChild(this.warningHighlightContainer);
 
@@ -479,15 +505,7 @@ export class VectorByWallsRenderer {
     this.floor = new VariantPool(() => new CellFillRenderer(this.floorContainer));
     this.closedCells = new VariantPool(() => new CellFillRenderer(this.closedCellsContainer));
     this.innerGrids = new VariantPool(() => new GridRenderer(this.innerGridContainer, "vector export inner grid"));
-    this.walls = new VariantPool(() => new WallRenderer(this.wallsContainer));
-    this.openings = new WaypointOpeningRenderer(this.openingsContainer);
-    this.splitJunctions = new VariantPool(() => new SplitJunctionRenderer(this.splitJunctionContainer));
-    this.teleports = new VariantPool(() => new TeleportRenderer(this.teleportContainer));
-    this.verticalConnections = new VariantPool(() => new VerticalConnectionRenderer(this.verticalContainer));
-    this.markers = new WaypointsRenderer(this.markersContainer);
-    this.scenarioNodeEvents = new ScenarioNodeEventRenderer(this.scenarioContainer);
-    this.markerIndex = new VariantPool(() => new MarkerIndexRenderer(this.markerIndexGapContainer, this.markerIndexBodyContainer));
-    this.navigation = new NavigationRenderer(this.markerIndexBodyContainer);
+    this.buildGapRenderers(!this.source().vectorByWallsSettings.simulateGaps);
     this.floorLabel = new FloorLabelRenderer(this.floorLabelContainer);
     this.warningHighlight = new ExportWarningHighlight(this.warningHighlightContainer);
     // Inside the warning highlight container (shown with the renderer): above the boundary highlight, below the connector shapes.
@@ -497,6 +515,37 @@ export class VectorByWallsRenderer {
 
     this.syncVisibility(this.source());
     this.subscribe();
+  }
+
+  /** The renderers that draw gaps, made for the gap mode: with `erase` they cut the gaps out of the ink, which is then rendered in its own texture. */
+  private buildGapRenderers(erase: boolean): void {
+    this.erase = erase;
+    this.ink.filters = erase ? [this.inkFilter] : null;
+    this.walls = new VariantPool(() => new WallRenderer(this.wallsContainer, false, erase));
+    this.openings = new WaypointOpeningRenderer(this.openingsContainer, erase);
+    this.splitJunctions = new VariantPool(() => new SplitJunctionRenderer(this.splitJunctionContainer));
+    this.teleports = new VariantPool(() => new TeleportRenderer(this.teleportContainer, erase));
+    this.verticalConnections = new VariantPool(() => new VerticalConnectionRenderer(this.verticalContainer, erase));
+    this.markers = new WaypointsRenderer(this.markersContainer, erase);
+    this.scenarioNodeEvents = new ScenarioNodeEventRenderer(this.scenarioContainer, erase);
+    this.markerIndex = new VariantPool(() => new MarkerIndexRenderer(this.markerIndexGapContainer, this.markerIndexBodyContainer, erase));
+    this.navigation = new NavigationRenderer(this.markerIndexBodyContainer, erase);
+  }
+
+  /** Switches the gap mode: the renderers of the old mode are dropped and the next draw makes them anew. */
+  private setGapMode(erase: boolean): void {
+    if (erase === this.erase) return;
+    this.walls.destroy();
+    this.openings.destroy();
+    this.splitJunctions.destroy();
+    this.teleports.destroy();
+    this.verticalConnections.destroy();
+    this.markers.destroy();
+    this.scenarioNodeEvents.destroy();
+    this.markerIndex.destroy();
+    this.navigationPreview = null;
+    this.navigation.destroy();
+    this.buildGapRenderers(erase);
   }
 
   private subscribe(): void {
@@ -549,6 +598,7 @@ export class VectorByWallsRenderer {
   private syncVisibility(state: ReturnType<typeof useMazeStore.getState>): void {
     const visible = modeRendererCardOpen(state.openCard, this.card);
     this.backgroundGrid.setVisible(visible);
+    this.backdrop.container.visible = visible;
     this.floorContainer.visible = visible;
     this.closedCellsContainer.visible = visible;
     this.innerGridContainer.visible = visible && state.vectorByWallsSettings.showInnerGrid;
@@ -579,7 +629,7 @@ export class VectorByWallsRenderer {
     this.backgroundGrid.onViewportChanged(this.viewport);
     const state = this.source();
     if (modeRendererCardOpen(state.openCard, this.card)) {
-      this.backgroundGrid.render(state.vectorByWallsSettings, state.activeFieldConfig);
+      this.renderBackdrop(state.vectorByWallsSettings, state.activeFieldConfig);
       this.innerGridContainer.visible = state.vectorByWallsSettings.showInnerGrid;
       // Hidden content (the backdrop pass of a cut sheet) needs no grid of its own.
       if (state.vectorByWallsSettings.showInnerGrid && this.renderPass !== "backdrop" && this.renderPass !== "overlay") {
@@ -680,6 +730,12 @@ export class VectorByWallsRenderer {
     });
   }
 
+  /** Background and grid follow the floor: with the floor hidden they are not drawn either, so a picture behind the maze shows. */
+  private renderBackdrop(settings: ReturnType<typeof useMazeStore.getState>["vectorByWallsSettings"], cfg: FieldConfig): void {
+    this.backgroundGrid.setBackdropHidden(!settings.showFloor);
+    this.backgroundGrid.render(settings, cfg);
+  }
+
   private renderAll(state: ReturnType<typeof useMazeStore.getState>): void {
     this.renderAllInner(state);
     this.renderedInputs = this.marginInputs(state);
@@ -687,10 +743,11 @@ export class VectorByWallsRenderer {
 
   private renderAllInner(state: ReturnType<typeof useMazeStore.getState>): void {
     if (this.backdropOnly) {
-      this.backgroundGrid.render(state.vectorByWallsSettings, state.activeFieldConfig);
+      this.renderBackdrop(state.vectorByWallsSettings, state.activeFieldConfig);
       return;
     }
     const cfg = state.activeFieldConfig;
+    this.setGapMode(!state.vectorByWallsSettings.simulateGaps);
 
     // Scoped to `activeFloorId` (GitHub issue #347) — `state.nodes`/`state.edges` can span every
     // floor once generation is multi-level-aware (GitHub issue #337); every selector below assumes
@@ -734,14 +791,15 @@ export class VectorByWallsRenderer {
       this.drawInnerGrid(cfg);
     }
     this.glueTabRenderer.render(selectExportGlueTabs(state, state.vectorByWallsSettings.glueTabs), state.vectorByWallsSettings.glueTabs);
-    this.backgroundGrid.render(state.vectorByWallsSettings, cfg);
+    this.renderBackdrop(state.vectorByWallsSettings, cfg);
+    this.backdrop.render(state.vectorByWallsSettings, nodes.length > 0 ? exactCellBounds(nodes, cfg) : null);
     // Resolves a `vertical_passage`/`elevator` edge's `to` node's own floor (GitHub issue #347) —
     // built from the *unscoped* node list, since `to` never survives the floor-scoping above.
     const resolveNodeLevel = selectNodeLevelResolver(state.nodes);
     const verticalPairs = selectVerticalPassagePairSet(state.edges);
     const cells: [number, number][] = nodes.map(n => [n.x, n.y]);
     const floorParts = variants.partition(cells, (cell) => [cell]);
-    this.floor.drawAll(Math.max(floorParts.length, 1), (renderer, variant) => renderer.render({ cells: variant === null ? [] : floorParts[variant] ?? [], color: variants.list[variant ?? 0].floorColor, alpha: 1 }, cfg));
+    this.floor.drawAll(Math.max(floorParts.length, 1), (renderer, variant) => renderer.render({ cells: variant === null || !state.vectorByWallsSettings.showFloor ? [] : floorParts[variant] ?? [], color: variants.list[variant ?? 0].floorColor, alpha: 1 }, cfg));
 
     const splitNodeColors = state.vectorByWallsSettings.splitNodeColors;
     const shared = VectorByWallsRenderer.sharedGeometry.get(state.nodes)?.get(state.activeFloorId);
@@ -1030,7 +1088,7 @@ export class VectorByWallsRenderer {
     const renderSeamCopies = (navigation: NavigationRenderData | null): void => this.seamCopies.render(
       cfg,
       this.mazeContent.mask
-        ? verticalData.flatMap((vertical, variant) => buildSeamCopySources({ markerIndex: markerIndexData[variant] ?? null, navigation: variant === 0 ? navigation : null, vertical, waypoints: variant === 0 ? waypointData : null, scenarioNodeEvents: variant === 0 ? scenarioData : null }))
+        ? verticalData.flatMap((vertical, variant) => buildSeamCopySources({ markerIndex: markerIndexData[variant] ?? null, navigation: variant === 0 ? navigation : null, vertical, waypoints: variant === 0 ? waypointData : null, scenarioNodeEvents: variant === 0 ? scenarioData : null, eraseGaps: this.erase }))
         : [],
     );
     if (!navigationDeferred) renderSeamCopies(navigationData);
@@ -1103,6 +1161,7 @@ export class VectorByWallsRenderer {
     this.unsubscribe?.();
     this.glueTabRenderer.destroy();
     this.backgroundGrid.destroy();
+    this.backdrop.destroy();
     this.floor.destroy();
     this.closedCells.destroy();
     this.innerGrids.destroy();
@@ -1122,6 +1181,8 @@ export class VectorByWallsRenderer {
     this.warningHighlight.destroy();
     this.trimMask.destroy();
     this.mazeContent.destroy();
+    this.ink.destroy();
+    this.inkFilter.destroy();
     this.floorContainer.destroy();
     this.closedCellsContainer.destroy();
     this.innerGridContainer.destroy();

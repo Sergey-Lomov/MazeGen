@@ -6,7 +6,7 @@ import { getCellGeometry } from "../domain/cartesianCache";
 
 const { canRotateSplit } = await import("../domain/splitShape");
 const { splitHubPoint, specialSplitNodePoint, splitPointFaceKindsByNode, buildNodePositions } = await import("../domain/splitNodeGeometry");
-const { getTileDiagram, getSharedEdgeSegment, getCellCenter, getCellVertices, getNeighborData, getSplitCircleRotationDeg, rotateFaceIndex, anchorCanonicalFaces, nearestCellCoord, cellsInDisplayRect, getCellPath } = await import("../domain/tessellationGeometry");
+const { getTileDiagram, getSharedEdgeSegment, getCellCenter, getCellVertices, getNeighborData, getSplitCircleRotationDeg, rotateFaceIndex, anchorCanonicalFaces, nearestCellCoord, cellsInDisplayRect, getCellPath, cellsFillBounds } = await import("../domain/tessellationGeometry");
 
 // A face's `v0 -> v1` direction must agree with `getSharedEdgeSegment`'s own choice for that same
 // shared edge — both the split-node dialog's tile diagram (`TileFaceEditor`, via `getTileDiagram`)
@@ -718,5 +718,27 @@ describe("getTileDiagram on arc sides (GitHub issue #800)", () => {
       expect(x).toBeCloseTo(b[i][0]);
       expect(y).toBeCloseTo(b[i][1]);
     });
+  });
+});
+
+describe("cellsFillBounds", () => {
+  const square = fieldOf("square", { shape: "rect", cols: 4, rows: 3 });
+  const block = (cols: number, rows: number): [number, number][] => Array.from({ length: cols * rows }, (_, i): [number, number] => [i % cols, Math.floor(i / cols)]);
+
+  it("is true for a full rectangle of square cells, and counts cells at the same coordinates once", () => {
+    expect(cellsFillBounds(block(4, 3), square)).toBe(true);
+    expect(cellsFillBounds([...block(4, 3), [0, 0], [1, 1]], square)).toBe(true);
+  });
+
+  it("is false when a cell is missing inside the box, and for no cells", () => {
+    expect(cellsFillBounds(block(4, 3).filter(([x, y]) => !(x === 1 && y === 1)), square)).toBe(false);
+    expect(cellsFillBounds([], square)).toBe(false);
+  });
+
+  it("is false for a hexagonal field, whose corners of the box stay empty", () => {
+    const hex = fieldOf("hex", { shape: "hexagon", radius: 2 }, "flat_top");
+    const cells: [number, number][] = [];
+    for (let x = -2; x <= 2; x++) for (let y = -2; y <= 2; y++) cells.push([x, y]);
+    expect(cellsFillBounds(cells, hex)).toBe(false);
   });
 });

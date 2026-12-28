@@ -1,4 +1,6 @@
+/** Fired on `window` when a picture finishes loading or fails; `detail` is an `ImageLoadedDetail`. */
 export const IMAGE_LOADED_EVENT = "mazegen:composition-image-loaded";
+export interface ImageLoadedDetail { url: string }
 
 /** Whether the URL points at something on this computer only: a file picked from the device (`blob:`), embedded data or a file path. */
 export function isLocalImageUrl(url: string): boolean {
@@ -25,7 +27,7 @@ function settle(url: string, entry: Entry): void {
   entries.set(url, entry);
   version++;
   for (const listener of listeners) listener();
-  if (typeof window !== "undefined") window.dispatchEvent(new Event(IMAGE_LOADED_EVENT));
+  if (typeof window !== "undefined") window.dispatchEvent(new CustomEvent<ImageLoadedDetail>(IMAGE_LOADED_EVENT, { detail: { url } }));
 }
 
 /** Starts loading `url` unless it is known already (loading, loaded or failed). An empty URL fails at once. */

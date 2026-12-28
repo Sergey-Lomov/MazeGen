@@ -153,6 +153,7 @@ vi.mock("pixi.js", () => ({
     this.removeChildren = vi.fn(() => []);
     this.destroy = vi.fn();
   }),
+  AlphaFilter: vi.fn(),
 }));
 
 const {
@@ -170,6 +171,11 @@ function baseSettings(overrides: Partial<VectorByWallsSettings> = {}): VectorByW
     showInnerGrid: false,
     innerGridColor: 0x222222,
     floorColor: 0x333333,
+    showFloor: true,
+    simulateGaps: false,
+    
+    backdropUrl: "",
+    backdropFit: "fit",
     wallColor: 0x444444,
     randomWallColorMode: "off",
     wallJoin: "round",
@@ -473,12 +479,12 @@ describe("VectorByWallsRenderer", () => {
   it("stacks the external-passage pointers above the walls, which are created lazily after them", () => {
     currentState = baseState();
     const renderer = new VectorByWallsRenderer({ addChild: vi.fn() } as never);
-    const { mazeContent, wallsContainer, openingsContainer } = renderer as unknown as {
-      mazeContent: { addChild: ReturnType<typeof vi.fn> };
+    const { ink, wallsContainer, openingsContainer } = renderer as unknown as {
+      ink: { addChild: ReturnType<typeof vi.fn> };
       wallsContainer: unknown;
       openingsContainer: unknown;
     };
-    const order = mazeContent.addChild.mock.calls.map(([child]) => child);
+    const order = ink.addChild.mock.calls.map(([child]) => child);
     expect(order.indexOf(openingsContainer)).toBeGreaterThan(order.indexOf(wallsContainer));
     expect(order.indexOf(wallsContainer)).toBeGreaterThanOrEqual(0);
   });
@@ -497,6 +503,26 @@ describe("VectorByWallsRenderer", () => {
     const [global, zoned] = (renderer as unknown as { floor: { renderers: { render: ReturnType<typeof vi.fn> }[] } }).floor.renderers;
     expect(global.render).toHaveBeenCalledWith({ cells: [[2, -1]], color: baseSettings().floorColor, alpha: 1 }, stableCfg);
     expect(zoned.render).toHaveBeenCalledWith({ cells: [[0, 0]], color: 0x123456, alpha: 1 }, stableCfg);
+  });
+
+  it("hides the background and the grid together with the floor", () => {
+    const nodes: NodeDto[] = [{ id: 10, x: 0, y: 0, i: 0 }];
+    currentState = baseState({ nodes, vectorByWallsSettings: baseSettings({ showFloor: false, showGrid: true }) });
+    const renderer = new VectorByWallsRenderer({ addChild: vi.fn() } as never);
+    const layer = (renderer as unknown as { backgroundGrid: { backgroundContainer: { visible: boolean }; gridContainer: { visible: boolean } } }).backgroundGrid;
+    expect(layer.backgroundContainer.visible).toBe(false);
+    expect(layer.gridContainer.visible).toBe(false);
+  });
+
+  it("fills no floor cells when the floor is hidden", () => {
+    const nodes: NodeDto[] = [
+      { id: 10, x: 0, y: 0, i: 0 },
+      { id: 11, x: 2, y: -1, i: 0 },
+    ];
+    currentState = baseState({ nodes, vectorByWallsSettings: baseSettings({ showFloor: false }) });
+    const renderer = new VectorByWallsRenderer({ addChild: vi.fn() } as never);
+    const [floor] = (renderer as unknown as { floor: { renderers: { render: ReturnType<typeof vi.fn> }[] } }).floor.renderers;
+    expect(floor.render).toHaveBeenCalledWith({ cells: [], color: baseSettings().floorColor, alpha: 1 }, stableCfg);
   });
 
   it("keeps the original background grid separate from the optional inner grid", () => {

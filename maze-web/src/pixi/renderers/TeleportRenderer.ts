@@ -10,6 +10,7 @@ import { TeleportConnectorRouter } from "./teleportConnectorRouter";
 import { routeTeleportConnectors } from "./teleportConnectorPlan";
 import { buildTeleportGroups, type TeleportGroup } from "../../domain/selectors/teleportGroups";
 import { attachFloorBadgeNavigation, drawFloorBadge } from "./floorBadge";
+import { GapGraphics, drawEmptyMarker } from "./gapLayers";
 import { formatIndexLabel } from "../../domain/renderers/indexLabel";
 import { coordKey, computeFloorBadges, resolvePointFillState, planGroupDrawOrder } from "./teleportGeometry";
 import { NO_MARKER_SCALING, type MarkerScaler } from "../../domain/markerScale";
@@ -24,12 +25,16 @@ export class TeleportRenderer {
   // separate line/marker layers, so draw order (which this class now interleaves per group: a
   // group's own connectors, then its own points, then the next group's connectors, ...) is the
   // actual z-order rather than "every connector below every marker" regardless of grouping.
-  private readonly view: Graphics;
-  /** Hosts every child that can't live on `this.view` itself (a `Graphics` instance) — floor-badge
+  private readonly surface: GapGraphics;
+  /** The first drawing layer (the only one unless gaps are erased). */
+  get view(): Graphics {
+    return this.surface.first;
+  }
+  /** Hosts every child that can't live on `this.surface` itself (a `Graphics` instance) — floor-badge
    *  digit `BitmapText` (`drawFloorBadge`), floor-badge hit-circles (`attachFloorBadgeNavigation`), and a
    *  `mixed` marker's mask/half-fill `Graphics` pair (`drawMarker`) — PixiJS v8 deprecates `addChild`
    *  on non-`Container` objects and disallows it in a future major version (GitHub issue #432). A
-   *  sibling layer drawn above `this.view`, cleared/rebuilt alongside it every render. */
+   *  sibling layer drawn above `this.surface`, cleared/rebuilt alongside it every render. */
   private readonly overlayLayer: Container;
   // Kept between `render()` calls' phases so `renderGroups` can draw from the already-computed
   // groups/routing without recomputing them from the raw `edges`.
@@ -56,9 +61,9 @@ export class TeleportRenderer {
   // (by value) edges/style/cfg reuses the previous routing instead of recomputing it.
   private readonly connectorRouter = new TeleportConnectorRouter();
 
-  constructor(container: Container) {
-    this.view = new Graphics();
-    container.addChild(this.view);
+  /** `eraseGaps`: the gap rings are cut out of what lies below (`GapGraphics`) instead of painted in the floor colour. */
+  constructor(container: Container, eraseGaps = false) {
+    this.surface = new GapGraphics(container, eraseGaps);
     this.overlayLayer = new Container();
     container.addChild(this.overlayLayer);
   }
@@ -137,12 +142,6 @@ export class TeleportRenderer {
   }): void {
     this.mergeTeleports = data.mergeTeleports ?? true;
     this.selectionScaler = data.scaler ?? NO_MARKER_SCALING;
-    this.view.clear();
-    // `drawMarker`'s mixed-cell split adds throwaway mask/fill children (see its own comment) —
-    // `.clear()` only resets the drawn path, not added children, so those must be destroyed
-    // explicitly or they'd accumulate (and leak GPU resources) across renders.
-    this.view.removeChildren().forEach((c) => c.destroy());
-
     this.renderLine(
       data.edges,
       data.lineStyle ?? DEFAULT_MAZE_RENDER_STYLE.teleport,
@@ -258,7 +257,7 @@ export class TeleportRenderer {
    *  ring, which follows `floorBadge.gapWidth` (GitHub issue #701 — previously `max(edgeGapWidth, 1)`).
    *  No-op for ordinary points when `edgeGapWidth` is `0`. */
   private drawGroupGaps(
-    g: Graphics,
+    g: GapGraphics,
     group: TeleportGroup,
     style: TeleportLineStyle,
   ): void {
@@ -281,12 +280,12 @@ export class TeleportRenderer {
         // below, not a forced circle.
         const badgeR = (style.floorBadge.size / 2) * this.selectionScaler.factorAt([px, py], style.floorBadge.sizeAdaptation);
         if (style.floorBadge.gapWidth > 0) {
-          drawMarkerUnderlay(g, style.floorBadge.shape, px, py, badgeR, style.floorBadge.cornerStyle === "round", style.floorBadge.borderWidth + style.floorBadge.gapWidth, style.floorColor, style.floorBadge.borderWidth);
+          drawMarkerUnderlay(g.gap(), style.floorBadge.shape, px, py, badgeR, style.floorBadge.cornerStyle === "round", style.floorBadge.borderWidth + style.floorBadge.gapWidth, style.floorColor, style.floorBadge.borderWidth);
         }
         continue;
       }
       if (style.edgeGapWidth <= 0) continue;
-      drawMarkerUnderlay(g, style.shape, px, py, markerR, rounded, (style.borderWidth + style.edgeGapWidth) * sc, style.floorColor, style.borderWidth * sc);
+      drawMarkerUnderlay(g.gap(), style.shape, px, py, markerR, rounded, (style.borderWidth + style.edgeGapWidth) * sc, style.floorColor, style.borderWidth * sc);
     }
   }
 
@@ -297,7 +296,7 @@ export class TeleportRenderer {
    *  secondary color) when set, instead of `style.floorBadge.fillColor`/`borderColor` (GitHub issue
    *  #503 follow-up). */
   private drawGroupPoints(
-    g: Graphics,
+    g: GapGraphics,
     overlay: Container,
     group: TeleportGroup,
     override: TeleportGroupOverride | undefined,
@@ -325,7 +324,7 @@ export class TeleportRenderer {
         // `style.floorBadge.fillColor`/`borderColor` (GitHub issue #503 follow-up).
         const badgeFill = this.selectionGroupCustomization ? borderColor : style.floorBadge.fillColor;
         const badgeBorder = this.selectionGroupCustomization ? borderColor : style.floorBadge.borderColor;
-        drawFloorBadge(g, overlay, badgeR, px, py, badgeFill, badgeBorder, style.floorColor, floorNumber, {
+        drawFloorBadge(g.ink(), overlay, badgeR, px, py, badgeFill, badgeBorder, style.floorColor, floorNumber, {
           shape: style.floorBadge.shape,
           labelText: formatIndexLabel(floorNumber - 1, style.floorBadge.labelType),
           textColor: style.floorBadge.textColor,
@@ -360,20 +359,21 @@ export class TeleportRenderer {
    *  whole earlier group's block, same "later group wins" rule the pre-#302 single interleaved pass
    *  used. */
   private renderGroups(): void {
-    this.view.clear();
-    this.view.removeChildren().forEach((c) => c.destroy());
+    // `drawMarker`'s mixed-cell split adds throwaway mask/fill children to the overlay (see its own comment) — they must be
+    // destroyed explicitly or they'd accumulate (and leak GPU resources) across renders.
+    this.surface.clear();
     this.overlayLayer.removeChildren().forEach((c) => c.destroy());
     const style = this.selectionStyle;
 
     const plan = planGroupDrawOrder(this.selectionGroups, this.selectionConnectors);
 
     for (const { group, connectors } of plan) {
-      this.drawGroupGaps(this.view, group, style);
+      this.drawGroupGaps(this.surface, group, style);
       for (const c of connectors) {
-        this.drawRoutedConnector(this.view, c.routed, style, c.color, c.edge.oneWay);
+        this.drawRoutedConnector(this.surface, c.routed, style, c.color, c.edge.oneWay);
       }
       const override = this.selectionGroupOverrides[group.key];
-      this.drawGroupPoints(this.view, this.overlayLayer, group, override, this.selectionEdges, style);
+      this.drawGroupPoints(this.surface, this.overlayLayer, group, override, this.selectionEdges, style);
     }
   }
 
@@ -387,13 +387,13 @@ export class TeleportRenderer {
    *  (line + arrows) is drawn twice — once wider in `floorColor` underneath, once at the real width
    *  on top — so the gap wraps the arrowheads too, not just the line. `color` (GitHub issue #293
    *  follow-up) is passed separately from `style` since a group override can replace it. */
-  private drawRoutedConnector(g: Graphics, routed: RoutedConnector, style: TeleportLineStyle, color: number, oneWay: boolean): void {
+  private drawRoutedConnector(surface: GapGraphics, routed: RoutedConnector, style: TeleportLineStyle, color: number, oneWay: boolean): void {
     // A connector through a seam (GitHub issue #873) is two pieces, each stroked and given arrows on
     // its own — "center"/"double" arrows therefore appear once/twice per piece.
     const pieces = routed.partnerPoints ? [routed.points, routed.partnerPoints] : [routed.points];
     const placements = pieces.map((pts) => (oneWay ? arrowPlacements(pts, style.arrowMode, style.arrowPeriod * TILE_SIZE, style.arrowSize) : []));
 
-    const draw = (width: number, drawColor: number, arrowSize: number) => {
+    const draw = (g: Graphics, width: number, drawColor: number, arrowSize: number) => {
       pieces.forEach((pts, pieceIdx) => {
         g.moveTo(pts[0], pts[1]);
         for (let i = 2; i < pts.length; i += 2) g.lineTo(pts[i], pts[i + 1]);
@@ -405,9 +405,9 @@ export class TeleportRenderer {
     };
 
     if (style.connectorGapWidth > 0) {
-      draw(style.connectorWidth + style.connectorGapWidth * 2, style.floorColor, style.arrowSize + style.connectorGapWidth * 2);
+      draw(surface.gap(), style.connectorWidth + style.connectorGapWidth * 2, style.floorColor, style.arrowSize + style.connectorGapWidth * 2);
     }
-    draw(style.connectorWidth, color, style.arrowSize);
+    draw(surface.ink(), style.connectorWidth, color, style.arrowSize);
   }
 
 
@@ -424,7 +424,7 @@ export class TeleportRenderer {
    *  pixi excludes an object assigned as another's `.mask` from its own normal render pass, so `mask`
    *  itself stays invisible despite being a normal child, same as before this container swap. */
   private drawMarker(
-    g: Graphics,
+    g: GapGraphics,
     overlay: Container,
     shape: TeleportLineStyle["shape"],
     cornerStyle: TeleportLineStyle["cornerStyle"],
@@ -441,7 +441,7 @@ export class TeleportRenderer {
     const rounded = cornerStyle === "round";
     const fillR = borderCompensatedRadius(shape, r, borderWidth, rounded);
     if (mixed) {
-      drawMarkerWithBorder(g, shape, cx, cy, r, rounded, floorColor, borderColor, borderWidth);
+      drawEmptyMarker(g, shape, cx, cy, r, rounded, floorColor, borderColor, borderWidth);
 
       // Keep the half-fill at the marker's actual contour. Growing it by scale made the diagonal
       // half inherit the same non-uniform corner thickness as the old frame implementation.
@@ -464,11 +464,12 @@ export class TeleportRenderer {
     // Fill color depends on `filled` (own color) vs. empty (floor color, so it occludes whatever
     // sits under it — GitHub issue #293 follow-up) — the border is always drawn in `borderColor` on
     // top, regardless of fill state.
-    drawMarkerWithBorder(g, shape, cx, cy, r, rounded, filled ? color : floorColor, borderColor, borderWidth);
+    if (filled) drawMarkerWithBorder(g.ink(), shape, cx, cy, r, rounded, color, borderColor, borderWidth);
+    else drawEmptyMarker(g, shape, cx, cy, r, rounded, floorColor, borderColor, borderWidth);
   }
 
   destroy(): void {
-    this.view.destroy({ children: true });
+    this.surface.destroy();
     this.overlayLayer.destroy({ children: true });
   }
 }

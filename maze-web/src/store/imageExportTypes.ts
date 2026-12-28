@@ -6,6 +6,7 @@ import type { ScenarioSignTarget } from "../domain/scenarioSignTargets";
 import type { IndexLabelStyle } from "../domain/renderers/indexLabel";
 import type { LabelFont } from "../domain/renderers/fontChoice";
 import type { FieldConfig } from "../fieldConfig";
+import type { ImageFitMode } from "../composition/imageData";
 import type { PrintSizeMode } from "../domain/geometry/tessellationUi";
 import type { ParamLink, ParamModifier, ColorModifier } from "./parameterLinks";
 import type { VectorByWallsParamPath, VectorByCorridorsParamPath } from "./parameterLinksRegistry";
@@ -1020,6 +1021,17 @@ export interface VectorByWallsSettings extends CutLineStyleFields, CreaseStyleFi
   showInnerGrid: boolean;
   innerGridColor: number;
   floorColor: number;
+  /** Draws the floor fill of the maze cells. Off, the cells are transparent, so a picture behind the maze shows through them
+   *  and through the gaps cut around markers and one-way indicators. Read by the renderer and the composition only. */
+  showFloor: boolean;
+  /** Gaps (the separation rings around markers, indicators and connectors) are painted in the floor color. Off, they are real
+   *  cut-outs of the maze's ink, so a picture behind the maze shows through them; that costs a render pass, so it is for when
+   *  a backdrop is used. Read by the renderer and the composition only. */
+  simulateGaps: boolean;
+  /** The backdrop picture under the maze (shows through the cells when the floor is hidden), scaled to the maze's frame by
+   *  `backdropFit`. The picture is kept as a URL; a file picked from the device is embedded as a `data:` URL. */
+  backdropUrl: string;
+  backdropFit: ImageFitMode;
   /** Applied to every "wall"-colored stroke (solid walls, split-junction wall faces, closed-cells
    *  fill) via `WallStyleOverride` — never the `faint`/`background` `WallStyle` variants or a split
    *  passage's own node-identity color. See GitHub issue #291. */
@@ -1131,6 +1143,12 @@ export interface VectorByCorridorsSettings extends CutLineStyleFields, CreaseSty
   background: number;
   showGrid: boolean;
   gridColor: number;
+  /** Gaps are painted in the background color. Off, they are real cut-outs of the maze's ink, so a backdrop picture shows through
+   *  them (same as `VectorByWallsSettings.simulateGaps`). */
+  simulateGaps: boolean;
+  /** The backdrop picture over the background, under the corridors (same fields as `VectorByWallsSettings`). */
+  backdropUrl: string;
+  backdropFit: ImageFitMode;
   color: number;
   thickness: number;
   /** Corner radius (world px) where corridors meet inside a cell; read only by the round-join
@@ -1329,6 +1347,9 @@ export interface ImageExportActions {
   setVectorByCorridorsBackground: (color: number) => void;
   setVectorByCorridorsShowGrid: (v: boolean) => void;
   setVectorByCorridorsGridColor: (color: number) => void;
+  setVectorByCorridorsSimulateGaps: (v: boolean) => void;
+  setVectorByCorridorsBackdropUrl: (url: string) => void;
+  setVectorByCorridorsBackdropFit: (fit: ImageFitMode) => void;
   setVectorByCorridorsCreases: (patch: Partial<CreaseExportStyle>) => void;
   setVectorByCorridorsGlueTabs: (patch: Partial<GlueTabStyle>) => void;
   setVectorByCorridorsEdgeMarkers: (patch: Partial<Omit<EdgeMarkerStyle, "overrides">>) => void;
@@ -1438,6 +1459,10 @@ export interface ImageExportActions {
   setVectorByWallsCutLinesGlueColor: (v: boolean) => void;
   setVectorByWallsCutLinesColor: (color: number) => void;
   setVectorByWallsShowInnerGrid: (v: boolean) => void;
+  setVectorByWallsShowFloor: (v: boolean) => void;
+  setVectorByWallsSimulateGaps: (v: boolean) => void;
+  setVectorByWallsBackdropUrl: (url: string) => void;
+  setVectorByWallsBackdropFit: (fit: ImageFitMode) => void;
   setVectorByWallsInnerGridColor: (color: number) => void;
   setVectorByWallsFloorColor: (color: number) => void;
   setVectorByWallsWallColor: (color: number) => void;

@@ -81,7 +81,9 @@ export class ScenarioNodeEventRenderer {
   private readonly lines = new Graphics();
   private readonly shapes = new Graphics();
 
-  constructor(container: Container) {
+  /** With `eraseGaps` the gap rings are cut out of what lies below instead of painted in the floor color (the parent must be an isolated group). */
+  constructor(container: Container, eraseGaps = false) {
+    if (eraseGaps) this.gaps.blendMode = "erase";
     this.layer = new Container();
     container.addChild(this.layer);
   }

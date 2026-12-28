@@ -57,6 +57,8 @@ const NOT_LINKABLE: Record<string, string> = {
   "floorLabel.labelMode": "enum without a `ParamType`; it gates the other floor-label fields",
   "floorLabel.prefix": "free text",
   "floorLabel.textAlignment": "enum without a `ParamType`",
+  backdropUrl: "the backdrop picture's URL: free text, not a numeric/enum parameter (confirmed by the user)",
+  backdropFit: "enum without a `ParamType`; how the backdrop picture is scaled to the maze (confirmed by the user)",
   markerLayout: "marker layout mode, not a numeric/enum link parameter",
   "navigation.mode": "navigation mode: an enum that switches the other navigation fields, so it is not linkable (GitHub issue #1137)",
   "navigation.indexing": "navigation indexing: an enum that switches the other navigation fields, so it is not linkable (GitHub issue #1137)",

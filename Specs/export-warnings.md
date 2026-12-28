@@ -409,6 +409,10 @@ While a start/finish marker is off (`markerEnabled === false`) its `startFill`/`
 
 `start_opening_no_outer_wall` / `finish_opening_no_outer_wall` (group `waypointOpeningNoOuterWall`, "Vector by walls" only): the start (finish) external passage is on (`startOpening.mode` / `finishOpening.mode` is not `none`) but the endpoint's cell has no outer side (`listOuterFaces` is empty), so nothing is opened and no pointer is drawn. Titles: "No outer wall near the start/finish for the external passage". One warning per endpoint, only when it is set on the floor; highlights its node. See `Specs/image-export.md` ("Waypoint external passages").
 
+`backdrop_covered_by_floor` (group `backdropCoveredByFloor`, "Vector by walls" only): a backdrop is chosen (`backdropUrl` is not empty) and "Show floor" is on, and the floor's cells fill the whole frame the picture is drawn over (`cellsFillBounds`: the sum of the cell polygon areas equals the area of their bounding box). The floor is opaque, so the picture is never visible. A missing cell or a non-rectangular tessellation leaves a hole, and then there is no warning. Title "Backdrop is hidden by the floor". No highlight.
+
+`floor_hidden_gaps_simulated` (group `floorHiddenGapsSimulated`, "Vector by walls" only): "Show floor" is off while "Simulate gaps" is on. Gaps are painted in the floor color, so with the floor hidden they show as colored outlines over what lies below the maze. Title "Gaps are simulated while the floor is hidden". No highlight.
+
 ### Existing non-color warnings shared by both renderers
 
 - `teleport_marker_invisible`;

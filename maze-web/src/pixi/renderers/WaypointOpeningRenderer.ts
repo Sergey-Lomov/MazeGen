@@ -70,7 +70,8 @@ export class WaypointOpeningRenderer {
   private readonly gaps: Container;
   private readonly main: Graphics;
 
-  constructor(container: Container) {
+  /** With `eraseGaps` each ring is cut out of what lies below (the parent must be an isolated group) instead of painted in the gap color. */
+  constructor(container: Container, private readonly eraseGaps = false) {
     this.gaps = new Container();
     this.main = new Graphics();
     container.addChild(this.gaps);
@@ -86,6 +87,7 @@ export class WaypointOpeningRenderer {
       if (style.gapWidth) {
         const gap = new Graphics();
         const mask = new Graphics();
+        if (this.eraseGaps) gap.blendMode = "erase";
         mask.poly(gapClipPolygon(arrow)).fill(0xffffff);
         // Where the wall stays the ring is wider by `reach`, so it clears the wall up to its outer edge.
         drawPointer(gap, style.pattern, x, y, dx, dy, { ...look, gapWidth: style.gapWidth + arrow.clip.reach, layer: "gap" });

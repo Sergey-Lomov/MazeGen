@@ -35,7 +35,7 @@ afterEach(() => { vi.unstubAllGlobals(); });
 
 function baseWallsSettings(overrides: Partial<VectorByWallsSettings> = {}): VectorByWallsSettings {
   return {
-    background: 0x000000, showGrid: true, gridColor: 0x000000, showCutLines: true, cutLinesGlueColor: true, cutLinesColor: 0x808080, creases: DEFAULT_CREASE_STYLE, glueTabs: DEFAULT_GLUE_TAB_STYLE, edgeMarkers: DEFAULT_EDGE_MARKER_STYLE, showInnerGrid: false, innerGridColor: 0x000000, floorColor: 0x2a2a2a, wallColor: 0x0a0a0a,
+    background: 0x000000, showGrid: true, gridColor: 0x000000, showCutLines: true, cutLinesGlueColor: true, cutLinesColor: 0x808080, creases: DEFAULT_CREASE_STYLE, glueTabs: DEFAULT_GLUE_TAB_STYLE, edgeMarkers: DEFAULT_EDGE_MARKER_STYLE, showInnerGrid: false, innerGridColor: 0x000000, floorColor: 0x2a2a2a, showFloor: true, simulateGaps: true, backdropUrl: "", backdropFit: "fit", wallColor: 0x0a0a0a,
     randomWallColorMode: "off", wallJoin: "round", wallThickness: 3,
     oneWayPattern: "triangle", oneWayColor: 0xff0000, oneWayGapWidth: 0, oneWayGeometry: { triangle: { size: 0.18 }, chevron: { size: 0.18, thickness: 4 }, arrow: { length: 0.18, headWidth: 3, thickness: 4 } }, oneWayJoin: "round",
     markerLayout: "auto", markerScale: 1,
@@ -217,7 +217,7 @@ describe("ColorPickerPanel Project colors list (GitHub issue #584)", () => {
       panelStacks: renderModePanelStacks("vector_by_walls"),
       nodes: [{ id: 0, x: 0, y: 0, i: 0 }, { id: 1, x: 1, y: 0, i: 0 }],
       edges: [{ from: 0, to: 1, kind: "basic" as const }],
-      vectorByWallsSettings: baseWallsSettings({ floorColor: 0x2a2a2a, wallColor: 0x0a0a0a }),
+      vectorByWallsSettings: baseWallsSettings({ floorColor: 0x2a2a2a, showFloor: true, wallColor: 0x0a0a0a }),
     });
   });
 

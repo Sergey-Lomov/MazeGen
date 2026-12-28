@@ -44,6 +44,11 @@ beforeEach(() => {
       showInnerGrid: false,
       innerGridColor: 0x3a3a3a,
       floorColor: canvas.floor.default,
+      showFloor: true,
+      simulateGaps: true,
+      
+      backdropUrl: "",
+      backdropFit: "fit",
       wallColor: canvas.wall.default,
       randomWallColorMode: "off",
       wallJoin: "round",
@@ -182,6 +187,11 @@ describe("mazeStore vectorByWallsSettings", () => {
       showInnerGrid: false,
       innerGridColor: 0x3a3a3a,
       floorColor: canvas.floor.default,
+      showFloor: true,
+      simulateGaps: true,
+      
+      backdropUrl: "",
+      backdropFit: "fit",
       wallColor: canvas.wall.default,
       randomWallColorMode: "off",
       wallJoin: "round",

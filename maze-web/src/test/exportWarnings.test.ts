@@ -34,7 +34,7 @@ const defaultMarker: MarkerSettings = {
 
 function baseSettings(overrides: Partial<VectorByWallsSettings> = {}): VectorByWallsSettings {
   return {
-    background: 0, showGrid: true, gridColor: 0x808080, showCutLines: true, cutLinesGlueColor: true, cutLinesColor: 0x808080, creases: DEFAULT_CREASE_STYLE, glueTabs: DEFAULT_GLUE_TAB_STYLE, edgeMarkers: DEFAULT_EDGE_MARKER_STYLE, showInnerGrid: false, innerGridColor: 0x808080, floorColor: 0, wallColor: 0, randomWallColorMode: "off", wallJoin: "round", wallThickness: 4,
+    background: 0, showGrid: true, gridColor: 0x808080, showCutLines: true, cutLinesGlueColor: true, cutLinesColor: 0x808080, creases: DEFAULT_CREASE_STYLE, glueTabs: DEFAULT_GLUE_TAB_STYLE, edgeMarkers: DEFAULT_EDGE_MARKER_STYLE, showInnerGrid: false, innerGridColor: 0x808080, floorColor: 0, showFloor: true, simulateGaps: true, backdropUrl: "", backdropFit: "fit", wallColor: 0, randomWallColorMode: "off", wallJoin: "round", wallThickness: 4,
     oneWayPattern: "triangle", oneWayColor: 0, oneWayGapWidth: 3, oneWayGeometry: { triangle: { size: 12 }, chevron: { size: 12, thickness: 4 }, arrow: { length: 12, headWidth: 3, thickness: 4 } }, oneWayJoin: "round",
     markerLayout: "auto", markerScale: 1,
     startMarker: defaultMarker, finishMarker: defaultMarker,
@@ -63,7 +63,7 @@ function baseSettings(overrides: Partial<VectorByWallsSettings> = {}): VectorByW
 
 function baseCorridorsSettings(overrides: Partial<VectorByCorridorsSettings> = {}): VectorByCorridorsSettings {
   return {
-    background: 0, showGrid: true, gridColor: 0x808080, showCutLines: true, cutLinesGlueColor: true, cutLinesColor: 0x808080, creases: DEFAULT_CREASE_STYLE, glueTabs: DEFAULT_GLUE_TAB_STYLE, edgeMarkers: DEFAULT_EDGE_MARKER_STYLE,
+    background: 0, showGrid: true, gridColor: 0x808080, simulateGaps: true, backdropUrl: "", backdropFit: "fit", showCutLines: true, cutLinesGlueColor: true, cutLinesColor: 0x808080, creases: DEFAULT_CREASE_STYLE, glueTabs: DEFAULT_GLUE_TAB_STYLE, edgeMarkers: DEFAULT_EDGE_MARKER_STYLE,
     color: 0, thickness: 4, junctionRadius: 4, join: "round", renderStyle: "contour",
     markerLayout: "auto", markerScale: 1,
     startMarker: defaultMarker, finishMarker: defaultMarker,
@@ -135,6 +135,36 @@ describe("elevator_indistinguishable (GitHub issue #471)", () => {
     const settings = baseCorridorsSettings({ elevatorBadges: { ...DEFAULT_VERTICAL_SETTINGS.elevatorBadges, ...offBadges }, markerIndex: { ...DEFAULT_MARKER_INDEX_SETTINGS, enabled: false } });
     const warnings = computeVectorByCorridorsWarnings(nodes, edges, squareCfg, settings, null, null);
     expect(warnings.filter((x) => x.id === "elevator_indistinguishable")).toHaveLength(1);
+  });
+});
+
+describe("backdrop_covered_by_floor", () => {
+  const ids = (settings: VectorByWallsSettings, nodes: NodeDto[]) => computeVectorByWallsWarnings(nodes, [], squareCfg, settings, null, null).map((warning) => warning.id);
+  const block = (cols: number, rows: number) => Array.from({ length: cols * rows }, (_, i) => n(i, i % cols, Math.floor(i / cols)));
+  const covered = { backdropUrl: "a.png", showFloor: true };
+
+  it("is raised when the floor's cells fill the frame of the picture", () => {
+    expect(ids(baseSettings(covered), block(3, 2))).toContain("backdrop_covered_by_floor");
+  });
+
+  it("is not raised without a backdrop or with the floor hidden", () => {
+    expect(ids(baseSettings({ ...covered, backdropUrl: "" }), block(3, 2))).not.toContain("backdrop_covered_by_floor");
+    expect(ids(baseSettings({ ...covered, showFloor: false }), block(3, 2))).not.toContain("backdrop_covered_by_floor");
+  });
+
+  it("is not raised while a missing cell leaves a hole the picture shows through", () => {
+    const withHole = block(3, 3).filter((node) => !(node.x === 1 && node.y === 1));
+    expect(ids(baseSettings(covered), withHole)).not.toContain("backdrop_covered_by_floor");
+  });
+});
+
+describe("floor_hidden_gaps_simulated", () => {
+  const ids = (settings: VectorByWallsSettings) => computeVectorByWallsWarnings([n(0, 0, 0)], [], squareCfg, settings, null, null).map((warning) => warning.id);
+
+  it("is raised only while the floor is hidden and gaps are simulated", () => {
+    expect(ids(baseSettings({ showFloor: false, simulateGaps: true }))).toContain("floor_hidden_gaps_simulated");
+    expect(ids(baseSettings({ showFloor: false, simulateGaps: false }))).not.toContain("floor_hidden_gaps_simulated");
+    expect(ids(baseSettings({ showFloor: true, simulateGaps: true }))).not.toContain("floor_hidden_gaps_simulated");
   });
 });
 
@@ -708,7 +738,7 @@ describe("computeVectorByCorridorsWarnings", () => {
     it("flags wall-mode teleport connector against the floor and wall under the requested gap rule", () => {
       const nodes = [n(0, 0, 0), n(1, 2, 2)];
       const edges = [teleport(0, 1)];
-      const settings = baseSettings({ background: 0, floorColor: 0, wallColor: 0, teleportConnectorColor: 0, teleportConnectorGapWidth: 0 });
+      const settings = baseSettings({ background: 0, floorColor: 0, showFloor: true, wallColor: 0, teleportConnectorColor: 0, teleportConnectorGapWidth: 0 });
       const warnings = computeVectorByWallsWarnings(nodes, edges, squareCfg, settings, null, null);
       expect(warnings.map((w) => w.id)).toEqual(expect.arrayContaining([
         "teleport_connector_low_contrast_floor", "teleport_connector_low_contrast_wall",
