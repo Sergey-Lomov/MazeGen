@@ -24,26 +24,32 @@ pub enum WaypointRequest {
     Anywhere,
 }
 
-/// Events of one node. `at: None` lets the stage choose the node.
+/// Events of one node. `at: None` lets the stage choose the node, among `region` when there is one
+/// (GitHub issue #1165).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct NodeEventsRequest {
     pub at: Option<NodeId>,
+    pub region: Option<HashSet<NodeId>>,
     pub events: Vec<ScenarioEvent>,
 }
 
-/// Events of one passage. `at: None` lets the stage choose among the existing passages of `kind`.
+/// Events of one passage. `at: None` lets the stage choose among the existing passages of `kind`
+/// that touch `region` when there is one: a passage lies in a region when at least one of its nodes
+/// does (GitHub issue #1165).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct PassageEventsRequest {
     pub at: Option<EdgeKey>,
+    pub region: Option<HashSet<NodeId>>,
     pub kind: EdgeKind,
     pub events: Vec<ScenarioEvent>,
 }
 
 /// A restriction on one passage. `at: None` lets the stage choose among the existing passages of
-/// `kind`.
+/// `kind` that touch `region` when there is one (see `PassageEventsRequest`).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct PassageConditionRequest {
     pub at: Option<EdgeKey>,
+    pub region: Option<HashSet<NodeId>>,
     pub kind: EdgeKind,
     pub condition: Condition,
 }
@@ -152,7 +158,7 @@ impl ScenarioPlan {
             }
             let node = match request.at {
                 Some(node) => graph.contains_node(node).then_some(node),
-                None => self.random_node(graph, rng),
+                None => self.random_node(graph, request.region.as_ref(), rng),
             };
             match node {
                 Some(node) => {
@@ -171,7 +177,7 @@ impl ScenarioPlan {
             if progress.passage_events[i] {
                 continue;
             }
-            match self.passage_for(graph, request.at, request.kind, rng) {
+            match self.passage_for(graph, request.at, request.kind, request.region.as_ref(), rng) {
                 Some(key) => {
                     spec.edge_events.push((key, request.events.clone()));
                     progress.passage_events[i] = true;
@@ -188,7 +194,7 @@ impl ScenarioPlan {
             if progress.passage_conditions[i] {
                 continue;
             }
-            match self.passage_for(graph, request.at, request.kind, rng) {
+            match self.passage_for(graph, request.at, request.kind, request.region.as_ref(), rng) {
                 Some(key) => {
                     // One restriction per passage: an earlier one stays, and the newcomer joins it
                     // (every restriction on a passage is required).
@@ -242,7 +248,7 @@ impl ScenarioPlan {
         if let (Some(request), false) = (self.input.start, progress.start) {
             let node = match request {
                 WaypointRequest::At(node) => maze.graph.contains_node(node).then_some(node),
-                WaypointRequest::Anywhere => self.random_node(&maze.graph, rng),
+                WaypointRequest::Anywhere => self.random_node(&maze.graph, None, rng),
             };
             match node {
                 Some(node) => {
@@ -283,11 +289,16 @@ impl ScenarioPlan {
             .is_none_or(|allowed| allowed.contains(&node))
     }
 
-    fn random_node(&self, graph: &Graph, rng: &mut dyn RngCore) -> Option<NodeId> {
+    fn random_node(
+        &self,
+        graph: &Graph,
+        region: Option<&HashSet<NodeId>>,
+        rng: &mut dyn RngCore,
+    ) -> Option<NodeId> {
         let nodes: Vec<NodeId> = graph
             .nodes()
             .map(|n| n.id)
-            .filter(|&n| self.is_placeable(n))
+            .filter(|&n| self.is_placeable(n) && region.is_none_or(|r| r.contains(&n)))
             .collect();
         pick(&nodes, rng)
     }
@@ -322,6 +333,7 @@ impl ScenarioPlan {
         graph: &Graph,
         at: Option<EdgeKey>,
         kind: EdgeKind,
+        region: Option<&HashSet<NodeId>>,
         rng: &mut dyn RngCore,
     ) -> Option<EdgeKey> {
         if let Some(key) = at {
@@ -329,7 +341,12 @@ impl ScenarioPlan {
         }
         let keys: Vec<EdgeKey> = graph
             .edges()
-            .filter(|e| e.kind == kind && self.is_placeable(e.from) && self.is_placeable(e.to))
+            .filter(|e| {
+                e.kind == kind
+                    && self.is_placeable(e.from)
+                    && self.is_placeable(e.to)
+                    && region.is_none_or(|r| r.contains(&e.from) || r.contains(&e.to))
+            })
             .map(|e| EdgeKey {
                 from: e.from,
                 to: e.to,

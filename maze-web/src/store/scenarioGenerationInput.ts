@@ -1,4 +1,5 @@
 import { cellExistsChecker } from "../domain/fieldValidity";
+import { resolveScenarioZone } from "../domain/scenarioZones";
 import { buildScenarioGenerationInput, type ScenarioGenerationInput } from "../scenario/scenarioPresets";
 import { resolveFieldAtOf } from "./storeHelpers";
 import type { MazeStore } from "./storeTypes";
@@ -6,7 +7,7 @@ import type { MazeStore } from "./storeTypes";
 /** What the scenario map asks generation to place (GitHub issue #1160), judged against the fields of the floors as they are now. */
 export function scenarioGenerationInputOf(state: MazeStore): ScenarioGenerationInput {
   const exists = cellExistsChecker(resolveFieldAtOf(state));
-  return buildScenarioGenerationInput(state.scenarioComponents, (cell) => exists([cell.x, cell.y], cell.level === 0 ? undefined : cell.level), state.scenarioVariables);
+  return buildScenarioGenerationInput(state.scenarioComponents, (cell) => exists([cell.x, cell.y], cell.level === 0 ? undefined : cell.level), state.scenarioVariables, (target) => resolveScenarioZone(target, state.zones, state.zoneGroups));
 }
 
 /** `id|code` of every skipped preset; a stable string for a store selector. */

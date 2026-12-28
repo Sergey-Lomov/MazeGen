@@ -3,6 +3,7 @@ import {
   SCENARIO_COMPARE_OPS, SCENARIO_COMPONENT_KINDS, SCENARIO_EVENT_APPLIES, SCENARIO_PASSAGE_KINDS, NO_VARIABLE, componentCountOfKind, defaultComponentSettings,
   type ScenarioCell, type ScenarioComponent, type ScenarioComponentKind, type ScenarioCondition, type ScenarioEventSettings, type ScenarioRouteConstraint, type ScenarioVariable,
 } from "../../scenario/scenarioModel";
+import type { ZoneOverrideTarget } from "../zonesTypes";
 import { DEFAULT_SCENARIO_PICTOGRAM, isScenarioPictogram } from "../../domain/scenarioPictograms";
 import { assertArray, assertNumber, assertObject, assertString, assertUniqueIds } from "../../validation/validatePrimitives";
 
@@ -72,6 +73,11 @@ function validateCondition(raw: unknown, path: string, depth = 1): ScenarioCondi
   return { type, children: assertArray(obj.children, `${path}.children`).map((c, i) => validateCondition(c, `${path}.children[${i}]`, depth + 1)) };
 }
 
+function validateZoneTarget(raw: unknown, path: string): ZoneOverrideTarget {
+  const obj = assertObject(raw, path);
+  return { kind: assertOneOf(obj.kind, ["zone", "group"] as const, `${path}.kind`), id: assertInteger(obj.id, `${path}.id`) };
+}
+
 function validateComponent(raw: unknown, path: string, variableIds: ReadonlySet<number>): ScenarioComponent {
   const obj = assertObject(raw, path);
   const kind = assertString(obj.kind, `${path}.kind`) as ScenarioComponentKind;
@@ -89,6 +95,7 @@ function validateComponent(raw: unknown, path: string, variableIds: ReadonlySet<
     ...(known.length > 0 ? { variableIds: known } : {}),
     ...defaultComponentSettings(kind),
     ...(obj.unplaced === true ? { unplaced: true } : {}),
+    ...(obj.zone != null ? { zone: validateZoneTarget(obj.zone, `${path}.zone`) } : {}),
     ...(obj.cell != null ? { cell: validateCell(obj.cell, `${path}.cell`) } : {}),
     ...(obj.from != null ? { from: validateCell(obj.from, `${path}.from`) } : {}),
     ...(obj.to != null ? { to: validateCell(obj.to, `${path}.to`) } : {}),

@@ -3,6 +3,8 @@ import type {
   PresetEndpointDto, PresetVerticalPassageDto, ScenarioComponentsConfig, ScenarioConfig, ScenarioEventDto,
 } from "../wasm/types";
 import { presetEndpoint, presetEndpointKey, presetEndpointToDto } from "../domain/presetEndpoint";
+import type { ZoneOverrideTarget } from "../store/zonesTypes";
+import type { ScenarioZoneResolution } from "../domain/scenarioZones";
 import { NO_VARIABLE, collectConditionVariables } from "./scenarioModel";
 import type {
   ScenarioCell, ScenarioComponent, ScenarioCondition, ScenarioEventSettings, ScenarioPassageKind, ScenarioVariable,
@@ -11,13 +13,13 @@ import type {
 /** What a scenario component asks generation to place (GitHub issues #1160, #1164). Every event or restriction component makes exactly one.
  *  An unplaced component has no position: the scenario stage chooses one. */
 export type ScenarioPreset =
-  | { componentId: string; kind: "node_event"; cell?: ScenarioCell; event: ScenarioEventSettings }
-  | { componentId: string; kind: "passage"; from?: ScenarioCell; to?: ScenarioCell; passageKind: ScenarioPassageKind; event?: ScenarioEventSettings; condition?: ScenarioCondition };
+  | { componentId: string; kind: "node_event"; cell?: ScenarioCell; zone?: ZoneOverrideTarget; event: ScenarioEventSettings }
+  | { componentId: string; kind: "passage"; from?: ScenarioCell; to?: ScenarioCell; zone?: ZoneOverrideTarget; passageKind: ScenarioPassageKind; event?: ScenarioEventSettings; condition?: ScenarioCondition };
 
-/** A preset that generation skips; `outside_field` also covers a position on the outer wall, which holds no cell, `no_variable` has no variable chosen yet, `unknown_variable` names a removed one. */
+/** A preset that generation skips; `outside_field` also covers a position on the outer wall, which holds no cell, `no_variable` has no variable chosen yet, `unknown_variable` names a removed one, `zone_deleted` names a zone or group that no longer exists (GitHub issue #1165). */
 export interface ScenarioPresetWarning {
   componentId: string;
-  code: "outside_field" | "no_variable" | "unknown_variable";
+  code: "outside_field" | "no_variable" | "unknown_variable" | "zone_deleted";
 }
 
 export interface ScenarioGenerationInput {
@@ -37,11 +39,11 @@ export function scenarioPresetOf(c: ScenarioComponent): ScenarioPreset | null {
   const free = c.unplaced === true;
   switch (c.kind) {
     case "node_event":
-      return (free || c.cell) && c.event ? { componentId: c.id, kind: "node_event", cell: free ? undefined : c.cell, event: c.event } : null;
+      return (free || c.cell) && c.event ? { componentId: c.id, kind: "node_event", cell: free ? undefined : c.cell, zone: free ? c.zone : undefined, event: c.event } : null;
     case "passage_event":
-      return (free || (c.from && c.to)) && c.passageKind && c.event ? { componentId: c.id, kind: "passage", from: free ? undefined : c.from, to: free ? undefined : c.to, passageKind: c.passageKind, event: c.event } : null;
+      return (free || (c.from && c.to)) && c.passageKind && c.event ? { componentId: c.id, kind: "passage", from: free ? undefined : c.from, to: free ? undefined : c.to, zone: free ? c.zone : undefined, passageKind: c.passageKind, event: c.event } : null;
     case "passage_condition":
-      return (free || (c.from && c.to)) && c.passageKind && c.condition ? { componentId: c.id, kind: "passage", from: free ? undefined : c.from, to: free ? undefined : c.to, passageKind: c.passageKind, condition: c.condition } : null;
+      return (free || (c.from && c.to)) && c.passageKind && c.condition ? { componentId: c.id, kind: "passage", from: free ? undefined : c.from, to: free ? undefined : c.to, zone: free ? c.zone : undefined, passageKind: c.passageKind, condition: c.condition } : null;
     default:
       return null;
   }
@@ -107,7 +109,13 @@ function passagePresets(p: Extract<ScenarioPreset, { kind: "passage" }>, into: P
  *  outside the field is skipped with a warning and generation goes on. Several presets in one position are fine: the events of one node (or passage)
  *  go into one entry in map order, the conditions of one passage are all required. A passage is named by an unordered pair of nodes: components
  *  naming it from either side share its entry. */
-export function buildScenarioGenerationInput(components: readonly ScenarioComponent[], cellExists: (cell: ScenarioCell) => boolean, variables: readonly ScenarioVariable[] = []): ScenarioGenerationInput {
+export function buildScenarioGenerationInput(
+  components: readonly ScenarioComponent[],
+  cellExists: (cell: ScenarioCell) => boolean,
+  variables: readonly ScenarioVariable[] = [],
+  /** What the zone of an unplaced component reaches; every component may land anywhere while it is left out. */
+  zoneOf: (target: ZoneOverrideTarget | undefined) => ScenarioZoneResolution = () => "all",
+): ScenarioGenerationInput {
   const out: ScenarioGenerationInput = { scenario: undefined, components: undefined, connections: [], verticalPassages: [], elevators: [], warnings: [] };
   const nodeEvents = new Map<string, NodeEventsRequestDto>();
   const passageEvents = new Map<string, PassageEventsRequestDto>();
@@ -131,9 +139,15 @@ export function buildScenarioGenerationInput(components: readonly ScenarioCompon
       out.warnings.push({ componentId: component.id, code: "unknown_variable" });
       continue;
     }
+    const zone = !presetCells(p).length ? zoneOf(p.zone) : "all";
+    if (zone === "deleted") {
+      out.warnings.push({ componentId: component.id, code: "zone_deleted" });
+      continue;
+    }
+    const zoneCells = zone === "all" ? {} : { zone_cells: zone };
     if (p.kind === "node_event") {
       if (!p.cell) {
-        free.nodeEvents.push({ events: [eventDto(p.event)] });
+        free.nodeEvents.push({ ...zoneCells, events: [eventDto(p.event)] });
         continue;
       }
       const key = endpointKeyOf(p.cell);
@@ -143,8 +157,8 @@ export function buildScenarioGenerationInput(components: readonly ScenarioCompon
       continue;
     }
     if (!p.from || !p.to) {
-      if (p.event) free.passageEvents.push({ kind: p.passageKind, events: [eventDto(p.event)] });
-      if (p.condition) free.passageConditions.push({ kind: p.passageKind, condition: conditionToDto(p.condition) });
+      if (p.event) free.passageEvents.push({ ...zoneCells, kind: p.passageKind, events: [eventDto(p.event)] });
+      if (p.condition) free.passageConditions.push({ ...zoneCells, kind: p.passageKind, condition: conditionToDto(p.condition) });
       continue;
     }
     passagePresets(p, out, seenPassages);

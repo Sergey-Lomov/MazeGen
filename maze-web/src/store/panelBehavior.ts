@@ -73,6 +73,9 @@ export const PANEL_BEHAVIOR: Registry = {
   }),
   "vertex-based-settings": durable({ isValid: (_entry, s) => (s.initialConfig as { method?: string }).method === "custom_vertex_based" }),
   "zone-override-target": tool(),
+  "scenario-zone-target": tool({
+    isValid: (entry, s) => s.scenarioComponents.some((c) => c.id === (entry as PanelEntryOf<"scenario-zone-target">).params.componentId),
+  }),
   debug: durable({ isValid: (_entry, s) => s.debugMode }),
   "post-edit-changes": durable(),
   "post-edit-split-nodes": durable({

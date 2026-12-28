@@ -30,6 +30,7 @@ fn node_events(count: usize) -> Vec<NodeEventsRequestDto> {
     (0..count)
         .map(|_| NodeEventsRequestDto {
             node: None,
+            zone_cells: None,
             events: vec![event()],
         })
         .collect()
@@ -60,12 +61,14 @@ fn components_without_a_position_get_random_ones_deterministically() {
     config.scenario_components.passage_events = vec![PassageEventsRequestDto {
         from: None,
         to: None,
+        zone_cells: None,
         kind: EdgeKindDto::Basic,
         events: vec![event()],
     }];
     config.scenario_components.passage_conditions = vec![PassageConditionRequestDto {
         from: None,
         to: None,
+        zone_cells: None,
         kind: EdgeKindDto::Basic,
         condition: ConditionDto {
             nodes: vec![ConditionNodeDto::Compare {
@@ -128,6 +131,7 @@ fn a_passage_component_with_no_passage_of_its_kind_is_skipped_with_a_warning() {
     config.scenario_components.passage_events = vec![PassageEventsRequestDto {
         from: None,
         to: None,
+        zone_cells: None,
         kind: EdgeKindDto::Elevator,
         events: vec![event()],
     }];
@@ -148,6 +152,7 @@ fn a_random_event_on_a_two_way_passage_is_shared_by_both_directions() {
     config.scenario_components.passage_events = vec![PassageEventsRequestDto {
         from: None,
         to: None,
+        zone_cells: None,
         kind: EdgeKindDto::Basic,
         events: vec![event()],
     }];
@@ -175,5 +180,67 @@ fn a_random_event_on_a_two_way_passage_is_shared_by_both_directions() {
                 );
             }
         }
+    }
+}
+
+/// GitHub issue #1165: a component with zone cells is placed only in them.
+#[test]
+fn a_node_event_with_zone_cells_lands_in_them() {
+    let zone = vec![[0, 0, 0], [0, 1, 0], [0, 2, 0]];
+    let mut config = base_config();
+    config.scenario_components.node_events = vec![NodeEventsRequestDto {
+        node: None,
+        zone_cells: Some(zone.clone()),
+        events: vec![event()],
+    }];
+    for seed in [1, 2, 3, 4] {
+        let result = run_from_config(seed, &config).expect("generation must succeed");
+        assert!(result.scenario_warnings.is_empty(), "seed {seed}");
+        let [entry] = &result.scenario_config.node_events[..] else {
+            panic!("seed {seed}: one entry expected");
+        };
+        let [x, y] = entry.node.point;
+        assert!(zone.contains(&[0, x, y]), "seed {seed}: {x}:{y} is outside the zone");
+    }
+}
+
+#[test]
+fn a_zone_with_no_cells_skips_the_component_with_a_warning() {
+    let mut config = base_config();
+    config.scenario_components.node_events = vec![NodeEventsRequestDto {
+        node: None,
+        zone_cells: Some(vec![]),
+        events: vec![event()],
+    }];
+    let result = run_from_config(1, &config).expect("generation must succeed");
+    assert_eq!(
+        result.scenario_warnings,
+        vec![ScenarioWarningDto {
+            kind: ScenarioWarningKindDto::NodeEvent,
+            index: 0,
+        }]
+    );
+    assert!(result.scenario_config.node_events.is_empty());
+}
+
+#[test]
+fn a_passage_lies_in_a_zone_when_one_of_its_cells_does() {
+    let zone = vec![[0, 0, 0]];
+    let mut config = base_config();
+    config.scenario_components.passage_events = vec![PassageEventsRequestDto {
+        from: None,
+        to: None,
+        zone_cells: Some(zone.clone()),
+        kind: EdgeKindDto::Basic,
+        events: vec![event()],
+    }];
+    for seed in [1, 2, 3] {
+        let result = run_from_config(seed, &config).expect("generation must succeed");
+        assert!(result.scenario_warnings.is_empty(), "seed {seed}");
+        let [entry] = &result.scenario_config.passage_events[..] else {
+            panic!("seed {seed}: one entry expected");
+        };
+        let touches = [entry.from.point, entry.to.point].iter().any(|p| zone.contains(&[0, p[0], p[1]]));
+        assert!(touches, "seed {seed}: the passage does not touch the zone");
     }
 }

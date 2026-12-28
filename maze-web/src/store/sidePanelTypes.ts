@@ -39,6 +39,8 @@ export interface PanelParamsMap {
   mirror: NoParams;
   /** The settings of a scenario map component (GitHub issue #1160). */
   "scenario-component": { componentId: string };
+  /** The picker of a zone or group a scenario component may be placed in (GitHub issue #1165). */
+  "scenario-zone-target": { componentId: string };
 }
 
 export type PanelKind = keyof PanelParamsMap;

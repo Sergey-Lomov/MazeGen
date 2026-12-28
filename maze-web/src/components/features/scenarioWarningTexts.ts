@@ -6,7 +6,7 @@ import * as m from "~/paraglide/messages";
 export interface ScenarioWarningEntry {
   name: string;
   kind: ScenarioComponentKind;
-  code: "outside_field" | "no_variable" | "unknown_variable";
+  code: "outside_field" | "no_variable" | "unknown_variable" | "zone_deleted";
 }
 
 const NO_VARIABLE_TEXT: Partial<Record<ScenarioComponentKind, (names: string) => string>> = {
@@ -20,6 +20,7 @@ export function componentWarningText(code: ScenarioWarningEntry["code"]): string
   switch (code) {
     case "no_variable": return m["scenario_map.warning_no_variable"]();
     case "unknown_variable": return m["scenario_map.warning_variable_removed"]();
+    case "zone_deleted": return m["scenario_map.warning_zone_deleted"]();
     default: return m["scenario_map.warning_outside_field"]();
   }
 }
@@ -67,6 +68,8 @@ export function groupScenarioWarnings(entries: readonly ScenarioWarningEntry[], 
     const unchosen = of((e) => e.code === "no_variable" && e.kind === kind);
     if (unchosen.length > 0) out.push(NO_VARIABLE_TEXT[kind]!(names(unchosen)));
   }
+  const zoneGone = of((e) => e.code === "zone_deleted");
+  if (zoneGone.length > 0) out.push(m["scenario_map.warning_zones_deleted"]({ names: names(zoneGone) }));
   const removed = of((e) => e.code === "unknown_variable");
   if (removed.length > 0) out.push(m["scenario_map.warning_unknown_variable"]({ names: names(removed) }));
   if (unusedVariables.length > 0) out.push(m["scenario_map.warning_unused_variables"]({ names: names(unusedVariables) }));

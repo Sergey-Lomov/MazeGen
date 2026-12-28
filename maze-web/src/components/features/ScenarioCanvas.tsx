@@ -7,10 +7,12 @@ import { SCENARIO_KIND_UI } from "../../scenario/scenarioKindUi";
 import { ScenarioPictogramIcon } from "./ScenarioPictogramIcon";
 import { canRemoveComponent, componentPictogram, isDefaultWaypointLayout, isWaypointKind, type ScenarioCell, type ScenarioComponent } from "../../scenario/scenarioModel";
 import { Bubble, BubbleArrow } from "../Bubble";
+import { WarningIcon } from "../WarningIcon";
+import { ScenarioZoneBubble } from "./ScenarioZoneRows";
 import { openScenarioComponentId, scenarioMapOf } from "../../store/slices/scenarioSlice";
 import { scenarioWarningDetailKey } from "../../store/scenarioGenerationInput";
 import { componentWarningText, warningCodesById } from "./scenarioWarningTexts";
-import { kindLabelOf, scenarioCardSizeOf } from "./scenarioCardSize";
+import { kindLabelOf, scenarioCardSizeOf, zoneLabelResolver } from "./scenarioCardSize";
 import { radius, spacing, typography, muted, ui } from "../../styles/theme";
 import * as m from "~/paraglide/messages";
 
@@ -83,7 +85,10 @@ export function ScenarioCanvas() {
   const rootRef = useRef<HTMLDivElement>(null);
   const panRef = useRef<PanState | null>(null);
   const variables = useMazeStore((s) => s.scenarioVariables);
-  const card = scenarioCardSizeOf(components, variables);
+  const zones = useMazeStore((s) => s.zones);
+  const zoneGroups = useMazeStore((s) => s.zoneGroups);
+  const floors = useMazeStore((s) => s.floors);
+  const card = scenarioCardSizeOf(components, variables, zoneLabelResolver(zones, zoneGroups, floors), new Set(warningCodes.keys()));
   const pictogramOf = (c: ScenarioComponent) => componentPictogram(c, variables);
   const view = useMazeStore((s) => s.scenarioView);
   const setView = useMazeStore((s) => s.setScenarioView);
@@ -97,7 +102,7 @@ export function ScenarioCanvas() {
     if (refitTick === lastRefitTick.current) return;
     lastRefitTick.current = refitTick;
     const root = rootRef.current;
-    if (root) setView(fitScenarioView(useMazeStore.getState().scenarioComponents, root.clientWidth, root.clientHeight, scenarioCardSizeOf(useMazeStore.getState().scenarioComponents, useMazeStore.getState().scenarioVariables)));
+    if (root) setView(fitScenarioView(useMazeStore.getState().scenarioComponents, root.clientWidth, root.clientHeight, cardSizeOfState(useMazeStore.getState())));
   }, [refitTick]);
 
   // The zoom readout of the status bar goes back to 100% around the center of the canvas.
@@ -154,7 +159,7 @@ export function ScenarioCanvas() {
     drag.moved = true;
     if (constraintTool) return;
     const state = useMazeStore.getState();
-    const dragCard = scenarioCardSizeOf(state.scenarioComponents, state.scenarioVariables);
+    const dragCard = cardSizeOfState(state);
     let pos = { x: Math.max(dragCard.width / 2, drag.startX + dx), y: Math.max(dragCard.height / 2, drag.startY + dy) };
     if (state.scenarioSnap) {
       const snapped = snapCard(pos, state.scenarioComponents.filter((o) => o.id !== drag.id), undefined, dragCard);
@@ -316,13 +321,13 @@ export function ScenarioCanvas() {
               onPointerMove={onCardPointerMove}
               onPointerUp={(e) => onCardPointerUp(e, c)}
               onPointerCancel={onCardPointerCancel}
-              title={warningCode ? componentWarningText(warningCode) : undefined}
             >
               {/* The first line: the maze marker of a waypoint (the other kinds have none yet), the name, the delete button. */}
               <div style={styles.titleRow}>
                 {isWaypointKind(c.kind) && <WaypointMarker color={c.kind === "start" ? DEFAULT_MAZE_RENDER_STYLE.startMarker.fillColor : DEFAULT_MAZE_RENDER_STYLE.finishMarker.fillColor} zoom={view.zoom} />}
                 {pictogramOf(c) && <ScenarioPictogramIcon pictogram={pictogramOf(c)!} size={MARKER_DIAMETER} />}
                 <span style={styles.name}>{c.name}</span>
+                {warningCode && <WarningIcon messages={[componentWarningText(warningCode)]} />}
                 {/* The button must not start a card drag. */}
                 <div style={styles.deleteSlot} onPointerDown={(e) => e.stopPropagation()}>
                   <DeleteIconButton
@@ -370,6 +375,10 @@ function WaypointMarker({ color, zoom }: { color: string | number; zoom: number 
   return <canvas ref={ref} style={{ width: MARKER_DIAMETER, height: MARKER_DIAMETER, display: "block", flexShrink: 0 }} aria-hidden />;
 }
 
+function cardSizeOfState(state: ReturnType<typeof useMazeStore.getState>) {
+  return scenarioCardSizeOf(state.scenarioComponents, state.scenarioVariables, zoneLabelResolver(state.zones, state.zoneGroups, state.floors), new Set(warningCodesById(scenarioWarningDetailKey(state)).keys()));
+}
+
 function cellText(cell: ScenarioCell, floorCount: number): string {
   return `${floorCount > 1 ? `L${cell.level + 1} ` : ""}${cell.x}:${cell.y}`;
 }
@@ -380,6 +389,14 @@ function PositionLine({ component: c, floorCount, marker }: { component: Scenari
   const cells: ScenarioCell[] = marker !== undefined
     ? (marker ? [{ x: marker.point[0], y: marker.point[1], level: marker.level ?? 0 }] : [])
     : c.cell ? [c.cell] : c.from && c.to ? [c.from, c.to] : [];
+  if (c.unplaced && marker === undefined) {
+    return (
+      <span style={styles.position}>
+        <span style={muted(typography.body)}>{m["scenario_map.position"]()}:</span>
+        <ScenarioZoneBubble component={c} />
+      </span>
+    );
+  }
   return (
     <span style={styles.position}>
       <span style={muted(typography.body)}>{m["scenario_map.position"]()}:</span>
@@ -439,10 +456,10 @@ const styles: Record<string, React.CSSProperties> = {
     touchAction: "none",
   },
   /** Holds the button to the height of a text line, so the first line is as tall as the others. */
-  deleteSlot: { height: LINE_HEIGHT, display: "flex", alignItems: "center" },
+  deleteSlot: { height: LINE_HEIGHT, display: "flex", alignItems: "center", marginLeft: "auto" },
   titleRow: { height: LINE_HEIGHT, display: "flex", alignItems: "center", gap: spacing.itemGap, minWidth: 0 },
-  position: { display: "flex", alignItems: "center", gap: spacing.itemGap, minWidth: 0, whiteSpace: "nowrap", overflow: "hidden" },
-  positionBubble: { display: "inline-flex", alignItems: "center" },
+  position: { display: "flex", alignItems: "baseline", gap: spacing.itemGap, minWidth: 0, whiteSpace: "nowrap", overflow: "hidden" },
+  positionBubble: { display: "inline-flex", alignItems: "baseline", gap: spacing.itemGap },
   kindLabel: { ...muted(typography.body), overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" },
-  name: { ...typography.body, flex: 1, minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" },
+  name: { ...typography.body, flex: "0 1 auto", minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" },
 };

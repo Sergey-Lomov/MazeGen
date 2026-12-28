@@ -25,6 +25,10 @@ use std::collections::HashSet;
 pub struct NodeEventsRequestDto {
     #[serde(default)]
     pub node: Option<PresetEndpointDto>,
+    /// Cells (`[floor, x, y]`) the stage may choose the node among; absent means the whole maze
+    /// (GitHub issue #1165). Ignored with a fixed `node`.
+    #[serde(default)]
+    pub zone_cells: Option<Vec<[i32; 3]>>,
     pub events: Vec<ScenarioEventDto>,
 }
 
@@ -36,6 +40,9 @@ pub struct PassageEventsRequestDto {
     pub from: Option<PresetEndpointDto>,
     #[serde(default)]
     pub to: Option<PresetEndpointDto>,
+    /// Cells the stage may choose the passage among (it lies in them when one of its nodes does).
+    #[serde(default)]
+    pub zone_cells: Option<Vec<[i32; 3]>>,
     pub kind: EdgeKindDto,
     pub events: Vec<ScenarioEventDto>,
 }
@@ -46,6 +53,9 @@ pub struct PassageConditionRequestDto {
     pub from: Option<PresetEndpointDto>,
     #[serde(default)]
     pub to: Option<PresetEndpointDto>,
+    /// See `PassageEventsRequestDto::zone_cells`.
+    #[serde(default)]
+    pub zone_cells: Option<Vec<[i32; 3]>>,
     pub kind: EdgeKindDto,
     pub condition: ConditionDto,
 }
@@ -93,6 +103,8 @@ impl ScenarioComponentsDto {
 pub struct PlanContext<'a> {
     /// Maps a wire endpoint to its node (`PresetState::resolve_endpoint`).
     pub resolve_node: &'a dyn Fn(&PresetEndpointDto) -> Result<NodeId, String>,
+    /// Maps wire cells (`[floor, x, y]`) to their nodes; a cell with none is skipped.
+    pub resolve_cells: &'a dyn Fn(&[[i32; 3]]) -> HashSet<NodeId>,
     /// The nodes a random choice may pick: the ones that have a wire endpoint.
     pub placeable: HashSet<NodeId>,
     /// First event id free of the events the config already holds.
@@ -152,6 +164,8 @@ pub fn build_scenario_plan(
         }
     };
 
+    let region_of = |cells: &Option<Vec<[i32; 3]>>| cells.as_deref().map(|c| (ctx.resolve_cells)(c));
+
     let mut input = ScenarioPlanInput {
         start: Some(ctx.start.map_or(WaypointRequest::Anywhere, WaypointRequest::At)),
         finish: Some(ctx.finish.map_or(WaypointRequest::Anywhere, WaypointRequest::At)),
@@ -165,12 +179,14 @@ pub fn build_scenario_plan(
         };
         input.node_events.push(NodeEventsRequest {
             at,
+            region: region_of(&entry.zone_cells),
             events: events_of("node_events", &entry.events)?,
         });
     }
     for (i, entry) in components.passage_events.iter().enumerate() {
         input.passage_events.push(PassageEventsRequest {
             at: passage_at("passage_events", i, &entry.from, &entry.to, entry.kind)?,
+            region: region_of(&entry.zone_cells),
             kind: edge_kind(entry.kind),
             events: events_of("passage_events", &entry.events)?,
         });
@@ -178,6 +194,7 @@ pub fn build_scenario_plan(
     for (i, entry) in components.passage_conditions.iter().enumerate() {
         input.passage_conditions.push(PassageConditionRequest {
             at: passage_at("passage_conditions", i, &entry.from, &entry.to, entry.kind)?,
+            region: region_of(&entry.zone_cells),
             kind: edge_kind(entry.kind),
             condition: entry
                 .condition

@@ -1,4 +1,5 @@
 import { DEFAULT_SCENARIO_PICTOGRAM, type ScenarioPictogram } from "../domain/scenarioPictograms";
+import type { ZoneOverrideTarget } from "../store/zonesTypes";
 
 /** Scenario map (GitHub issue #1158): a directed graph of scenario components. Pure model, no store or UI. */
 
@@ -50,6 +51,8 @@ export interface ScenarioComponent {
   variableIds?: number[];
   /** Node event, passage event and passage condition: no fixed position, the scenario stage chooses one at generation (GitHub issue #1164). */
   unplaced?: boolean;
+  /** Unplaced component: the one zone or group it may land in; absent means the whole maze (GitHub issue #1165). Exact coordinates and a zone exclude each other. */
+  zone?: ZoneOverrideTarget;
   /** Node event: the cell it is placed in. */
   cell?: ScenarioCell;
   /** Passage event and passage condition: the directed passage `from` to `to`, and its link type. */
@@ -71,7 +74,7 @@ export interface ScenarioVariable {
 }
 
 /** The fields of a component that the settings panel edits. */
-export type ScenarioComponentSettingsPatch = Partial<Pick<ScenarioComponent, "unplaced" | "cell" | "from" | "to" | "passageKind" | "event" | "condition">>;
+export type ScenarioComponentSettingsPatch = Partial<Pick<ScenarioComponent, "unplaced" | "zone" | "cell" | "from" | "to" | "passageKind" | "event" | "condition">>;
 
 /** The variable of an event or a comparison that the user has not chosen yet: the preset is skipped with a warning until a variable is picked. */
 export const NO_VARIABLE = -1;

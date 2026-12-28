@@ -5,6 +5,8 @@ import { Stack } from "../Layout";
 import { SelectRow } from "../SelectRow";
 import { TextFieldRow } from "../TextFieldRow";
 import { IntegerRow } from "../IntegerRow";
+import { NumberInput } from "../NumberInput";
+import { sharedStyles } from "../../styles/shared";
 import { ToggleRow } from "../ToggleRow";
 import { Button } from "../Button";
 import { presetEndpoint } from "../../domain/presetEndpoint";
@@ -12,14 +14,15 @@ import { WarningBubble } from "../WarningBubble";
 import { StaticSubGroup } from "./StaticSubGroup";
 import { ScenarioConditionEditor } from "./ScenarioConditionEditor";
 import { ScenarioVariableSelectRow } from "./ScenarioVariableSelectRow";
+import { ScenarioZoneRow } from "./ScenarioZoneRows";
 import { usePanelEntry } from "../panelContext";
 import { SCENARIO_KIND_UI } from "../../scenario/scenarioKindUi";
 import {
   SCENARIO_EVENT_APPLIES, SCENARIO_PASSAGE_KINDS, canRemoveComponent, defaultComponentSettings,
-  type ScenarioCell, type ScenarioComponent, type ScenarioEventApply, type ScenarioEventSettings, type ScenarioPassageKind,
+  type ScenarioCell, type ScenarioComponent, type ScenarioComponentSettingsPatch, type ScenarioEventApply, type ScenarioEventSettings, type ScenarioPassageKind,
 } from "../../scenario/scenarioModel";
 import { scenarioMapOf } from "../../store/slices/scenarioSlice";
-import { spacing } from "../../styles/theme";
+import { controlRowHeight, spacing, typography } from "../../styles/theme";
 import { scenarioWarningDetailKey } from "../../store/scenarioGenerationInput";
 import { componentWarningText, warningCodesById } from "./scenarioWarningTexts";
 import * as m from "~/paraglide/messages";
@@ -71,27 +74,24 @@ function ScenarioComponentPanel({ component }: { component: ScenarioComponent })
         <TextFieldRow label={m["scenario_map.name"]()} value={component.name} onChange={(name) => rename(component.id, name)} isValid={(raw) => raw.trim() !== ""} inputWidth={140} />
         {(component.kind === "start" || component.kind === "finish") && <WaypointRows kind={component.kind} floorCount={floorCount} />}
         {(cell || (from && to)) && (
-          <ToggleRow
-            label={m["scenario_map.preset_coordinates"]()}
-            checked={!unplaced}
-            onChange={(on) => patch(component.id, { unplaced: on ? undefined : true })}
+          <SelectRow
+            label={m["scenario_map.location"]()}
+            value={unplaced ? "random" : "preset"}
+            options={[
+              { value: "preset", label: m["scenario_map.location_preset"]() },
+              { value: "random", label: m["scenario_map.location_random"]() },
+            ]}
+            onChange={(mode) => patch(component.id, switchLocation(component, mode === "preset"))}
           />
         )}
-        {cell && !unplaced && (
-          <StaticSubGroup label={m["scenario_map.position"]()}>
-            <CellRows cell={cell} floorCount={floorCount} onChange={(next) => patch(component.id, { cell: next })} />
-          </StaticSubGroup>
-        )}
+        {unplaced && (cell || (from && to)) && <ScenarioZoneRow component={component} />}
+        {cell && !unplaced && <CellRow label={m["scenario_map.position"]()} cell={cell} floorCount={floorCount} onChange={(next) => patch(component.id, { cell: next })} />}
         {from && to && passageKind && (
           <>
             {!unplaced && (
               <>
-                <StaticSubGroup label={m["scenario_map.passage_from"]()}>
-                  <CellRows cell={from} floorCount={floorCount} onChange={(next) => patch(component.id, { from: next })} />
-                </StaticSubGroup>
-                <StaticSubGroup label={m["scenario_map.passage_to"]()}>
-                  <CellRows cell={to} floorCount={floorCount} onChange={(next) => patch(component.id, { to: next })} />
-                </StaticSubGroup>
+                <CellRow label={m["scenario_map.passage_from"]()} cell={from} floorCount={floorCount} onChange={(next) => patch(component.id, { from: next })} />
+                <CellRow label={m["scenario_map.passage_to"]()} cell={to} floorCount={floorCount} onChange={(next) => patch(component.id, { to: next })} />
               </>
             )}
             <SelectRow
@@ -128,6 +128,13 @@ function ScenarioComponentPanel({ component }: { component: ScenarioComponent })
   );
 }
 
+/** Exact coordinates and a zone exclude each other (GitHub issue #1165): switching the location drops what the old one set. */
+function switchLocation(component: ScenarioComponent, preset: boolean): ScenarioComponentSettingsPatch {
+  if (!preset) return { unplaced: true, zone: undefined };
+  const { cell, from, to } = defaultComponentSettings(component.kind);
+  return { unplaced: undefined, zone: undefined, cell, from, to };
+}
+
 /** Start and finish share their coordinates with the preset marker of the same name (GitHub issue #1160): the marker is the one entity, so
  *  a start placed in Preset connections shows here and the other way round. No coordinates means no marker. */
 function WaypointRows({ kind, floorCount }: { kind: "start" | "finish"; floorCount: number }) {
@@ -152,6 +159,45 @@ function WaypointRows({ kind, floorCount }: { kind: "start" | "finish"; floorCou
     </StaticSubGroup>
   );
 }
+
+/** The label and every coordinate field of a cell in one line: "Position  X [ ]  Y [ ]  Floor [ ]" (the floor only while the maze has several). */
+function CellRow({ label, cell, floorCount, onChange }: { label: string; cell: ScenarioCell; floorCount: number; onChange: (cell: ScenarioCell) => void }) {
+  return (
+    <div style={cellRowStyles.row}>
+      <span style={cellRowStyles.label}>{label}</span>
+      <CellField label="X" value={cell.x} onChange={(x) => onChange({ ...cell, x })} />
+      <CellField label="Y" value={cell.y} onChange={(y) => onChange({ ...cell, y })} />
+      {floorCount > 1 && <CellField label={m["scenario_map.floor"]()} value={cell.level + 1} min={1} max={floorCount} onChange={(floor) => onChange({ ...cell, level: floor - 1 })} />}
+    </div>
+  );
+}
+
+function CellField({ label, value, onChange, min, max }: { label: string; value: number; onChange: (value: number) => void; min?: number; max?: number }) {
+  return (
+    <>
+      <span style={cellRowStyles.fieldLabel}>{label}</span>
+      <NumberInput
+        name={label}
+        ariaLabel={label}
+        integer
+        min={min}
+        max={max}
+        style={{ ...sharedStyles.input, width: 44, height: controlRowHeight, boxSizing: "border-box", flexShrink: 0 }}
+        value={String(value)}
+        onChange={(raw) => {
+          const next = Number(raw);
+          if (Number.isFinite(next)) onChange(next);
+        }}
+      />
+    </>
+  );
+}
+
+const cellRowStyles: Record<string, React.CSSProperties> = {
+  row: { display: "flex", alignItems: "center", gap: spacing.itemGap, minHeight: controlRowHeight },
+  label: { flex: 1, display: "flex", alignItems: "center", ...typography.body },
+  fieldLabel: typography.body,
+};
 
 function CellRows({ cell, floorCount, onChange }: { cell: ScenarioCell; floorCount: number; onChange: (cell: ScenarioCell) => void }) {
   return (

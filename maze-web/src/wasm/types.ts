@@ -440,6 +440,8 @@ export interface PassageConditionDto {
 /** Events of one node; no `node` lets the scenario stage choose it (GitHub issue #1164). */
 export interface NodeEventsRequestDto {
   node?: PresetEndpointDto;
+  /** Cells `[floor, x, y]` the stage chooses among; absent is the whole maze (GitHub issue #1165). */
+  zone_cells?: [number, number, number][];
   events: ScenarioEventDto[];
 }
 
@@ -447,6 +449,8 @@ export interface NodeEventsRequestDto {
 export interface PassageEventsRequestDto {
   from?: PresetEndpointDto;
   to?: PresetEndpointDto;
+  /** A passage lies in the cells when one of its nodes does. */
+  zone_cells?: [number, number, number][];
   kind: "basic" | "teleport" | "vertical_passage" | "elevator";
   events: ScenarioEventDto[];
 }
@@ -454,6 +458,7 @@ export interface PassageEventsRequestDto {
 export interface PassageConditionRequestDto {
   from?: PresetEndpointDto;
   to?: PresetEndpointDto;
+  zone_cells?: [number, number, number][];
   kind: "basic" | "teleport" | "vertical_passage" | "elevator";
   condition: ConditionDto;
 }

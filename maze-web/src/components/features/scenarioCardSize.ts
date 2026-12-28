@@ -2,6 +2,11 @@ import { SCENARIO_KIND_UI } from "../../scenario/scenarioKindUi";
 import { cardSizeForContent, type CardSize } from "../../scenario/scenarioGeometry";
 import type { ScenarioComponent, ScenarioVariable } from "../../scenario/scenarioModel";
 import { spacing, typography } from "../../styles/theme";
+import { WHOLE_MAZE_ZONE_ID } from "../../domain/scenarioZones";
+import { zoneDisplayName, zoneGroupDisplayName } from "../../domain/selectors/zoneSelectors";
+import type { Zone } from "../../wasm/mazeService";
+import type { ZoneGroup } from "../../store/zonesTypes";
+import * as m from "~/paraglide/messages";
 
 /** The kind of a card; an event adds the name of its variable after a comma. */
 export function kindLabelOf(component: ScenarioComponent, variables: readonly ScenarioVariable[]): string {
@@ -24,12 +29,37 @@ function textWidth(text: string): number {
 /** What the first line carries besides the name: the icon or the marker and the delete button, each with its gap. */
 const ICON_SLOT = typography.body.fontSize + spacing.itemGap;
 const DELETE_SLOT = 17 + spacing.itemGap;
+/** The warning icon after the name of a skipped component. */
+const WARNING_SLOT = 16 + spacing.itemGap;
 
-/** The size every card of the map has: it grows with the longest name or kind line, within the bounds (`cardSizeForContent`). */
-export function scenarioCardSizeOf(components: readonly ScenarioComponent[], variables: readonly ScenarioVariable[]): CardSize {
+/** The name a card's zone bubble shows for an unplaced component, `undefined` for a component with coordinates. A zone or group that no longer
+ *  exists shows "Zone deleted". */
+export type ZoneLabelOf = (component: ScenarioComponent) => string | undefined;
+
+export function zoneLabelResolver(zones: readonly Zone[], groups: readonly ZoneGroup[], floors: Parameters<typeof zoneDisplayName>[1]): ZoneLabelOf {
+  return (c) => {
+    if (!c.unplaced) return undefined;
+    const target = c.zone ?? { kind: "zone" as const, id: WHOLE_MAZE_ZONE_ID };
+    if (target.kind === "group") {
+      const group = groups.find((g) => g.id === target.id);
+      return group ? `${m["zones.group_prefix"]()} ${zoneGroupDisplayName(group)}` : m["scenario_map.zone_deleted"]();
+    }
+    const zone = zones.find((z) => z.id === target.id);
+    return zone ? zoneDisplayName(zone, floors) : m["scenario_map.zone_deleted"]();
+  };
+}
+
+/** Width of the position line: its label, the gap and the zone bubble (monospace caption text, the padding and the border). */
+function zoneLineWidth(label: string): number {
+  return textWidth(`${m["scenario_map.position"]()}:`) + spacing.itemGap + label.length * typography.caption.fontSize * 0.6 + 2 * spacing.itemGap + 2;
+}
+
+/** The size every card of the map has: it grows with the longest name, kind line or zone name, within the bounds (`cardSizeForContent`). */
+export function scenarioCardSizeOf(components: readonly ScenarioComponent[], variables: readonly ScenarioVariable[], zoneLabelOf: ZoneLabelOf = () => undefined, warnedIds: ReadonlySet<string> = new Set()): CardSize {
   let content = 0;
   for (const c of components) {
-    content = Math.max(content, ICON_SLOT + textWidth(c.name) + DELETE_SLOT, textWidth(kindLabelOf(c, variables)));
+    const zoneLabel = zoneLabelOf(c);
+    content = Math.max(content, ICON_SLOT + textWidth(c.name) + DELETE_SLOT + (warnedIds.has(c.id) ? WARNING_SLOT : 0), textWidth(kindLabelOf(c, variables)), zoneLabel === undefined ? 0 : zoneLineWidth(zoneLabel));
   }
   // The side padding and the border.
   return cardSizeForContent(content + 2 * spacing.groupGap + 2);

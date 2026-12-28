@@ -2,7 +2,7 @@ use super::prepare::Prepared;
 use super::{
     bind_zone_scopes, build_qc_and_repair, preset_endpoint_dto_to_core, validate_cell_type_params,
 };
-use crate::config::{ScenarioConfigDto, GenerateConfig, build_repair_limits};
+use crate::config::{GenerateConfig, ScenarioConfigDto, build_repair_limits, nodes_of_cells};
 use crate::scenario_components::{
     PlanContext, ScenarioWarningDto, ScenarioWarningKindDto, build_scenario_plan,
 };
@@ -21,7 +21,7 @@ use maze_core::{
     space::{MultiLevelField, Tessellation},
 };
 use rand::SeedableRng;
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::rc::Rc;
 
 /// The pipeline state right before generation: the field, the graph holding every node plus the
@@ -195,6 +195,9 @@ pub fn scenario_plan_for<T: Tessellation>(
         .node_endpoints(field, cell_to_xy)
         .into_keys()
         .collect();
+    let resolve_cells = |cells: &[[i32; 3]]| -> HashSet<NodeId> {
+        nodes_of_cells(cells, field, cell_from_xy).into_iter().collect()
+    };
     let used = config
         .scenario
         .node_events
@@ -210,6 +213,7 @@ pub fn scenario_plan_for<T: Tessellation>(
         &config.scenario_components,
         PlanContext {
             resolve_node: &resolve_node,
+            resolve_cells: &resolve_cells,
             placeable,
             first_event_id: u32::try_from(first_event_id)
                 .map_err(|_| "scenario: event ids are exhausted".to_string())?,
