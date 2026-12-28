@@ -249,4 +249,8 @@ export interface RepairStageState {
   /** UI-only collapse state for the stage section (GitHub issue #320) — hides its rule cards when
    * true. Purely cosmetic, has no effect on generation. */
   collapsed: boolean;
+  /** A scenario stage (GitHub issue #1164): it holds no rules and cannot be configured here. When QC reaches it, the
+   * module responsible for scenario generation places the start, the finish and the scenario components that no
+   * earlier scenario stage placed. It can be moved anywhere among the stages; several are allowed. */
+  scenario?: boolean;
 }

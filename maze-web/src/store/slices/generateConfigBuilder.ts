@@ -8,7 +8,7 @@ import { presetTeleportEntryToState, presetVerticalPassageDirectionToDto } from 
 import { computeInvalidKeys, computeInvalidTeleportIds, computeInvalidMarkers, computeInvalidLockedNodeKeys, computeInvalidEndpoint, computeInvalidSplitPoints, computeInvalidVerticalPassageIds, computeInvalidElevatorIds, filterZonesToField } from "../../domain/fieldValidity";
 import { buildZoneOverrideWire } from "../../domain/zoneOverrides";
 import { presetEndpointFromKey, presetEndpointToDto } from "../../domain/presetEndpoint";
-import { buildDefinedScenario } from "../definedScenario";
+import { scenarioGenerationInputOf } from "../scenarioGenerationInput";
 import { configAllCells, resolveFieldConfig } from "../../domain/tessellationCells";
 import { postEditTeleportsToDto } from "../../domain/postEditUtils";
 import { derivedStateToLegacyFields as legacyFieldsFor, nextPostEditIdCounters, nextSplitSlotIdCounters } from "./postEditSliceHelpers";
@@ -211,7 +211,8 @@ export function buildGenerateConfig(state: MazeStore): GenerateConfig | null {
     .map((s) => ({
       id: s.id,
       name: s.name,
-      rules: s.ruleIds
+      ...(s.scenario ? { scenario: true } : {}),
+      rules: s.scenario ? [] : s.ruleIds
         .map((id) => ruleById.get(id))
         // A rule with zero *effective* checks (every member disabled, or the rule left with no
         // members at all — see `QcRuleState.checks`'s "can become empty" doc comment) is omitted
@@ -250,8 +251,7 @@ export function buildGenerateConfig(state: MazeStore): GenerateConfig | null {
     ? buildZoneOverrideWire(state.zoneOverrides, fieldZones, state.zoneGroups)
     : [];
   const level_fields = state.floors.map((floor) => configAllCells(floorTessellationOf(state, floor.id), state.smoothPrimitives));
-  // The variables the user defined on the scenario map (GitHub issue #1162).
-  const scenario = buildDefinedScenario(state.scenarioVariables);
+  const scenarioInput = scenarioGenerationInputOf(state);
   return {
     tessellation: fieldConfigToWasm(activeTessellation),
     level_fields,
@@ -261,9 +261,10 @@ export function buildGenerateConfig(state: MazeStore): GenerateConfig | null {
     ...(state.repairTimeBudgetSecs != null ? { repair_time_budget_secs: state.repairTimeBudgetSecs } : {}),
     initial: state.initialConfig,
     elements: state.elementsConfig,
-    preset_connections: buildValidPresetConnections(state),
-    preset_vertical_passages: buildValidPresetVerticalPassages(state),
-    preset_elevators: buildValidPresetElevators(state),
+    // Scenario passages force their links: they go with the user's presets (GitHub issue #1160).
+    preset_connections: [...buildValidPresetConnections(state), ...scenarioInput.connections],
+    preset_vertical_passages: [...buildValidPresetVerticalPassages(state), ...scenarioInput.verticalPassages],
+    preset_elevators: [...buildValidPresetElevators(state), ...scenarioInput.elevators],
     locked_nodes,
     split_points,
     split_generation: {
@@ -276,7 +277,8 @@ export function buildGenerateConfig(state: MazeStore): GenerateConfig | null {
     ...(state.presetFinish && !invalidMarkers.finish ? { preset_finish: presetEndpointToDto(state.presetFinish) } : {}),
     generation_source_mode: state.generationSourceMode,
     ...(zone_overrides.length > 0 ? { zone_overrides } : {}),
-    ...(scenario ? { scenario } : {}),
+    ...(scenarioInput.scenario ? { scenario: scenarioInput.scenario } : {}),
+    ...(scenarioInput.components ? { scenario_components: scenarioInput.components } : {}),
   };
 }
 
@@ -317,7 +319,7 @@ function applyGenerationResult(
   activeTessellation: ReturnType<typeof activeFloorTessellationOf>,
   debugMode: boolean,
 ): void {
-  const { snapshot, debugTape, scenario } = result;
+  const { snapshot, debugTape, scenario, scenarioWarnings } = result;
   {
     warmCartesianCache(activeTessellation, get().floorTopology[get().activeFloorId] ?? null);
     let debugArena: DebugArenaHandle | null = null;
@@ -386,6 +388,7 @@ function applyGenerationResult(
       start: snapshot.start,
       finish: snapshot.finish,
       scenario: scenario ?? null,
+      scenarioStageWarnings: scenarioWarnings ?? [],
       navNodes: snapshot.nav_nodes,
       navEdges: snapshot.nav_edges,
       statistics: snapshot.statistics,

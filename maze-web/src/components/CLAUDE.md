@@ -15,6 +15,7 @@ All take `resetButton`, `disabled`, `info` where it makes sense.
 | Rows whose labels are long paths and must stay one line tall (label cut with an ellipsis, a narrow slider row falls back to the exact input) | wrap them in `InlineRowLabels`; example: `features/ScenarioOverridesSection` |
 | Label + dropdown | `SelectRow` (not a raw `<select>`) |
 | Label + text field | `TextFieldRow` |
+| Label + integer field | `IntegerRow` |
 | Label + color | `ColorRow` (non-project color: `UnregisteredColorRow`) |
 | Row with a parameter-link status icon | `features/LinkedRows.tsx` (`LinkedSelectRow`, `LinkedSliderRow`, `LinkedToggleRow`, ...), never the plain row plus a hand-made icon |
 | Generation/check/strategy params | `features/ParamFields` |

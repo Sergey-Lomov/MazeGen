@@ -1,0 +1,501 @@
+//! The scenario stage of quality control (GitHub issue #1164, `Specs/maze-meta.md`): the module
+//! QC hands control to when it reaches a scenario stage. It puts the start, the finish and the
+//! scenario components (node events, passage events, passage restrictions) into the maze: a
+//! component with a fixed position goes there, one without picks a random node or passage.
+//!
+//! The plan remembers what it has already placed, so several scenario stages never duplicate each
+//! other's work: a stage adds only what no earlier stage did.
+
+use crate::Maze;
+use crate::graph::{EdgeKind, Graph};
+use crate::ids::NodeId;
+use crate::scenario::{
+    Condition, EdgeKey, MazeScenario, ScenarioEvent, ScenarioVar,
+};
+use crate::space::Tessellation;
+use rand::{Rng, RngCore};
+use std::cell::RefCell;
+use std::collections::{HashSet, VecDeque};
+
+/// Where a start or a finish goes.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum WaypointRequest {
+    At(NodeId),
+    Anywhere,
+}
+
+/// Events of one node. `at: None` lets the stage choose the node, among `region` when there is one
+/// (GitHub issue #1165).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct NodeEventsRequest {
+    pub at: Option<NodeId>,
+    pub region: Option<HashSet<NodeId>>,
+    pub events: Vec<ScenarioEvent>,
+}
+
+/// Events of one passage. `at: None` lets the stage choose among the existing passages of `kind`
+/// that touch `region` when there is one: a passage lies in a region when at least one of its nodes
+/// does (GitHub issue #1165).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct PassageEventsRequest {
+    pub at: Option<EdgeKey>,
+    pub region: Option<HashSet<NodeId>>,
+    pub kind: EdgeKind,
+    pub events: Vec<ScenarioEvent>,
+}
+
+/// A restriction on one passage. `at: None` lets the stage choose among the existing passages of
+/// `kind` that touch `region` when there is one (see `PassageEventsRequest`).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct PassageConditionRequest {
+    pub at: Option<EdgeKey>,
+    pub region: Option<HashSet<NodeId>>,
+    pub kind: EdgeKind,
+    pub condition: Condition,
+}
+
+/// What a scenario stage is asked to place.
+#[derive(Debug, Clone, Default)]
+pub struct ScenarioPlanInput {
+    pub variables: Vec<ScenarioVar>,
+    pub start: Option<WaypointRequest>,
+    pub finish: Option<WaypointRequest>,
+    pub node_events: Vec<NodeEventsRequest>,
+    pub passage_events: Vec<PassageEventsRequest>,
+    pub passage_conditions: Vec<PassageConditionRequest>,
+    /// The nodes a random choice may pick (and the passages between them). `None` is every node.
+    /// The caller narrows it to nodes it can name again on the wire.
+    pub placeable: Option<HashSet<NodeId>>,
+}
+
+/// The kind of component a warning is about; `index` counts within that kind, in input order.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum PlacedKind {
+    Start,
+    Finish,
+    NodeEvent,
+    PassageEvent,
+    PassageCondition,
+}
+
+/// The waypoints one run of the stage placed (none for one an earlier stage already placed).
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct PlacedWaypoints {
+    pub start: Option<NodeId>,
+    pub finish: Option<NodeId>,
+}
+
+/// A component the stage had to skip: nothing suitable to put it on.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub struct PlacementWarning {
+    pub kind: PlacedKind,
+    pub index: usize,
+}
+
+#[derive(Default)]
+struct Progress {
+    start: bool,
+    finish: bool,
+    node_events: Vec<bool>,
+    passage_events: Vec<bool>,
+    passage_conditions: Vec<bool>,
+    variables: bool,
+    warnings: Vec<PlacementWarning>,
+}
+
+/// The requests of a run and what has been placed so far. Shared by every scenario stage of one
+/// engine, which is why the state sits behind a `RefCell`.
+pub struct ScenarioPlan {
+    input: ScenarioPlanInput,
+    progress: RefCell<Progress>,
+}
+
+impl ScenarioPlan {
+    pub fn new(input: ScenarioPlanInput) -> Self {
+        let progress = Progress {
+            node_events: vec![false; input.node_events.len()],
+            passage_events: vec![false; input.passage_events.len()],
+            passage_conditions: vec![false; input.passage_conditions.len()],
+            ..Progress::default()
+        };
+        Self {
+            input,
+            progress: RefCell::new(progress),
+        }
+    }
+
+    /// Warnings of every stage that ran so far, one per skipped component.
+    pub fn warnings(&self) -> Vec<PlacementWarning> {
+        self.progress.borrow().warnings.clone()
+    }
+
+    /// Places everything no earlier stage has placed. Deterministic for one graph and one `rng`.
+    pub fn run<T: Tessellation>(&self, maze: &mut Maze<T>, rng: &mut dyn RngCore) -> PlacedWaypoints {
+        let mut progress = self.progress.borrow_mut();
+        let progress = &mut *progress;
+        // A warning from an earlier stage is dropped: this stage retries the component.
+        progress.warnings.clear();
+
+        let placed = self.place_waypoints(maze, rng, progress);
+
+        let before = Flags::of(progress);
+        let graph = &maze.graph;
+        let mut spec = maze.meta.scenario.to_spec(graph);
+        let mut changed = false;
+        if !progress.variables {
+            for variable in &self.input.variables {
+                if !spec.variables.iter().any(|v| v.id == variable.id) {
+                    spec.variables.push(*variable);
+                    changed = true;
+                }
+            }
+            progress.variables = true;
+        }
+
+        for (i, request) in self.input.node_events.iter().enumerate() {
+            if progress.node_events[i] {
+                continue;
+            }
+            let node = match request.at {
+                Some(node) => graph.contains_node(node).then_some(node),
+                None => self.random_node(graph, request.region.as_ref(), rng),
+            };
+            match node {
+                Some(node) => {
+                    spec.node_events.push((node, request.events.clone()));
+                    progress.node_events[i] = true;
+                    changed = true;
+                }
+                None => progress.warnings.push(PlacementWarning {
+                    kind: PlacedKind::NodeEvent,
+                    index: i,
+                }),
+            }
+        }
+
+        for (i, request) in self.input.passage_events.iter().enumerate() {
+            if progress.passage_events[i] {
+                continue;
+            }
+            match self.passage_for(graph, request.at, request.kind, request.region.as_ref(), rng) {
+                Some(key) => {
+                    spec.edge_events.push((key, request.events.clone()));
+                    progress.passage_events[i] = true;
+                    changed = true;
+                }
+                None => progress.warnings.push(PlacementWarning {
+                    kind: PlacedKind::PassageEvent,
+                    index: i,
+                }),
+            }
+        }
+
+        for (i, request) in self.input.passage_conditions.iter().enumerate() {
+            if progress.passage_conditions[i] {
+                continue;
+            }
+            match self.passage_for(graph, request.at, request.kind, request.region.as_ref(), rng) {
+                Some(key) => {
+                    // One restriction per passage: an earlier one stays, and the newcomer joins it
+                    // (every restriction on a passage is required).
+                    let joined = match spec
+                        .edge_conditions
+                        .iter_mut()
+                        .find(|(k, _)| k.same_passage(&key))
+                    {
+                        Some((_, existing)) => {
+                            let both = vec![existing.clone(), request.condition.clone()];
+                            *existing = Condition::All(both);
+                            true
+                        }
+                        None => false,
+                    };
+                    if !joined {
+                        spec.edge_conditions.push((key, request.condition.clone()));
+                    }
+                    progress.passage_conditions[i] = true;
+                    changed = true;
+                }
+                None => progress.warnings.push(PlacementWarning {
+                    kind: PlacedKind::PassageCondition,
+                    index: i,
+                }),
+            }
+        }
+
+        if changed {
+            spec.normalize();
+            if MazeScenario::resolve(&spec, &maze.graph, &maze.field)
+                .map(|scenario| maze.meta.scenario = scenario)
+                .is_err()
+            {
+                // The model refused the extended spec (a limit, a clash): nothing of this run
+                // counts as placed, and each component of it gets a warning.
+                before.warn_unplaced(progress);
+                before.restore(progress);
+            }
+        }
+        placed
+    }
+
+    fn place_waypoints<T: Tessellation>(
+        &self,
+        maze: &mut Maze<T>,
+        rng: &mut dyn RngCore,
+        progress: &mut Progress,
+    ) -> PlacedWaypoints {
+        let mut placed = PlacedWaypoints::default();
+        if let (Some(request), false) = (self.input.start, progress.start) {
+            let node = match request {
+                WaypointRequest::At(node) => maze.graph.contains_node(node).then_some(node),
+                WaypointRequest::Anywhere => self.random_node(&maze.graph, None, rng),
+            };
+            match node {
+                Some(node) => {
+                    maze.meta.start = Some(node);
+                    placed.start = Some(node);
+                    progress.start = true;
+                }
+                None => progress.warnings.push(PlacementWarning {
+                    kind: PlacedKind::Start,
+                    index: 0,
+                }),
+            }
+        }
+        if let (Some(request), false) = (self.input.finish, progress.finish) {
+            let node = match request {
+                WaypointRequest::At(node) => maze.graph.contains_node(node).then_some(node),
+                WaypointRequest::Anywhere => self.random_finish(&maze.graph, maze.meta.start, rng),
+            };
+            match node {
+                Some(node) => {
+                    maze.meta.finish = Some(node);
+                    placed.finish = Some(node);
+                    progress.finish = true;
+                }
+                None => progress.warnings.push(PlacementWarning {
+                    kind: PlacedKind::Finish,
+                    index: 0,
+                }),
+            }
+        }
+        placed
+    }
+
+    fn is_placeable(&self, node: NodeId) -> bool {
+        self.input
+            .placeable
+            .as_ref()
+            .is_none_or(|allowed| allowed.contains(&node))
+    }
+
+    fn random_node(
+        &self,
+        graph: &Graph,
+        region: Option<&HashSet<NodeId>>,
+        rng: &mut dyn RngCore,
+    ) -> Option<NodeId> {
+        let nodes: Vec<NodeId> = graph
+            .nodes()
+            .map(|n| n.id)
+            .filter(|&n| self.is_placeable(n) && region.is_none_or(|r| r.contains(&n)))
+            .collect();
+        pick(&nodes, rng)
+    }
+
+    /// A node the player can reach from `start` when there is one, any other node otherwise.
+    fn random_finish(
+        &self,
+        graph: &Graph,
+        start: Option<NodeId>,
+        rng: &mut dyn RngCore,
+    ) -> Option<NodeId> {
+        let all: Vec<NodeId> = graph
+            .nodes()
+            .map(|n| n.id)
+            .filter(|&n| self.is_placeable(n) && Some(n) != start)
+            .collect();
+        let Some(start) = start else {
+            return pick(&all, rng);
+        };
+        let reachable = reachable_from(graph, start);
+        let candidates: Vec<NodeId> = all
+            .iter()
+            .copied()
+            .filter(|n| reachable.contains(n))
+            .collect();
+        pick(if candidates.is_empty() { &all } else { &candidates }, rng)
+    }
+
+    /// The fixed passage when it exists, else (for `None`) a random passage of `kind`.
+    fn passage_for(
+        &self,
+        graph: &Graph,
+        at: Option<EdgeKey>,
+        kind: EdgeKind,
+        region: Option<&HashSet<NodeId>>,
+        rng: &mut dyn RngCore,
+    ) -> Option<EdgeKey> {
+        if let Some(key) = at {
+            return existing_direction(graph, key);
+        }
+        let keys: Vec<EdgeKey> = graph
+            .edges()
+            .filter(|e| {
+                e.kind == kind
+                    && self.is_placeable(e.from)
+                    && self.is_placeable(e.to)
+                    && region.is_none_or(|r| r.contains(&e.from) || r.contains(&e.to))
+            })
+            .map(|e| EdgeKey {
+                from: e.from,
+                to: e.to,
+                kind: e.kind,
+            })
+            .collect();
+        // One pick per passage: a two-way passage is two edges but one passage, shared by both
+        // directions, so it must not weigh double against a one-way one and its direction is moot.
+        let passages = one_key_per_passage(keys);
+        passages.get(pick_index(passages.len(), rng)?).cloned()
+    }
+}
+
+/// `key` or its reverse, whichever the graph has an edge for: a passage has no direction here, so
+/// a key holds while an edge of the passage exists in either, and a passage turned around is
+/// still found.
+fn existing_direction(graph: &Graph, key: EdgeKey) -> Option<EdgeKey> {
+    let reverse = EdgeKey {
+        from: key.to,
+        to: key.from,
+        kind: key.kind,
+    };
+    [key, reverse]
+        .into_iter()
+        .find(|k| graph.edge_between_kind(k.from, k.to, &k.kind).is_some())
+}
+
+/// The first key of every passage (the same pair of nodes in either direction), in order of
+/// first appearance.
+fn one_key_per_passage(keys: Vec<EdgeKey>) -> Vec<EdgeKey> {
+    let mut seen: HashSet<(NodeId, NodeId)> = HashSet::new();
+    keys.into_iter()
+        .filter(|key| seen.insert((key.from.min(key.to), key.from.max(key.to))))
+        .collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn key(from: NodeId, to: NodeId) -> EdgeKey {
+        EdgeKey {
+            from,
+            to,
+            kind: EdgeKind::Basic,
+        }
+    }
+
+    #[test]
+    fn both_directions_of_a_passage_give_one_key() {
+        let keys = one_key_per_passage(vec![key(1, 2), key(3, 4), key(2, 1), key(4, 3), key(5, 6)]);
+        assert_eq!(keys, vec![key(1, 2), key(3, 4), key(5, 6)]);
+    }
+
+    #[test]
+    fn a_random_passage_weighs_two_way_and_one_way_alike() {
+        use rand::SeedableRng;
+        let passages = one_key_per_passage(vec![key(1, 2), key(2, 1), key(3, 4)]);
+        let mut rng = rand::rngs::StdRng::seed_from_u64(7);
+        let mut two_way = 0;
+        for _ in 0..2000 {
+            if passages[pick_index(passages.len(), &mut rng).unwrap()].from == 1 {
+                two_way += 1;
+            }
+        }
+        assert!((850..1150).contains(&two_way), "two-way share: {two_way} of 2000");
+    }
+
+    #[test]
+    fn a_fixed_key_is_found_in_the_direction_the_graph_has() {
+        let mut graph = Graph::new();
+        for node in [1, 2, 3] {
+            graph.add_node(node);
+        }
+        graph.add_edge(2, 1, EdgeKind::Basic);
+        assert_eq!(existing_direction(&graph, key(1, 2)), Some(key(2, 1)));
+        assert_eq!(existing_direction(&graph, key(2, 1)), Some(key(2, 1)));
+        assert_eq!(existing_direction(&graph, key(1, 3)), None);
+    }
+}
+
+fn pick<K: Copy>(items: &[K], rng: &mut dyn RngCore) -> Option<K> {
+    Some(items[pick_index(items.len(), rng)?])
+}
+
+fn pick_index(len: usize, rng: &mut dyn RngCore) -> Option<usize> {
+    if len == 0 {
+        return None;
+    }
+    Some(rng.random_range(0..len))
+}
+
+fn reachable_from(graph: &Graph, start: NodeId) -> HashSet<NodeId> {
+    let mut seen = HashSet::from([start]);
+    let mut queue = VecDeque::from([start]);
+    while let Some(node) = queue.pop_front() {
+        for next in graph.outgoing_neighbors(node) {
+            if seen.insert(next) {
+                queue.push_back(next);
+            }
+        }
+    }
+    seen
+}
+
+/// The placed flags of one run's start, for rolling a refused run back.
+struct Flags {
+    variables: bool,
+    node_events: Vec<bool>,
+    passage_events: Vec<bool>,
+    passage_conditions: Vec<bool>,
+}
+
+impl Flags {
+    fn of(progress: &Progress) -> Self {
+        Self {
+            variables: progress.variables,
+            node_events: progress.node_events.clone(),
+            passage_events: progress.passage_events.clone(),
+            passage_conditions: progress.passage_conditions.clone(),
+        }
+    }
+
+    fn restore(self, progress: &mut Progress) {
+        progress.variables = self.variables;
+        progress.node_events = self.node_events;
+        progress.passage_events = self.passage_events;
+        progress.passage_conditions = self.passage_conditions;
+    }
+
+    /// A warning for every component this run marked placed (it is about to be rolled back).
+    fn warn_unplaced(&self, progress: &mut Progress) {
+        let groups = [
+            (PlacedKind::NodeEvent, &self.node_events, &progress.node_events),
+            (PlacedKind::PassageEvent, &self.passage_events, &progress.passage_events),
+            (
+                PlacedKind::PassageCondition,
+                &self.passage_conditions,
+                &progress.passage_conditions,
+            ),
+        ];
+        let mut warnings = Vec::new();
+        for (kind, was, now) in groups {
+            for (index, (&was, &now)) in was.iter().zip(now).enumerate() {
+                if now && !was {
+                    warnings.push(PlacementWarning { kind, index });
+                }
+            }
+        }
+        progress.warnings.extend(warnings);
+    }
+}

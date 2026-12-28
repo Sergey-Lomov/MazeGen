@@ -303,16 +303,15 @@ fn condition_satisfied_checks_only_the_condition_and_defaults_to_true() {
     let scenario = resolve(&maze, &spec).unwrap();
     let state = PlayerState::start(&scenario, nodes[0]).unwrap();
     assert_eq!(
-        state.condition_satisfied(&scenario, edges[0].0),
+        state.condition_satisfied(&scenario, &maze.graph, edges[0].0),
         Ok(false)
     );
-    // The reverse direction has no condition, an edge that never existed neither.
-    assert_eq!(state.condition_satisfied(&scenario, edges[0].1), Ok(true));
-    assert_eq!(state.condition_satisfied(&scenario, 9999), Ok(true));
+    // An edge that never existed has no condition.
+    assert_eq!(state.condition_satisfied(&scenario, &maze.graph, 9999), Ok(true));
 }
 
 #[test]
-fn conditions_on_the_two_directions_of_a_passage_are_independent() {
+fn conditions_on_the_two_directions_of_a_two_way_passage_are_one_required_together() {
     let (maze, nodes, edges) = chain(2);
     assert_ne!(edges[0].0, edges[0].1);
     let spec = ScenarioSpec {
@@ -326,11 +325,19 @@ fn conditions_on_the_two_directions_of_a_passage_are_independent() {
     };
     let scenario = resolve(&maze, &spec).unwrap();
     let state = PlayerState::start(&scenario, nodes[0]).unwrap();
-    assert_eq!(state.condition_satisfied(&scenario, edges[0].0), Ok(true));
-    assert_eq!(
-        state.condition_satisfied(&scenario, edges[0].1),
-        Ok(false)
-    );
+    // One passage: both restrictions apply to both directions (V0 is 0, the second wants 1).
+    assert_eq!(state.condition_satisfied(&scenario, &maze.graph, edges[0].0), Ok(false));
+    assert_eq!(state.condition_satisfied(&scenario, &maze.graph, edges[0].1), Ok(false));
+}
+
+#[test]
+fn a_condition_on_a_two_way_passage_holds_in_both_directions() {
+    let (maze, nodes, edges) = chain(2);
+    let spec = spec_with_condition(&nodes, cmp(V0, CmpOp::Ge, 1));
+    let scenario = resolve(&maze, &spec).unwrap();
+    let state = PlayerState::start(&scenario, nodes[0]).unwrap();
+    assert_eq!(state.condition_satisfied(&scenario, &maze.graph, edges[0].0), Ok(false));
+    assert_eq!(state.condition_satisfied(&scenario, &maze.graph, edges[0].1), Ok(false));
 }
 
 #[test]
@@ -513,7 +520,7 @@ fn state_of_another_model_is_stale() {
     let mut state = PlayerState::start(&a, nodes[0]).unwrap();
     assert_eq!(state.enter(&b, nodes[1]), Err(ScenarioError::StaleState));
     assert_eq!(
-        state.condition_satisfied(&b, edges[0].0),
+        state.condition_satisfied(&b, &maze.graph, edges[0].0),
         Err(ScenarioError::StaleState)
     );
     assert_eq!(
@@ -552,8 +559,12 @@ fn independently_pruned_drafts_get_different_versions_and_reject_each_others_sta
     maze.meta.scenario = resolve(&maze, &spec).unwrap();
     let mut left = maze.draft();
     let mut right = maze.draft();
-    left.graph.remove_edge(edges[0].0);
-    right.graph.remove_edge(edges[1].0);
+    for edge in [edges[0].0, edges[0].1] {
+        left.graph.remove_edge(edge);
+    }
+    for edge in [edges[1].0, edges[1].1] {
+        right.graph.remove_edge(edge);
+    }
     // One mutation each: a plain counter would give both the same value.
     assert_eq!(left.meta.scenario.prune_dangling(&left.graph), 1);
     assert_eq!(right.meta.scenario.prune_dangling(&right.graph), 1);
@@ -626,11 +637,11 @@ fn unrelated_removals_keep_the_remaining_conditions() {
     maze.meta.scenario = resolve(&maze, &spec).unwrap();
     maze.graph.remove_edge(edges[1].0);
     assert_eq!(maze.meta.scenario.prune_dangling(&maze.graph), 0);
-    assert!(maze.meta.scenario.edge_condition(edges[0].0).is_some());
+    assert!(maze.meta.scenario.edge_condition(&maze.graph, edges[0].0).is_some());
 }
 
-/// Conditions on both directions of the first passage, an event on the second node, a condition
-/// on the second passage's forward leg.
+/// A condition on the first passage, an event on the second node, a condition on the second
+/// passage. Both passages are two-way, so each condition covers both of its edges.
 fn conditioned_chain() -> (Maze<SquareTessellation>, Vec<NodeId>, Vec<(EdgeId, EdgeId)>) {
     let (mut maze, nodes, edges) = chain(3);
     let spec = ScenarioSpec {
@@ -638,7 +649,6 @@ fn conditioned_chain() -> (Maze<SquareTessellation>, Vec<NodeId>, Vec<(EdgeId, E
         node_events: vec![(nodes[1], vec![event(V0, 1, ScenarioEventApply::EveryVisit)])],
         edge_conditions: vec![
             (key(nodes[0], nodes[1]), cmp(V0, CmpOp::Eq, 0)),
-            (key(nodes[1], nodes[0]), cmp(V0, CmpOp::Eq, 1)),
             (key(nodes[1], nodes[2]), cmp(V0, CmpOp::Ge, 1)),
         ],
         ..Default::default()
@@ -660,11 +670,11 @@ fn run(maze: &mut Maze<SquareTessellation>, commands: Vec<MutationCommand>) -> u
 }
 
 fn has_condition(maze: &Maze<SquareTessellation>, edge: EdgeId) -> bool {
-    maze.meta.scenario.edge_condition(edge).is_some()
+    maze.meta.scenario.edge_condition(&maze.graph, edge).is_some()
 }
 
 #[test]
-fn remove_edge_drops_only_that_directions_condition() {
+fn remove_edge_keeps_the_condition_while_the_other_direction_remains() {
     let (mut maze, _, edges) = conditioned_chain();
     let before = maze.meta.scenario.version();
     assert_eq!(
@@ -674,10 +684,26 @@ fn remove_edge_drops_only_that_directions_condition() {
         ),
         1
     );
-    assert!(!has_condition(&maze, edges[0].0));
     assert!(has_condition(&maze, edges[0].1));
     assert!(has_condition(&maze, edges[1].0));
+    assert_eq!(maze.meta.scenario.version(), before);
+}
+
+#[test]
+fn removing_both_directions_drops_the_passage_condition() {
+    let (mut maze, nodes, edges) = conditioned_chain();
+    let before = maze.meta.scenario.version();
+    run(
+        &mut maze,
+        vec![
+            MutationCommand::RemoveEdge { id: edges[0].0 },
+            MutationCommand::RemoveEdge { id: edges[0].1 },
+        ],
+    );
+    assert!(has_condition(&maze, edges[1].0));
     assert_ne!(maze.meta.scenario.version(), before);
+    let id = maze.graph.add_edge(nodes[0], nodes[1], EdgeKind::Basic);
+    assert!(!has_condition(&maze, id));
 }
 
 #[test]
@@ -803,6 +829,7 @@ fn removing_and_re_adding_an_edge_does_not_bring_its_condition_back() {
         &mut maze,
         vec![
             MutationCommand::RemoveEdge { id: edges[0].0 },
+            MutationCommand::RemoveEdge { id: edges[0].1 },
             MutationCommand::AddDirectedEdge {
                 from: nodes[0],
                 to: nodes[1],
@@ -902,9 +929,10 @@ fn pkey(from: u8, to: u8) -> EdgeKey<u8> {
     }
 }
 
-/// `u8` nodes give 256 x 256 distinct endpoint pairs, enough for `MAX_PASSAGES`.
+/// Distinct passages, no two of them one passage in opposite directions: `from` stays below 128
+/// and `to` at 128 or above, 128 x 128 pairs in all, enough for `MAX_PASSAGES`.
 fn pkey_nth(n: usize) -> EdgeKey<u8> {
-    pkey((n / 256) as u8, (n % 256) as u8)
+    pkey((n / 128) as u8, 128 + (n % 128) as u8)
 }
 
 /// A condition of exactly `nodes` tree nodes (a root `All` over `nodes - 1` comparisons).
@@ -1053,7 +1081,7 @@ fn removing_a_variable_takes_its_events_and_every_condition_that_mentions_it() {
         Condition::Not(Box::new(Condition::Any(vec![cmp(gone, CmpOp::Eq, 1)]))),
     ]);
     doc.set_passage_condition(pkey(1, 2), deep).unwrap();
-    doc.set_passage_condition(pkey(2, 1), cmp(keep, CmpOp::Lt, 3))
+    doc.set_passage_condition(pkey(2, 3), cmp(keep, CmpOp::Lt, 3))
         .unwrap();
     doc.set_passage_condition(pkey(1, 3), cmp(gone, CmpOp::Ne, 0))
         .unwrap();
@@ -1069,7 +1097,7 @@ fn removing_a_variable_takes_its_events_and_every_condition_that_mentions_it() {
     assert_eq!(left, vec![on_keep]);
     assert_eq!(
         doc.edge_conditions,
-        vec![(pkey(2, 1), cmp(keep, CmpOp::Lt, 3))]
+        vec![(pkey(2, 3), cmp(keep, CmpOp::Lt, 3))]
     );
     assert_eq!(doc.validate(), Ok(()));
     assert_eq!(
@@ -1097,13 +1125,13 @@ fn a_passage_condition_is_replaced_in_place_and_removed_by_key() {
             (pkey(2, 3), cmp(v, CmpOp::Eq, 2))
         ]
     );
-    // The reverse direction is another passage.
+    // The reverse direction names the same passage.
+    doc.remove_passage_condition(&pkey(2, 1)).unwrap();
+    assert_eq!(doc.edge_conditions.len(), 1);
     assert_eq!(
-        doc.remove_passage_condition(&pkey(2, 1)),
+        doc.remove_passage_condition(&pkey(1, 2)),
         Err(ScenarioEditError::UnknownPassage)
     );
-    doc.remove_passage_condition(&pkey(1, 2)).unwrap();
-    assert_eq!(doc.edge_conditions.len(), 1);
 }
 
 #[test]
@@ -1315,17 +1343,148 @@ fn traverse_applies_the_passage_events_and_then_the_target_nodes() {
         vec![event(V0, 1, ScenarioEventApply::EveryVisit)],
     );
     let scenario = resolve(&maze, &spec).unwrap();
-    assert_eq!(scenario.edge_events(edges[0].0).len(), 1);
-    assert!(scenario.edge_events(edges[0].1).is_empty());
+    assert_eq!(scenario.edge_events(&maze.graph, edges[0].0).len(), 1);
+    // The passage is two-way: the way back is the same passage and carries the same event.
+    assert_eq!(scenario.edge_events(&maze.graph, edges[0].1).len(), 1);
 
     let mut state = PlayerState::start(&scenario, nodes[0]).unwrap();
-    state.traverse(&scenario, edges[0].0, nodes[1]).unwrap();
+    state.traverse(&scenario, &maze.graph, edges[0].0, nodes[1]).unwrap();
     assert_eq!(state.value(&scenario, V0).unwrap(), 11);
-    // The way back carries no event of its own; the node's still applies.
-    state.traverse(&scenario, edges[0].1, nodes[0]).unwrap();
-    assert_eq!(state.value(&scenario, V0).unwrap(), 11);
-    state.traverse(&scenario, edges[0].0, nodes[1]).unwrap();
-    assert_eq!(state.value(&scenario, V0).unwrap(), 22);
+    // Back to node 0, which has no event of its own: only the passage's applies.
+    state.traverse(&scenario, &maze.graph, edges[0].1, nodes[0]).unwrap();
+    assert_eq!(state.value(&scenario, V0).unwrap(), 21);
+    state.traverse(&scenario, &maze.graph, edges[0].0, nodes[1]).unwrap();
+    assert_eq!(state.value(&scenario, V0).unwrap(), 32);
+}
+
+#[test]
+fn a_two_way_passage_event_is_shared_whichever_direction_names_it() {
+    let (maze, nodes, edges) = chain(2);
+    let on_forward = ScenarioSpec {
+        variables: vec![var(V0, 0)],
+        edge_events: vec![(
+            key(nodes[0], nodes[1]),
+            vec![event(V0, 7, ScenarioEventApply::EveryVisit)],
+        )],
+        ..Default::default()
+    };
+    let on_backward = ScenarioSpec {
+        edge_events: vec![(
+            key(nodes[1], nodes[0]),
+            vec![event(V0, 7, ScenarioEventApply::EveryVisit)],
+        )],
+        ..on_forward.clone()
+    };
+    for spec in [on_forward, on_backward] {
+        let scenario = resolve(&maze, &spec).unwrap();
+        assert_eq!(scenario.edge_events(&maze.graph, edges[0].0).len(), 1);
+        assert_eq!(scenario.edge_events(&maze.graph, edges[0].1).len(), 1);
+        // Feeding the spec back gives an equal model, version aside.
+        let again = resolve(&maze, &scenario.to_spec(&maze.graph)).unwrap();
+        assert_eq!(again.edge_events(&maze.graph, edges[0].1), scenario.edge_events(&maze.graph, edges[0].1));
+    }
+}
+
+#[test]
+fn a_two_way_first_visit_passage_event_fires_once_in_total() {
+    let (maze, nodes, edges) = chain(2);
+    let spec = passage_event_spec(
+        &nodes,
+        vec![event(V0, 5, ScenarioEventApply::FirstVisit)],
+        vec![],
+    );
+    let scenario = resolve(&maze, &spec).unwrap();
+    let mut state = PlayerState::start(&scenario, nodes[0]).unwrap();
+    state.traverse(&scenario, &maze.graph, edges[0].1, nodes[0]).unwrap();
+    assert_eq!(state.value(&scenario, V0).unwrap(), 5);
+    state.traverse(&scenario, &maze.graph, edges[0].0, nodes[1]).unwrap();
+    state.traverse(&scenario, &maze.graph, edges[0].1, nodes[0]).unwrap();
+    assert_eq!(state.value(&scenario, V0).unwrap(), 5);
+}
+
+#[test]
+fn a_two_way_passage_that_loses_a_direction_keeps_its_event_on_the_other() {
+    let (mut maze, nodes, edges) = chain(2);
+    let spec = passage_event_spec(
+        &nodes,
+        vec![event(V0, 5, ScenarioEventApply::FirstVisit)],
+        vec![],
+    );
+    maze.meta.scenario = resolve(&maze, &spec).unwrap();
+    // The lower edge goes: the event moves to the one left.
+    maze.graph.remove_edge(edges[0].0);
+    maze.meta.scenario.prune_dangling(&maze.graph);
+    assert_eq!(maze.meta.scenario.edge_events(&maze.graph, edges[0].1).len(), 1);
+    let scenario = &maze.meta.scenario;
+    let mut state = PlayerState::start(scenario, nodes[1]).unwrap();
+    state.traverse(scenario, &maze.graph, edges[0].1, nodes[0]).unwrap();
+    state.traverse(scenario, &maze.graph, edges[0].1, nodes[0]).unwrap();
+    assert_eq!(state.value(scenario, V0).unwrap(), 5);
+}
+
+#[test]
+fn a_one_way_passage_keeps_its_own_direction() {
+    let (mut maze, nodes, edges) = chain(2);
+    maze.graph.remove_edge(edges[0].1);
+    let spec = passage_event_spec(
+        &nodes,
+        vec![event(V0, 5, ScenarioEventApply::EveryVisit)],
+        vec![],
+    );
+    let scenario = resolve(&maze, &spec).unwrap();
+    assert_eq!(scenario.edge_events(&maze.graph, edges[0].0).len(), 1);
+    assert!(scenario.edge_events(&maze.graph, edges[0].1).is_empty());
+}
+
+#[test]
+fn a_reverse_edge_added_later_joins_the_passage_event() {
+    let (mut maze, nodes, edges) = chain(2);
+    maze.graph.remove_edge(edges[0].1);
+    let spec = passage_event_spec(
+        &nodes,
+        vec![event(V0, 5, ScenarioEventApply::EveryVisit)],
+        vec![],
+    );
+    maze.meta.scenario = resolve(&maze, &spec).unwrap();
+    let reverse = maze.graph.add_edge(nodes[1], nodes[0], EdgeKind::Basic);
+    assert_eq!(maze.meta.scenario.edge_events(&maze.graph, reverse).len(), 1);
+}
+
+#[test]
+fn a_turned_around_one_way_passage_keeps_its_event() {
+    let (mut maze, nodes, edges) = chain(2);
+    maze.graph.remove_edge(edges[0].1);
+    let spec = passage_event_spec(
+        &nodes,
+        vec![event(V0, 5, ScenarioEventApply::EveryVisit)],
+        vec![],
+    );
+    maze.meta.scenario = resolve(&maze, &spec).unwrap();
+    maze.graph.remove_edge(edges[0].0);
+    let turned = maze.graph.add_edge(nodes[1], nodes[0], EdgeKind::Basic);
+    maze.meta.scenario.prune_dangling(&maze.graph);
+    assert_eq!(maze.meta.scenario.edge_events(&maze.graph, turned).len(), 1);
+    // A spec naming the old direction still resolves against the turned passage.
+    assert!(resolve(&maze, &spec).is_ok());
+}
+
+#[test]
+fn edits_find_a_two_way_passage_by_either_direction() {
+    let mut doc: ScenarioSpec = ScenarioSpec::default();
+    let v = doc.add_variable(0).unwrap();
+    doc.add_passage_event(key(1, 2), v, 1, ScenarioEventApply::EveryVisit)
+        .unwrap();
+    doc.add_passage_event(key(2, 1), v, 2, ScenarioEventApply::EveryVisit)
+        .unwrap();
+    assert_eq!(doc.edge_events.len(), 1);
+    assert_eq!(doc.edge_events[0].1.len(), 2);
+
+    doc.set_passage_condition(key(1, 2), cmp(V0, CmpOp::Eq, 0)).unwrap();
+    doc.set_passage_condition(key(2, 1), cmp(V0, CmpOp::Eq, 1)).unwrap();
+    assert_eq!(doc.edge_conditions.len(), 1);
+    doc.remove_passage_condition(&key(2, 1)).unwrap();
+    assert!(doc.edge_conditions.is_empty());
+
 }
 
 #[test]
@@ -1364,15 +1523,15 @@ fn a_first_visit_passage_event_fires_once_per_passage_independent_of_the_node() 
     let mut state = PlayerState::start(&scenario, nodes[0]).unwrap();
     let value = |s: &PlayerState| s.value(&scenario, V0).unwrap();
 
-    state.traverse(&scenario, edges[0].0, nodes[1]).unwrap();
+    state.traverse(&scenario, &maze.graph, edges[0].0, nodes[1]).unwrap();
     assert_eq!(value(&state), 101);
     // Same passage again: nothing is left to fire, the node's bit is spent as well.
-    state.traverse(&scenario, edges[0].0, nodes[1]).unwrap();
+    state.traverse(&scenario, &maze.graph, edges[0].0, nodes[1]).unwrap();
     assert_eq!(value(&state), 101);
     // The other passage into the same node has its own bit; the node's is spent.
-    state.traverse(&scenario, edges[1].1, nodes[1]).unwrap();
+    state.traverse(&scenario, &maze.graph, edges[1].1, nodes[1]).unwrap();
     assert_eq!(value(&state), 1101);
-    state.traverse(&scenario, edges[1].1, nodes[1]).unwrap();
+    state.traverse(&scenario, &maze.graph, edges[1].1, nodes[1]).unwrap();
     assert_eq!(value(&state), 1101);
 }
 
@@ -1383,7 +1542,7 @@ fn a_passage_with_only_every_visit_events_takes_no_bit() {
     let scenario = resolve(&maze, &spec).unwrap();
     let fresh = PlayerState::start(&scenario, nodes[0]).unwrap();
     let mut state = fresh.clone();
-    state.traverse(&scenario, edges[0].0, nodes[1]).unwrap();
+    state.traverse(&scenario, &maze.graph, edges[0].0, nodes[1]).unwrap();
     assert_eq!(state.fired, fresh.fired);
 }
 
@@ -1406,7 +1565,7 @@ fn an_overflow_in_the_node_events_undoes_the_passage_events_too() {
     let mut state = PlayerState::start(&scenario, nodes[0]).unwrap();
     let before = state.clone();
     assert_eq!(
-        state.traverse(&scenario, edges[0].0, nodes[1]),
+        state.traverse(&scenario, &maze.graph, edges[0].0, nodes[1]),
         Err(ScenarioError::Overflow(V0))
     );
     assert_eq!(state, before);
@@ -1473,16 +1632,17 @@ fn removing_a_passage_drops_its_events_and_recomputes_the_first_visit_bits() {
     let before = maze.meta.scenario.version();
 
     maze.graph.remove_edge(edges[0].0);
+    maze.graph.remove_edge(edges[0].1);
     assert_eq!(maze.meta.scenario.prune_dangling(&maze.graph), 1);
     assert_ne!(maze.meta.scenario.version(), before);
-    assert!(maze.meta.scenario.edge_events(edges[0].0).is_empty());
-    assert_eq!(maze.meta.scenario.edge_events(edges[1].0).len(), 1);
+    assert!(maze.meta.scenario.edge_events(&maze.graph, edges[0].0).is_empty());
+    assert_eq!(maze.meta.scenario.edge_events(&maze.graph, edges[1].0).len(), 1);
 
     // The surviving passage still fires exactly once under the shifted bit.
     let scenario = &maze.meta.scenario;
     let mut state = PlayerState::start(scenario, nodes[0]).unwrap();
-    state.traverse(scenario, edges[1].0, nodes[2]).unwrap();
-    state.traverse(scenario, edges[1].0, nodes[2]).unwrap();
+    state.traverse(scenario, &maze.graph, edges[1].0, nodes[2]).unwrap();
+    state.traverse(scenario, &maze.graph, edges[1].0, nodes[2]).unwrap();
     assert_eq!(state.value(scenario, V0).unwrap(), 10);
 }
 
@@ -1657,8 +1817,9 @@ fn to_spec_gives_back_what_resolve_took_with_the_counters_caught_up() {
 fn to_spec_lists_only_what_survived_pruning_and_keeps_every_variable() {
     let (mut maze, nodes, edges) = chain(3);
     maze.meta.scenario = resolve(&maze, &spec_with_everything(&nodes)).unwrap();
-    maze.graph.remove_edge(edges[0].0);
-    maze.graph.remove_edge(edges[1].0);
+    for edge in [edges[0].0, edges[0].1, edges[1].0, edges[1].1] {
+        maze.graph.remove_edge(edge);
+    }
     assert_eq!(maze.meta.scenario.prune_dangling(&maze.graph), 2);
 
     let spec = maze.meta.scenario.to_spec(&maze.graph);

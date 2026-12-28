@@ -117,7 +117,7 @@ fn removing_a_variable_reports_what_went_with_it() {
         add_event(point(1, 0), 1, 1),
         add_event(point(2, 0), 0, 1),
         set_condition(point(0, 0), point(1, 0), compare(1, 3)),
-        set_condition(point(1, 0), point(0, 0), compare(0, 3)),
+        set_condition(point(1, 0), point(2, 0), compare(0, 3)),
     ] {
         config = ok(config, op)["scenario"].clone();
     }

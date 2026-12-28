@@ -2,10 +2,10 @@ import type { StateCreator } from "zustand";
 import { QC_PROBLEM_CATEGORY } from "../storeTypes";
 import type { MazeStore, GenerationActions } from "../storeTypes";
 import { debugStaleOf } from "../storeHelpers";
-import { newStage, nextStageIndex, withoutProblems, resolvedByEdit } from "./generationSliceHelpers";
+import { newStage, newScenarioStage, nextStageIndex, withoutProblems, resolvedByEdit } from "./generationSliceHelpers";
 
 type StagesSliceKeys =
-  | "addStage" | "renameStage" | "removeStage" | "moveStage" | "reorderStage" | "toggleStageDisabled" | "toggleStageCollapsed"
+  | "addStage" | "addScenarioStage" | "renameStage" | "removeStage" | "moveStage" | "reorderStage" | "toggleStageDisabled" | "toggleStageCollapsed"
   | "setStrategyParam" | "setRuleParam";
 
 export const createGenerationStagesSlice: StateCreator<MazeStore, [], [], Pick<GenerationActions, StagesSliceKeys>> = (set) => ({
@@ -16,6 +16,11 @@ export const createGenerationStagesSlice: StateCreator<MazeStore, [], [], Pick<G
   addStage: () => set((state) => {
     return { stages: [...state.stages, newStage(nextStageIndex(state.stages))] };
   }),
+
+  addScenarioStage: () => set((state) => ({
+    stages: [...state.stages, newScenarioStage(state.stages)],
+    debugStale: debugStaleOf(state),
+  })),
 
   renameStage: (stageId, name) => set((state) => {
     const trimmed = name.trim();

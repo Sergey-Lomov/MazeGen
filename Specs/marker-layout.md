@@ -70,6 +70,7 @@ monotonic in it (GitHub issue #869).
 `layoutEditorMarkers`; `PresetConnectionsRenderer` (no `NodeDto` graph) uses `layoutEditorMarkersOnHosts` with split-node host keys from `buildPresetSplitHostKeys` (`presetSelectors.ts`) (`pixi/editorMarkerLayout.ts`) with fixed defaults (`DEFAULT_MARKER_LAYOUT_MODE` =
 `"auto"`, `DEFAULT_MARKER_SCALE` = 0.6) — no settings there. Slot sizes come from the fixed editor teleport and
 vertical styles; the laid-out copies feed the renderers and the teleport-connector avoidance waypoints.
+`layoutEditorMarkers` also takes `events` (the scenario event markers of `pixi/editorScenarioEvents.ts`, see `scenario-node-events.md`, "Editing features"): they are laid out as the `event` slot kind, like in the export.
 
 ## Export warnings
 

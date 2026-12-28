@@ -88,13 +88,18 @@ export function HoverInfoPanel({ scene }: HoverInfoPanelProps) {
   useMazeStore((s) => s.postEditMeta);
   useMazeStore((s) => s.postEditDraftVerticalPassages);
   useMazeStore((s) => s.postEditDraftElevators);
-  const hoverText = hover ? resolveCellInspection(useMazeStore.getState(), hover.x, hover.y) : "";
+  // The Scenario map card has no maze scene: the bar shows the zoom of the scenario canvas and nothing of the maze.
+  const scenarioOpen = useMazeStore((s) => s.openCard === "scenario_map");
+  const scenarioZoom = useMazeStore((s) => s.scenarioView.zoom);
+  const requestScenarioZoomReset = useMazeStore((s) => s.requestScenarioZoomReset);
+  const hoverText = scenarioOpen ? "" : hover ? resolveCellInspection(useMazeStore.getState(), hover.x, hover.y) : "";
 
-  const resetZoom = () => scene?.resetZoomToOne();
+  const shownScale = scenarioOpen ? scenarioZoom : scale;
+  const resetZoom = () => (scenarioOpen ? requestScenarioZoomReset() : scene?.resetZoomToOne());
 
   return (
     <div style={styles.bar}>
-      {scene && !isPrintSheetShown && (
+      {(scenarioOpen || (scene && !isPrintSheetShown)) && (
         <Tooltip content="Reset zoom to 100% (Shift+1)"><span
           role="button"
           tabIndex={0}
@@ -109,14 +114,14 @@ export function HoverInfoPanel({ scene }: HoverInfoPanelProps) {
           style={styles.scaleButton}
         >
           <Search size={13} />
-          {Math.round(scale * 100)}%
+          {Math.round(shownScale * 100)}%
         </span></Tooltip>
       )}
       {hoverText && <span style={styles.label}>{hoverText}</span>}
-      {sizes.selection && (
+      {!scenarioOpen && sizes.selection && (
         <span style={styles.label}>{m["status.field_selection_size"]({ size: formatCellsSize(sizes.selection) })}</span>
       )}
-      {sizes.shape && (
+      {!scenarioOpen && sizes.shape && (
         <span style={styles.label}>{m["status.field_shape_size"]({ shape: shapeLabel(sizes.shape.primitive), size: formatCellsSize(sizes.shape) })}</span>
       )}
     </div>

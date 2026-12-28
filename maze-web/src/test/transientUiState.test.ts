@@ -30,7 +30,7 @@ const NOT_TRANSIENT: Record<string, readonly string[]> = {
     "zones", "nextZoneId", "zoneGroups", "nextZoneGroupId", "zoneColorOverrides", "zoneOverrides", "nextZoneOverrideId",
     "exportZoneOverrides", "nextExportZoneOverrideId", "showZoneOverrideButtons", "showZoneProblems", "zoneOverrideDisplay",
     "compositions", "activeCompositionId", "nextCompositionNumber", "nextElementNumber", "autoCompositions",
-    "scenarioComponents", "scenarioLinks", "scenarioVariables", "nextScenarioComponentNumber", "nextScenarioLinkNumber", "nextScenarioVariableId",
+    "scenarioComponents", "scenarioRouteConstraints", "scenarioVariables", "nextScenarioComponentNumber", "nextScenarioRouteConstraintNumber", "nextScenarioVariableId",
   ],
   "rebuilt by the regeneration and post-edit replay that loadProject runs": [
     "nodes", "edges", "start", "finish", "navNodes", "navEdges", "statistics", "issues", "error", "routeInfo",
@@ -39,7 +39,7 @@ const NOT_TRANSIENT: Record<string, readonly string[]> = {
     "postEditDraftSplitPoints", "postEditDraftSplitPointIds", "postEditEdges", "postEditTeleportEdges",
     "postEditMeta", "postEditAnalytics", "postEditRefreshError", "_postEditRequestId", "_generatedStart",
     "_generatedFinish", "_generatedNodes", "_generatedEdges", "postEditDraftVerticalPassages",
-    "postEditDraftElevators", "scenario",
+    "postEditDraftElevators", "scenario", "scenarioStageWarnings",
   ],
   "app-wide, independent of the project": [
     "registryError", "registryLoaded", "availableChecks", "availableStrategies", "availableRuleParams",

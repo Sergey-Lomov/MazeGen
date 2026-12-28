@@ -146,7 +146,7 @@ export function App() {
     <div style={styles.root}>
       <div style={styles.panel}>
         <FeaturesPanel
-          onRefit={() => sceneRef.current?.refit()}
+          onRefit={() => (scenarioOpen ? useMazeStore.getState().requestScenarioRefit() : sceneRef.current?.refit())}
           onExportPng={(settings) => sceneRef.current?.exportPng(settings) ?? Promise.resolve(null)}
           onFocusTeleportConnector={(points) => sceneRef.current?.focusTeleportConnector(points)}
         />
@@ -155,7 +155,7 @@ export function App() {
         <div ref={canvasRef} style={{ ...styles.canvas, display: mazeCanvasHidden ? "none" : undefined }} />
         {qualityOpen && <QualityCanvas />}
         {scenarioOpen && <ScenarioCanvas />}
-        {!mazeCanvasHidden && <HoverInfoPanel scene={ready ? sceneRef.current : null} />}
+        {(!mazeCanvasHidden || scenarioOpen) && <HoverInfoPanel scene={ready ? sceneRef.current : null} />}
         {!mazeCanvasHidden && <NoExportRendererHint />}
         {showFloorSwitcher && <FloorSwitcher />}
         {showCompositionSwitcher && <CompositionSwitcher />}

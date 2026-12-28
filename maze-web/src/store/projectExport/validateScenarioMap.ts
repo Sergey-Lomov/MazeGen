@@ -1,19 +1,28 @@
 import type { ProjectFileScenarioMap } from "./types";
-import { SCENARIO_COMPONENT_KINDS, componentCountOfKind, type ScenarioComponent, type ScenarioComponentKind, type ScenarioLink, type ScenarioVariable } from "../../scenario/scenarioModel";
+import {
+  SCENARIO_COMPARE_OPS, SCENARIO_COMPONENT_KINDS, SCENARIO_EVENT_APPLIES, SCENARIO_PASSAGE_KINDS, NO_VARIABLE, componentCountOfKind, defaultComponentSettings,
+  type ScenarioCell, type ScenarioComponent, type ScenarioComponentKind, type ScenarioCondition, type ScenarioEventSettings, type ScenarioRouteConstraint, type ScenarioVariable,
+} from "../../scenario/scenarioModel";
+import type { ZoneOverrideTarget } from "../zonesTypes";
 import { DEFAULT_SCENARIO_PICTOGRAM, isScenarioPictogram } from "../../domain/scenarioPictograms";
 import { assertArray, assertNumber, assertObject, assertString, assertUniqueIds } from "../../validation/validatePrimitives";
 
-function assertCounter(v: unknown, path: string): number {
+function assertInteger(v: unknown, path: string): number {
   const n = assertNumber(v, path);
-  if (!Number.isInteger(n) || n < 1) throw new Error(`Expected ${path} to be a positive integer`);
+  if (!Number.isInteger(n)) throw new Error(`Expected ${path} to be an integer`);
   return n;
 }
 
-/** The variable id counter starts at 0 (a core id), so 0 is a valid value. */
-function assertVariableCounter(v: unknown, path: string): number {
-  const n = assertNumber(v, path);
-  if (!Number.isInteger(n) || n < 0) throw new Error(`Expected ${path} to be a non-negative integer`);
+/** An integer of at least `min`: the component counters start at 1, the variable ids and their counter at 0 (core ids). */
+function assertIntegerFrom(v: unknown, min: number, path: string): number {
+  const n = assertInteger(v, path);
+  if (n < min) throw new Error(`Expected ${path} to be ${min} or more`);
   return n;
+}
+
+/** The id of a variable an event or a comparison names, or `NO_VARIABLE` while none is chosen. */
+function assertVariableRef(v: unknown, path: string): number {
+  return assertIntegerFrom(v, NO_VARIABLE, path);
 }
 
 /** The number after the highest `<prefix><n>` id of `items`. */
@@ -27,13 +36,46 @@ function nextFreeNumber(items: readonly { id: string }[], prefix: string): numbe
 
 function validateVariable(raw: unknown, path: string): ScenarioVariable {
   const obj = assertObject(raw, path);
-  const id = assertNumber(obj.id, `${path}.id`);
-  if (!Number.isInteger(id) || id < 0) throw new Error(`Expected ${path}.id to be a non-negative integer`);
-  const initial = assertNumber(obj.initial, `${path}.initial`);
-  if (!Number.isInteger(initial)) throw new Error(`Expected ${path}.initial to be an integer`);
+  const id = assertIntegerFrom(obj.id, 0, `${path}.id`);
+  const initial = assertInteger(obj.initial, `${path}.initial`);
   const name = assertString(obj.name, `${path}.name`);
   if (name.trim() === "") throw new Error(`Expected ${path}.name not to be empty`);
   return { id, name, initial, icon: isScenarioPictogram(obj.icon) ? obj.icon : DEFAULT_SCENARIO_PICTOGRAM };
+}
+
+/** A saved condition may not nest deeper than this: a hand-edited file cannot overflow the stack. */
+const MAX_CONDITION_NESTING = 64;
+
+function assertOneOf<T extends string>(v: unknown, allowed: readonly T[], path: string): T {
+  const value = assertString(v, path) as T;
+  if (!allowed.includes(value)) throw new Error(`Expected ${path} to be one of ${allowed.join(", ")}`);
+  return value;
+}
+
+function validateCell(raw: unknown, path: string): ScenarioCell {
+  const obj = assertObject(raw, path);
+  return { x: assertInteger(obj.x, `${path}.x`), y: assertInteger(obj.y, `${path}.y`), level: assertIntegerFrom(obj.level, 0, `${path}.level`) };
+}
+
+function validateEvent(raw: unknown, path: string): ScenarioEventSettings {
+  const obj = assertObject(raw, path);
+  return { variable: assertVariableRef(obj.variable, `${path}.variable`), delta: assertInteger(obj.delta, `${path}.delta`), apply: assertOneOf(obj.apply, SCENARIO_EVENT_APPLIES, `${path}.apply`) };
+}
+
+function validateCondition(raw: unknown, path: string, depth = 1): ScenarioCondition {
+  if (depth > MAX_CONDITION_NESTING) throw new Error(`Expected ${path} to nest at most ${MAX_CONDITION_NESTING} levels`);
+  const obj = assertObject(raw, path);
+  const type = assertOneOf(obj.type, ["compare", "all", "any", "not"] as const, `${path}.type`);
+  if (type === "compare") {
+    return { type, variable: assertVariableRef(obj.variable, `${path}.variable`), op: assertOneOf(obj.op, SCENARIO_COMPARE_OPS, `${path}.op`), value: assertInteger(obj.value, `${path}.value`) };
+  }
+  if (type === "not") return { type, child: validateCondition(obj.child, `${path}.child`, depth + 1) };
+  return { type, children: assertArray(obj.children, `${path}.children`).map((c, i) => validateCondition(c, `${path}.children[${i}]`, depth + 1)) };
+}
+
+function validateZoneTarget(raw: unknown, path: string): ZoneOverrideTarget {
+  const obj = assertObject(raw, path);
+  return { kind: assertOneOf(obj.kind, ["zone", "group"] as const, `${path}.kind`), id: assertInteger(obj.id, `${path}.id`) };
 }
 
 function validateComponent(raw: unknown, path: string, variableIds: ReadonlySet<number>): ScenarioComponent {
@@ -43,6 +85,7 @@ function validateComponent(raw: unknown, path: string, variableIds: ReadonlySet<
   const used = obj.variableIds === undefined ? [] : assertArray(obj.variableIds, `${path}.variableIds`).map((v, i) => assertNumber(v, `${path}.variableIds[${i}]`));
   // A use of a variable the file does not define is dropped, like a repeated one.
   const known = [...new Set(used)].filter((id) => variableIds.has(id));
+  // A map saved before the components had settings (GitHub issue #1158) gets the defaults of each kind.
   return {
     id: assertString(obj.id, `${path}.id`),
     kind,
@@ -50,11 +93,20 @@ function validateComponent(raw: unknown, path: string, variableIds: ReadonlySet<
     x: assertNumber(obj.x, `${path}.x`),
     y: assertNumber(obj.y, `${path}.y`),
     ...(known.length > 0 ? { variableIds: known } : {}),
+    ...defaultComponentSettings(kind),
+    ...(obj.unplaced === true ? { unplaced: true } : {}),
+    ...(obj.zone != null ? { zone: validateZoneTarget(obj.zone, `${path}.zone`) } : {}),
+    ...(obj.cell != null ? { cell: validateCell(obj.cell, `${path}.cell`) } : {}),
+    ...(obj.from != null ? { from: validateCell(obj.from, `${path}.from`) } : {}),
+    ...(obj.to != null ? { to: validateCell(obj.to, `${path}.to`) } : {}),
+    ...(obj.passageKind != null ? { passageKind: assertOneOf(obj.passageKind, SCENARIO_PASSAGE_KINDS, `${path}.passageKind`) } : {}),
+    ...(obj.event != null ? { event: validateEvent(obj.event, `${path}.event`) } : {}),
+    ...(obj.condition != null ? { condition: validateCondition(obj.condition, `${path}.condition`) } : {}),
   };
 }
 
 /** The scenario map of a project file (GitHub issue #1158). Rejects a map without a start or without a finish, a duplicate id
- *  and a link to an unknown component; a repeated or self link is dropped. */
+ *  and a route constraint to an unknown component; a self one and a second one between the same two components are dropped. */
 export function validateScenarioMap(raw: unknown, path: string): ProjectFileScenarioMap {
   const obj = assertObject(raw, path);
   // A file without variables (saved before issue #1162) has none.
@@ -64,33 +116,34 @@ export function validateScenarioMap(raw: unknown, path: string): ProjectFileScen
   const variableIds = new Set(variables.map((v) => v.id));
   const components = assertArray(obj.components, `${path}.components`).map((c, i) => validateComponent(c, `${path}.components[${i}]`, variableIds));
   assertUniqueIds(components, (c) => c.id, "scenario component id", `${path}.components`);
-  const map = { components, links: [] as ScenarioLink[], variables, nextComponentNumber: 1, nextLinkNumber: 1, nextVariableId: 0 };
+  const map = { components, routeConstraints: [] as ScenarioRouteConstraint[], variables, nextComponentNumber: 1, nextRouteConstraintNumber: 1, nextVariableId: 0 };
   for (const kind of ["start", "finish"] as const) {
     if (componentCountOfKind(map, kind) === 0) throw new Error(`Expected ${path}.components to hold at least one ${kind}`);
   }
   const ids = new Set(components.map((c) => c.id));
-  const links = assertArray(obj.links, `${path}.links`).map((l, i): ScenarioLink => {
-    const lp = `${path}.links[${i}]`;
+  const constraints = assertArray(obj.routeConstraints, `${path}.routeConstraints`).map((l, i): ScenarioRouteConstraint => {
+    const lp = `${path}.routeConstraints[${i}]`;
     const lo = assertObject(l, lp);
-    const link = { id: assertString(lo.id, `${lp}.id`), from: assertString(lo.from, `${lp}.from`), to: assertString(lo.to, `${lp}.to`) };
-    for (const end of [link.from, link.to]) if (!ids.has(end)) throw new Error(`${lp}: unknown component "${end}"`);
-    return link;
+    const constraint = { id: assertString(lo.id, `${lp}.id`), from: assertString(lo.from, `${lp}.from`), to: assertString(lo.to, `${lp}.to`) };
+    for (const end of [constraint.from, constraint.to]) if (!ids.has(end)) throw new Error(`${lp}: unknown component "${end}"`);
+    return constraint;
   });
-  assertUniqueIds(links, (l) => l.id, "scenario link id", `${path}.links`);
+  assertUniqueIds(constraints, (c) => c.id, "scenario route constraint id", `${path}.routeConstraints`);
   const seen = new Set<string>();
-  const kept = links.filter((l) => {
-    const key = `${l.from}>${l.to}`;
-    if (l.from === l.to || seen.has(key)) return false;
+  const kept = constraints.filter((c) => {
+    // One constraint per pair of components, whichever the direction.
+    const key = [c.from, c.to].sort().join(">");
+    if (c.from === c.to || seen.has(key)) return false;
     seen.add(key);
     return true;
   });
   // A hand-edited counter must not hand out an id a saved item already has.
   return {
     components,
-    links: kept,
+    routeConstraints: kept,
     variables,
-    nextVariableId: Math.max(obj.nextVariableId === undefined ? 0 : assertVariableCounter(obj.nextVariableId, `${path}.nextVariableId`), ...variables.map((v) => v.id + 1)),
-    nextComponentNumber: Math.max(assertCounter(obj.nextComponentNumber, `${path}.nextComponentNumber`), nextFreeNumber(components, "scenario_component_")),
-    nextLinkNumber: Math.max(assertCounter(obj.nextLinkNumber, `${path}.nextLinkNumber`), nextFreeNumber(links, "scenario_link_")),
+    nextVariableId: Math.max(obj.nextVariableId === undefined ? 0 : assertIntegerFrom(obj.nextVariableId, 0, `${path}.nextVariableId`), ...variables.map((v) => v.id + 1)),
+    nextComponentNumber: Math.max(assertIntegerFrom(obj.nextComponentNumber, 1, `${path}.nextComponentNumber`), nextFreeNumber(components, "scenario_component_")),
+    nextRouteConstraintNumber: Math.max(assertIntegerFrom(obj.nextRouteConstraintNumber, 1, `${path}.nextRouteConstraintNumber`), nextFreeNumber(constraints, "scenario_route_constraint_")),
   };
 }

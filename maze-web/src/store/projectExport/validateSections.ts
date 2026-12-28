@@ -577,7 +577,7 @@ export function validateQcStage(v: unknown, path: string): ProjectFileStage {
   // `collapsed` defaults to `false` for files saved before stage collapsing existed (GitHub
   // issue #320) — same pattern as `disabled`'s own default above.
   const collapsed = typeof obj.collapsed === "boolean" ? obj.collapsed : false;
-  return { id, name, ruleIds, disabled, collapsed };
+  return { id, name, ruleIds, disabled, collapsed, ...(obj.scenario === true ? { scenario: true } : {}) };
 }
 
 export function validatePresetTeleportEntry(v: unknown, path: string): PresetTeleportEntry {

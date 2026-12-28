@@ -294,8 +294,26 @@ pub fn run_generate<T: Tessellation + 'static>(
 
     // A split hit on the traversal-seed node reassigns `start_id` mid-run (GitHub issue #222) —
     // only honored when there's no explicit `preset_start` pinning a human's fixed choice.
-    let preset_start = pinned_start.or_else(|| start_reassignment.map(|r| r.reassigned_to));
-    let preset_finish = pinned_finish;
+    let mut preset_start = pinned_start.or_else(|| start_reassignment.map(|r| r.reassigned_to));
+    let mut preset_finish = pinned_finish;
+
+    // With a scenario stage the start and finish are placed by it (GitHub issue #1164), not before
+    // QC: `build_maze` starts without them and the stage reports what it placed.
+    let scenario_plan = maze_runner::runner::stages::scenario_plan_for(
+        config,
+        &field,
+        &preset_state,
+        codec.from_xy,
+        codec.to_xy,
+        pinned_start,
+        pinned_finish,
+    )
+    .map_err(|e| JsValue::from_str(&e))?;
+    if let Some(plan) = &scenario_plan {
+        preset_start = None;
+        preset_finish = None;
+        qc_engine = qc_engine.with_scenario_plan(std::rc::Rc::clone(plan));
+    }
 
     // QC/repair gets its own `EventLog<QcEvent>` when `debug_events` is on and there is at least
     // one other source to anchor against (generation, or the preset setup source) or
@@ -333,6 +351,7 @@ pub fn run_generate<T: Tessellation + 'static>(
         .map_err(|e| JsValue::from_str(&e))?;
     let scenario_endpoints = maze_runner::runner::stages::scenario_endpoints(
         &scenario,
+        scenario_plan.is_some(),
         &preset_state,
         &field,
         codec.to_xy,
@@ -423,6 +442,13 @@ pub fn run_generate<T: Tessellation + 'static>(
     let scenario_js = scenario_config
         .serialize(&serde_wasm_bindgen::Serializer::json_compatible())
         .map_err(|e| JsValue::from_str(&e.to_string()))?;
+    let scenario_warnings = scenario_plan
+        .as_deref()
+        .map(maze_runner::runner::stages::scenario_warnings)
+        .unwrap_or_default();
+    let scenario_warnings_js = scenario_warnings
+        .serialize(&serde_wasm_bindgen::Serializer::json_compatible())
+        .map_err(|e| JsValue::from_str(&e.to_string()))?;
 
     let qc_tape = qc_log.map(|log| log.finish().encode());
     let (debug_tape, debug_value_names, sources) = merge_debug_sources(
@@ -440,7 +466,8 @@ pub fn run_generate<T: Tessellation + 'static>(
         sources,
         debug_all_nodes_js,
     )
-    .with_scenario(scenario_js);
+    .with_scenario(scenario_js)
+    .with_scenario_warnings(scenario_warnings_js);
     progress(100);
     Ok(result)
 }

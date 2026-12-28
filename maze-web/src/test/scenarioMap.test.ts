@@ -2,16 +2,18 @@ import { beforeEach, describe, expect, it } from "vitest";
 import { useMazeStore } from "../store/mazeStore";
 import { parseAndValidate } from "../store/projectExport";
 import { scenarioProjectState, scenarioTransientUi } from "../store/slices/scenarioSlice";
-import { canRemoveComponent, defaultScenarioMap, indexedComponentName, withComponentAdded, withComponentRemoved, withLinkAdded } from "../scenario/scenarioModel";
-import { SCENARIO_CARD_HEIGHT, SCENARIO_CARD_WIDTH, cardEdgePoint, linkSegment, snapCard } from "../scenario/scenarioGeometry";
+import { canRemoveComponent, defaultScenarioMap, indexedComponentName, withComponentAdded, withComponentRemoved, withRouteConstraintAdded } from "../scenario/scenarioModel";
+import { SCENARIO_CARD_HEIGHT, SCENARIO_CARD_WIDTH, SCENARIO_MAX_ZOOM, cardEdgePoint, cardSizeForContent, fitScenarioView, routeConstraintSegment, snapCard, zoomScenarioViewAt } from "../scenario/scenarioGeometry";
 import { scenarioToolForShortcut, scenarioToolShortcut } from "../scenario/scenarioShortcuts";
 import { makeState, toJson } from "./projectExportKit";
+import { resetNotifications, useNotificationStore } from "../notifications/notificationStore";
+import { ROUTE_CONSTRAINT_DUPLICATE } from "../notifications/scenarioNotifications";
 
 describe("scenario model", () => {
-  it("links the start to the finish from the beginning", () => {
+  it("constrains the route from the start to the finish from the beginning", () => {
     const map = defaultScenarioMap();
-    expect(map.links).toEqual([{ id: "scenario_link_1", from: map.components[0].id, to: map.components[1].id }]);
-    expect(withLinkAdded(map, map.components[0].id, map.components[1].id)).toBe(map);
+    expect(map.routeConstraints).toEqual([{ id: "scenario_route_constraint_1", from: map.components[0].id, to: map.components[1].id }]);
+    expect(withRouteConstraintAdded(map, map.components[0].id, map.components[1].id)).toBe(map);
   });
 
   it("starts with one start and one finish that cannot be removed", () => {
@@ -22,23 +24,23 @@ describe("scenario model", () => {
     expect(withComponentRemoved(map, start.id)).toBe(map);
   });
 
-  it("removes a start once another one exists, with its links", () => {
+  it("removes a start once another one exists, with its route constraints", () => {
     const { map: two, id } = withComponentAdded(defaultScenarioMap(), "start", "Start 2", 10, 10);
-    const linked = withLinkAdded(two, id, two.components[1].id);
-    expect(linked.links).toHaveLength(2);
-    const removed = withComponentRemoved(linked, id);
+    const constrained = withRouteConstraintAdded(two, id, two.components[1].id);
+    expect(constrained.routeConstraints).toHaveLength(2);
+    const removed = withComponentRemoved(constrained, id);
     expect(removed.components.some((c) => c.id === id)).toBe(false);
-    expect(removed.links).toHaveLength(1);
-    expect(removed.links.every((l) => l.from !== id && l.to !== id)).toBe(true);
+    expect(removed.routeConstraints).toHaveLength(1);
+    expect(removed.routeConstraints.every((c) => c.from !== id && c.to !== id)).toBe(true);
   });
 
-  it("ignores self, unknown and repeated links but allows the opposite direction", () => {
+  it("ignores self, unknown and repeated route constraints, also in the opposite direction", () => {
     const map = defaultScenarioMap();
     const [a, b] = map.components.map((c) => c.id);
-    expect(withLinkAdded(map, a, a)).toBe(map);
-    expect(withLinkAdded(map, a, "nope")).toBe(map);
-    expect(withLinkAdded(map, a, b)).toBe(map);
-    expect(withLinkAdded(map, b, a).links).toHaveLength(2);
+    expect(withRouteConstraintAdded(map, a, a)).toBe(map);
+    expect(withRouteConstraintAdded(map, a, "nope")).toBe(map);
+    expect(withRouteConstraintAdded(map, a, b)).toBe(map);
+    expect(withRouteConstraintAdded(map, b, a)).toBe(map);
   });
 });
 
@@ -59,13 +61,20 @@ describe("scenario names", () => {
 });
 
 describe("scenario geometry", () => {
+  it("sizes a card by its content between 200 and 300 px", () => {
+    expect(cardSizeForContent(50).width).toBe(200);
+    expect(cardSizeForContent(250.2).width).toBe(251);
+    expect(cardSizeForContent(900).width).toBe(300);
+    expect(cardEdgePoint({ x: 0, y: 0 }, { x: 500, y: 0 }, cardSizeForContent(300)).x).toBe(150);
+  });
+
   it("leaves a card through its border towards the target", () => {
     const from = { x: 0, y: 0 };
     expect(cardEdgePoint(from, { x: 500, y: 0 })).toEqual({ x: SCENARIO_CARD_WIDTH / 2, y: 0 });
     expect(cardEdgePoint(from, { x: 0, y: -500 })).toEqual({ x: 0, y: -SCENARIO_CARD_HEIGHT / 2 });
-    const { start, end } = linkSegment(from, { x: 300, y: 0 });
-    expect(start.x).toBe(SCENARIO_CARD_WIDTH / 2);
-    expect(end.x).toBe(300 - SCENARIO_CARD_WIDTH / 2);
+    const { start, end } = routeConstraintSegment(from, { x: 300, y: 0 });
+    expect(start.x).toBeCloseTo(SCENARIO_CARD_WIDTH / 2);
+    expect(end.x).toBeCloseTo(300 - SCENARIO_CARD_WIDTH / 2);
   });
 });
 
@@ -88,6 +97,7 @@ describe("scenario snap", () => {
 
 describe("scenario store", () => {
   beforeEach(() => {
+    resetNotifications();
     useMazeStore.setState({ ...scenarioProjectState(), ...scenarioTransientUi });
   });
 
@@ -104,23 +114,36 @@ describe("scenario store", () => {
     expect(s().scenarioComponents[0]).toMatchObject({ x: 77, y: 88 });
   });
 
-  it("links two components with the link tool and removes the selected link", () => {
+  it("joins two components with the route constraint tool and removes the selected one", () => {
     const s = () => useMazeStore.getState();
     const [a, b] = s().scenarioComponents.map((c) => c.id);
-    s().setScenarioTool("link");
-    s().pickScenarioLinkComponent(a);
-    s().pickScenarioLinkComponent(b);
-    expect(s().scenarioLinks).toMatchObject([{ from: a, to: b }]);
-    s().selectScenario({ kind: "link", id: s().scenarioLinks[0].id });
+    s().setScenarioTool("route_constraint");
+    s().pickScenarioRouteConstraintComponent(a);
+    s().pickScenarioRouteConstraintComponent(b);
+    // The default map already joins the start to the finish: no second one, in either direction.
+    expect(s().scenarioRouteConstraints).toHaveLength(1);
+    s().pickScenarioRouteConstraintComponent(b);
+    s().pickScenarioRouteConstraintComponent(a);
+    expect(s().scenarioRouteConstraints).toHaveLength(1);
+    expect(useNotificationStore.getState().notices.map((n) => n.code)).toEqual([ROUTE_CONSTRAINT_DUPLICATE]);
+    expect(s().scenarioRouteConstraintSource).toBeNull();
+    s().selectScenario({ kind: "route_constraint", id: s().scenarioRouteConstraints[0].id });
     s().removeScenarioSelection();
-    expect(s().scenarioLinks).toHaveLength(0);
+    expect(s().scenarioRouteConstraints).toHaveLength(1);
+    s().cancelRemoveScenarioRouteConstraint();
+    s().removeScenarioSelection();
+    s().confirmRemoveScenarioRouteConstraint();
+    expect(s().scenarioRouteConstraints).toHaveLength(0);
+    s().pickScenarioRouteConstraintComponent(b);
+    s().pickScenarioRouteConstraintComponent(a);
+    expect(s().scenarioRouteConstraints).toMatchObject([{ from: b, to: a }]);
   });
 });
 
 describe("scenario in the project file", () => {
-  it("round-trips components, links, positions and counters", () => {
+  it("round-trips components, route constraints, positions and counters", () => {
     let map = defaultScenarioMap();
-    map = withLinkAdded(map, map.components[0].id, map.components[1].id);
+    map = withRouteConstraintAdded(map, map.components[0].id, map.components[1].id);
     const added = withComponentAdded(map, "node_event", "Door", 55, 66);
     const state = makeState({ ...scenarioProjectState(added.map) });
     const loaded = parseAndValidate(toJson(state));
@@ -136,9 +159,9 @@ describe("scenario in the project file", () => {
     expect(() => parseAndValidate(bad)).toThrow(/finish/);
   });
 
-  it("rejects a link to an unknown component", () => {
+  it("rejects a route constraint to an unknown component", () => {
     const raw = toJson(makeState());
-    raw.scenarioMap.links = [{ id: "scenario_link_1", from: "x", to: raw.scenarioMap.components[0].id }];
+    raw.scenarioMap.routeConstraints = [{ id: "scenario_route_constraint_1", from: "x", to: raw.scenarioMap.components[0].id }];
     expect(() => parseAndValidate(raw)).toThrow(/unknown component/);
   });
 });
@@ -179,7 +202,7 @@ describe("scenario snap equal spacing", () => {
 
 describe("scenario shortcuts", () => {
   it("maps every tool to a key and back, and ignores other keys", () => {
-    for (const tool of ["start", "finish", "node_event", "passage_event", "passage_condition", "link"] as const) {
+    for (const tool of ["start", "finish", "node_event", "passage_event", "passage_condition", "route_constraint"] as const) {
       const [key] = scenarioToolShortcut(tool);
       expect(scenarioToolForShortcut({ code: `Key${key}` })).toBe(tool);
     }
@@ -190,21 +213,22 @@ describe("scenario shortcuts", () => {
 describe("scenario validation details", () => {
   const rawScenario = () => toJson(makeState()).scenarioMap;
 
-  it("raises counters above the saved ids and drops self and repeated links", () => {
+  it("raises counters above the saved ids and drops self and repeated route constraints", () => {
     const raw = toJson(makeState());
     const [a, b] = raw.scenarioMap.components.map((c: { id: string }) => c.id);
     raw.scenarioMap.components.push({ id: "scenario_component_9", kind: "node_event", name: "N", x: 1, y: 1 });
-    raw.scenarioMap.links = [
-      { id: "scenario_link_7", from: a, to: b },
-      { id: "scenario_link_8", from: a, to: b },
-      { id: "scenario_link_3", from: b, to: b },
+    raw.scenarioMap.routeConstraints = [
+      { id: "scenario_route_constraint_7", from: a, to: b },
+      { id: "scenario_route_constraint_8", from: a, to: b },
+      { id: "scenario_route_constraint_3", from: b, to: b },
+      { id: "scenario_route_constraint_4", from: b, to: a },
     ];
     raw.scenarioMap.nextComponentNumber = 2;
-    raw.scenarioMap.nextLinkNumber = 2;
+    raw.scenarioMap.nextRouteConstraintNumber = 2;
     const loaded = parseAndValidate(raw).scenarioMap!;
     expect(loaded.nextComponentNumber).toBe(10);
-    expect(loaded.nextLinkNumber).toBe(9);
-    expect(loaded.links.map((l) => l.id)).toEqual(["scenario_link_7"]);
+    expect(loaded.nextRouteConstraintNumber).toBe(9);
+    expect(loaded.routeConstraints.map((l) => l.id)).toEqual(["scenario_route_constraint_7"]);
   });
 
   it("rejects an unknown kind, a duplicate id and a bad counter", () => {
@@ -215,28 +239,72 @@ describe("scenario validation details", () => {
     dup.scenarioMap.components[1].id = dup.scenarioMap.components[0].id;
     expect(() => parseAndValidate(dup)).toThrow(/scenario component id/);
     const counter = toJson(makeState());
-    counter.scenarioMap.nextLinkNumber = 0;
-    expect(() => parseAndValidate(counter)).toThrow(/positive integer/);
+    counter.scenarioMap.nextRouteConstraintNumber = 0;
+    expect(() => parseAndValidate(counter)).toThrow(/1 or more/);
     expect(rawScenario().components).toHaveLength(2);
   });
 });
 
-describe("scenario link source", () => {
+describe("scenario selection after removals", () => {
   beforeEach(() => {
     useMazeStore.setState({ ...scenarioProjectState(), ...scenarioTransientUi });
   });
 
-  it("drops the link source on a second pick of it and when its component is removed", () => {
+  it("drops the selection of a route constraint once it is gone, with its own removal or with a component", () => {
+    const s = () => useMazeStore.getState();
+    s().addScenarioComponent("node_event", 10, 10);
+    const [a, , c] = s().scenarioComponents.map((x) => x.id);
+    s().addScenarioRouteConstraint(a, c);
+    const id = s().scenarioRouteConstraints.find((x) => x.to === c)!.id;
+    s().selectScenario({ kind: "route_constraint", id });
+    s().removeScenarioRouteConstraint(id);
+    expect(s().scenarioSelection).toBeNull();
+    s().addScenarioRouteConstraint(a, c);
+    s().selectScenario({ kind: "route_constraint", id: s().scenarioRouteConstraints.find((x) => x.to === c)!.id });
+    s().removeScenarioComponent(c);
+    expect(s().scenarioSelection).toBeNull();
+  });
+});
+
+describe("scenario route constraint source", () => {
+  beforeEach(() => {
+    useMazeStore.setState({ ...scenarioProjectState(), ...scenarioTransientUi });
+  });
+
+  it("drops the route constraint source on a second pick of it and when its component is removed", () => {
     const s = () => useMazeStore.getState();
     s().addScenarioComponent("node_event", 10, 10);
     const [, , extra] = s().scenarioComponents.map((c) => c.id);
-    s().pickScenarioLinkComponent(extra);
-    expect(s().scenarioLinkSource).toBe(extra);
-    s().pickScenarioLinkComponent(extra);
-    expect(s().scenarioLinkSource).toBeNull();
-    s().pickScenarioLinkComponent(extra);
+    s().pickScenarioRouteConstraintComponent(extra);
+    expect(s().scenarioRouteConstraintSource).toBe(extra);
+    s().pickScenarioRouteConstraintComponent(extra);
+    expect(s().scenarioRouteConstraintSource).toBeNull();
+    s().pickScenarioRouteConstraintComponent(extra);
     s().removeScenarioComponent(extra);
-    expect(s().scenarioLinkSource).toBeNull();
+    expect(s().scenarioRouteConstraintSource).toBeNull();
     expect(s().scenarioSelection).toBeNull();
+  });
+});
+
+describe("scenario view", () => {
+  const at = (x: number, y: number) => ({ x, y });
+
+  it("fits a small map at 100% and centers it", () => {
+    const view = fitScenarioView([at(100, 100), at(300, 100)], 1000, 600);
+    expect(view.zoom).toBe(1);
+    expect(view.panX + 200).toBeCloseTo(500);
+    expect(view.panY + 100).toBeCloseTo(300);
+  });
+
+  it("zooms out to fit a wide map", () => {
+    const view = fitScenarioView([at(0, 0), at(4000, 0)], 1000, 600);
+    expect(view.zoom).toBeLessThan(0.25);
+    expect(view.panX + 2000 * view.zoom).toBeCloseTo(500);
+  });
+
+  it("keeps the map point under the pointer while zooming", () => {
+    const view = zoomScenarioViewAt({ zoom: 1, panX: 10, panY: 20 }, 2, 110, 120);
+    expect(view).toEqual({ zoom: 2, panX: -90, panY: -80 });
+    expect(zoomScenarioViewAt(view, 100, 0, 0).zoom).toBe(SCENARIO_MAX_ZOOM);
   });
 });

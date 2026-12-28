@@ -195,6 +195,8 @@ export interface ProjectFileStage {
   /** Mirrors `RepairStageState.collapsed` — UI-only stage section collapse state (GitHub issue
    * #320). */
   collapsed: boolean;
+  /** Mirrors `RepairStageState.scenario` (GitHub issue #1164); absent for an ordinary stage. */
+  scenario?: boolean;
 }
 
 /** Quality control settings — the project file's `quality` section, also the whole payload of a
@@ -217,7 +219,7 @@ export interface ProjectFileCompositions {
   autoCompositions?: boolean;
 }
 
-/** Persisted scenario map (GitHub issue #1158, `Specs/scenario-map.md`): components with their card positions, links and id counters. */
+/** Persisted scenario map (GitHub issue #1158, `Specs/scenario-map.md`): components with their card positions, route constraints and id counters. */
 export type ProjectFileScenarioMap = ScenarioMap;
 
 /** Persisted zones state (`Specs/zones.md`). The counters keep ids of deleted zones and groups from being reused. */

@@ -1,6 +1,6 @@
 import React from "react";
 import { ui, radius, typography, muted, disabled, spacing, inset, indent } from "../../../styles/theme";
-import { buttonStyle, sharedStyles } from "../../../styles/shared";
+import { sharedStyles } from "../../../styles/shared";
 import { notificationPalette } from "../../EmbeddedNotification";
 
 export const qualityCanvasStyles: Record<string, React.CSSProperties> = {
@@ -36,12 +36,18 @@ export const qualityCanvasStyles: Record<string, React.CSSProperties> = {
     borderRadius: radius.md,
     textAlign: "center" as const,
   },
+  // Layout only: the colors come from the Button variant, so a secondary one is not repainted.
   addStageBtn: {
-    ...buttonStyle("primary"),
     padding: `${inset.buttonInsetY}px 0`,
     borderRadius: radius.md,
     textAlign: "center" as const,
-    width: "100%",
+    flex: 1,
+    minWidth: 0,
+  },
+  addStageRow: {
+    display: "flex",
+    flexDirection: "row",
+    gap: spacing.groupGap,
     marginTop: spacing.groupGap,
   },
   columnBody: {
@@ -57,6 +63,12 @@ export const qualityCanvasStyles: Record<string, React.CSSProperties> = {
     flexDirection: "column",
     gap: spacing.itemGap,
     marginTop: spacing.itemGap,
+  },
+  // The scenario stage (GitHub issue #1164) stands out from the rule stages by a translucent accent tint.
+  stageSectionScenario: {
+    background: `color-mix(in srgb, ${ui.accent.base} 14%, transparent)`,
+    borderRadius: radius.md,
+    padding: spacing.itemGap,
   },
   stageSectionDisabled: {
     opacity: 0.5,

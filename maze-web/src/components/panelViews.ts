@@ -8,6 +8,7 @@ import { ZonesPanel } from "./features/ZonesPanel";
 import { ZoneEditPanel } from "./features/ZoneEditPanel";
 import { ZoneCombinePanel } from "./features/ZoneCombinePanel";
 import { ZoneGroupsPanel, ZoneGroupEditPanel } from "./features/ZoneGroupsPanel";
+import { ScenarioZoneTargetView } from "./features/ScenarioZoneRows";
 import { ScenarioVariablesPanel, ScenarioVariableEditPanel } from "./features/ScenarioVariablesPanel";
 import { PresetList } from "./features/PresetList";
 import { PresetSplitNodesView } from "./features/PresetSplitNodesDialog";
@@ -19,6 +20,7 @@ import { CompositionPanel } from "./features/CompositionPanel";
 import { CompositionsPanel } from "./features/CompositionsPanel";
 import { CompositionElementView } from "./features/CompositionElementEditPanel";
 import { MirrorPanel } from "./features/MirrorPanel";
+import { ScenarioComponentView } from "./features/ScenarioComponentPanel";
 import { RenderModeView } from "./features/RenderModeView";
 import { TeleportConnectorEditorPanel } from "./features/TeleportConnectorEditorPanel";
 import { ExportZoneContextView } from "./features/ExportZoneOverrides";
@@ -55,6 +57,8 @@ function buildViews(): Partial<Record<PanelKind, ComponentType>> {
     "image-export-mode": ExportModeView,
     "image-export-topology": ExportTopologyPanel,
     mirror: MirrorPanel,
+    "scenario-component": ScenarioComponentView,
+    "scenario-zone-target": ScenarioZoneTargetView,
     zones: ZonesPanel,
     "zone-groups": ZoneGroupsPanel,
     "zone-edit": ZoneEditPanel,

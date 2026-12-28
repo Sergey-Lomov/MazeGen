@@ -4,7 +4,6 @@ import { useMazeStore } from "../store/mazeStore";
 import { parseAndValidate } from "../store/projectExport";
 import { withVariablePictogram, withoutVariableOverrides } from "../store/scenarioNodeEventStyle";
 import { scenarioMapOf, scenarioProjectState, scenarioTransientUi } from "../store/slices/scenarioSlice";
-import { buildDefinedScenario } from "../store/definedScenario";
 import {
   defaultScenarioMap, indexedVariableName, variableNameProblem, variableUsage, withComponentAdded, withVariableAdded, withVariableRemoved,
 } from "../scenario/scenarioModel";
@@ -69,35 +68,24 @@ describe("scenario variables model", () => {
 });
 
 describe("scenario variables store", () => {
-  it("adding a variable creates it and opens its edit panel on a draft", () => {
+  it("adding a variable creates it and opens its live edit panel", () => {
     s().addScenarioVariable();
     expect(s().scenarioVariables).toEqual([{ id: 0, name: "Variable 1", initial: 0, icon: "none" }]);
-    expect(s().scenarioVariableDraft).toEqual(s().scenarioVariables[0]);
-    expect(s().panelStacks.scenario_map?.at(-1)?.kind).toBe("scenario-variable-edit");
+    expect(s().panelStacks.scenario_map?.at(-1)).toMatchObject({ kind: "scenario-variable-edit", params: { variableId: 0 } });
   });
 
-  it("applies the draft on commit and discards it on cancel", () => {
+  it("changes a variable at once, the name trimmed", () => {
     s().addScenarioVariable();
-    s().patchScenarioVariableDraft({ name: "Gold", initial: -5, icon: "coins" });
-    expect(s().scenarioVariables[0].name).toBe("Variable 1");
-    expect(s().commitScenarioVariableDraft()).toBe(true);
+    s().patchScenarioVariable(0, { name: " Gold ", initial: -5, icon: "coins" });
     expect(s().scenarioVariables[0]).toEqual({ id: 0, name: "Gold", initial: -5, icon: "coins" });
-    expect(s().scenarioVariableDraft).toBeNull();
-    s().editScenarioVariable(0);
-    s().patchScenarioVariableDraft({ name: "Other" });
-    s().cancelScenarioVariableDraft();
-    expect(s().scenarioVariables[0].name).toBe("Gold");
   });
 
-  it("refuses to commit an empty or duplicate name", () => {
+  it("ignores an empty or duplicate name", () => {
     s().addScenarioVariable();
-    s().commitScenarioVariableDraft();
     s().addScenarioVariable();
-    s().patchScenarioVariableDraft({ name: "Variable 1" });
-    expect(s().commitScenarioVariableDraft()).toBe(false);
-    s().patchScenarioVariableDraft({ name: " " });
-    expect(s().commitScenarioVariableDraft()).toBe(false);
-    expect(s().scenarioVariableDraft).not.toBeNull();
+    s().patchScenarioVariable(1, { name: "Variable 1", initial: 3 });
+    s().patchScenarioVariable(1, { name: " " });
+    expect(s().scenarioVariables[1]).toMatchObject({ name: "Variable 2", initial: 0 });
   });
 
   it("selects one variable at a time and clears it on a second click", () => {
@@ -135,12 +123,6 @@ describe("scenario variables in the project file and generation", () => {
     expect(loaded.nextVariableId).toBe(0);
     expect(loaded.components[0].variableIds).toBeUndefined();
   });
-
-  it("sends the defined variables alone to generation, even unused ones", () => {
-    const { map } = mapWithUsers();
-    expect(buildDefinedScenario(map.variables)).toEqual({ variables: [{ id: 0, initial: 0 }, { id: 1, initial: 0 }] });
-    expect(buildDefinedScenario([])).toBeUndefined();
-  });
 });
 
 describe("scenario variable icons in rendering", () => {
@@ -149,26 +131,18 @@ describe("scenario variable icons in rendering", () => {
 
   it("sets the pictogram override of the variable when its icon is applied, and removes it with the icon", () => {
     s().addScenarioVariable();
-    s().commitScenarioVariableDraft();
     expect(overrides()["0"]).toBeUndefined();
-    s().editScenarioVariable(0);
-    s().patchScenarioVariableDraft({ icon: "coins" });
-    s().commitScenarioVariableDraft();
+    s().patchScenarioVariable(0, { icon: "coins" });
     expect(overrides()["0"]).toEqual({ pictogram: "coins" });
-    s().editScenarioVariable(0);
-    s().patchScenarioVariableDraft({ icon: "none" });
-    s().commitScenarioVariableDraft();
+    s().patchScenarioVariable(0, { icon: "none" });
     expect(overrides()["0"]).toBeUndefined();
   });
 
   it("leaves the rendering override alone while the icon is unchanged", () => {
     s().addScenarioVariable();
-    s().patchScenarioVariableDraft({ icon: "key" });
-    s().commitScenarioVariableDraft();
+    s().patchScenarioVariable(0, { icon: "key" });
     s().patchVectorByWallsScenarioNodeEvents({ variableOverrides: { "0": { pictogram: "star" } } });
-    s().editScenarioVariable(0);
-    s().patchScenarioVariableDraft({ initial: 4 });
-    s().commitScenarioVariableDraft();
+    s().patchScenarioVariable(0, { initial: 4 });
     expect(overrides()["0"]).toEqual({ pictogram: "star" });
   });
 });
@@ -198,14 +172,12 @@ describe("scenario variables UI", () => {
     expect(highlighted).toHaveLength(users.length);
   });
 
-  it("shows the field hint and blocks Apply for a duplicate name", () => {
+  it("shows the field hint and does not store a duplicate or empty name", () => {
     useMazeStore.setState({ ...scenarioProjectState(mapWithUsers().map) });
-    s().editScenarioVariable(1);
-    renderPanelView(ScenarioVariableEditPanel, "scenario_map", "scenario-variable-edit", {});
+    renderPanelView(ScenarioVariableEditPanel, "scenario_map", "scenario-variable-edit", { variableId: 1 });
     const input = screen.getByLabelText("Name");
     fireEvent.change(input, { target: { value: "Gold" } });
     expect(screen.getByText("A variable with this name already exists.")).toBeTruthy();
-    expect((screen.getByRole("button", { name: "Apply" }) as HTMLButtonElement).disabled).toBe(true);
     fireEvent.change(input, { target: { value: "" } });
     expect(screen.getByText("The name cannot be empty.")).toBeTruthy();
     expect(scenarioMapOf(s()).variables[1].name).toBe("Keys");
@@ -256,22 +228,22 @@ describe("scenario variable override helpers", () => {
 
   it("removing a variable also removes its rendering override", () => {
     s().addScenarioVariable();
-    s().patchScenarioVariableDraft({ icon: "coins" });
-    s().commitScenarioVariableDraft();
+    s().patchScenarioVariable(0, { icon: "coins" });
     s().removeScenarioVariable(0);
     expect(s().vectorByWallsSettings.scenarioNodeEvents.variableOverrides["0"]).toBeUndefined();
   });
 });
 
 describe("scenario variables UI flows", () => {
-  it("applies the draft from the edit panel", () => {
+  it("changes the variable live from the edit panel and keeps the stored name while the typed one is refused", () => {
     useMazeStore.setState({ ...scenarioProjectState(mapWithUsers().map) });
-    s().editScenarioVariable(1);
-    renderPanelView(ScenarioVariableEditPanel, "scenario_map", "scenario-variable-edit", {});
+    renderPanelView(ScenarioVariableEditPanel, "scenario_map", "scenario-variable-edit", { variableId: 1 });
     fireEvent.change(screen.getByLabelText("Name"), { target: { value: "Silver" } });
-    fireEvent.click(screen.getByRole("button", { name: "Apply" }));
     expect(s().scenarioVariables[1].name).toBe("Silver");
-    expect(s().scenarioVariableDraft).toBeNull();
+    fireEvent.change(screen.getByLabelText("Name"), { target: { value: "Gold" } });
+    expect(s().scenarioVariables[1].name).toBe("Silver");
+    fireEvent.blur(screen.getByLabelText("Name"));
+    expect((screen.getByLabelText("Name") as HTMLInputElement).value).toBe("Silver");
   });
 
   it("asks before deleting and removes the variable with its users on confirm", () => {

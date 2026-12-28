@@ -11,7 +11,7 @@ import * as m from "~/paraglide/messages";
 // so one stage containing every slot mirrors the pre-#65 flat-list shape these fixtures were
 // originally written against.
 function wrapStage(slots: StrategySlotVM[]): QualityStageVM[] {
-  return [{ stageId: "stage_1", name: "Stage 1", slots, disabled: false, collapsed: false }];
+  return [{ stageId: "stage_1", name: "Stage 1", slots, disabled: false, collapsed: false, scenario: false }];
 }
 
 vi.mock("../components/features/CheckSelectDialog", () => ({
@@ -306,7 +306,7 @@ describe("RulesColumn dialogs and rule management", () => {
   });
 
   it("drops a rule's empty-name hint when a stage rename starts", () => {
-    useMazeStore.setState({ rules: [{ id: "g1", name: "Rule 1", kind: "k1", checks: [{ localId: 0, typeId: "c1", params: {}, disabled: false }], nextLocalCheckId: 1, strategyId: "s1", strategyParams: {}, disabled: false, ruleDisabled: false, params: {}, nestedStrategies: [], collapsed: false }], stages: [{ id: "stage_1", name: "Stage 1", ruleIds: ["g1"], disabled: false, collapsed: false }] });
+    useMazeStore.setState({ rules: [{ id: "g1", name: "Rule 1", kind: "k1", checks: [{ localId: 0, typeId: "c1", params: {}, disabled: false }], nextLocalCheckId: 1, strategyId: "s1", strategyParams: {}, disabled: false, ruleDisabled: false, params: {}, nestedStrategies: [], collapsed: false }], stages: [{ id: "stage_1", name: "Stage 1", ruleIds: ["g1"], disabled: false, collapsed: false, scenario: false }] });
     const slots: StrategySlotVM[] = [{ ruleId: "g1", name: "Rule 1", kind: "k1", label: "Kind One", strategy, disabled: false, ruleDisabled: false, producedBy: [checkA], params: {}, nestedStrategies: [], collapsed: false }];
     render(<RulesColumn stages={wrapStage(slots)} selection={null} onSelect={vi.fn()} />);
     fireEvent.click(getTooltipControl("Rename rule"));
@@ -319,7 +319,7 @@ describe("RulesColumn dialogs and rule management", () => {
   });
 
   it("renames a stage on Enter and keeps its name, with a hint, on an empty rename", () => {
-    useMazeStore.setState({ stages: [{ id: "stage_1", name: "Stage 1", ruleIds: [], disabled: false, collapsed: false }] });
+    useMazeStore.setState({ stages: [{ id: "stage_1", name: "Stage 1", ruleIds: [], disabled: false, collapsed: false, scenario: false }] });
     render(<RulesColumn stages={wrapStage([])} selection={null} onSelect={vi.fn()} />);
     fireEvent.click(getTooltipControl("Rename stage"));
     const input = screen.getByDisplayValue("Stage 1");

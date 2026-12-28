@@ -9,6 +9,7 @@ import { TeleportRenderer } from "./renderers/TeleportRenderer";
 import { GridRenderer } from "./renderers/GridRenderer";
 import { SplitJunctionRenderer, collectSplitWallPaths } from "./renderers/SplitJunctionRenderer";
 import { layoutEditorMarkers } from "./editorMarkerLayout";
+import { placeEditorScenarioEvents, EditorScenarioEventsLayer } from "./editorScenarioEvents";
 import { VerticalConnectionRenderer, DEFAULT_VERTICAL_STYLE } from "./renderers/VerticalConnectionRenderer";
 import { DebugRefHighlightOverlay } from "./DebugRefHighlightOverlay";
 import { DebugValueHighlightOverlay } from "./DebugValueHighlightOverlay";
@@ -39,6 +40,7 @@ export class GenerationRenderer {
   private readonly teleportContainer: Container;
   private readonly verticalContainer: Container;
   private readonly markersContainer: Container;
+  private readonly scenarioEventsContainer: Container;
   private readonly debugRefHighlightContainer: Container;
   private readonly debugValueHighlightContainer: Container;
   private readonly kruskalDsuHighlightContainer: Container;
@@ -53,6 +55,7 @@ export class GenerationRenderer {
   private readonly teleports: TeleportRenderer;
   private readonly verticalConnections: VerticalConnectionRenderer;
   private readonly markers: WaypointsRenderer;
+  private readonly scenarioEvents: EditorScenarioEventsLayer;
   private readonly debugRefHighlight: DebugRefHighlightOverlay;
   private readonly debugValueHighlight: DebugValueHighlightOverlay;
   private readonly kruskalDsuHighlight: KruskalDsuHighlightOverlay;
@@ -99,6 +102,7 @@ export class GenerationRenderer {
     this.teleportContainer = new Container();
     this.verticalContainer = new Container();
     this.markersContainer = new Container();
+    this.scenarioEventsContainer = new Container();
     this.debugRefHighlightContainer = new Container();
     this.debugValueHighlightContainer = new Container();
     this.kruskalDsuHighlightContainer = new Container();
@@ -114,6 +118,7 @@ export class GenerationRenderer {
     viewport.addChild(this.teleportContainer);
     viewport.addChild(this.verticalContainer);
     viewport.addChild(this.markersContainer);
+    viewport.addChild(this.scenarioEventsContainer);
     viewport.addChild(this.debugValueHighlightContainer);
     // Hovered debug refs (including cell/region highlights) must stay above persistent debug-value
     // layers so the active event remains readable while frontier/reserve/visited are toggled on.
@@ -130,6 +135,7 @@ export class GenerationRenderer {
     this.teleports = new TeleportRenderer(this.teleportContainer);
     this.verticalConnections = new VerticalConnectionRenderer(this.verticalContainer);
     this.markers = new WaypointsRenderer(this.markersContainer);
+    this.scenarioEvents = new EditorScenarioEventsLayer(this.scenarioEventsContainer);
     this.debugRefHighlight = new DebugRefHighlightOverlay(this.debugRefHighlightContainer);
     this.debugValueHighlight = new DebugValueHighlightOverlay(this.debugValueHighlightContainer);
     this.kruskalDsuHighlight = new KruskalDsuHighlightOverlay(this.kruskalDsuHighlightContainer);
@@ -154,6 +160,8 @@ export class GenerationRenderer {
       const dataChanged =
         state._generatedNodes !== prev._generatedNodes ||
         state._generatedEdges !== prev._generatedEdges ||
+        state.scenario !== prev.scenario ||
+        state.vectorByWallsSettings.scenarioNodeEvents.variableOverrides !== prev.vectorByWallsSettings.scenarioNodeEvents.variableOverrides ||
         state.start !== prev.start ||
         state.finish !== prev.finish ||
         state.activeFloorId !== prev.activeFloorId ||
@@ -195,6 +203,7 @@ export class GenerationRenderer {
     this.teleportContainer.visible = visible;
     this.verticalContainer.visible = visible;
     this.markersContainer.visible = visible;
+    this.scenarioEventsContainer.visible = visible;
     this.debugRefHighlightContainer.visible = visible;
     this.debugValueHighlightContainer.visible = visible;
     this.kruskalDsuHighlightContainer.visible = visible;
@@ -328,11 +337,19 @@ export class GenerationRenderer {
       wallFaces: this.geometryCache.splitWallFaces,
       specialShapes: this.geometryCache.splitSpecialShapes,
     });
+    // Scenario variable events: the default look of the export (see `editorScenarioEvents.ts`), laid out with the other markers.
+    const scenarioEvents = placeEditorScenarioEvents({
+      scenario: state.scenario, allNodes: unscopedNodes, splitPoints: {}, nodeById, edges: view.edges, cfg, fieldCells: cells,
+      endpointNodes: [view.start, view.finish], teleportEdges: this.geometryCache.teleportEdges,
+      verticalMarkers: this.geometryCache.verticalConnectionMarkers, wallEdges: this.geometryCache.wallEdges,
+      variableOverrides: state.vectorByWallsSettings.scenarioNodeEvents.variableOverrides,
+    });
     const layout = layoutEditorMarkers({
       markers: buildMazeMarkers(nodeById, view.start, view.finish, cfg, undefined, undefined, view.edges),
       teleportEdges: this.geometryCache.teleportEdges,
       verticalMarkers: this.geometryCache.verticalConnectionMarkers,
       nodeById, edges: view.edges, cfg,
+      events: scenarioEvents,
     });
     const markerData = layout.markers;
     // Keep orthogonal teleport connectors from cutting through start/finish markers (GitHub issue
@@ -349,6 +366,7 @@ export class GenerationRenderer {
     this.verticalConnections.render({ markers: layout.verticalMarkers, style: DEFAULT_VERTICAL_STYLE, interactive: true });
 
     this.markers.render({ markers: markerData });
+    this.scenarioEvents.draw(scenarioEvents, layout.eventMarkers, canvas.floor.default);
 
     // Debug-tree ref highlighting (GitHub issue #130) — only meaningful while the debug panel is
     // open; `hoveredDebugRef` is itself reset to `null` on `setDebugMode(false)` (see
@@ -441,6 +459,7 @@ export class GenerationRenderer {
     this.teleports.destroy();
     this.verticalConnections.destroy();
     this.markers.destroy();
+    this.scenarioEvents.destroy();
     this.debugRefHighlight.destroy();
     this.debugValueHighlight.destroy();
     this.kruskalDsuHighlight.destroy();
@@ -453,6 +472,7 @@ export class GenerationRenderer {
     this.teleportContainer.destroy();
     this.verticalContainer.destroy();
     this.markersContainer.destroy();
+    this.scenarioEventsContainer.destroy();
     this.debugRefHighlightContainer.destroy();
     this.debugValueHighlightContainer.destroy();
     this.kruskalDsuHighlightContainer.destroy();

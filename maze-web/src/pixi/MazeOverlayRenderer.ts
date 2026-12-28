@@ -5,9 +5,11 @@ import { WaypointsRenderer } from "./renderers/WaypointsRenderer";
 import { TeleportRenderer } from "./renderers/TeleportRenderer";
 import { SplitJunctionRenderer, collectSplitWallPaths } from "./renderers/SplitJunctionRenderer";
 import { layoutEditorMarkers } from "./editorMarkerLayout";
+import { placeEditorScenarioEvents, EditorScenarioEventsLayer } from "./editorScenarioEvents";
 import { buildMazeWalls, buildMazeMarkers, buildTeleportEdges, buildClosedCells, buildSplitPassages, buildTeleportAvoidanceWaypoints, type TeleportFloorContext, type TeleportBadgeSpreadOptions } from "../domain/selectors/mazeSelectors";
-import type { NodeDto, EdgeDto } from "../wasm/types";
+import type { NodeDto, EdgeDto, ScenarioConfig } from "../wasm/types";
 import type { FieldConfig } from "../fieldConfig";
+import type { ScenarioVariableOverride } from "../store/imageExportTypes";
 import { canvas } from "../domain/colorTokens";
 
 export interface MazeOverlayData {
@@ -32,6 +34,9 @@ export interface MazeOverlayData {
   /** Cross-floor teleport badge collision-relocation inputs (GitHub issue #480) — forwarded to
    *  `buildTeleportEdges`. Omitted → badges only avoid each other, not maze markers. */
   teleportBadgeSpread?: TeleportBadgeSpreadOptions;
+  /** The scenario whose variable events are drawn (see `editorScenarioEvents.ts`): resolved over `allNodes` (every floor), drawn on `nodes`.
+   *  Omitted → no events. */
+  scenario?: { config: ScenarioConfig | null; allNodes: readonly NodeDto[]; splitPoints: Readonly<Record<string, number[]>>; variableOverrides?: Record<string, ScenarioVariableOverride> };
 }
 
 export interface MazeOverlayContainers {
@@ -41,6 +46,8 @@ export interface MazeOverlayContainers {
   splitJunctions: Container;
   teleports: Container;
   markers: Container;
+  /** Omitted by a caller that draws no scenario events. */
+  scenarioEvents?: Container;
 }
 
 export class MazeOverlayRenderer {
@@ -50,6 +57,7 @@ export class MazeOverlayRenderer {
   private readonly splitJunctions: SplitJunctionRenderer;
   private readonly teleports: TeleportRenderer;
   private readonly markers: WaypointsRenderer;
+  private readonly scenarioEvents: EditorScenarioEventsLayer | null;
 
   constructor(containers: MazeOverlayContainers) {
     this.floor = new CellFillRenderer(containers.floor);
@@ -58,10 +66,11 @@ export class MazeOverlayRenderer {
     this.splitJunctions = new SplitJunctionRenderer(containers.splitJunctions);
     this.teleports = new TeleportRenderer(containers.teleports);
     this.markers = new WaypointsRenderer(containers.markers);
+    this.scenarioEvents = containers.scenarioEvents ? new EditorScenarioEventsLayer(containers.scenarioEvents) : null;
   }
 
   render(data: MazeOverlayData): void {
-    const { nodes, edges, start, finish, cfg, teleportFloorContext, teleportFloorNavigable, allEdges, teleportBadgeSpread } = data;
+    const { nodes, edges, start, finish, cfg, teleportFloorContext, teleportFloorNavigable, allEdges, teleportBadgeSpread, scenario } = data;
 
     const cells: [number, number][] = nodes.map(n => [n.x, n.y]);
     this.floor.render({ cells, color: canvas.floor.default, alpha: 1 }, cfg);
@@ -87,10 +96,18 @@ export class MazeOverlayRenderer {
     this.splitJunctions.render({ passages: splitPassages, wallFaces, specialShapes });
 
     const nodeById = new Map(nodes.map(n => [n.id, n]));
+    const rawTeleportEdges = buildTeleportEdges(nodeById, edges, cfg, teleportFloorContext, teleportBadgeSpread);
+    const scenarioEvents = this.scenarioEvents && scenario
+      ? placeEditorScenarioEvents({
+        scenario: scenario.config, allNodes: scenario.allNodes, splitPoints: scenario.splitPoints, variableOverrides: scenario.variableOverrides, nodeById, edges, cfg, fieldCells: cells,
+        endpointNodes: [start, finish], teleportEdges: rawTeleportEdges, verticalMarkers: [], wallEdges,
+      })
+      : undefined;
     const layout = layoutEditorMarkers({
       markers: buildMazeMarkers(nodeById, start, finish, cfg, undefined, undefined, edges),
-      teleportEdges: buildTeleportEdges(nodeById, edges, cfg, teleportFloorContext, teleportBadgeSpread),
+      teleportEdges: rawTeleportEdges,
       nodeById, edges, cfg,
+      events: scenarioEvents,
     });
     const teleportEdges = layout.teleportEdges;
     const markerData = layout.markers;
@@ -107,6 +124,7 @@ export class MazeOverlayRenderer {
     this.teleports.render({ edges: teleportEdges, cfg, floorNavigable: teleportFloorNavigable ?? false, waypoints: teleportWaypoints });
 
     this.markers.render({ markers: markerData });
+    this.scenarioEvents?.draw(scenarioEvents, layout.eventMarkers, canvas.floor.default);
   }
 
   destroy(): void {
@@ -116,5 +134,6 @@ export class MazeOverlayRenderer {
     this.splitJunctions.destroy();
     this.teleports.destroy();
     this.markers.destroy();
+    this.scenarioEvents?.destroy();
   }
 }

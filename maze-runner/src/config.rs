@@ -12,6 +12,7 @@ pub use crate::config_dto::{
     TessellationKind, VerticalPassageDirectionDto, ZoneOverrideDto, ZoneOverrideParamsDto,
     ZoneScopeDto,
 };
+use crate::scenario_components::ScenarioComponentsDto;
 use crate::topology_wire::TopologyDto;
 use maze_core::{
     RepairLimits,
@@ -21,8 +22,9 @@ use maze_core::{
         PresetConnectionState, PresetElevator, PresetEndpoint, PresetVerticalPassage,
         TeleportDirection, VerticalPassageDirection, ZoneOverrideEntry, ZoneOverrideTable,
     },
+    ids::NodeId,
     quality_control::ScopeCells,
-    quality_control::{MISSING_ENDPOINTS, UNREACHABLE_FINISH},
+    quality_control::UNREACHABLE_FINISH,
     space::{MultiLevelField, Tessellation},
 };
 use serde::Deserialize;
@@ -95,6 +97,10 @@ pub struct GenerateConfig {
     /// `Specs/maze-meta.md`). Resolved against the generated graph right before `build_maze`.
     #[serde(default)]
     pub scenario: ScenarioConfigDto,
+    /// The scenario components a scenario stage places (GitHub issue #1164); a component without a
+    /// position gets a random one.
+    #[serde(default)]
+    pub scenario_components: ScenarioComponentsDto,
     // Only consumed by `maze-wasm` (whether to build the narration-level debug event tree — see
     // GitHub issue #124) — `maze-runner`'s own native repro tests never read it.
     #[serde(default)]
@@ -112,27 +118,17 @@ impl Default for GenerateConfig {
             tessellation: TessellationConfig::default(),
             level_fields: default_level_fields(),
             topology: vec![],
-            stages: vec![StageConfig {
-                id: "stage_1".to_string(),
-                name: "Stage 1".to_string(),
-                rules: vec![
-                    QcRuleConfig {
-                        zone_scopes: None,
-                        id: "default_missing_endpoints".to_string(),
-                        checks: vec![CheckInstanceConfig {
-                            local_id: MISSING_ENDPOINTS.as_str().to_string(),
-                            type_id: MISSING_ENDPOINTS.as_str().to_string(),
-                            params: HashMap::new(),
-                        }],
-                        strategy: Some(StrategyConfig {
-                            id: "farthest_endpoints".to_string(),
-                            params: HashMap::new(),
-                            slot_id: None,
-                            nested: vec![],
-                        }),
-                        params: HashMap::new(),
-                    },
-                    QcRuleConfig {
+            stages: vec![
+                StageConfig {
+                    id: "scenario_stage".to_string(),
+                    name: "Scenario".to_string(),
+                    rules: vec![],
+                    scenario: true,
+                },
+                StageConfig {
+                    id: "stage_1".to_string(),
+                    name: "Stage 1".to_string(),
+                    rules: vec![QcRuleConfig {
                         zone_scopes: None,
                         id: "default_unreachable_finish".to_string(),
                         checks: vec![CheckInstanceConfig {
@@ -142,9 +138,10 @@ impl Default for GenerateConfig {
                         }],
                         strategy: None,
                         params: HashMap::new(),
-                    },
-                ],
-            }],
+                    }],
+                    scenario: false,
+                },
+            ],
             repair_max_iterations: default_repair_max_iterations(),
             repair_time_budget_secs: default_repair_time_budget_secs(),
             initial: InitialGenerationConfig::default(),
@@ -161,6 +158,7 @@ impl Default for GenerateConfig {
             split_generation: SplitGenerationConfigDto::default(),
             zone_overrides: vec![],
             scenario: ScenarioConfigDto::default(),
+            scenario_components: ScenarioComponentsDto::default(),
             debug_events: false,
             qc_experiment: false,
         }
@@ -273,20 +271,10 @@ pub fn build_zone_overrides<T: Tessellation>(
     field: &MultiLevelField<T>,
     from_xy: fn(i32, i32) -> T::CellId,
 ) -> ZoneOverrideTable {
-    let levels: Vec<_> = field.levels_ordered().collect();
     let entries = dtos
         .iter()
         .map(|dto| {
-            let mut nodes = Vec::new();
-            for &[floor, x, y] in &dto.cells {
-                let Some(&level) = usize::try_from(floor).ok().and_then(|f| levels.get(f)) else {
-                    continue;
-                };
-                let cell = from_xy(x, y);
-                if field.tessellation().is_valid_cell(cell) {
-                    nodes.extend_from_slice(field.nodes_at(level, cell));
-                }
-            }
+            let nodes = nodes_of_cells(&dto.cells, field, from_xy);
             ZoneOverrideEntry {
                 zone_id: dto.zone_id,
                 overrides: build_param_overrides(&dto.params),
@@ -295,6 +283,27 @@ pub fn build_zone_overrides<T: Tessellation>(
         })
         .collect();
     ZoneOverrideTable::from_entries(entries)
+}
+
+/// The nodes of the wire cells (`[floor, x, y]`), in cell order. A cell that is not a cell of the
+/// tessellation or has no node, and a floor out of range, are skipped.
+pub fn nodes_of_cells<T: Tessellation>(
+    cells: &[[i32; 3]],
+    field: &MultiLevelField<T>,
+    from_xy: fn(i32, i32) -> T::CellId,
+) -> Vec<NodeId> {
+    let levels: Vec<_> = field.levels_ordered().collect();
+    let mut nodes = Vec::new();
+    for &[floor, x, y] in cells {
+        let Some(&level) = usize::try_from(floor).ok().and_then(|f| levels.get(f)) else {
+            continue;
+        };
+        let cell = from_xy(x, y);
+        if field.tessellation().is_valid_cell(cell) {
+            nodes.extend_from_slice(field.nodes_at(level, cell));
+        }
+    }
+    nodes
 }
 
 /// Resolves the wire zone scopes of one QC rule against the built field (GitHub issue #1039): each

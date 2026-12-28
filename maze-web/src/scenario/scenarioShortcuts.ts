@@ -7,7 +7,7 @@ const SCENARIO_TOOL_SHORTCUTS: Record<NonNullable<ScenarioTool>, string> = {
   node_event: "N",
   passage_event: "P",
   passage_condition: "C",
-  link: "L",
+  route_constraint: "L",
 };
 
 export function scenarioToolShortcut(tool: NonNullable<ScenarioTool>): readonly string[] {

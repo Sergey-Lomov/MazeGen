@@ -12,7 +12,7 @@ import { SelectRow } from "../SelectRow";
 import { SidePanel } from "../SidePanel";
 import { Tooltip } from "../Tooltip";
 import { WarningIcon } from "../WarningIcon";
-import { usePanelCloseConfirm } from "../panelContext";
+import { usePanelEntry } from "../panelContext";
 import { ScenarioPictogramIcon } from "./ScenarioPictogramIcon";
 import { pictogramOptions } from "./scenarioPictogramOptions";
 import { sharedStyles } from "../../styles/shared";
@@ -96,23 +96,24 @@ function VariableCell({ variable }: { variable: ScenarioVariable }) {
   );
 }
 
-/** The edit panel of one variable (GitHub issue #1162): name, initial value and icon, on a draft. "Apply" commits it; closing
- *  the panel any other way discards it (asking first when something changed). An empty or a taken name is refused by a field hint. */
+/** The edit panel of one variable (GitHub issue #1162): name, initial value and icon, changed live. An empty or a taken name
+ *  is refused by a field hint and not stored; leaving the field restores the stored name. */
 export function ScenarioVariableEditPanel() {
-  const draft = useMazeStore((s) => s.scenarioVariableDraft);
+  const { params } = usePanelEntry("scenario-variable-edit");
+  const variable = useMazeStore((s) => s.scenarioVariables.find((v) => v.id === params.variableId));
   const variables = useMazeStore((s) => s.scenarioVariables);
-  const patch = useMazeStore((s) => s.patchScenarioVariableDraft);
-  const commit = useMazeStore((s) => s.commitScenarioVariableDraft);
-  const cancelConfirm = usePanelCloseConfirm();
+  const patch = useMazeStore((s) => s.patchScenarioVariable);
   const hint = useFieldHint();
-  if (!draft) return null;
-  const problem = variableNameProblem(variables, draft.name, draft.id);
+  const [name, setName] = useState(variable?.name ?? "");
+  if (!variable) return null;
 
-  const onName = (name: string) => {
-    patch({ name });
-    const next = variableNameProblem(variables, name, draft.id);
-    if (next === null) hint.dismiss();
-    else hint.show({
+  const onName = (text: string) => {
+    setName(text);
+    const next = variableNameProblem(variables, text, variable.id);
+    if (next === null) {
+      hint.dismiss();
+      patch(variable.id, { name: text });
+    } else hint.show({
       key: `scenario-variable-name-${next}`,
       tone: "error",
       message: () => (next === "empty" ? m["scenario_map.empty_name_hint"]() : m["scenario_map.variable_name_duplicate"]()),
@@ -131,10 +132,11 @@ export function ScenarioVariableEditPanel() {
             aria-label={m["scenario_map.variable_name"]()}
             aria-describedby={hint.describedBy}
             style={{ ...sharedStyles.textFieldSm, width: 160, flexShrink: 0, ...hint.fieldStyle }}
-            value={draft.name}
+            value={name}
             spellCheck={false}
             autoComplete="off"
             onChange={(e) => onName(e.target.value)}
+            onBlur={() => { setName(variable.name); hint.dismiss(); }}
           />
         </Inline>
         <Inline gap="groupGap">
@@ -142,23 +144,17 @@ export function ScenarioVariableEditPanel() {
           <NumberInput
             name="scenario-variable-initial"
             ariaLabel={m["scenario_map.variable_initial_field"]()}
-            value={String(draft.initial)}
+            value={String(variable.initial)}
             integer
             min={-2147483648}
             max={2147483647}
             style={{ ...sharedStyles.textFieldSm, width: 80, flexShrink: 0 }}
-            onChange={(value) => patch({ initial: Number(value) })}
+            onChange={(value) => patch(variable.id, { initial: Number(value) })}
           />
         </Inline>
-        <SelectRow label={m["scenario_map.variable_icon"]()} value={draft.icon} options={pictogramOptions()} onChange={(icon) => patch({ icon })} />
-        <Button variant="primary" layoutStyle={{ width: "100%" }} disabled={problem !== null} onClick={() => { commit(); }}>
-          {m["scenario_map.variable_apply"]()}
-        </Button>
+        <SelectRow label={m["scenario_map.variable_icon"]()} value={variable.icon} options={pictogramOptions()} onChange={(icon) => patch(variable.id, { icon })} />
       </Stack>
       {hint.hint}
-      {cancelConfirm.open && (
-        <ConfirmModal message={m["scenario_map.variable_cancel_confirm"]()} onConfirm={cancelConfirm.confirm} onCancel={cancelConfirm.dismiss} />
-      )}
     </SidePanel>
   );
 }

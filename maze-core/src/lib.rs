@@ -2,6 +2,7 @@ pub mod analysis;
 pub mod clock;
 pub mod comparison;
 pub mod scenario;
+pub mod scenario_placement;
 pub mod deadline;
 pub mod diag;
 pub mod dsu;

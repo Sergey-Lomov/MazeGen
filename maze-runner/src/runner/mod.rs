@@ -51,6 +51,8 @@ pub struct MazeRunResult {
     pub scenario: MazeScenario,
     /// The same, as the config a client reads and edits (see `stages::scenario_output`).
     pub scenario_config: ScenarioConfigDto,
+    /// Components the scenario stages skipped (GitHub issue #1164).
+    pub scenario_warnings: Vec<crate::scenario_components::ScenarioWarningDto>,
     /// QC/repair narration-level debug event tape (GitHub issue #147) — `Some` exactly when
     /// `config.debug_events` is set, `None` otherwise. Generation itself isn't instrumented here
     /// (`maze-runner` calls the plain `generate_maze`, not `generate_maze_with_events` — no
@@ -103,6 +105,7 @@ impl PreparedVisitor for FullRun<'_> {
             remaining_issues,
             timing,
             scenario_config,
+            scenario_warnings,
             ..
         } = run_repair(seeded, config, start_reassignment, qc_log.as_mut())?;
         let qc_tape = qc_log.map(EventLog::finish);
@@ -136,6 +139,7 @@ impl PreparedVisitor for FullRun<'_> {
             graph: maze.graph.clone(),
             scenario: maze.meta.scenario.clone(),
             scenario_config,
+            scenario_warnings,
             qc_tape,
         })
     }

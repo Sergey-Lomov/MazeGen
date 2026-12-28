@@ -27,6 +27,7 @@ mod nested_strategy_tests {
             id: "s1".to_string(),
             name: "Stage 1".to_string(),
             rules: vec![rule],
+            scenario: false,
         }]
     }
 
@@ -201,7 +202,7 @@ mod nested_strategy_tests {
             )])),
             params: HashMap::new(),
         };
-        config.stages[0].rules.push(scc_check_rule);
+        config.stages[1].rules.push(scc_check_rule);
 
         let result = run_from_config(1, &config);
         assert!(
@@ -255,7 +256,7 @@ mod nested_strategy_tests {
             )])),
             params: HashMap::new(),
         };
-        config.stages[0].rules.push(scc_check_rule);
+        config.stages[1].rules.push(scc_check_rule);
 
         let result = run_from_config(1, &config).expect("run_from_config must succeed");
         assert!(
@@ -297,7 +298,7 @@ mod nested_strategy_tests {
             )),
             params: HashMap::new(),
         };
-        config.stages[0].rules.push(region_rule);
+        config.stages[1].rules.push(region_rule);
 
         let result = run_from_config(1, &config).expect("run_from_config must succeed");
         assert!(
@@ -831,6 +832,7 @@ mod rule_level_params_tests {
             id: "s1".to_string(),
             name: "Stage 1".to_string(),
             rules: vec![rule],
+            scenario: false,
         }]
     }
 
