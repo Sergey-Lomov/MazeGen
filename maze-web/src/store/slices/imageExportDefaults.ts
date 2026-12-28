@@ -1,3 +1,4 @@
+import { DEFAULT_RANDOM_COLOR_PROTOTYPE, DEFAULT_RANDOM_HUE_MIN, DEFAULT_RANDOM_HUE_MAX } from "../../domain/renderers/randomColor";
 import type {
   VectorByWallsSettings,
   VectorByCorridorsSettings,
@@ -459,6 +460,9 @@ export const DEFAULT_VECTOR_BY_WALLS_SETTINGS: VectorByWallsSettings = propagate
     backdropFit: "fit",
     wallColor: DEFAULT_MAZE_RENDER_STYLE.wall.color,
     randomWallColorMode: "off",
+    randomColorPrototype: DEFAULT_RANDOM_COLOR_PROTOTYPE,
+    randomHueMin: DEFAULT_RANDOM_HUE_MIN,
+    randomHueMax: DEFAULT_RANDOM_HUE_MAX,
     wallJoin: DEFAULT_MAZE_RENDER_STYLE.wall.join,
     wallThickness: DEFAULT_MAZE_RENDER_STYLE.wall.width,
     oneWayPattern: DEFAULT_MAZE_RENDER_STYLE.oneWay.pattern,
@@ -535,6 +539,10 @@ export const DEFAULT_VECTOR_BY_CORRIDORS_SETTINGS: VectorByCorridorsSettings = p
     glueTabs: glueTabStyleFor(canvas.stage.background, canvas.grid.line),
     edgeMarkers: DEFAULT_EDGE_MARKER_STYLE,
     color: 0x2d2d2d,
+    randomCorridorColorMode: "off",
+    randomColorPrototype: DEFAULT_RANDOM_COLOR_PROTOTYPE,
+    randomHueMin: DEFAULT_RANDOM_HUE_MIN,
+    randomHueMax: DEFAULT_RANDOM_HUE_MAX,
     thickness: TILE_SIZE / 2,
     junctionRadius: 4,
     join: "round",

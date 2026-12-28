@@ -34,7 +34,7 @@ const defaultMarker: MarkerSettings = {
 
 function baseSettings(overrides: Partial<VectorByWallsSettings> = {}): VectorByWallsSettings {
   return {
-    background: 0, showGrid: true, gridColor: 0x808080, showCutLines: true, cutLinesGlueColor: true, cutLinesColor: 0x808080, creases: DEFAULT_CREASE_STYLE, glueTabs: DEFAULT_GLUE_TAB_STYLE, edgeMarkers: DEFAULT_EDGE_MARKER_STYLE, showInnerGrid: false, innerGridColor: 0x808080, floorColor: 0, showFloor: true, simulateGaps: true, backdropUrl: "", backdropFit: "fit", wallColor: 0, randomWallColorMode: "off", wallJoin: "round", wallThickness: 4,
+    background: 0, showGrid: true, gridColor: 0x808080, showCutLines: true, cutLinesGlueColor: true, cutLinesColor: 0x808080, creases: DEFAULT_CREASE_STYLE, glueTabs: DEFAULT_GLUE_TAB_STYLE, edgeMarkers: DEFAULT_EDGE_MARKER_STYLE, showInnerGrid: false, innerGridColor: 0x808080, floorColor: 0, showFloor: true, simulateGaps: true, backdropUrl: "", backdropFit: "fit", wallColor: 0, randomWallColorMode: "off", randomColorPrototype: 0xef8080, randomHueMin: 0, randomHueMax: 360, wallJoin: "round", wallThickness: 4,
     oneWayPattern: "triangle", oneWayColor: 0, oneWayGapWidth: 3, oneWayGeometry: { triangle: { size: 12 }, chevron: { size: 12, thickness: 4 }, arrow: { length: 12, headWidth: 3, thickness: 4 } }, oneWayJoin: "round",
     markerLayout: "auto", markerScale: 1,
     startMarker: defaultMarker, finishMarker: defaultMarker,
@@ -64,7 +64,7 @@ function baseSettings(overrides: Partial<VectorByWallsSettings> = {}): VectorByW
 function baseCorridorsSettings(overrides: Partial<VectorByCorridorsSettings> = {}): VectorByCorridorsSettings {
   return {
     background: 0, showGrid: true, gridColor: 0x808080, simulateGaps: true, backdropUrl: "", backdropFit: "fit", showCutLines: true, cutLinesGlueColor: true, cutLinesColor: 0x808080, creases: DEFAULT_CREASE_STYLE, glueTabs: DEFAULT_GLUE_TAB_STYLE, edgeMarkers: DEFAULT_EDGE_MARKER_STYLE,
-    color: 0, thickness: 4, junctionRadius: 4, join: "round", renderStyle: "contour",
+    color: 0, randomCorridorColorMode: "off", randomColorPrototype: 0xef8080, randomHueMin: 0, randomHueMax: 360, thickness: 4, junctionRadius: 4, join: "round", renderStyle: "contour",
     markerLayout: "auto", markerScale: 1,
     startMarker: defaultMarker, finishMarker: defaultMarker,
     markerWidenPadding: 0, markerWidenShape: "match_marker",
@@ -155,6 +155,17 @@ describe("backdrop_covered_by_floor", () => {
   it("is not raised while a missing cell leaves a hole the picture shows through", () => {
     const withHole = block(3, 3).filter((node) => !(node.x === 1 && node.y === 1));
     expect(ids(baseSettings(covered), withHole)).not.toContain("backdrop_covered_by_floor");
+  });
+});
+
+describe("random_corridor_color_simulated_gaps", () => {
+  const ids = (settings: VectorByCorridorsSettings) => computeVectorByCorridorsWarnings([n(0, 0, 0)], [], squareCfg, settings, null, null).map((warning) => warning.id);
+
+  it("is raised only while a random corridor color is on and gaps are simulated (GitHub issue #1171)", () => {
+    expect(ids(baseCorridorsSettings({ randomCorridorColorMode: "per_cell", simulateGaps: true }))).toContain("random_corridor_color_simulated_gaps");
+    expect(ids(baseCorridorsSettings({ randomCorridorColorMode: "per_segment", simulateGaps: true }))).toContain("random_corridor_color_simulated_gaps");
+    expect(ids(baseCorridorsSettings({ randomCorridorColorMode: "per_cell", simulateGaps: false }))).not.toContain("random_corridor_color_simulated_gaps");
+    expect(ids(baseCorridorsSettings({ randomCorridorColorMode: "off", simulateGaps: true }))).not.toContain("random_corridor_color_simulated_gaps");
   });
 });
 

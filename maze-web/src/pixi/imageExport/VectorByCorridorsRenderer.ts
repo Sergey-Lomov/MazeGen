@@ -1,6 +1,8 @@
 import { CoordinateWarningHighlight } from "../CoordinateWarningHighlight";
 import { AlphaFilter, Container, Graphics, type GraphicsContext } from "pixi.js";
 import { GapGraphics } from "../renderers/gapLayers";
+import { buildNavigationGraph } from "../../domain/selectors/mazeSelectors/navigationMarkers";
+import { randomColorAt, separatedHueFractions } from "../../domain/renderers/randomColor";
 import { BackdropImageLayer } from "./backdropImage";
 import { floorIdsWithCut } from "./exportContent";
 import { useMazeStore } from "../../store/mazeStore";
@@ -78,6 +80,12 @@ type SplitOneWayStyle = { color: number; thickness: number; width: number; join:
  * same shared-mechanics-own-instance convention as `ExportWarningHighlight`. Split points are
  * skipped entirely — their own follow-up sub-issue, same as `VectorByCorridorsSettings`' own doc
  * comment. */
+/** The cells inside each navigation edge: tile cell id to the edge's number, and how many edges there are. */
+/** `hues`: the position of every edge along the hue range, neighbouring edges (those meeting at a junction or dead end) far apart. */
+type NavEdgeCells = { byCell: ReadonlyMap<string, number>; hues: readonly number[] };
+const EMPTY_NAV_EDGES: NavEdgeCells = { byCell: new Map(), hues: [] };
+const EMPTY_CELL_HUES: ReadonlyMap<string | number, number> = new Map();
+
 export class VectorByCorridorsRenderer implements ModeRenderer {
   getTeleportConnectorPaths(): readonly import("../renderers/teleportConnectorRouting").ConnectorEditPath[] {
     const state = this.source();
@@ -228,6 +236,82 @@ export class VectorByCorridorsRenderer implements ModeRenderer {
 
   /** Inputs `corridorTiles` was last built from — see `updateCorridorTiles`. */
   private corridorTileInputs: { segments: CorridorSegment[]; signature: string } | null = null;
+  private tileColorOf: ((cellId: string | number) => number) | null = null;
+  private splitFaceNeighbours: { x: number; y: number; cellId: string }[] = [];
+  private navEdgeCellsCache: { nodes: NodeDto[]; edges: EdgeDto[]; cfg: FieldConfig; pinned: string; value: NavEdgeCells } | null = null;
+
+  /** The cells of each navigation edge (GitHub issue #1171): the corridor between two junctions, plus a dead end at its end,
+   *  with teleport and elevator hops left out. Maps a tile's cell id to its edge's number. */
+  private navEdgeCells(nodes: NodeDto[], edges: EdgeDto[], pinned: (number | null)[], cfg: FieldConfig): NavEdgeCells {
+    const pinnedKey = pinned.join(",");
+    const last = this.navEdgeCellsCache;
+    if (last && last.nodes === nodes && last.edges === edges && last.cfg === cfg && last.pinned === pinnedKey) return last.value;
+    const nodeById = new Map(nodes.map((node) => [node.id, node]));
+    const byCell = new Map<string, number>();
+    const links = buildNavigationGraph(nodes, edges, pinned).links.filter((link) => !link.hop);
+    const keyOf = (id: number): string | null => {
+      const node = nodeById.get(id);
+      if (!node) return null;
+      const centre = getCellCenter(node.x, node.y, cfg);
+      return Math.round(centre.x * 1e6) + "," + Math.round(centre.y * 1e6);
+    };
+    const degree = new Map<number, number>();
+    for (const link of links) {
+      degree.set(link.from, (degree.get(link.from) ?? 0) + 1);
+      degree.set(link.to, (degree.get(link.to) ?? 0) + 1);
+    }
+    const isDeadEnd = (id: number) => degree.get(id) === 1;
+    const assign = (id: number, edge: number, overwrite: boolean) => {
+      const key = keyOf(id);
+      if (key !== null && (overwrite || !byCell.has(key))) byCell.set(key, edge);
+    };
+    // Order matters: cells inside an edge and dead ends that have cells before them are settled first and never reassigned.
+    links.forEach((link, edge) => {
+      const inner = link.path.slice(1, -1);
+      for (const id of inner) assign(id, edge, true);
+      if (inner.length === 0) return;
+      for (const id of [link.from, link.to]) if (isDeadEnd(id)) assign(id, edge, false);
+    });
+    // A fork joins the first (lowest-numbered) edge that has cells of its own, so it never forms an edge alone.
+    links.forEach((link, edge) => {
+      if (link.path.length <= 2) return;
+      for (const id of [link.from, link.to]) if (!isDeadEnd(id)) assign(id, edge, false);
+    });
+    // A dead end right next to a fork has no cells of its own: it takes the fork's color instead of forming an edge alone.
+    links.forEach((link, edge) => {
+      if (link.path.length > 2) return;
+      const [a, b] = [keyOf(link.from), keyOf(link.to)];
+      const shared = (a === null ? undefined : byCell.get(a)) ?? (b === null ? undefined : byCell.get(b)) ?? edge;
+      for (const id of [link.from, link.to]) assign(id, shared, false);
+    });
+    const value = { byCell, hues: separatedHueFractions(links.map((link) => [`n${link.from}`, `n${link.to}`])) };
+    this.navEdgeCellsCache = { nodes, edges, cfg, pinned: pinnedKey, value };
+    return value;
+  }
+
+  private cellHuesCache: { segments: CorridorSegment[]; cells: Set<string | number>; value: Map<string | number, number> } | null = null;
+
+  /** The position along the hue range of every corridor cell (GitHub issue #1171), cells linked by a corridor segment far apart. */
+  private cellHueFractions(segments: CorridorSegment[]): ReadonlyMap<string | number, number> {
+    const last = this.cellHuesCache;
+    if (last && last.segments === segments && last.cells === this.corridorTileCells) return last.value;
+    const cells = [...this.corridorTileCells];
+    const pointsOf = new Map<string, string[]>(cells.map((cell) => [String(cell), []]));
+    const keyOf = (point: { x: number; y: number }) => Math.round(point.x * 1e6) + "," + Math.round(point.y * 1e6);
+    for (const segment of segments) {
+      const [a, b] = [keyOf(segment.v0), keyOf(segment.v1)];
+      const link = a < b ? `${a}|${b}` : `${b}|${a}`;
+      pointsOf.get(a)?.push(link);
+      pointsOf.get(b)?.push(link);
+    }
+    const fractions = separatedHueFractions(cells.map((cell) => pointsOf.get(String(cell)) ?? []));
+    const value = new Map<string | number, number>(cells.map((cell, i) => [cell, fractions[i]]));
+    this.cellHuesCache = { segments, cells: this.corridorTileCells, value };
+    return value;
+  }
+
+  /** The cells of `corridorTiles` the random corridor color paints (GitHub issue #1171). Built with the tiles. */
+  private corridorTileCells = new Set<string | number>();
   /** The navigation line anchors of the last build: label settings (offset, marking, ...) re-render without touching the geometry. */
   private lineAnchorCache: { segments: CorridorSegment[]; cfg: FieldConfig; width: number; radius: number | undefined; anchors: Map<number, { x: number; y: number }> } | null = null;
   private readonly targetCache: CorridorTargetCache = new Map();
@@ -622,7 +706,7 @@ export class VectorByCorridorsRenderer implements ModeRenderer {
     this.corridors.clear();
     this.splitSurface.clear();
     this.corridorFaceLimit(state, cfg);
-    this.updateCorridorTiles(variants, this.geometryCache.segments, tileVariantOf, tileVariants);
+    this.updateCorridorTiles(variants, this.geometryCache.segments, tileVariantOf, tileVariants, () => this.navEdgeCells(nodes, edges, [effStart, effFinish], cfg));
 
     // One-way passage indicator (GitHub issue #312) — a row of chevrons drawn at each one-way
     // segment's midpoint, on top of the plain stroke just drawn above. `oneWayColor` defaults to
@@ -705,9 +789,24 @@ export class VectorByCorridorsRenderer implements ModeRenderer {
     // with the passage line (GitHub issue #311). This has its own layer, above split-gap geometry:
     // a split gap is background-colored and must not be able to cut a hairline through the marker's
     // corridor-colored expansion (GitHub issue #561). The layer remains below the marker containers.
+    // Under a random corridor color a patch takes the color of the cell its marker sits in (the cell whose centre is nearest).
+    let markerCellList: { centre: { x: number; y: number }; key: string }[] | null = null;
+    const markerCells = () => markerCellList ??= nodes.map((node) => { const centre = getCellCenter(node.x, node.y, cfg); return { centre, key: Math.round(centre.x * 1e6) + "," + Math.round(centre.y * 1e6) }; });
+    const cellColorAt = (style: VectorByCorridorsSettings) => (pos: readonly number[]): number => {
+      if (style.randomCorridorColorMode === "off" || !this.tileColorOf) return style.color;
+      let best: string | null = null;
+      let bestDistance = Infinity;
+      for (const { centre, key } of markerCells()) {
+        const distance = (centre.x - pos[0]) ** 2 + (centre.y - pos[1]) ** 2;
+        if (distance < bestDistance) { best = key; bestDistance = distance; }
+      }
+      if (best === null) return style.color;
+      // A split cell has no tile: its patch takes the color of the split passage the marker sits on.
+      return this.corridorTileCells.has(best) ? this.tileColorOf(best) : this.splitPassageColorAt(style, { x: pos[0], y: pos[1] });
+    };
     const widen = (markers: MarkerData[], variant: number) => {
       const style = variants.list[variant];
-      drawMarkerWidenPatches(this.markerWiden, markers, style.color, style.thickness, style.markerWidenPadding, style.markerWidenShape, style.join, scaler);
+      drawMarkerWidenPatches(this.markerWiden, markers, cellColorAt(style), style.thickness, style.markerWidenPadding, style.markerWidenShape, style.join, scaler);
     };
     variants.partition(markerData, (marker) => cellNear(marker.pos)).forEach((part, variant) => widen(part, variant));
     // Bridge patches between neighboring markers of one host (GitHub issue #735): keep the widened
@@ -955,7 +1054,7 @@ export class VectorByCorridorsRenderer implements ModeRenderer {
    *  former chained-path stroke drew. Tiles are rebuilt only when the segments or shape settings
    *  change, and then only the cells whose shape changed (`CorridorTileLayer.update`); the color
    *  is a tint. */
-  private updateCorridorTiles(variants: ZoneVariants<VectorByCorridorsSettings>, segments: CorridorSegment[], variantOf: (cellId: string | number) => number, cellVariants: ReadonlyMap<string, number>): void {
+  private updateCorridorTiles(variants: ZoneVariants<VectorByCorridorsSettings>, segments: CorridorSegment[], variantOf: (cellId: string | number) => number, cellVariants: ReadonlyMap<string, number>, navEdgeOfCell: () => NavEdgeCells): void {
     const geometries = variants.list.map((settings) => {
       const kind = settings.join === "miter" ? "miter" : settings.renderStyle === "contour" ? "contour" : "round_line";
       return { kind, width: kind === "contour" ? this.contourWidth(settings) : settings.thickness, junctionRadius: settings.junctionRadius } as const;
@@ -968,6 +1067,7 @@ export class VectorByCorridorsRenderer implements ModeRenderer {
     if (!inputs || inputs.segments !== segments || inputs.signature !== signature) {
       type Tile = CorridorTileInstance & { draw: (context: GraphicsContext) => void };
       const tiles: Tile[] = [];
+      const colorIndex = new Set<string | number>();
       geometries.forEach((geometry, index) => {
         const { kind, width, junctionRadius } = geometry;
         const owns = (cellId: string | number) => variants.list.length === 1 || variantOf(cellId) === index;
@@ -977,6 +1077,7 @@ export class VectorByCorridorsRenderer implements ModeRenderer {
           if (this.contourShapeCache.size > 4096) this.contourShapeCache.clear();
           for (const instance of buildCorridorContourInstances(segments, width, junctionRadius, this.contourShapeCache)) {
             if (!owns(instance.cellId)) continue;
+            colorIndex.add(instance.cellId);
             tiles.push({
               cellId: instance.cellId, key: instance.key, offset: instance.offset,
               draw: (context) => { traceCorridorContour(context, [instance.shape]); context.fill(0xffffff); },
@@ -986,14 +1087,81 @@ export class VectorByCorridorsRenderer implements ModeRenderer {
           const join = kind === "miter" ? "miter" : "round";
           for (const tile of buildCorridorLineTiles(segments, width, join)) {
             if (!owns(tile.cellId)) continue;
+            colorIndex.add(tile.cellId);
             tiles.push({ cellId: tile.cellId, key: tile.key, offset: tile.offset, draw: (context) => traceCorridorLineTile(context, tile.ports, width, join) });
           }
         }
       });
       this.corridorTiles.update(tiles, (tile, context) => tile.draw(context));
       this.corridorTileInputs = { segments, signature };
+      this.corridorTileCells = colorIndex;
     }
-    this.corridorTiles.setTintBy((cellId) => variants.list[variantOf(cellId)].color);
+    // `per_segment`: the cells inside one navigation edge share the edge's color; the ends of an edge (forks, dead ends) and
+    // cells outside any edge take their own, numbered after the edges.
+    const navEdges = variants.list.some((settings) => settings.randomCorridorColorMode === "per_segment") ? navEdgeOfCell() : EMPTY_NAV_EDGES;
+    const cellHues = variants.list.some((settings) => settings.randomCorridorColorMode !== "off") ? this.cellHueFractions(segments) : EMPTY_CELL_HUES;
+    const colorOf = (cellId: string | number): number => {
+      const settings = variants.list[variantOf(cellId)];
+      if (settings.randomCorridorColorMode === "off" || !this.corridorTileCells.has(cellId)) return settings.color;
+      const edge = settings.randomCorridorColorMode === "per_segment" ? navEdges.byCell.get(String(cellId)) : undefined;
+      const fraction = edge !== undefined ? navEdges.hues[edge] : cellHues.get(cellId) ?? 0;
+      return randomColorAt({ prototype: settings.randomColorPrototype, hueMin: settings.randomHueMin, hueMax: settings.randomHueMax }, fraction);
+    };
+    this.corridorTiles.setTintBy(colorOf);
+    this.tileColorOf = colorOf;
+    // Where a corridor meets a split cell: the face midpoint and the neighbouring cell's tile, which gives a split passage its color.
+    this.splitFaceNeighbours = segments
+      .filter((segment) => segment.v1TouchesSplit)
+      .map((segment) => ({ x: segment.v1.x, y: segment.v1.y, cellId: Math.round(segment.v0.x * 1e6) + "," + Math.round(segment.v0.y * 1e6) }));
+  }
+
+  /** The corridor face (a face midpoint with a corridor tile across it) nearest to `point`, with its squared distance. */
+  private nearestSplitFace(point: { x: number; y: number }): { cellId: string; distance: number } | null {
+    let best: { cellId: string; distance: number } | null = null;
+    for (const face of this.splitFaceNeighbours) {
+      const distance = (face.x - point.x) ** 2 + (face.y - point.y) ** 2;
+      if (!best || distance < best.distance) best = { cellId: face.cellId, distance };
+    }
+    return best;
+  }
+
+  /** The color of the split passage ending at `point` on a face: the random corridor color of the cell across that face (GitHub issue #1171),
+   *  or the plain corridor color while the random color is off. */
+  private splitFaceColor(settings: VectorByCorridorsSettings, point: { x: number; y: number } | undefined): number {
+    if (settings.randomCorridorColorMode === "off" || !point || !this.tileColorOf) return settings.color;
+    const face = this.nearestSplitFace(point);
+    return face ? this.tileColorOf(face.cellId) : settings.color;
+  }
+
+  /** The color of the split passage nearest to `point`: the passage whose connector line or share line passes closest. */
+  private splitPassageColorAt(settings: VectorByCorridorsSettings, point: { x: number; y: number }): number {
+    let best: SplitPassage | null = null;
+    let bestDistance = Infinity;
+    const distanceToSegment = (a: { x: number; y: number }, b: { x: number; y: number }): number => {
+      const dx = b.x - a.x, dy = b.y - a.y;
+      const t = Math.max(0, Math.min(1, ((point.x - a.x) * dx + (point.y - a.y) * dy) / ((dx * dx + dy * dy) || 1)));
+      return Math.hypot(point.x - (a.x + t * dx), point.y - (a.y + t * dy));
+    };
+    for (const passage of this.geometryCache?.splitFor(settings.thickness).passages ?? []) {
+      const distance = Math.min(
+        ...passage.connectors.map((connector) => distanceToSegment(connector.from, connector.to)),
+        ...passage.wallSegments.map((segment) => distanceToSegment(passage.center, segment.center)),
+      );
+      if (distance < bestDistance) { best = passage; bestDistance = distance; }
+    }
+    return best ? this.splitPassageColor(settings, best) : settings.color;
+  }
+
+  /** A split node's passage takes the color of the corridor it really connects to: of its shares, the one lying on a corridor face
+   *  (a share on a wall face is far from every such face), so the passage and that corridor are one color. */
+  private splitPassageColor(settings: VectorByCorridorsSettings, passage: SplitPassage): number {
+    if (settings.randomCorridorColorMode === "off" || !this.tileColorOf) return settings.color;
+    let best: { cellId: string; distance: number } | null = null;
+    for (const segment of passage.wallSegments) {
+      const face = this.nearestSplitFace(segment.center);
+      if (face && (!best || face.distance < best.distance)) best = face;
+    }
+    return best ? this.tileColorOf(best.cellId) : settings.color;
   }
 
   private drawSplitPassages(settings: VectorByCorridorsSettings, passages: SplitPassage[], specialShapes: SplitSpecialShape[], cfg: FieldConfig): void {
@@ -1159,8 +1327,13 @@ export class VectorByCorridorsRenderer implements ModeRenderer {
       const contour = buildCorridorContour(segments, this.contourWidth(settings), settings.junctionRadius);
       if (contour.length === 0) continue;
       traceCorridorContour(this.splitSurface.ink(), contour);
-      this.splitSurface.ink().fill(settings.color);
+      this.splitSurface.ink().fill(this.splitPassageColor(settings, passage));
     }
+  }
+
+  /** Under random corridor colors a bridge line ends square at the cell face, so a round cap never spills into a neighbour of another color (GitHub issue #1171). */
+  private bridgeLineCap(settings: VectorByCorridorsSettings): "butt" | undefined {
+    return settings.randomCorridorColorMode === "off" ? undefined : "butt";
   }
 
   private drawBridgeUnderlayLines(
@@ -1170,8 +1343,10 @@ export class VectorByCorridorsRenderer implements ModeRenderer {
   ): void {
     for (const passage of passages) {
       for (const segment of passage.wallSegments) {
-        const color = segment.isUndefined ? disabledOfNumber(passage.color) : settings.color;
-        drawConnectorLine(passage.center, segment.center, color, segment.oneWayOut, settings.thickness, this.splitSurface.ink());
+        const color = segment.isUndefined ? disabledOfNumber(passage.color) : this.splitPassageColor(settings, passage);
+        drawConnectorLine(passage.center, segment.center, color, segment.oneWayOut, settings.thickness, this.splitSurface.ink(), this.bridgeLineCap(settings));
+        // The butt cap leaves the line's centre end square: round it off so the lines of one passage still join smoothly.
+        if (this.bridgeLineCap(settings)) this.splitSurface.ink().circle(passage.center.x, passage.center.y, settings.thickness / 2).fill(color);
       }
     }
   }
@@ -1199,7 +1374,7 @@ export class VectorByCorridorsRenderer implements ModeRenderer {
       throughDrawnForPoint.add(shape.pointKey);
       const [throughFrom, throughTo] = shape.throughLine;
       const { clipView: throughClipView } = clipViewAt();
-      drawConnectorLine(throughFrom, throughTo, settings.color, undefined, settings.thickness, throughClipView);
+      drawConnectorLine(throughFrom, throughTo, this.splitFaceColor(settings, throughFrom), undefined, settings.thickness, throughClipView, this.bridgeLineCap(settings));
     }
 
     const crossViews = clipViewAt();
@@ -1231,7 +1406,7 @@ export class VectorByCorridorsRenderer implements ModeRenderer {
       }
     }
 
-    drawConnectorLine(crossMid0, crossMid1, settings.color, undefined, settings.thickness, crossViews.clipView);
+    drawConnectorLine(crossMid0, crossMid1, this.splitFaceColor(settings, crossMid0), undefined, settings.thickness, crossViews.clipView, this.bridgeLineCap(settings));
   }
 
   /** `"contour"` mode's own special-shape drawing (GitHub issue #493/#509) — draws recognized
@@ -1341,15 +1516,15 @@ export class VectorByCorridorsRenderer implements ModeRenderer {
                 gap.fill(settings.background);
               }
               traceCorridorContour(this.splitSurface.ink(), buildCorridorContour(outerContourSegments, this.contourWidth(settings), settings.junctionRadius));
-              this.splitSurface.ink().fill(settings.color);
+              this.splitSurface.ink().fill(this.splitPassageColor(settings, passage));
               if (outerTurn.length === 2) {
                 traceCorridorContour(this.splitSurface.ink(), buildCorridorContour(outerTurn, this.contourWidth(settings), settings.junctionRadius));
-                this.splitSurface.ink().fill(settings.color);
+                this.splitSurface.ink().fill(this.splitPassageColor(settings, passage));
               }
               break;
             }
             // Miter join from here on: the round join drew the whole node above and broke out.
-            drawConnectorLine(junction, segment.center, settings.color, segment.oneWayOut, settings.thickness, this.splitSurface.ink(), "butt");
+            drawConnectorLine(junction, segment.center, this.splitPassageColor(settings, passage), segment.oneWayOut, settings.thickness, this.splitSurface.ink(), "butt");
 
             // Patch the seam between this angled split ray and the ordinary corridor continuing
             // beyond the hex face. Both strokes are butt-cut at `segment.center`; the two-ray
@@ -1379,7 +1554,7 @@ export class VectorByCorridorsRenderer implements ModeRenderer {
               for (let i = 1; i < wedge.points.length; i++) {
                 this.splitSurface.ink().lineTo(segment.center.x + wedge.points[i].x, segment.center.y + wedge.points[i].y);
               }
-              this.splitSurface.ink().closePath().fill(settings.color);
+              this.splitSurface.ink().closePath().fill(this.splitPassageColor(settings, passage));
             }
           }
         });
@@ -1481,7 +1656,7 @@ export class VectorByCorridorsRenderer implements ModeRenderer {
               }
             }
 
-            drawDiagonalConnectorRibbon(clipView, connector.from, connector.to, fromFaceDir, toFaceDir, settings.thickness, settings.color, bowFrac, sharpRibbon);
+            drawDiagonalConnectorRibbon(clipView, connector.from, connector.to, fromFaceDir, toFaceDir, settings.thickness, this.splitPassageColor(settings, passage), bowFrac, sharpRibbon);
 
             if (connector.oneWayOut === undefined) continue;
             const ddx = connector.to.x - connector.from.x, ddy = connector.to.y - connector.from.y;
@@ -1520,7 +1695,7 @@ export class VectorByCorridorsRenderer implements ModeRenderer {
               .stroke({ width: gapWidth, color: settings.background, cap: "butt", join: settings.join });
           }
 
-          drawConnectorLine(throughFrom, throughTo, settings.color, undefined, settings.thickness, throughClipView);
+          drawConnectorLine(throughFrom, throughTo, this.splitFaceColor(settings, throughFrom), undefined, settings.thickness, throughClipView, this.bridgeLineCap(settings));
         }
       }
     }
@@ -1556,7 +1731,7 @@ export class VectorByCorridorsRenderer implements ModeRenderer {
           if (!junction) return;
           for (const segment of passage.wallSegments) {
             drawConnectorLine(
-              junction, segment.center, settings.color, segment.oneWayOut, settings.thickness, this.splitSurface.ink(),
+              junction, segment.center, this.splitPassageColor(settings, passage), segment.oneWayOut, settings.thickness, this.splitSurface.ink(),
               settings.join === "miter" ? "butt" : "round",
             );
 
@@ -1590,7 +1765,7 @@ export class VectorByCorridorsRenderer implements ModeRenderer {
               for (let i = 1; i < wedge.points.length; i++) {
                 this.splitSurface.ink().lineTo(segment.center.x + wedge.points[i].x, segment.center.y + wedge.points[i].y);
               }
-              this.splitSurface.ink().closePath().fill(settings.color);
+              this.splitSurface.ink().closePath().fill(this.splitPassageColor(settings, passage));
             }
           }
         });
@@ -1641,7 +1816,7 @@ export class VectorByCorridorsRenderer implements ModeRenderer {
               }
             }
 
-            drawDiagonalConnectorRibbon(clipView, connector.from, connector.to, fromFaceDir, toFaceDir, settings.thickness, settings.color, bowFrac, sharpRibbon);
+            drawDiagonalConnectorRibbon(clipView, connector.from, connector.to, fromFaceDir, toFaceDir, settings.thickness, this.splitPassageColor(settings, passage), bowFrac, sharpRibbon);
 
             if (connector.oneWayOut === undefined) continue;
             const ddx = connector.to.x - connector.from.x, ddy = connector.to.y - connector.from.y;
@@ -1670,7 +1845,7 @@ export class VectorByCorridorsRenderer implements ModeRenderer {
               .stroke({ width: gapWidth, color: settings.background, cap: "butt", join: settings.join });
           }
 
-          drawConnectorLine(throughFrom, throughTo, settings.color, undefined, settings.thickness, throughClipView);
+          drawConnectorLine(throughFrom, throughTo, this.splitFaceColor(settings, throughFrom), undefined, settings.thickness, throughClipView, this.bridgeLineCap(settings));
         }
       }
     }

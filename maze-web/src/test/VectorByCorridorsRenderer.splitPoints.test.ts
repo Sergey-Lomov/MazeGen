@@ -1,6 +1,6 @@
 import { describe, it, expect, vi } from "vitest";
 import { Graphics } from "pixi.js";
-import { buildSplitPassages } from "../domain/selectors/mazeSelectors";
+import { buildSplitPassages, buildCorridorSegments } from "../domain/selectors/mazeSelectors";
 import type { FieldConfig } from "../fieldConfig";
 import { getCellVertices, pointInPolygon } from "../domain/tessellationGeometry";
 import { fieldOf } from "./fieldConfigFixtures";
@@ -191,6 +191,38 @@ describe("VectorByCorridorsRenderer split points", () => {
       const fullColorCalls = allStrokeCalls.filter((s) => s.color === settingsA.color && s.width === settingsA.thickness);
       expect(fullColorCalls.length).toBe(2);
       expect(allStrokeCalls.some((s) => s.color === settingsA.background)).toBe(true);
+    });
+
+    it("bridge special shape under a random corridor color: the through and the cross line take the colors of the cells they lead to (GitHub issue #1171)", () => {
+      vi.mocked(buildCorridorSegments).mockReturnValueOnce([
+        { v0: { x: -20, y: 20 }, v1: { x: 0, y: 20 }, fromNode: 1, toNode: 2, v1TouchesSplit: true },
+        { v0: { x: 20, y: -20 }, v1: { x: 20, y: 0 }, fromNode: 3, toNode: 2, v1TouchesSplit: true },
+      ] as never);
+      vi.mocked(buildSplitPassages).mockReturnValueOnce({
+        passages: [{
+          color: 0xaaaaaa, pointKey: "0,0", center: { x: 20, y: 20 },
+          wallSegments: [{ v0: { x: 0, y: 20 }, v1: { x: 0, y: 20 }, center: { x: 0, y: 20 }, isUndefined: false, atFaceStart: false, atFaceEnd: false }],
+          connectors: [],
+        }],
+        wallFaces: [],
+        specialShapes: [{
+          kind: "bridge", pointKey: "0,0",
+          crossFaces: [{ v0: { x: 20, y: 0 }, v1: { x: 20, y: 0 } }, { v0: { x: 20, y: 40 }, v1: { x: 20, y: 40 } }],
+          edge0: [{ x: 10, y: 0 }, { x: 14, y: 8 }, { x: 14, y: 32 }, { x: 10, y: 40 }],
+          edge1: [{ x: 30, y: 0 }, { x: 26, y: 8 }, { x: 26, y: 32 }, { x: 30, y: 40 }],
+          throughLine: [{ x: 0, y: 20 }, { x: 40, y: 20 }],
+        }],
+      });
+      mockStore.current = baseState({ vectorByCorridorsSettings: { ...settingsA, splitSpecialShapes: true, splitGapWidth: 0, randomCorridorColorMode: "per_cell" } });
+      const renderer = makeRenderer();
+      const splitLines = (renderer as unknown as { splitLines: unknown }).splitLines;
+      const colors = vi.mocked(Graphics).mock.results.map((r) => r.value as { stroke: ReturnType<typeof vi.fn> })
+        .filter((g) => g !== splitLines)
+        .flatMap((g) => g.stroke.mock.calls.map((call: unknown[]) => call[0] as { color: number; width: number }))
+        .filter((s) => s.width === settingsA.thickness).map((s) => s.color);
+      expect(colors).toHaveLength(2);
+      expect(colors).not.toContain(settingsA.color);
+      expect(colors[0]).not.toBe(colors[1]);
     });
 
     it("bridge special shape: draws no background gap stroke when splitGapWidth is 0", () => {

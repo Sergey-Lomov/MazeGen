@@ -411,6 +411,8 @@ While a start/finish marker is off (`markerEnabled === false`) its `startFill`/`
 
 `backdrop_covered_by_floor` (group `backdropCoveredByFloor`, "Vector by walls" only): a backdrop is chosen (`backdropUrl` is not empty) and "Show floor" is on, and the floor's cells fill the whole frame the picture is drawn over (`cellsFillBounds`: the sum of the cell polygon areas equals the area of their bounding box). The floor is opaque, so the picture is never visible. A missing cell or a non-rectangular tessellation leaves a hole, and then there is no warning. Title "Backdrop is hidden by the floor". No highlight.
 
+`random_corridor_color_simulated_gaps` (group `randomCorridorColorSimulatedGaps`, "Vector by corridors" only, GitHub issue #1171): `randomCorridorColorMode` is not `off` while "Simulate gaps" is on. Simulated gaps are painted in the background color over the corridors, which does not go with the random corridor palette. One warning, no nodes or edges. Title "Random corridor color with simulated gaps"; the description tells to turn off "Simulate gaps" or the random color.
+
 `floor_hidden_gaps_simulated` (group `floorHiddenGapsSimulated`, "Vector by walls" only): "Show floor" is off while "Simulate gaps" is on. Gaps are painted in the floor color, so with the floor hidden they show as colored outlines over what lies below the maze. Title "Gaps are simulated while the floor is hidden". No highlight.
 
 ### Existing non-color warnings shared by both renderers

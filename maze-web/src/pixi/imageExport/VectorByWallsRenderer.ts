@@ -892,7 +892,7 @@ export class VectorByWallsRenderer {
         // The split points' own wall shapes are drawn once, with the global style.
         variant === 0 ? extraWalls : undefined, variant === 0 ? noCapPoints : undefined,
         settings.randomWallColorMode,
-        { floorColor: settings.floorColor, backgroundColor: global.background },
+        { prototype: settings.randomColorPrototype, hueMin: settings.randomHueMin, hueMax: settings.randomHueMax },
       );
     });
     this.openings.render(openings.filter((o) => openingShowsPointer(o.mode)).map(({ kind, mode, outer, x, y, dx, dy }) => {

@@ -757,11 +757,16 @@ const corridorsMarkerIndexStopLine = group<VectorByCorridorsSettings>("markerInd
   return maybe(computeMarkerIndexStopLineWarning(env, resolved, buildVerticalConnectionStyle(resolved, resolved.color)));
 });
 
+/** `random_corridor_color_simulated_gaps` (GitHub issue #1171): a random corridor color mode is on while "Simulate gaps" is on. */
+const corridorsRandomColorSimulatedGaps = group<VectorByCorridorsSettings>("randomCorridorColorSimulatedGaps", ["random_corridor_color_simulated_gaps"], (_env, s) => (
+  s.randomCorridorColorMode !== "off" && s.simulateGaps ? [{ id: "random_corridor_color_simulated_gaps", key: "random_corridor_color_simulated_gaps", nodes: [], edges: [] }] : []
+));
+
 /** Every warning group of "Vector by corridors", in the order their warnings are listed. */
 export const CORRIDORS_WARNING_GROUPS: readonly WarningGroup<VectorByCorridorsSettings>[] = [
   teleportMarkerInvisible, teleportMergedWithoutConnectors, teleportGroupAmbiguous, teleportWaypointOverlap, markersLookAlike, waypointInvisible, corridorsTeleportConnectors,
   ...contrastGroups,
   corridorsMarkerExtension, corridorsTeleportOverlapsOneWay, corridorsCorridorColors, corridorsTeleportConnectorContrast, corridorsSplitContrast, corridorsSplitGapMayShrink,
-  corridorsOneWayOverflow,
+  corridorsOneWayOverflow, corridorsRandomColorSimulatedGaps,
   textOverflow, corridorsMarkerIndexStopLine, elevatorIndistinguishable, corridorsNavigation,
 ];

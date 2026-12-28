@@ -184,6 +184,8 @@ export const R = {
   floorLabelBorder: (_, s) => s.floorLabel?.backgroundShape !== "none" && (s.floorLabel?.borderWidth ?? 1) > 0,
   /** The random wall color palette replaces the single wall color (GitHub issue #965). */
   singleWallColor: (_, s) => s.randomWallColorMode === undefined || s.randomWallColorMode === "off",
+  /** The random corridor palette replaces the single corridor color (GitHub issue #1171). */
+  singleCorridorColor: (_, s) => s.randomCorridorColorMode === undefined || s.randomCorridorColorMode === "off",
   startMarkerOn: (_, s) => s.startMarker?.markerEnabled !== false,
   finishMarkerOn: (_, s) => s.finishMarker?.markerEnabled !== false,
   startTextOn: (_, s) => s.startMarker?.textEnabled !== false,

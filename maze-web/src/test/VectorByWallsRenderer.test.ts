@@ -177,7 +177,7 @@ function baseSettings(overrides: Partial<VectorByWallsSettings> = {}): VectorByW
     backdropUrl: "",
     backdropFit: "fit",
     wallColor: 0x444444,
-    randomWallColorMode: "off",
+    randomWallColorMode: "off", randomColorPrototype: 0xef8080, randomHueMin: 0, randomHueMax: 360,
     wallJoin: "round",
     wallThickness: 3,
     oneWayPattern: "triangle",

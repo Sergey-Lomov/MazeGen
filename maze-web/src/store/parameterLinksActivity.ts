@@ -66,6 +66,7 @@ export interface ParamActivitySettings {
   finishOpening?: { mode?: string; pattern?: string };
   floorLabel?: { enabled: boolean; labelMode: "index" | "title"; backgroundShape: TextPlateShape; borderWidth?: number };
   randomWallColorMode?: "off" | "per_pass" | "per_segment";
+  randomCorridorColorMode?: "off" | "per_cell" | "per_segment";
   scenarioNodeEvents?: {
     pictogram: string;
     pictogramFilled?: boolean;

@@ -28,6 +28,17 @@ describe("drawMarkerWidenPatches", () => {
     expect(graphics.calls.filter((c) => c.fn === "fill")).toHaveLength(1);
   });
 
+  it("takes each patch's color from the marker's position when given a color function (GitHub issue #1171)", () => {
+    const graphics = g();
+    const markers: MarkerData[] = [
+      { pos: [5, 5], color: 0x111, radius: 10 },
+      { pos: [60, 5], color: 0x222, radius: 8 },
+    ];
+    drawMarkerWidenPatches(graphics, markers, (pos) => (pos[0] < 30 ? 0xaa0000 : 0x00bb00), 4, 3);
+    const colors = graphics.calls.filter((c) => c.fn === "fill").map((c) => (c.args[0] as { color: number }).color);
+    expect(colors).toEqual([0xaa0000, 0x00bb00]);
+  });
+
   it("draws one filled patch per marker, in the line's own color", () => {
     const graphics = g();
     const markers: MarkerData[] = [

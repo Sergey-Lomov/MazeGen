@@ -106,6 +106,8 @@ export type ExportWarningId =
   | "floor_hidden_gaps_simulated"
   /** "Vector by walls" only — a backdrop picture is chosen while the floor is shown and its cells fill the maze's whole frame, so the picture is never visible. */
   | "backdrop_covered_by_floor"
+  /** "Vector by corridors" only (GitHub issue #1171) — random corridor colors are on while gaps are simulated (painted in the background color over the corridors), which the random palette does not survive. */
+  | "random_corridor_color_simulated_gaps"
   /** "Vector by corridors" only (GitHub issue #802) — a marker's corridor-colored widen patch
    *  reaches a corridor segment that does not belong to the marker's own node. */
   | "marker_extension_hits_corridor"

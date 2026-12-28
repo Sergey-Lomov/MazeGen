@@ -33,7 +33,8 @@ import { NO_MARKER_SCALING, type MarkerScaler } from "../../domain/markerScale";
 export function drawMarkerWidenPatches(
   g: Graphics,
   markers: MarkerData[],
-  lineColor: number,
+  /** One color, or the color for a marker's position (the random corridor color of the cell it sits in, GitHub issue #1171). */
+  lineColor: number | ((pos: readonly number[]) => number),
   lineWidth: number,
   padding: number,
   shapeOverride?: "circle" | "square" | "match_marker",
@@ -64,6 +65,6 @@ export function drawMarkerWidenPatches(
     // `padding > 0` (checked above) guarantees `footprint > markerOuterRadius`, so `extra > 0` and
     // therefore `outset > 0` here always — there's always something to draw once this loop runs.
     const outset = borderWidth + extra;
-    drawMarkerUnderlay(g, shape, marker.pos[0], marker.pos[1], radius, rounded, outset, lineColor, borderWidth);
+    drawMarkerUnderlay(g, shape, marker.pos[0], marker.pos[1], radius, rounded, outset, typeof lineColor === "number" ? lineColor : lineColor(marker.pos), borderWidth);
   }
 }

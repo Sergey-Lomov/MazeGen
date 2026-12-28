@@ -1,5 +1,5 @@
 import type { WaypointOpeningMode } from "../domain/waypointOpeningMode";
-import type { MarkerShape, OneWayPattern, VerticalArrowStyle, TeleportGroupOverride, CornerStyle, TeleportConnectorStyle, TeleportCurveDirection, TeleportArrowMode, RandomWallColorMode } from "../domain/renderers/types";
+import type { MarkerShape, OneWayPattern, VerticalArrowStyle, TeleportGroupOverride, CornerStyle, TeleportConnectorStyle, TeleportCurveDirection, TeleportArrowMode, RandomWallColorMode, RandomCorridorColorMode } from "../domain/renderers/types";
 import type { MarkerLayoutMode } from "../domain/selectors/mazeSelectors/markerLayout";
 import type { ScenarioPictogram } from "../domain/scenarioPictograms";
 import type { ScenarioSignTarget } from "../domain/scenarioSignTargets";
@@ -1039,6 +1039,10 @@ export interface VectorByWallsSettings extends CutLineStyleFields, CreaseStyleFi
   /** Optional diagnostic palette for solid wall strokes; omitted by old project files and treated as
    *  `"off"`. Colors are deterministic and contrast-controlled against floor/background. */
   randomWallColorMode: RandomWallColorMode;
+  /** Random wall colors take the saturation and lightness of this color, and a hue between `randomHueMin` and `randomHueMax` (degrees). */
+  randomColorPrototype: number;
+  randomHueMin: number;
+  randomHueMax: number;
   /** Drives both the pixi stroke `join` and the derived `cap` together (`round`->`round` cap,
    *  `miter`->`square` cap) when built into a `WallStyleOverride` in `VectorByWallsRenderer`. */
   wallJoin: CornerStyle;
@@ -1150,6 +1154,14 @@ export interface VectorByCorridorsSettings extends CutLineStyleFields, CreaseSty
   backdropUrl: string;
   backdropFit: ImageFitMode;
   color: number;
+  /** Random palette replacing `color` for the corridor network (GitHub issue #1171): `per_cell` gives each cell's corridor tile one
+   *  color, `per_segment` each corridor segment. Colors are deterministic and contrast-controlled against the background.
+   *  Not compatible with `simulateGaps`. */
+  randomCorridorColorMode: RandomCorridorColorMode;
+  /** Same as the walls' `randomColorPrototype` and hue range, for the random corridor colors. */
+  randomColorPrototype: number;
+  randomHueMin: number;
+  randomHueMax: number;
   thickness: number;
   /** Corner radius (world px) where corridors meet inside a cell; read only by the round-join
    *  `"contour"` render style, which shrinks it at each corner where it would not fit. */
@@ -1365,6 +1377,9 @@ export interface ImageExportActions {
   setVectorByCorridorsJunctionRadius: (v: number) => void;
   setVectorByCorridorsJoin: (join: CornerStyle) => void;
   setVectorByCorridorsRenderStyle: (v: "contour" | "legacy_line") => void;
+  setVectorByCorridorsRandomCorridorColorMode: (mode: RandomCorridorColorMode) => void;
+  setVectorByCorridorsRandomColorPrototype: (color: number) => void;
+  setVectorByCorridorsRandomHueRange: (min: number, max: number) => void;
   /** Writes marker fields through the parameter-links engine (detaching each written field's incoming link); `text` is a plain, unlinked write. */
   patchVectorByCorridorsMarker: (kind: VectorMarkerKind, patch: Partial<MarkerSettings>) => void;
   setVectorByCorridorsMarkerWidenPadding: (v: number) => void;
@@ -1467,6 +1482,8 @@ export interface ImageExportActions {
   setVectorByWallsFloorColor: (color: number) => void;
   setVectorByWallsWallColor: (color: number) => void;
   setVectorByWallsRandomWallColorMode: (mode: RandomWallColorMode) => void;
+  setVectorByWallsRandomColorPrototype: (color: number) => void;
+  setVectorByWallsRandomHueRange: (min: number, max: number) => void;
   setVectorByWallsMarkerLayout: (mode: MarkerLayoutMode) => void;
   setVectorByWallsMarkerScale: (v: number) => void;
   setVectorByWallsWallJoin: (join: CornerStyle) => void;
