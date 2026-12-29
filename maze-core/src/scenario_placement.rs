@@ -35,24 +35,27 @@ pub struct NodeEventsRequest {
     pub events: Vec<ScenarioEvent>,
 }
 
-/// Events of one passage. `at: None` lets the stage choose among the existing passages of `kind`
-/// that touch `region` when there is one: a passage lies in a region when at least one of its nodes
-/// does (GitHub issue #1165).
+/// Events of one passage. `at: None` lets the stage choose among the existing passages of any of
+/// `kinds` that touch `region` when there is one: a passage lies in a region when at least one of
+/// its nodes does (GitHub issue #1165). A one-way passage is a candidate only with `one_way`
+/// (GitHub issue #1169).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct PassageEventsRequest {
     pub at: Option<EdgeKey>,
     pub region: Option<HashSet<NodeId>>,
-    pub kind: EdgeKind,
+    pub kinds: Vec<EdgeKind>,
+    pub one_way: bool,
     pub events: Vec<ScenarioEvent>,
 }
 
 /// A restriction on one passage. `at: None` lets the stage choose among the existing passages of
-/// `kind` that touch `region` when there is one (see `PassageEventsRequest`).
+/// `kinds` that touch `region` when there is one (see `PassageEventsRequest`).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct PassageConditionRequest {
     pub at: Option<EdgeKey>,
     pub region: Option<HashSet<NodeId>>,
-    pub kind: EdgeKind,
+    pub kinds: Vec<EdgeKind>,
+    pub one_way: bool,
     pub condition: Condition,
 }
 
@@ -78,6 +81,19 @@ pub enum PlacedKind {
     NodeEvent,
     PassageEvent,
     PassageCondition,
+}
+
+impl PlacedKind {
+    /// The wire name of the kind (`ScenarioWarningKindDto`).
+    pub fn as_str(self) -> &'static str {
+        match self {
+            PlacedKind::Start => "start",
+            PlacedKind::Finish => "finish",
+            PlacedKind::NodeEvent => "node_event",
+            PlacedKind::PassageEvent => "passage_event",
+            PlacedKind::PassageCondition => "passage_condition",
+        }
+    }
 }
 
 /// The waypoints one run of the stage placed (none for one an earlier stage already placed).
@@ -179,7 +195,7 @@ impl ScenarioPlan {
             if progress.passage_events[i] {
                 continue;
             }
-            match self.passage_for(graph, request.at, request.kind, request.region.as_ref(), rng) {
+            match self.passage_for(graph, request.at, &request.kinds, request.one_way, request.region.as_ref(), rng) {
                 Some(key) => {
                     spec.edge_events.push((key, request.events.clone()));
                     progress.passage_events[i] = true;
@@ -196,7 +212,7 @@ impl ScenarioPlan {
             if progress.passage_conditions[i] {
                 continue;
             }
-            match self.passage_for(graph, request.at, request.kind, request.region.as_ref(), rng) {
+            match self.passage_for(graph, request.at, &request.kinds, request.one_way, request.region.as_ref(), rng) {
                 Some(key) => {
                     // One restriction per passage: an earlier one stays, and the newcomer joins it
                     // (every restriction on a passage is required).
@@ -345,12 +361,14 @@ impl ScenarioPlan {
         pick(if candidates.is_empty() { &all } else { &candidates }, rng)
     }
 
-    /// The fixed passage when it exists, else (for `None`) a random passage of `kind`.
+    /// The fixed passage when it exists, else (for `None`) a random passage of one of `kinds`; a
+    /// one-way passage only counts with `one_way`.
     fn passage_for(
         &self,
         graph: &Graph,
         at: Option<EdgeKey>,
-        kind: EdgeKind,
+        kinds: &[EdgeKind],
+        one_way: bool,
         region: Option<&HashSet<NodeId>>,
         rng: &mut dyn RngCore,
     ) -> Option<EdgeKey> {
@@ -360,7 +378,8 @@ impl ScenarioPlan {
         let keys: Vec<EdgeKey> = graph
             .edges()
             .filter(|e| {
-                e.kind == kind
+                kinds.contains(&e.kind)
+                    && (one_way || graph.edge_between_kind(e.to, e.from, &e.kind).is_some())
                     && self.is_placeable(e.from)
                     && self.is_placeable(e.to)
                     && region.is_none_or(|r| r.contains(&e.from) || r.contains(&e.to))

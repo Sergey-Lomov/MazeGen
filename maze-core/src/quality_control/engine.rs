@@ -7,7 +7,7 @@ use crate::generation::PresetState;
 use crate::generation::pipeline::{GenerationTiming, RepairLimits};
 use crate::scenario_placement::ScenarioPlan;
 use crate::quality_control::issue_kinds::{
-    IndeterminateDistanceIssue, RepairLimitKind, RepairLimitReachedIssue,
+    IndeterminateDistanceIssue, RepairLimitKind, RepairLimitReachedIssue, ScenarioPlacementSkippedIssue,
 };
 use crate::space::Tessellation;
 use rand::RngCore;
@@ -154,6 +154,15 @@ impl<T: Tessellation> QualityControlEngine<T> {
         let mut remaining = self.collect_final_report(maze, rng, &mut repair_timing, &now_ms);
         if let Some(limit) = budget.limit_reached {
             remaining.push(Box::new(RepairLimitReachedIssue::new(limit)));
+        }
+        // A component the scenario stage could not place is an issue of the maze as well (GitHub issue #1169).
+        if let Some(plan) = &self.scenario_plan {
+            let skipped = plan.warnings();
+            if !skipped.is_empty() {
+                remaining.push(Box::new(ScenarioPlacementSkippedIssue::new(
+                    skipped.iter().map(|w| (w.kind, w.index)),
+                )));
+            }
         }
         timing.qc = self
             .stages

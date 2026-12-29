@@ -44,6 +44,12 @@ pub struct PassageEventsRequestDto {
     #[serde(default)]
     pub zone_cells: Option<Vec<[i32; 3]>>,
     pub kind: EdgeKindDto,
+    /// Kinds the stage may choose among; absent means just `kind` (GitHub issue #1169).
+    #[serde(default)]
+    pub kinds: Option<Vec<EdgeKindDto>>,
+    /// Lets the stage choose a one-way passage too; by default only two-way ones.
+    #[serde(default)]
+    pub one_way: bool,
     pub events: Vec<ScenarioEventDto>,
 }
 
@@ -57,6 +63,12 @@ pub struct PassageConditionRequestDto {
     #[serde(default)]
     pub zone_cells: Option<Vec<[i32; 3]>>,
     pub kind: EdgeKindDto,
+    /// See `PassageEventsRequestDto::kinds`.
+    #[serde(default)]
+    pub kinds: Option<Vec<EdgeKindDto>>,
+    /// See `PassageEventsRequestDto::one_way`.
+    #[serde(default)]
+    pub one_way: bool,
     pub condition: ConditionDto,
 }
 
@@ -129,6 +141,12 @@ pub struct PlanContext<'a> {
     pub first_event_id: u32,
     pub start: Option<NodeId>,
     pub finish: Option<NodeId>,
+}
+
+fn kinds_of(kind: EdgeKindDto, kinds: &Option<Vec<EdgeKindDto>>) -> Vec<maze_core::graph::EdgeKind> {
+    kinds
+        .as_deref()
+        .map_or_else(|| vec![edge_kind(kind)], |k| k.iter().copied().map(edge_kind).collect())
 }
 
 /// Builds the plan the scenario stages of a run place. Fixed positions are resolved to nodes now
@@ -222,7 +240,8 @@ pub fn build_scenario_plan(
         input.passage_events.push(PassageEventsRequest {
             at: passage_at("passage_events", i, &entry.from, &entry.to, entry.kind)?,
             region: region_of(&entry.zone_cells),
-            kind: edge_kind(entry.kind),
+            kinds: kinds_of(entry.kind, &entry.kinds),
+            one_way: entry.one_way,
             events: events_of("passage_events", &entry.events)?,
         });
     }
@@ -230,7 +249,8 @@ pub fn build_scenario_plan(
         input.passage_conditions.push(PassageConditionRequest {
             at: passage_at("passage_conditions", i, &entry.from, &entry.to, entry.kind)?,
             region: region_of(&entry.zone_cells),
-            kind: edge_kind(entry.kind),
+            kinds: kinds_of(entry.kind, &entry.kinds),
+            one_way: entry.one_way,
             condition: entry
                 .condition
                 .to_condition()

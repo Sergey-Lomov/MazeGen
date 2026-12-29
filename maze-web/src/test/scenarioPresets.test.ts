@@ -134,6 +134,19 @@ describe("scenario presets", () => {
     expect(input.components).toBeUndefined();
   });
 
+  it("sends every allowed kind of an unplaced passage, two-way only unless one-way is allowed (#1169)", () => {
+    const free = (id: string, over: Partial<ScenarioComponent>) => component(id, "passage_event", { unplaced: true, ...over });
+    const input = buildScenarioGenerationInput([
+      free("a", {}),
+      free("b", { passageKinds: ["basic", "elevator"], passageKind: "basic", oneWay: true }),
+    ], everywhere, defined(0));
+    expect(input.components?.passage_events).toMatchObject([
+      { kind: "basic", kinds: ["basic"], one_way: false },
+      { kind: "basic", kinds: ["basic", "elevator"], one_way: true },
+    ]);
+    expect(input.connections).toEqual([]);
+  });
+
   it("sends an unplaced component without a position and plants no passage link for it (GitHub issue #1164)", () => {
     const input = buildScenarioGenerationInput([
       component("n", "node_event", { unplaced: true, cell: cell(9, 9) }),

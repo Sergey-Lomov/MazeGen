@@ -452,6 +452,10 @@ export interface PassageEventsRequestDto {
   /** A passage lies in the cells when one of its nodes does. */
   zone_cells?: [number, number, number][];
   kind: "basic" | "teleport" | "vertical_passage" | "elevator";
+  /** The kinds the stage chooses among; absent is just `kind` (GitHub issue #1169). */
+  kinds?: ("basic" | "teleport" | "vertical_passage" | "elevator")[];
+  /** A one-way passage may be chosen too; absent or false is two-way passages only. */
+  one_way?: boolean;
   events: ScenarioEventDto[];
 }
 
@@ -460,6 +464,8 @@ export interface PassageConditionRequestDto {
   to?: PresetEndpointDto;
   zone_cells?: [number, number, number][];
   kind: "basic" | "teleport" | "vertical_passage" | "elevator";
+  kinds?: ("basic" | "teleport" | "vertical_passage" | "elevator")[];
+  one_way?: boolean;
   condition: ConditionDto;
 }
 

@@ -1,9 +1,9 @@
 import { useMazeStore } from "../../store/mazeStore";
 import { scenarioWarningDetailKey, unusedVariablesKey } from "../../store/scenarioGenerationInput";
-import { groupScenarioWarnings, parseWarningDetails, stageSkippedWarning } from "./scenarioWarningTexts";
+import { groupScenarioWarnings, parseWarningDetails, stageSkippedWarning, type ScenarioWarning } from "./scenarioWarningTexts";
 
 /** The warnings of the scenario map, grouped by kind of problem: the warnings section of its card lists them and its feature card counts them. */
-export function useScenarioWarnings(): string[] {
+export function useScenarioWarnings(): ScenarioWarning[] {
   const components = useMazeStore((s) => s.scenarioComponents);
   const skippedKey = useMazeStore((s) => scenarioWarningDetailKey(s));
   const unusedKey = useMazeStore((s) => unusedVariablesKey(s));

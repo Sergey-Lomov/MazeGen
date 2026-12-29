@@ -16,6 +16,7 @@ pub enum IssueKind {
     MissingLoops,
     CycleAnalysisOverflowed,
     RepairLimitReached,
+    ScenarioPlacementSkipped,
     ExcessiveSccCount,
     RegionNeedsExpansion,
     RegionNeedsShrink,
@@ -304,9 +305,9 @@ A `Stage` with `scenario: true` (`Stage::scenario(id, name)`, `StageConfig.scena
 
 - The `ScenarioPlan` is built before repair from `GenerateConfig.scenario_components` (`maze-runner/src/scenario_components.rs`, `build_scenario_plan`) and held by the engine as `Rc<ScenarioPlan>` (`with_scenario_plan`), so the caller reads its warnings after the run. Its progress is interior state: a stage adds only what no earlier stage added, so a second scenario stage does not duplicate the first one's work.
 - Start and finish are part of the plan. The `start` / `finish` request of `scenario_components` (a node, or the cells of a zone, GitHub issue #1172; the `preset_start` / `preset_finish` marker is the fallback when there is no request) is the position; without one the stage picks a random cell (a random finish prefers cells reachable from the start). When a plan exists `build_maze` receives no preset start/finish, and the stage emits `QcEvent::StartSet` / `FinishSet`. Without a scenario stage nothing places start and finish.
-- A component with no position gets a random one: a node event a random cell, a passage event or restriction a random existing passage of its link type (no passage is created). Random picks are limited to nodes that have a wire endpoint before repair, so `scenario_output` can name them. Deterministic per seed; adding the stage may change the output of the rest of generation.
+- A component with no position gets a random one: a node event a random cell, a passage event or restriction a random existing passage of one of its allowed link types (`kinds`, default just `kind`); a one-way passage (no reverse edge of the same kind) is a candidate only with `one_way` (GitHub issue #1169; no passage is created). Random picks are limited to nodes that have a wire endpoint before repair, so `scenario_output` can name them. Deterministic per seed; adding the stage may change the output of the rest of generation.
 - A request may carry a `region` (the nodes of its zones, GitHub issue #1165): a random node is picked among them, a random passage among those with at least one node in it. Fixed positions ignore it.
-- A component with no suitable cell or passage is skipped and reported as `PlacementWarning { kind, index }` (`ScenarioWarningDto`, `MazeRunResult.scenario_warnings`, wasm `GenerateResult.scenarioWarnings()`); `index` counts within the kind. A placement `MazeScenario::resolve` refuses is rolled back and reported the same way.
+- A component with no suitable cell or passage is skipped and reported as `PlacementWarning { kind, index }` (it also becomes a `ScenarioPlacementSkippedIssue { components }` (every skipped component once, in one issue) pushed by `run_full` after the final report, kind `scenario_placement_skipped`, a warning in the analytics; like `repair_limit_reached` it has no source check, its `details` are keyed by the kind string with `components` (comma separated `kind:index` pairs), the bubble keeps the generic label and the modal lists the components as its last paragraph, and the web carries it over a post-edit analytics recompute once, `PIPELINE_ONLY_ISSUE_KINDS`) (`ScenarioWarningDto`, `MazeRunResult.scenario_warnings`, wasm `GenerateResult.scenarioWarnings()`); `index` counts within the kind. A placement `MazeScenario::resolve` refuses is rolled back and reported the same way.
 
 ### Narration-level debug instrumentation (`QcEvent`)
 

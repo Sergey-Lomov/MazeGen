@@ -34,4 +34,11 @@ describe("selectAnalyticsIssues", () => {
       postEditAnalytics: { issues: [missingEndpointsIssue] } as never,
     })).toEqual([repairLimitIssue, missingEndpointsIssue]);
   });
+
+  it("carries a pipeline-only issue forward once, even when post-edit analytics already holds one of its kind", () => {
+    expect(selectAnalyticsIssues({
+      issues: [repairLimitIssue],
+      postEditAnalytics: { issues: [repairLimitIssue, missingEndpointsIssue] } as never,
+    })).toEqual([repairLimitIssue, missingEndpointsIssue]);
+  });
 });

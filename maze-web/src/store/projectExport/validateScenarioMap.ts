@@ -100,6 +100,8 @@ function validateComponent(raw: unknown, path: string, variableIds: ReadonlySet<
     ...(obj.from != null ? { from: validateCell(obj.from, `${path}.from`) } : {}),
     ...(obj.to != null ? { to: validateCell(obj.to, `${path}.to`) } : {}),
     ...(obj.passageKind != null ? { passageKind: assertOneOf(obj.passageKind, SCENARIO_PASSAGE_KINDS, `${path}.passageKind`) } : {}),
+    ...(obj.passageKinds != null ? { passageKinds: assertArray(obj.passageKinds, `${path}.passageKinds`).map((k, i) => assertOneOf(k, SCENARIO_PASSAGE_KINDS, `${path}.passageKinds[${i}]`)) } : {}),
+    ...(obj.oneWay === true ? { oneWay: true } : {}),
     ...(obj.event != null ? { event: validateEvent(obj.event, `${path}.event`) } : {}),
     ...(obj.condition != null ? { condition: validateCondition(obj.condition, `${path}.condition`) } : {}),
   };

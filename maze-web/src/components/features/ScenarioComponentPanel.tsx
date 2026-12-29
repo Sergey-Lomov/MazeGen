@@ -4,6 +4,7 @@ import { useMazeStore } from "../../store/mazeStore";
 import { SidePanel } from "../SidePanel";
 import { Stack } from "../Layout";
 import { SelectRow } from "../SelectRow";
+import { ToggleRow } from "../ToggleRow";
 import { TextFieldRow } from "../TextFieldRow";
 import { IntegerRow } from "../IntegerRow";
 import { NumberInput } from "../NumberInput";
@@ -71,6 +72,7 @@ function ScenarioComponentPanel({ component, uid }: { component: ScenarioCompone
   const event = component.event ?? defaults.event;
   const condition = component.condition ?? defaults.condition;
   const passageKind = component.passageKind ?? defaults.passageKind;
+  const passageKinds = component.passageKinds ?? (passageKind ? [passageKind] : []);
   // No fixed position: the scenario stage chooses one at generation (GitHub issue #1164).
   const unplaced = component.unplaced === true;
   // The maze opens on the floor of the position being replaced, so the current cell is in view (GitHub issue #1166).
@@ -101,12 +103,31 @@ function ScenarioComponentPanel({ component, uid }: { component: ScenarioCompone
         {from && to && passageKind && (
           <>
             {!unplaced && <PassageRow from={from} to={to} floorCount={floorCount} isOutside={(i) => outsideCells.split(",").includes(`${component.id}:${i}`)} onPick={() => startPick("passage", from)} />}
-            <SelectRow
-              label={m["scenario_map.link_type"]()}
-              value={passageKind}
-              options={SCENARIO_PASSAGE_KINDS.map((kind) => ({ value: kind, label: PASSAGE_KIND_LABEL[kind]() }))}
-              onChange={(next) => patch(component.id, { passageKind: next })}
-            />
+            {unplaced ? (
+              <StaticSubGroup label={m["scenario_map.link_types"]()}>
+                {SCENARIO_PASSAGE_KINDS.map((kind) => (
+                  <ToggleRow
+                    key={kind}
+                    label={PASSAGE_KIND_LABEL[kind]()}
+                    checked={passageKinds.includes(kind)}
+                    // At least one kind stays on: with none the component could never be placed.
+                    disabled={passageKinds.length === 1 && passageKinds.includes(kind)}
+                    onChange={(on) => {
+                      const next = SCENARIO_PASSAGE_KINDS.filter((k) => (k === kind ? on : passageKinds.includes(k)));
+                      patch(component.id, { passageKinds: next, passageKind: next[0] ?? passageKind });
+                    }}
+                  />
+                ))}
+                <ToggleRow label={m["scenario_map.allow_one_way"]()} checked={component.oneWay === true} onChange={(on) => patch(component.id, { oneWay: on ? true : undefined })} />
+              </StaticSubGroup>
+            ) : (
+              <SelectRow
+                label={m["scenario_map.link_type"]()}
+                value={passageKind}
+                options={SCENARIO_PASSAGE_KINDS.map((kind) => ({ value: kind, label: PASSAGE_KIND_LABEL[kind]() }))}
+                onChange={(next) => patch(component.id, { passageKind: next })}
+              />
+            )}
           </>
         )}
         {event && (
@@ -155,7 +176,7 @@ function PassageRow({ from, to, floorCount, isOutside, onPick }: { from: Scenari
 function switchLocation(component: ScenarioComponent, preset: boolean): ScenarioComponentSettingsPatch {
   if (!preset) return { unplaced: true, zone: undefined };
   const { cell, from, to } = defaultComponentSettings(component.kind);
-  return { unplaced: undefined, zone: undefined, cell, from, to };
+  return { unplaced: undefined, zone: undefined, cell, from, to, passageKinds: undefined, oneWay: undefined };
 }
 
 /** The label and every coordinate field of a cell in one line: "Position  X [ ]  Y [ ]  L [ ]  [pick]" (the floor only while the maze has several, the pick button where the position can be picked on the maze). */

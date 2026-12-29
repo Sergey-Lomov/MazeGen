@@ -46,6 +46,7 @@ mod missing_vertical_passages;
 mod region_needs_expansion;
 mod region_needs_shrink;
 mod repair_limit_reached;
+mod scenario_placement_skipped;
 mod unreachable_finish;
 mod violated_node_shape_limits;
 
@@ -97,6 +98,7 @@ pub use missing_vertical_passages::MissingVerticalPassagesIssue;
 pub use region_needs_expansion::RegionNeedsExpansionIssue;
 pub use region_needs_shrink::RegionNeedsShrinkIssue;
 pub use repair_limit_reached::{RepairLimitKind, RepairLimitReachedIssue};
+pub use scenario_placement_skipped::ScenarioPlacementSkippedIssue;
 pub use unreachable_finish::UnreachableFinishIssue;
 pub use violated_node_shape_limits::{
     LimitViolationKind, ShapeLimitViolation, ViolatedNodeShapeLimitsIssue,

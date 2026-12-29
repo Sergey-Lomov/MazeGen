@@ -16,7 +16,7 @@ import type {
 export type ScenarioPreset =
   | { componentId: string; kind: "waypoint"; waypoint: "start" | "finish"; cell?: ScenarioCell; zone?: ZoneOverrideTarget }
   | { componentId: string; kind: "node_event"; cell?: ScenarioCell; zone?: ZoneOverrideTarget; event: ScenarioEventSettings }
-  | { componentId: string; kind: "passage"; from?: ScenarioCell; to?: ScenarioCell; zone?: ZoneOverrideTarget; passageKind: ScenarioPassageKind; event?: ScenarioEventSettings; condition?: ScenarioCondition };
+  | { componentId: string; kind: "passage"; from?: ScenarioCell; to?: ScenarioCell; zone?: ZoneOverrideTarget; passageKind: ScenarioPassageKind; passageKinds?: ScenarioPassageKind[]; oneWay?: boolean; event?: ScenarioEventSettings; condition?: ScenarioCondition };
 
 /** A preset that generation skips; `outside_field` also covers a position on the outer wall, which holds no cell, `no_variable` has no variable chosen yet, `unknown_variable` names a removed one, `zone_deleted` names a zone or group that no longer exists (GitHub issue #1165). */
 export interface ScenarioPresetWarning {
@@ -39,6 +39,11 @@ export interface ScenarioGenerationInput {
   warnings: ScenarioPresetWarning[];
 }
 
+/** What an unplaced passage component lets the stage choose among: its kinds (the first is the wire `kind`) and whether a one-way passage counts (GitHub issue #1169). */
+function randomPassage(c: ScenarioComponent): { passageKinds: ScenarioPassageKind[]; oneWay: boolean } {
+  return { passageKinds: c.passageKinds ?? (c.passageKind ? [c.passageKind] : []), oneWay: c.oneWay === true };
+}
+
 /** The preset of a component, or `null` for a component that has no settings yet (a file of an older version). */
 export function scenarioPresetOf(c: ScenarioComponent): ScenarioPreset | null {
   const free = c.unplaced === true;
@@ -49,9 +54,9 @@ export function scenarioPresetOf(c: ScenarioComponent): ScenarioPreset | null {
     case "node_event":
       return (free || c.cell) && c.event ? { componentId: c.id, kind: "node_event", cell: free ? undefined : c.cell, zone: free ? c.zone : undefined, event: c.event } : null;
     case "passage_event":
-      return (free || (c.from && c.to)) && c.passageKind && c.event ? { componentId: c.id, kind: "passage", from: free ? undefined : c.from, to: free ? undefined : c.to, zone: free ? c.zone : undefined, passageKind: c.passageKind, event: c.event } : null;
+      return (free || (c.from && c.to)) && c.passageKind && c.event ? { componentId: c.id, kind: "passage", from: free ? undefined : c.from, to: free ? undefined : c.to, zone: free ? c.zone : undefined, passageKind: c.passageKind, ...(free ? randomPassage(c) : {}), event: c.event } : null;
     case "passage_condition":
-      return (free || (c.from && c.to)) && c.passageKind && c.condition ? { componentId: c.id, kind: "passage", from: free ? undefined : c.from, to: free ? undefined : c.to, zone: free ? c.zone : undefined, passageKind: c.passageKind, condition: c.condition } : null;
+      return (free || (c.from && c.to)) && c.passageKind && c.condition ? { componentId: c.id, kind: "passage", from: free ? undefined : c.from, to: free ? undefined : c.to, zone: free ? c.zone : undefined, passageKind: c.passageKind, ...(free ? randomPassage(c) : {}), condition: c.condition } : null;
     default:
       return null;
   }
@@ -165,8 +170,9 @@ export function buildScenarioGenerationInput(
       continue;
     }
     if (!p.from || !p.to) {
-      if (p.event) free.passageEvents.push({ ...zoneCells, kind: p.passageKind, events: [eventDto(p.event)] });
-      if (p.condition) free.passageConditions.push({ ...zoneCells, kind: p.passageKind, condition: conditionToDto(p.condition) });
+      const random = { kind: p.passageKinds?.[0] ?? p.passageKind, kinds: p.passageKinds ?? [p.passageKind], one_way: p.oneWay === true };
+      if (p.event) free.passageEvents.push({ ...zoneCells, ...random, events: [eventDto(p.event)] });
+      if (p.condition) free.passageConditions.push({ ...zoneCells, ...random, condition: conditionToDto(p.condition) });
       continue;
     }
     passagePresets(p, out, seenPassages);

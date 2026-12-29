@@ -64,6 +64,8 @@ fn components_without_a_position_get_random_ones_deterministically() {
         to: None,
         zone_cells: None,
         kind: EdgeKindDto::Basic,
+        kinds: None,
+        one_way: false,
         events: vec![event()],
     }];
     config.scenario_components.passage_conditions = vec![PassageConditionRequestDto {
@@ -71,6 +73,8 @@ fn components_without_a_position_get_random_ones_deterministically() {
         to: None,
         zone_cells: None,
         kind: EdgeKindDto::Basic,
+        kinds: None,
+        one_way: false,
         condition: ConditionDto {
             nodes: vec![ConditionNodeDto::Compare {
                 var: 0,
@@ -134,6 +138,8 @@ fn a_passage_component_with_no_passage_of_its_kind_is_skipped_with_a_warning() {
         to: None,
         zone_cells: None,
         kind: EdgeKindDto::Elevator,
+        kinds: None,
+        one_way: false,
         events: vec![event()],
     }];
     let result = run_from_config(2, &config).expect("generation must succeed");
@@ -155,6 +161,8 @@ fn a_random_event_on_a_two_way_passage_is_shared_by_both_directions() {
         to: None,
         zone_cells: None,
         kind: EdgeKindDto::Basic,
+        kinds: None,
+        one_way: false,
         events: vec![event()],
     }];
     for seed in [1, 2, 3] {
@@ -233,6 +241,8 @@ fn a_passage_lies_in_a_zone_when_one_of_its_cells_does() {
         to: None,
         zone_cells: Some(zone.clone()),
         kind: EdgeKindDto::Basic,
+        kinds: None,
+        one_way: false,
         events: vec![event()],
     }];
     for seed in [1, 2, 3] {
@@ -310,4 +320,74 @@ fn a_waypoint_without_a_request_still_follows_the_legacy_preset_marker() {
     config.scenario_components.start = Some(waypoint_at([1, 1]));
     let requested = run_from_config(1, &config).expect("generation must succeed");
     assert_eq!(legacy.start, requested.start);
+}
+
+/// GitHub issue #1169: a random passage may be of any of the allowed kinds.
+#[test]
+fn a_random_passage_is_chosen_among_all_allowed_kinds() {
+    let mut config = base_config();
+    config.scenario_components.passage_events = vec![PassageEventsRequestDto {
+        from: None,
+        to: None,
+        zone_cells: None,
+        kind: EdgeKindDto::Elevator,
+        kinds: Some(vec![EdgeKindDto::Elevator, EdgeKindDto::Basic]),
+        one_way: false,
+        events: vec![event()],
+    }];
+    let result = run_from_config(2, &config).expect("generation must succeed");
+    assert!(result.scenario_warnings.is_empty());
+    assert_eq!(result.scenario_config.passage_events.len(), 1);
+}
+
+/// GitHub issue #1169: with no kind allowed there is no passage to choose.
+#[test]
+fn no_allowed_kind_leaves_the_component_unplaced() {
+    let mut config = base_config();
+    config.scenario_components.passage_events = vec![PassageEventsRequestDto {
+        from: None,
+        to: None,
+        zone_cells: None,
+        kind: EdgeKindDto::Basic,
+        kinds: Some(vec![]),
+        one_way: true,
+        events: vec![event()],
+    }];
+    let result = run_from_config(2, &config).expect("generation must succeed");
+    assert_eq!(result.scenario_warnings.len(), 1);
+}
+
+fn one_way_teleport_config(one_way: bool) -> GenerateConfig {
+    use maze_runner::config::{PresetConnectionDto, PresetConnectionStateDto};
+    let mut config = base_config();
+    config.preset_connections = vec![PresetConnectionDto {
+        from: PresetEndpointDto { point: [0, 0], slot: None, level: None },
+        to: PresetEndpointDto { point: [2, 2], slot: None, level: None },
+        state: PresetConnectionStateDto::TeleportForward,
+    }];
+    config.scenario_components.passage_events = vec![PassageEventsRequestDto {
+        from: None,
+        to: None,
+        zone_cells: None,
+        kind: EdgeKindDto::Teleport,
+        kinds: Some(vec![EdgeKindDto::Teleport]),
+        one_way,
+        events: vec![event()],
+    }];
+    config
+}
+
+/// GitHub issue #1169: a one-way teleport is no candidate while one-way passages are not allowed, and the skip is reported.
+#[test]
+fn a_one_way_passage_is_skipped_with_a_warning_unless_allowed() {
+    let blocked = run_from_config(2, &one_way_teleport_config(false)).expect("generation must succeed");
+    assert_eq!(blocked.scenario_warnings.len(), 1, "{:?}", blocked.scenario_warnings);
+    assert!(blocked.scenario_config.passage_events.is_empty());
+    // The skip is also an issue of the maze, so the analytics lists it (GitHub issue #1169).
+    let skipped = |r: &maze_runner::MazeRunResult| r.remaining_issues.iter().filter(|i| i.kind().as_str() == "scenario_placement_skipped").count();
+    assert_eq!(skipped(&blocked), 1);
+    let allowed = run_from_config(2, &one_way_teleport_config(true)).expect("generation must succeed");
+    assert!(allowed.scenario_warnings.is_empty());
+    assert_eq!(skipped(&allowed), 0);
+    assert_eq!(allowed.scenario_config.passage_events.len(), 1);
 }

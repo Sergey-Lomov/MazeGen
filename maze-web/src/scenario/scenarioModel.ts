@@ -61,6 +61,10 @@ export interface ScenarioComponent {
   from?: ScenarioCell;
   to?: ScenarioCell;
   passageKind?: ScenarioPassageKind;
+  /** Unplaced passage component: the kinds the stage may choose among; absent means just `passageKind` (GitHub issue #1169). */
+  passageKinds?: ScenarioPassageKind[];
+  /** Unplaced passage component: a one-way passage may be chosen too; off means two-way passages only (GitHub issue #1169). */
+  oneWay?: boolean;
   /** Node event and passage event. */
   event?: ScenarioEventSettings;
   /** Passage condition (the restriction). */
@@ -76,7 +80,7 @@ export interface ScenarioVariable {
 }
 
 /** The fields of a component that the settings panel edits. */
-export type ScenarioComponentSettingsPatch = Partial<Pick<ScenarioComponent, "unplaced" | "zone" | "cell" | "from" | "to" | "passageKind" | "event" | "condition">>;
+export type ScenarioComponentSettingsPatch = Partial<Pick<ScenarioComponent, "unplaced" | "zone" | "cell" | "from" | "to" | "passageKind" | "passageKinds" | "oneWay" | "event" | "condition">>;
 
 /** The variable of an event or a comparison that the user has not chosen yet: the preset is skipped with a warning until a variable is picked. */
 export const NO_VARIABLE = -1;
