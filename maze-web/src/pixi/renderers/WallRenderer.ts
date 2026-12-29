@@ -238,11 +238,9 @@ export class WallRenderer {
         }
       }
     } else {
-      this.strokeSolidWalls(solidSegs, solidStyleOverride, extraWalls, extraWallsNoCap, randomColorMode, randomColorContext, oneWays, oneWayStyleOverride);
-      // That mode has drawn the one-way indicators already and takes no zone styles.
-      if (randomColorMode === "per_segment" && randomColorContext) return;
+      this.strokeSolidWalls(solidSegs, solidStyleOverride, extraWalls, extraWallsNoCap, randomColorMode, randomColorContext);
       for (const { style, segs } of zoneSolidSegs.values()) {
-        this.strokeSolidWalls(segs, style, undefined, undefined, randomColorMode, randomColorContext, [], oneWayStyleOverride);
+        this.strokeSolidWalls(segs, style, undefined, undefined, randomColorMode, randomColorContext);
       }
     }
 
@@ -251,8 +249,7 @@ export class WallRenderer {
     }
   }
 
-  /** Strokes the solid walls with a style: chained at shared vertices, so the corners join. A `"per_segment"` random
-   *  colour mode strokes each segment alone and draws the one-way indicators itself, as it is the last thing drawn. */
+  /** By cell keeps each face intact. Other modes join paths at ordinary corners. */
   private strokeSolidWalls(
     solidSegs: SharedEdge[],
     solidStyleOverride: WallStyleOverride | undefined,
@@ -260,8 +257,6 @@ export class WallRenderer {
     extraWallsNoCap: Point[] | undefined,
     randomColorMode: RandomWallColorMode,
     randomColorContext: { floorColor: number; backgroundColor: number } | undefined,
-    oneWays: { cx: number; cy: number; dx: number; dy: number }[],
-    oneWayStyleOverride: OneWayStyleOverride | undefined,
   ): void {
     const width = solidStyleOverride?.width ?? WALL_THICKNESS;
     const color = solidStyleOverride?.color ?? WALL_STYLES.solid.color;
@@ -269,24 +264,9 @@ export class WallRenderer {
     const realCap = solidStyleOverride?.cap ?? WALL_STYLES.solid.cap;
     const allPaths = [...solidSegs.map((s) => s.polyline.map(([x, y]) => ({ x, y }))), ...(extraWalls ?? [])];
     const noCapKeys = new Set((extraWallsNoCap ?? []).map(pointKeyOf));
-    if (randomColorMode === "per_segment" && randomColorContext) {
-      let segmentIndex = 0;
-      for (const path of allPaths) {
-        for (let i = 1; i < path.length; i++) {
-          const segmentColor = randomContrastingWallColor(segmentIndex++, randomColorContext.floorColor, randomColorContext.backgroundColor);
-          const cap = realCap === "round" || (
-            !noCapKeys.has(pointKeyOf(path[i - 1])) && !noCapKeys.has(pointKeyOf(path[i]))
-          ) ? realCap : "butt";
-          this.g.moveTo(path[i - 1].x, path[i - 1].y).lineTo(path[i].x, path[i].y)
-            .stroke({ width, color: segmentColor, join, cap });
-        }
-      }
-      for (const { cx, cy, dx, dy } of oneWays) {
-        this.drawOneWayIndicator(cx, cy, dx, dy, oneWayStyleOverride);
-      }
-      return;
-    }
-    const chainedPaths = chainPathsAtSharedVertices(allPaths);
+    // Each face is one path, including every straight piece of an approximated arc.
+    const perFace = randomColorMode === "per_segment" && randomColorContext !== undefined;
+    const paths = perFace ? allPaths : chainPathsAtSharedVertices(allPaths);
     // A chained path's own two outer ends land either on a genuine free end (degree 1 — nothing
     // else meets it there) or a T-/triple-junction (degree >= 3 — other unrelated paths converge
     // at an angle). For the miter/square style, a protruding cap has no shared join with those
@@ -295,21 +275,27 @@ export class WallRenderer {
     // every endpoint. `"butt"` never protrudes, so square-ended paths still patch each individual
     // free end separately. Synthetic no-cap points remain protected for square caps, while round
     // caps intentionally follow the Vector-by-walls setting's "all endpoints" behavior.
-    const degrees = vertexDegrees(allPaths);
+    // Independent faces keep their own caps even where two faces meet.
+    const degrees = perFace ? undefined : vertexDegrees(allPaths);
+    const canCap = (point: Point) => {
+      const key = pointKeyOf(point);
+      return (!degrees || degrees.get(key) === 1) && !noCapKeys.has(key);
+    };
     // Synthetic clip-cut points (GitHub issue #319 follow-up, `SplitJunctionRenderer`'s
     // `noCapPoints`) can coincidentally round to the same vertex key as an unrelated real
     // wallFace end nearby, making them look like a genuine degree-1 free end when they aren't
     // one — never give those a protruding square cap regardless of what `degrees` says about
     // them. Round Vector-by-walls caps intentionally remain rounded.
-    for (const [pathIndex, path] of chainedPaths.entries()) {
-      const startFree = degrees.get(pointKeyOf(path[0])) === 1 && !noCapKeys.has(pointKeyOf(path[0]));
-      const endFree = degrees.get(pointKeyOf(path[path.length - 1])) === 1 && !noCapKeys.has(pointKeyOf(path[path.length - 1]));
+    for (const [pathIndex, path] of paths.entries()) {
+      if (path.length < 2) continue;
+      const startFree = canCap(path[0]);
+      const endFree = canCap(path[path.length - 1]);
       const bothFree = startFree && endFree;
       const strokeCap = realCap === "round" || bothFree ? realCap : "butt";
 
       this.g.moveTo(path[0].x, path[0].y);
       for (let i = 1; i < path.length; i++) this.g.lineTo(path[i].x, path[i].y);
-      const strokeColor = randomColorMode === "per_pass" && randomColorContext
+      const strokeColor = randomColorMode !== "off" && randomColorContext
         ? randomContrastingWallColor(pathIndex, randomColorContext.floorColor, randomColorContext.backgroundColor)
         : color;
       this.g.stroke({ width, color: strokeColor, join, cap: strokeCap });

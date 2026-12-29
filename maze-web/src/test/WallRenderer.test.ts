@@ -128,12 +128,36 @@ describe("WallRenderer.render", () => {
     expect(closePathCalls).toHaveLength(3);
   });
 
-  it("keeps synthetic cut points uncapped for per-segment miter rendering", () => {
+  it.each([
+    ["per_segment", 2],
+    ["per_pass", 1],
+  ] as const)("colors adjacent radial faces in %s mode", (mode, expectedStrokes) => {
     const renderer = new WallRenderer(new Container());
-    const path = [[{ x: 0, y: 0 }, { x: 10, y: 0 }]];
+    const cfg = fieldOf("radial", { shape: "circle", radius: 4 });
+    const edges: WallEdge[] = [
+      { a: [0, 0], b: [1, 0], kind: "none", style: "solid" },
+      { a: [0, 0], b: [1, 1], kind: "none", style: "solid" },
+    ];
+    renderer.render({ edges }, cfg, { width: 5, join: "round", cap: "round" }, undefined, undefined, undefined, mode,
+      { floorColor: 0xffffff, backgroundColor: 0xffffff });
+    const { calls } = (renderer as unknown as { g: { calls: { fn: string; args: unknown[] }[] } }).g;
+    expect(calls.filter(c => c.fn === "lineTo").length).toBeGreaterThan(2);
+    const colors = calls.filter(c => c.fn === "stroke").map(c => (c.args[0] as { color: number }).color);
+    expect(colors).toHaveLength(expectedStrokes);
+    expect(new Set(colors).size).toBe(expectedStrokes);
+  });
+
+  it("restores the square cap only at the uncut end in the face color", () => {
+    const renderer = new WallRenderer(new Container());
+    const path = [[{ x: 0, y: 0 }, { x: 5, y: 5 }, { x: 10, y: 5 }]];
     renderer.render({ edges: [] }, squareCfg, { color: 0x123456, width: 5, join: "miter", cap: "square" }, undefined, path, [{ x: 0, y: 0 }], "per_segment", { floorColor: 0xffffff, backgroundColor: 0xffffff });
     const g = (renderer as unknown as { g: InstanceType<typeof Graphics> & { calls: { fn: string; args: unknown[] }[] } }).g;
-    expect(g.calls.filter((c) => c.fn === "stroke")[0].args[0]).toMatchObject({ cap: "butt" });
+    const strokes = g.calls.filter(c => c.fn === "stroke");
+    expect(strokes).toHaveLength(1);
+    const stroke = strokes[0].args[0] as { cap: string; color: number };
+    expect(stroke.cap).toBe("butt");
+    expect(g.calls.filter(c => c.fn === "fill").map(c => c.args[0])).toEqual([stroke.color]);
+    expect(g.calls.some(c => c.fn === "lineTo" && Number(c.args[0]) > 10)).toBe(true);
   });
 
   it("generates deterministic colors that vary by wall index", () => {
