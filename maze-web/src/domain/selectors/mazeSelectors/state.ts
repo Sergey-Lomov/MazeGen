@@ -89,12 +89,12 @@ export function selectFloorChangeLosesGenerationData(s: Pick<MazeState, "mazeDir
   return s.mazeDirty || s.postEditDirty;
 }
 
-const PIPELINE_ONLY_ISSUE_KINDS = ["repair_limit_reached"];
+const PIPELINE_ONLY_ISSUE_KINDS = ["repair_limit_reached", "scenario_placement_skipped"];
 
 /** Issues shown by the Analytics card/feature — `postEditAnalytics.issues` when present
  * (recomputed by `confirmPostEdit`'s `computeAnalytics`, which always re-runs right after
  * generation, even with no user edits), else `issues` (the raw post-generation snapshot).
- * `computeAnalytics` runs QC alone, with no `RepairLimits` concept, so `repair_limit_reached`
+ * `computeAnalytics` runs QC alone, with no `RepairLimits` concept, so `repair_limit_reached` and `scenario_placement_skipped`
  * (pushed only by `build_maze`'s repair loop — see `Specs/repair.md`) can never appear in
  * `postEditAnalytics.issues`; carried forward from `issues` regardless of which source otherwise
  * wins, so it survives the post-generation `confirmPostEdit` recompute. Single source of truth
@@ -105,7 +105,7 @@ export function selectAnalyticsIssues(s: Pick<MazeState, "issues" | "postEditAna
   return [
     // When post-edit analytics is absent, `s.issues` is already the displayed source. Prepending
     // its pipeline-only entries would render each one twice.
-    ...(postEditIssues ? s.issues.filter((i) => PIPELINE_ONLY_ISSUE_KINDS.includes(i.kind)) : []),
+    ...(postEditIssues ? s.issues.filter((i) => PIPELINE_ONLY_ISSUE_KINDS.includes(i.kind) && !postEditIssues.some((p) => p.kind === i.kind)) : []),
     ...(postEditIssues ?? s.issues),
   ];
 }

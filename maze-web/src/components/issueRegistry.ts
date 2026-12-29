@@ -4,6 +4,7 @@ import { nodeShapeCellTypeLabel, nodeShapeLabel, splitTypedShape } from "./featu
 import { nodeShapeSiblingsOf } from "./features/nodeShapeSiblings";
 import { resolveCellTypeLabel } from "./features/qualityI18n/cellTypes";
 import type { IssueDto } from "../wasm/types";
+import { skippedComponentNames } from "./features/scenarioWarningTexts";
 
 export type IssueSeverity = "warning" | "critical";
 export type IssueInfo = { label: string; description: string; severity: IssueSeverity };
@@ -88,6 +89,7 @@ const KNOWN_ISSUES: Record<string, () => IssueInfo> = {
   invalid_loop_group: () => ({ label: m["issue.invalid_loop_group.label"](), description: m["issue.invalid_loop_group.description"](), severity: "warning" }),
   cycle_analysis_overflowed: () => ({ label: m["issue.cycle_analysis_overflowed.label"](), description: m["issue.cycle_analysis_overflowed.description"](), severity: "critical" }),
   repair_limit_reached: () => ({ label: m["issue.repair_limit_reached.label"](), description: m["issue.repair_limit_reached.description"](), severity: "critical" }),
+  scenario_placement_skipped: () => ({ label: m["issue.scenario_placement_skipped.label"](), description: m["issue.scenario_placement_skipped.description"](), severity: "warning" }),
   excessive_scc_count: () => ({ label: m["issue.excessive_scc_count.label"](), description: m["issue.excessive_scc_count.description"](), severity: "warning" }),
   region_needs_expansion: () => ({ label: m["issue.region_needs_expansion.label"](), description: m["issue.region_needs_expansion.description"](), severity: "warning" }),
   region_needs_shrink: () => ({ label: m["issue.region_needs_shrink.label"](), description: m["issue.region_needs_shrink.description"](), severity: "warning" }),
@@ -178,6 +180,9 @@ export const DETAIL_LABELS: Record<string, (details: Record<string, string>) => 
     : d.limit === "time_budget"
     ? m["issue.repair_limit_reached.time_budget_label"]()
     : undefined,
+  // Keyed by the issue's own kind string like `repair_limit_reached`: it has no source check either. The label stays generic, the
+  // skipped components are named in the description (`DETAIL_DESCRIPTIONS`).
+  scenario_placement_skipped: () => undefined,
   scc_count: (d) => d.scc_count !== undefined && d.max_scc_count !== undefined
     ? m["issue.excessive_scc_count.scc_count_label"]({ scc_count: d.scc_count, max_scc_count: d.max_scc_count })
     : undefined,
@@ -365,6 +370,12 @@ const DETAIL_DESCRIPTIONS: Record<string, (details: Record<string, string>) => s
   missing_endpoints: () => resolveIssue("missing_endpoints").description,
   node_shape_limits: (d) => nodeShapeViolationsDescription(d),
   teleport_split_intersection: () => m["issue.invalid_teleport.teleport_split_intersection_description"](),
+  // The skipped components close the description as a paragraph of their own (the modal body keeps newlines).
+  scenario_placement_skipped: (d) => {
+    const names = skippedComponentNames(d.components ?? "");
+    const description = resolveIssue("scenario_placement_skipped").description;
+    return names === "" ? description : `${description}\n\n${m["scenario_map.warning_components"]({ names })}`;
+  },
   teleport_waypoint_distance: () => resolveCheckDescription("teleport_waypoint_distance", ""),
   teleport_super_hub_avoidance: () => resolveCheckDescription("teleport_super_hub_avoidance", ""),
   one_way_group_super_hub: () => resolveCheckDescription("one_way_group_super_hub", ""),

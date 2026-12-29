@@ -8,6 +8,7 @@ export type IssueKindId =
   | "missing_loops"
   | "cycle_analysis_overflowed"
   | "repair_limit_reached"
+  | "scenario_placement_skipped"
   | "excessive_scc_count"
   | "region_needs_expansion"
   | "region_needs_shrink"
@@ -53,6 +54,7 @@ export const ISSUE_KIND_VALUES: readonly IssueKindId[] = [
   "missing_loops",
   "cycle_analysis_overflowed",
   "repair_limit_reached",
+  "scenario_placement_skipped",
   "excessive_scc_count",
   "region_needs_expansion",
   "region_needs_shrink",
