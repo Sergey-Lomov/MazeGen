@@ -66,13 +66,12 @@ describe("scenario presets", () => {
     expect(input.scenario?.variables).toEqual([{ id: 0, initial: 0 }]);
   });
 
-  it("forces the link of a passage by its link type, once per passage", () => {
+  it("forces the link of a passage by its link type, once per passage; a basic passage forces none: the core opens it (#1176)", () => {
     const passage = (id: string, passageKind: ScenarioComponent["passageKind"], to = cell(1, 0)) => component(id, "passage_event", { from: cell(0, 0), to, passageKind });
     const input = buildScenarioGenerationInput([
       passage("a", "basic"), passage("a2", "basic"), passage("t", "teleport", cell(4, 4)), passage("v", "vertical_passage", cell(0, 0, 1)), passage("e", "elevator", cell(0, 0, 1)),
     ], everywhere, defined(0));
     expect(input.connections).toEqual([
-      { from: { point: [0, 0] }, to: { point: [1, 0] }, state: "passage" },
       { from: { point: [0, 0] }, to: { point: [4, 4] }, state: "teleport_forward" },
     ]);
     expect(input.verticalPassages).toEqual([{ from: { point: [0, 0] }, to: { point: [0, 0], level: 1 }, one_way: "forward" }]);
@@ -100,7 +99,7 @@ describe("scenario presets", () => {
       passage("e1", "elevator", cell(0, 0), cell(0, 0, 1)), passage("e2", "elevator", cell(0, 0, 1), cell(0, 0)),
       passage("t1", "teleport", cell(0, 0), cell(4, 4)), passage("t2", "teleport", cell(4, 4), cell(0, 0)),
     ], everywhere, defined(0));
-    expect(input.connections.filter((c) => c.state === "passage")).toHaveLength(1);
+    expect(input.connections.filter((c) => c.state === "passage")).toHaveLength(0);
     expect(input.elevators).toHaveLength(1);
     expect(input.connections.filter((c) => c.state === "teleport_forward")).toEqual([{ from: { point: [0, 0] }, to: { point: [4, 4] }, state: "teleport_forward" }]);
   });

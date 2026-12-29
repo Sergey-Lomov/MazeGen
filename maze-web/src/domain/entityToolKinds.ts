@@ -7,8 +7,8 @@ import { waypointMarkerOf } from "../scenario/scenarioWaypoints";
 export type EntityToolPurpose = "move" | "settings";
 
 const PRESET_KINDS: Record<EntityToolPurpose, ReadonlySet<PresetPointEntityKind>> = {
-  move: new Set(["start", "finish", "gen_source", "teleport", "vertical_passage", "elevator", "lock"]),
-  settings: new Set(["teleport", "vertical_passage", "elevator", "lock", "split_node"]),
+  move: new Set(["start", "finish", "gen_source", "teleport", "vertical_passage", "elevator", "lock", "scenario_component"]),
+  settings: new Set(["teleport", "vertical_passage", "elevator", "lock", "split_node", "scenario_component"]),
 };
 
 const POST_EDIT_KINDS: Record<EntityToolPurpose, ReadonlySet<PostEditPointEntityKind>> = {
@@ -60,6 +60,7 @@ export function presetPurposeEntitiesAt(
     presetConnections: state.presetConnections,
     lockedNodes: state.lockedNodes,
     autoLockedNodes: state.autoLockedNodes,
+    scenarioComponents: state.scenarioComponents,
   });
   return presetEntitiesForPurpose(purpose, entities);
 }

@@ -23,6 +23,7 @@ export function usePresetPointEntities(
   const presetElevators = useMazeStore((s) => s.presetElevators);
   const presetConnections = useMazeStore((s) => s.presetConnections);
   const presetActiveSplitNode = useMazeStore((s) => s.presetActiveSplitNode);
+  const scenarioComponents = useMazeStore((s) => s.scenarioComponents);
   const lockedNodes = useMazeStore((s) => s.lockedNodes);
   const autoLockedNodes = useMazeStore((s) => s.autoLockedNodes);
   const activeFloorIndex = useMazeStore((s) => Math.max(s.floors.findIndex((f) => f.id === s.activeFloorId), 0));
@@ -55,12 +56,12 @@ export function usePresetPointEntities(
     return buildPresetPointEntities(target.point, target.level, activeFloorIndex, target.scope, {
       presetSplitPoints, presetStart, presetFinish, presetGenSource,
       presetTeleports, presetVerticalPassages, presetElevators,
-      presetConnections, lockedNodes, autoLockedNodes, splitCtx,
+      presetConnections, lockedNodes, autoLockedNodes, splitCtx, scenarioComponents,
     });
   }, [
     target, activeFloorIndex, presetSplitPoints, presetStart, presetFinish, presetGenSource,
     presetTeleports, presetVerticalPassages, presetElevators, presetConnections, lockedNodes, autoLockedNodes,
-    splitCtx,
+    splitCtx, scenarioComponents,
   ]);
 }
 

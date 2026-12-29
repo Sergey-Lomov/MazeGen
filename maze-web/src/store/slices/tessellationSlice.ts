@@ -155,6 +155,7 @@ export const createTessellationSlice: StateCreator<MazeStore, [], [], Tessellati
           presetMoveRequest: null,
           presetConnectionSettingsPrompt: null,
           presetLockSettingsPrompt: null,
+          presetScenarioPlacePrompt: null,
           postEditDraftSplitPoints: {},
           postEditActiveSplitNode: {},
           // Zone cell coordinates belong to the old tessellation, so neither saved manual zones

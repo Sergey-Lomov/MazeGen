@@ -3,6 +3,7 @@ import { Container, Graphics } from "pixi.js";
 import { useMazeStore } from "../store/mazeStore";
 import type { FieldConfig } from "../fieldConfig";
 import { presetViewShown, scenarioEditedComponentId } from "../store/scenarioMazeView";
+import { placementPatch } from "../scenario/scenarioPlacement";
 import { placePresetScenarioEvents, scenarioWaypointMarkers, withScenarioPassages } from "./presetScenarioEvents";
 import { type EditorScenarioEvents } from "./editorScenarioEvents";
 import type { ScenarioNodeEventMarker } from "../domain/selectors/mazeSelectors/scenarioNodeEvents";
@@ -13,7 +14,7 @@ import type { PresetTeleportEntry } from "../domain/fieldEditUtils";
 import type { TeleportEdge } from "../domain/renderers/types";
 import { SeamArrowLayer } from "./seamArrowSync";
 import { selectSeamPairs } from "./selectors/seamHop";
-import { presetConnectionsOnLevel, recordOnLevel, mapOnLevel, setOnLevel, lockedNodesWithMovedLock } from "../domain/fieldEditUtils";
+import { moveOneWayEdge, presetConnectionsOnLevel, recordOnLevel, mapOnLevel, setOnLevel, lockedNodesWithMovedLock } from "../domain/fieldEditUtils";
 import type { FieldEdge } from "../domain/fieldEditUtils";
 import { makeProjection } from "../domain/tessellationProjection";
 import { CellFillRenderer } from "./renderers/CellFillRenderer";
@@ -341,8 +342,16 @@ export class PresetConnectionsRenderer extends BaseFieldRenderer {
     const cfg = this.cfg;
     const cells = this.cachedCells;
     const level = activeFloorLevel(state);
+    // A live component drag (GitHub issue #1176) draws the component at the pointer; the move is written on the drop.
+    const dragged = state.presetDragOverride?.kind === "scenarioComponent" ? state.presetDragOverride : null;
+    const scenarioComponents = dragged
+      ? state.scenarioComponents.map((c) => (c.id === dragged.id ? { ...c, ...placementPatch(dragged.position) } : c))
+      : state.scenarioComponents;
+    // A live one-way edge drag draws the edge on the face under the pointer.
+    const edgeDrag = state.presetDragOverride?.kind === "oneWayEdge" ? state.presetDragOverride : null;
+    const connections = edgeDrag ? moveOneWayEdge(state.presetConnections, edgeDrag.key, edgeDrag.target, state.defaultEdgeState, state.presetActiveSplitNode, level) : state.presetConnections;
     const presetConnections = withScenarioPassages(
-      presetConnectionsOnLevel(state.presetConnections, level), state.scenarioComponents, level ?? 0,
+      presetConnectionsOnLevel(connections, level), scenarioComponents, level ?? 0,
     );
     const presetSplitPoints = recordOnLevel(state.presetSplitPoints, level);
     const presetActiveSplitNode = recordOnLevel(state.presetActiveSplitNode, level);
@@ -439,7 +448,7 @@ export class PresetConnectionsRenderer extends BaseFieldRenderer {
     const teleportEdges = buildPresetTeleportEdges(presetTeleports, cfg, level, nodePositions, teleportSpread);
     // The scenario's events (GitHub issue #1166): the placed components of the floor, placed with the other markers in mind.
     const scenarioEvents = placePresetScenarioEvents(
-      state.scenarioComponents, level ?? 0, { cfg, fieldCells: cells, teleportEdges, verticalMarkers: presetVerticalMarkers },
+      scenarioComponents, level ?? 0, { cfg, fieldCells: cells, teleportEdges, verticalMarkers: presetVerticalMarkers, wallEdges: preset },
       new Set(state.scenarioVariables.map((v) => v.id)), state.vectorByWallsSettings.scenarioNodeEvents.variableOverrides,
     );
     // The scenario map picks on this view (GitHub issue #1166): a click there chooses, it never switches the floor.

@@ -40,6 +40,7 @@ const ALL_PRESET_TOOLS: Record<PresetConnectionTool, true> = {
   one_way: true,
   set_start: true,
   set_finish: true,
+  place_scenario: true,
   lock_in: true,
   lock_out: true,
   full_lock: true,

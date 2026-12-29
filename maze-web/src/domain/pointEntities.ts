@@ -4,11 +4,14 @@ import { allNodesAt, canonicalizePresetPair, presetEdgeKey } from "./presetSplit
 import { presetTargetLabel, resolvePresetSplitShapeLabel, type PresetSplitLabelContext } from "./presetSplitLabels";
 import { formatTargetLabel } from "./targetLabel";
 import type { NodeLockKind } from "../wasm/types";
+import type { ScenarioComponent } from "../scenario/scenarioModel";
+import { isSidePassageComponent } from "../scenario/scenarioPlacement";
+import { endpointOfCell } from "../scenario/scenarioWaypoints";
 import * as m from "~/paraglide/messages";
 
 export type PresetPointEntityKind =
   | "start" | "finish" | "gen_source" | "edge" | "teleport"
-  | "vertical_passage" | "elevator" | "lock" | "split_node";
+  | "vertical_passage" | "elevator" | "lock" | "split_node" | "scenario_component";
 
 /** A single removable/resettable entity anchored on one node (`endpoint`) or one whole split tile,
  *  built for the entity-delete dialog (GitHub issue #540). Pure data — no mutation here; the store
@@ -155,6 +158,14 @@ export function presetVertexMarkerEntities(
   return out;
 }
 
+/** The components the presets pick by a cell (GitHub issue #1176): a node event with a cell, a teleport, vertical passage or elevator event or
+ *  restriction with its two ends. A basic passage event or restriction is picked by its side instead (`passageComponentOnSide`), so no cell lists it.
+ *  A component with no fixed position (`unplaced`) has none, and start and finish are the preset markers. */
+export function placedScenarioComponents(components: readonly ScenarioComponent[]): ScenarioComponent[] {
+  return components.filter((c) => c.kind !== "start" && c.kind !== "finish" && c.unplaced !== true && !isSidePassageComponent(c)
+    && (c.kind === "node_event" ? c.cell !== undefined : c.from !== undefined && c.to !== undefined));
+}
+
 function pointKey(point: [number, number], level: number | undefined): string {
   return level === undefined ? `${point[0]},${point[1]}` : `${point[0]},${point[1]}@${level}`;
 }
@@ -170,6 +181,9 @@ export interface PresetPointEntitiesInput {
   presetConnections: Map<string, PresetConnectionEntry>;
   lockedNodes: Map<string, NodeLockKind>;
   autoLockedNodes: Set<string>;
+  /** The scenario components (GitHub issue #1176): the placed node events, passage events and restrictions become entities of their cells. Start
+   *  and finish are the `presetStart` / `presetFinish` markers instead. */
+  scenarioComponents?: readonly ScenarioComponent[];
   /** Full split-label resolution context (GitHub issue #602) — `null`/absent when the caller has
    *  no tessellation/face geometry handy, in which case every bubble/title falls back to the
    *  generic "N{n}" suffix (or no suffix on an unsplit point), same as before this issue. Passed
@@ -197,7 +211,7 @@ export function buildPresetPointEntities(
   const {
     presetSplitPoints, presetStart, presetFinish, presetGenSource,
     presetTeleports, presetVerticalPassages, presetElevators,
-    presetConnections, lockedNodes, splitCtx,
+    presetConnections, lockedNodes, splitCtx, scenarioComponents = [],
   } = input;
 
   const label = (ep: PresetEndpoint, includeFloor: boolean): string =>
@@ -240,6 +254,13 @@ export function buildPresetPointEntities(
         bubbles = [entity.endpoint, ...entry.floors.filter((floor) => !presetEndpointsEqual(floor, entity.endpoint))]
           .map((floor) => label(floor, true));
         entityId = entity.id;
+      }
+    } else if (entity.kind === "scenario_component") {
+      const component = scenarioComponents.find((candidate) => candidate.id === entity.id);
+      if (component?.from && component.to) {
+        bubbles = [component.from, component.to].map((cell) => label(endpointOfCell(cell), cell.level !== activeFloorLevel));
+        showArrow = true;
+        arrow = "<->";
       }
     } else if (entity.kind === "edge") {
       const entry = presetConnections.get(entity.id);
@@ -289,6 +310,15 @@ export function buildPresetPointEntities(
       presetTeleports, presetVerticalPassages, presetElevators,
     );
     for (const e of entities) out.push({ ...e, nodeIndex });
+  });
+
+  nodesHere.forEach((endpoint, nodeIndex) => {
+    for (const component of placedScenarioComponents(scenarioComponents)) {
+      const ends = component.cell ? [component.cell] : [component.from!, component.to!];
+      if (ends.some((cell) => presetEndpointsEqual(endpointOfCell(cell), endpoint))) {
+        out.push({ kind: "scenario_component", id: component.id, endpoint, nodeIndex, title: component.name });
+      }
+    }
   });
 
   // Edges — original node only, and only for a point with no split nodes at all. Once a point has

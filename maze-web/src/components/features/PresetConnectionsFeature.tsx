@@ -24,6 +24,7 @@ import { PresetVerticalDirectionDialog } from "../dialogs/PresetVerticalDirectio
 import { PresetSplitTargetDialog } from "../dialogs/PresetSplitTargetDialog";
 import { PresetEntityDeleteDialog } from "../dialogs/PresetEntityDeleteDialog";
 import { PresetEntityPickDialog } from "../dialogs/PresetEntityPickDialog";
+import { PresetScenarioPlaceDialog } from "../dialogs/PresetScenarioPlaceDialog";
 import { PresetConnectionSettingsDialog } from "../dialogs/PresetConnectionSettingsDialog";
 import { PresetLockSettingsDialog } from "../dialogs/PresetLockSettingsDialog";
 import * as m from "~/paraglide/messages";
@@ -60,6 +61,12 @@ function getStartFinishTools(): [PresetConnectionTool, string][] {
   return [
     ["set_start", m["preset.start"]()],
     ["set_finish", m["preset.finish"]()],
+  ];
+}
+
+function getScenarioTools(): [PresetConnectionTool, string, string][] {
+  return [
+    ["place_scenario", m["preset.place_scenario_tool"](), m["preset.place_scenario_tooltip"]()],
   ];
 }
 
@@ -113,6 +120,8 @@ export function PresetConnectionsFeature() {
   const cancelPresetEntityDelete = useMazeStore((s) => s.cancelPresetEntityDelete);
   const presetEntityPickPrompt = useMazeStore((s) => s.presetEntityPickPrompt);
   const cancelPresetEntityPick = useMazeStore((s) => s.cancelPresetEntityPick);
+  const presetScenarioPlacePrompt = useMazeStore((s) => s.presetScenarioPlacePrompt);
+  const cancelPresetScenarioPlacePrompt = useMazeStore((s) => s.cancelPresetScenarioPlacePrompt);
   const presetConnectionSettingsPrompt = useMazeStore((s) => s.presetConnectionSettingsPrompt);
   const cancelPresetConnectionSettings = useMazeStore((s) => s.cancelPresetConnectionSettings);
   const presetLockSettingsPrompt = useMazeStore((s) => s.presetLockSettingsPrompt);
@@ -292,6 +301,7 @@ export function PresetConnectionsFeature() {
             ["manage_split_nodes", m["post_edit.manage_split_nodes_tool"]()],
             ...(floors.length > 1 ? getVerticalTools() : []),
             ...getGenerationTools(),
+            ...getScenarioTools(),
             ["move", m["tools.move"]()],
             ["settings", m["tools.settings"]()],
             ["clear", m["preset.clear_tool"](), m["preset.clear_tooltip"](), ["shift"]],
@@ -338,6 +348,10 @@ export function PresetConnectionsFeature() {
 
       {presetEntityPickPrompt && (
         <PresetEntityPickDialog onClose={cancelPresetEntityPick} />
+      )}
+
+      {presetScenarioPlacePrompt !== null && (
+        <PresetScenarioPlaceDialog onClose={cancelPresetScenarioPlacePrompt} />
       )}
 
       {presetConnectionSettingsPrompt && (

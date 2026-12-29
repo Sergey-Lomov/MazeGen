@@ -5,6 +5,8 @@ import { computeInvalidKeys, computeInvalidTeleportIds, computeInvalidVerticalPa
 import { resolvePresetActiveEndpoint, allNodesAt } from "../../domain/presetSplitResolve";
 import { presetEndpoint, presetEndpointKey, presetEndpointsEqual, type PresetEndpoint } from "../../domain/presetEndpoint";
 import { buildPresetPointEntities, type PresetPointEntityDescriptor, type PresetPointEntityScope } from "../../domain/pointEntities";
+import { presetSideEntities } from "../../domain/presetSideEntities";
+import { moveOneWayEdge } from "../../domain/fieldEditUtils";
 import { presetPurposeEntitiesAt, type EntityToolPurpose } from "../../domain/entityToolKinds";
 import type { NodeLockKind } from "../../wasm/types";
 import { isPresetLockTool, type MazeState, type MazeStore, type PresetConnectionsState, type PresetConnectionsActions } from "../storeTypes";
@@ -14,7 +16,11 @@ import { createPresetSplitActions } from "./presetSplitActions";
 import { createPresetVerticalActions } from "./presetVerticalActions";
 import { resetEdgeToDefault, appendPresetEntityOrder, removePresetEntityOrder, edgeEntityKey, splitEntityKey, removeDeletedUserEdgeOrder, addNewUserEdgeOrder, commitPresetVerticalPassage, dispatchPresetElevatorPlacement, applyDefaultEdgeState } from "./presetConnectionsHelpers";
 import { presetStartOf, presetFinishOf } from "../presetMarkers";
-import { withWaypointMarkers } from "../../scenario/scenarioWaypoints";
+import { endpointOfCell, withWaypointMarkers } from "../../scenario/scenarioWaypoints";
+import { freeCardPosition, placementPatch, positionFitsComponent, scenarioComponentCells, UNPLACE_PATCH, withComponentsUnplacedWhere } from "../../scenario/scenarioPlacement";
+import { canAddComponent, indexedComponentName, withComponentAdded, withComponentPatched } from "../../scenario/scenarioModel";
+import { SCENARIO_KIND_UI } from "../../scenario/scenarioKindUi";
+import { scenarioMapOf, scenarioProjectState } from "./scenarioSlice";
 export { applyDefaultEdgeState } from "./presetConnectionsHelpers";
 
 /** Plain 0-based active floor index (0 = floor 0), unlike `activeFloorLevel` (`undefined` = floor
@@ -59,6 +65,7 @@ export const presetConnectionsTransientUi = {
   presetMoveRequest: null,
   presetConnectionSettingsPrompt: null,
   presetLockSettingsPrompt: null,
+  presetScenarioPlacePrompt: null,
 } satisfies Partial<PresetConnectionsState>;
 
 /** The state change of setting (or clearing) the start or the finish marker: it is the cell of the scenario component (GitHub issue #1172). */
@@ -122,7 +129,8 @@ export const createPresetConnectionsSlice: StateCreator<MazeStore, [], [], Prese
       presetMoveRequest: null,
       presetConnectionSettingsPrompt: null,
       presetLockSettingsPrompt: null,
-    };
+      presetScenarioPlacePrompt: null,
+        };
   }),
 
   setPresetSectionExpanded: (id, expanded) =>
@@ -205,7 +213,7 @@ export const createPresetConnectionsSlice: StateCreator<MazeStore, [], [], Prese
   resetPresetConnections: () => set((state) => ({
     presetConnections: new Map<string, PresetConnectionEntry>(),
     defaultEdgeState: "undefined" as const,
-    scenarioComponents: withWaypointMarkers(state.scenarioComponents, { start: null, finish: null }),
+    scenarioComponents: withComponentsUnplacedWhere(withWaypointMarkers(state.scenarioComponents, { start: null, finish: null }), () => true),
     presetGenSource: null,
     lockedNodes: new Map<string, NodeLockKind>(),
     autoLockedNodes: new Set<string>(),
@@ -231,7 +239,8 @@ export const createPresetConnectionsSlice: StateCreator<MazeStore, [], [], Prese
     presetMoveRequest: null,
     presetConnectionSettingsPrompt: null,
     presetLockSettingsPrompt: null,
-    debugStale: debugStaleOf(state),
+    presetScenarioPlacePrompt: null,
+      debugStale: debugStaleOf(state),
   })),
 
   setAutoLock: (v) => set((state) => ({
@@ -351,7 +360,10 @@ export const createPresetConnectionsSlice: StateCreator<MazeStore, [], [], Prese
     const finishMarker = presetFinishOf(state);
     const startGone = startMarker !== null && touchesPoint(startMarker);
     const finishGone = finishMarker !== null && touchesPoint(finishMarker);
-    const scenarioComponents = withWaypointMarkers(state.scenarioComponents, { start: startGone ? null : undefined, finish: finishGone ? null : undefined });
+    const scenarioComponents = withComponentsUnplacedWhere(
+      withWaypointMarkers(state.scenarioComponents, { start: startGone ? null : undefined, finish: finishGone ? null : undefined }),
+      (c) => scenarioComponentCells(c).some((cell) => touchesPoint(endpointOfCell(cell))),
+    );
     const presetGenSource = state.presetGenSource !== null && touchesPoint(state.presetGenSource) ? null : state.presetGenSource;
 
     const removedEntityKeys = new Set<string>();
@@ -531,6 +543,7 @@ export const createPresetConnectionsSlice: StateCreator<MazeStore, [], [], Prese
       presetConnections: state.presetConnections,
       lockedNodes: state.lockedNodes,
       autoLockedNodes: state.autoLockedNodes,
+      scenarioComponents: state.scenarioComponents,
     });
     if (entities.length === 0) return;
     // Held shift bypasses the picker dialog entirely and removes every entity at once — the old
@@ -547,6 +560,23 @@ export const createPresetConnectionsSlice: StateCreator<MazeStore, [], [], Prese
   },
 
   cancelPresetEntityDelete: () => set({ presetEntityDeletePrompt: null }),
+
+  requestPresetSidePick: (edge, level, purpose) => {
+    const entities = presetSideEntities(get(), edge, level);
+    if (entities.length === 0) return;
+    if (entities.length === 1) {
+      actOnPresetEntity(get, set, purpose, entities[0]);
+      return;
+    }
+    set({ presetEntityPickPrompt: { point: edge.from, level, purpose, side: edge.to }, presetSplitTargetPrompt: null, presetEntityDeletePrompt: null });
+  },
+
+  movePresetOneWayEdge: (key, target) => set((state) => {
+    const presetConnections = moveOneWayEdge(state.presetConnections, key, target, state.defaultEdgeState, state.presetActiveSplitNode, activeFloorLevel(state));
+    if (presetConnections === state.presetConnections) return state;
+    const order = removeDeletedUserEdgeOrder(state.presetConnections, presetConnections, state.presetEntityOrder);
+    return withRecomputedAutoLock(state, { presetConnections, presetEntityOrder: addNewUserEdgeOrder(state.presetConnections, presetConnections, order), presetsDirty: true });
+  }),
 
   requestPresetEntityPick: (point, level, purpose) => {
     const entities = presetPurposeEntitiesAt(get(), point, level, purpose);
@@ -584,6 +614,14 @@ export const createPresetConnectionsSlice: StateCreator<MazeStore, [], [], Prese
         break;
       case "lock":
         set({ presetLockSettingsPrompt: { endpoint: descriptor.endpoint } });
+        break;
+      case "scenario_component":
+        // The same settings panel as the scenario map's; the edits are live and the cross takes them back.
+        get().openScenarioComponentPanel(descriptor.id);
+        break;
+      case "edge":
+        // Only a one-way edge is listed for a side: the settings reverse its direction.
+        get().cyclePresetConnectionDirection(descriptor.id);
         break;
       case "split_node":
         // The split-node panel is only shown while its own tool is active (GitHub issue #699).
@@ -683,6 +721,35 @@ export const createPresetConnectionsSlice: StateCreator<MazeStore, [], [], Prese
     set((s) => ({ ...relocatePresetLock(s, from, presetEndpoint(point, undefined, level)), presetDragOverride: null }));
   },
 
+  cancelPresetScenarioPlacePrompt: () => set({ presetScenarioPlacePrompt: null }),
+  openPresetScenarioPlacePrompt: (position) => set({ presetScenarioPlacePrompt: position }),
+  choosePresetScenarioComponent: (choice) => {
+    const position = get().presetScenarioPlacePrompt;
+    if (!position) return;
+    let map = scenarioMapOf(get());
+    let id: string;
+    if ("id" in choice) {
+      id = choice.id;
+    } else {
+      if (!canAddComponent(map, choice.kind)) return;
+      const spot = freeCardPosition(map.components);
+      const added = withComponentAdded(map, choice.kind, indexedComponentName(map, SCENARIO_KIND_UI[choice.kind].label()), spot.x, spot.y);
+      map = added.map;
+      id = added.id;
+    }
+    const component = map.components.find((c) => c.id === id);
+    // The card and its position land in one update: no state shows the new card before it is placed.
+    const placed = component && positionFitsComponent(position, component) ? withComponentPatched(map, id, placementPatch(position, "basic")) : map;
+    set({ ...scenarioProjectState(placed), presetScenarioPlacePrompt: null });
+  },
+  movePresetScenarioComponent: (id, position) => {
+    const component = get().scenarioComponents.find((c) => c.id === id);
+    if (component && positionFitsComponent(position, component)) get().patchScenarioComponentSettings(id, placementPatch(position));
+  },
+  unplaceScenarioComponent: (id) => {
+    if (get().scenarioComponents.some((c) => c.id === id)) get().patchScenarioComponentSettings(id, UNPLACE_PATCH);
+  },
+
   removePresetPointEntity: (descriptor) => {
     switch (descriptor.kind) {
       case "start":
@@ -717,6 +784,9 @@ export const createPresetConnectionsSlice: StateCreator<MazeStore, [], [], Prese
       case "split_node":
         get().removePresetSplitAll(descriptor.endpoint.point, descriptor.endpoint.level);
         break;
+      case "scenario_component":
+        get().unplaceScenarioComponent(descriptor.id);
+        break;
     }
 
     // A preset-list row can be deleted while its own hover is still active. Clear both hover
@@ -737,6 +807,7 @@ export const createPresetConnectionsSlice: StateCreator<MazeStore, [], [], Prese
       presetConnections: stateAfter.presetConnections,
       lockedNodes: stateAfter.lockedNodes,
       autoLockedNodes: stateAfter.autoLockedNodes,
+      scenarioComponents: stateAfter.scenarioComponents,
     });
     if (remaining.length === 0) set({ presetEntityDeletePrompt: null });
   },
@@ -757,6 +828,7 @@ export const createPresetConnectionsSlice: StateCreator<MazeStore, [], [], Prese
       presetConnections: state.presetConnections,
       lockedNodes: state.lockedNodes,
       autoLockedNodes: state.autoLockedNodes,
+      scenarioComponents: state.scenarioComponents,
     });
     removeAllPresetPointEntitiesFor(get, prompt.point, prompt.scope, entities);
   },

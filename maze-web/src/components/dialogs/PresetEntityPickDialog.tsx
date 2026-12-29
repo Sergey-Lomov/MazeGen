@@ -3,6 +3,7 @@ import { useMazeStore } from "../../store/mazeStore";
 import { EntityChoiceDialog } from "./EntityChoiceDialog";
 import { formatTargetLabel } from "../../domain/targetLabel";
 import { presetEntitiesForPurpose } from "../../domain/entityToolKinds";
+import { presetSideEntities } from "../../domain/presetSideEntities";
 import { presetEntityChoiceRows, presetEntityRowKey, usePresetPointEntities } from "./usePresetPointEntities";
 import * as m from "~/paraglide/messages";
 
@@ -17,18 +18,25 @@ export function PresetEntityPickDialog({ onClose }: Props) {
   const choose = useMazeStore((s) => s.choosePresetEntityPick);
   const floorCount = useMazeStore((s) => s.floors.length);
   const target = useMemo(
-    () => (prompt ? { point: prompt.point, level: prompt.level, scope: { kind: "point_all" as const } } : null),
+    () => (prompt && !prompt.side ? { point: prompt.point, level: prompt.level, scope: { kind: "point_all" as const } } : null),
     [prompt],
   );
   const allEntities = usePresetPointEntities(target);
+  const scenarioComponents = useMazeStore((s) => s.scenarioComponents);
+  const presetConnections = useMazeStore((s) => s.presetConnections);
+  const presetActiveSplitNode = useMazeStore((s) => s.presetActiveSplitNode);
 
   if (!prompt) return null;
-  const entities = presetEntitiesForPurpose(prompt.purpose, allEntities);
+  // A side holds passage components and a one-way edge: both are always movable and configurable (GitHub issue #1176).
+  const entities = prompt.side
+    ? presetSideEntities({ scenarioComponents, presetConnections, presetActiveSplitNode }, { key: "", from: prompt.point, to: prompt.side }, prompt.level)
+    : presetEntitiesForPurpose(prompt.purpose, allEntities);
   if (entities.length === 0) {
     onClose();
     return null;
   }
-  const coords = formatTargetLabel(prompt.point, prompt.level ?? 0, floorCount > 1, undefined);
+  const coordsOf = (point: [number, number]) => formatTargetLabel(point, prompt.level ?? 0, floorCount > 1, undefined);
+  const coords = prompt.side ? `${coordsOf(prompt.point)} / ${coordsOf(prompt.side)}` : coordsOf(prompt.point);
   const isMove = prompt.purpose === "move";
   return <EntityChoiceDialog
     title={isMove ? m["tools.pick_move_title"]({ coords }) : m["tools.pick_settings_title"]({ coords })}

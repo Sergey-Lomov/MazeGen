@@ -14,7 +14,7 @@ import type { MarkerData } from "../domain/renderers/types";
 import { presetEdgeKey } from "../domain/presetSplitResolve";
 import type { PresetConnectionEntry } from "../domain/fieldEditUtils";
 import type { FieldConfig } from "../fieldConfig";
-import type { TeleportEdge, VerticalConnectionMarker } from "../domain/renderers/types";
+import type { TeleportEdge, VerticalConnectionMarker, WallEdge } from "../domain/renderers/types";
 
 /** The scenario events of the placed components on one floor, as the preset view draws them (GitHub issue #1166): node events on their cells and the
  *  events of basic passages on their sides, with the placement and look of the other feature views. A component without a fixed position draws
@@ -27,7 +27,8 @@ export function presetScenarioEventsOf(components: readonly ScenarioComponent[],
   };
   const events: ScenarioNodeEvent[] = [];
   for (const c of components) {
-    if (c.unplaced === true || !c.event) continue;
+    if (c.unplaced === true) continue;
+    if (!c.event) continue;
     const repeatable = c.event.apply === "every_visit";
     const base = { variable: c.event.variable, delta: c.event.delta, repeatable, source: c.id };
     if (c.kind === "node_event" && c.cell && c.cell.level === level) {
@@ -107,6 +108,8 @@ interface PresetScenarioFloorArgs {
   fieldCells: readonly (readonly [number, number])[];
   teleportEdges: readonly Pick<TeleportEdge, "from" | "to">[];
   verticalMarkers: readonly Pick<VerticalConnectionMarker, "pos">[];
+  /** The wall edges of the floor: the one-way indicators among them are obstacles, so an event on a one-way side gets a callout. */
+  wallEdges?: WallEdge[];
 }
 
 /** The look of an event of a variable that is not chosen (or no longer exists): a "?" in the warning color in place of the marker. */
@@ -136,7 +139,7 @@ export function placePresetScenarioEvents(
   variableOverrides: Record<string, ScenarioVariableOverride> | undefined,
 ): EditorScenarioEvents {
   const events = presetScenarioEventsOf(components, level);
-  const common = { edges: [], wallEdges: [], endpointNodes: [], variableOverrides, ...args };
+  const common = { edges: [], wallEdges: [] as WallEdge[], endpointNodes: [], variableOverrides, ...args };
   // The plates first: the events keep clear of them.
   const { conditions, nodeById: conditionNodes } = presetScenarioConditionsOf(components, level);
   const plates = placeEditorScenarioConditions({ ...common, nodeById: conditionNodes }, conditions);

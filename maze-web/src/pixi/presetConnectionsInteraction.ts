@@ -12,7 +12,7 @@ export function isPresetConnectionsModalOpen(
   state: Pick<
     PresetConnectionsState,
     | "presetSplitTargetPrompt" | "presetEntityDeletePrompt" | "presetVerticalPassagePending" | "presetElevatorPending"
-    | "presetEntityPickPrompt" | "presetConnectionSettingsPrompt" | "presetLockSettingsPrompt"
+    | "presetEntityPickPrompt" | "presetConnectionSettingsPrompt" | "presetLockSettingsPrompt" | "presetScenarioPlacePrompt"
   >,
 ): boolean {
   return state.presetSplitTargetPrompt !== null
@@ -21,7 +21,8 @@ export function isPresetConnectionsModalOpen(
     || state.presetElevatorPending !== null
     || state.presetEntityPickPrompt !== null
     || state.presetConnectionSettingsPrompt !== null
-    || state.presetLockSettingsPrompt !== null;
+    || state.presetLockSettingsPrompt !== null
+    || state.presetScenarioPlacePrompt !== null;
 }
 
 /**

@@ -260,7 +260,7 @@ export function buildGenerateConfig(state: MazeStore): GenerateConfig | null {
     ...(state.repairTimeBudgetSecs != null ? { repair_time_budget_secs: state.repairTimeBudgetSecs } : {}),
     initial: state.initialConfig,
     elements: state.elementsConfig,
-    // Scenario passages force their links: they go with the user's presets (GitHub issue #1160).
+    // Teleports of the scenario force their links; a basic passage does not, the core opens an undefined side itself (GitHub issue #1176).
     preset_connections: [...buildValidPresetConnections(state), ...scenarioInput.connections],
     preset_vertical_passages: [...buildValidPresetVerticalPassages(state), ...scenarioInput.verticalPassages],
     preset_elevators: [...buildValidPresetElevators(state), ...scenarioInput.elevators],

@@ -23,7 +23,7 @@ export interface PresetConnectionEntry {
   source: "user" | "default";
 }
 
-export type PresetConnectionTool = "wall" | "passage" | "reset" | "one_way" | "set_start" | "set_finish" | "lock_in" | "lock_out" | "full_lock" | "gen_source" | "teleport_one_way" | "teleport_two_way" | "vertical_passage_one_way" | "vertical_passage_two_way" | "elevator" | "manage_split_nodes" | "clear" | "move" | "settings";
+export type PresetConnectionTool = "wall" | "passage" | "reset" | "one_way" | "set_start" | "set_finish" | "lock_in" | "lock_out" | "full_lock" | "gen_source" | "teleport_one_way" | "teleport_two_way" | "vertical_passage_one_way" | "vertical_passage_two_way" | "elevator" | "manage_split_nodes" | "clear" | "move" | "settings" | "place_scenario";
 
 export interface FieldEdge {
   key: string;
@@ -470,6 +470,37 @@ export function presetEdgeStateAt(
   const from = resolvePresetActiveEndpoint(edge.from, activeMap, level);
   const to = resolvePresetActiveEndpoint(edge.to, activeMap, level);
   return connections.get(presetEdgeKey(from, to))?.state;
+}
+
+/** Whether `entry` is a one-way edge the user set. */
+export function isUserOneWay(entry: PresetConnectionEntry | undefined): entry is PresetConnectionEntry {
+  return entry?.source === "user" && (entry.state === "one_way_forward" || entry.state === "one_way_backward");
+}
+
+/** Moves the user's one-way edge `key` onto the face `target` (GitHub issue #1176): the old face goes back to the default, the new one becomes
+ *  one-way and keeps the travel direction as far as the geometry allows (the way it points on the field, by the cell offsets). Returns
+ *  `connections` itself when `key` is not a user one-way edge or the target is the same face. */
+export function moveOneWayEdge(
+  connections: Map<string, PresetConnectionEntry>,
+  key: string,
+  target: FieldEdge,
+  defaultEdgeState: PresetConnectionClientState = "undefined",
+  activeMap: Record<string, PresetEndpoint> = {},
+  level?: number,
+): Map<string, PresetConnectionEntry> {
+  const entry = connections.get(key);
+  if (!isUserOneWay(entry)) return connections;
+  const from = resolvePresetActiveEndpoint(target.from, activeMap, level);
+  const to = resolvePresetActiveEndpoint(target.to, activeMap, level);
+  const targetKey = presetEdgeKey(from, to);
+  if (targetKey === key) return connections;
+  // The direction the old edge lets one travel, as the offset between its cells.
+  const forward = entry.state === "one_way_forward";
+  const [dx, dy] = [entry.to.point[0] - entry.from.point[0], entry.to.point[1] - entry.from.point[1]].map((v) => (forward ? v : -v));
+  const dot = dx * (to.point[0] - from.point[0]) + dy * (to.point[1] - from.point[1]);
+  const next = materializeReset(connections, { key, from: entry.from.point, to: entry.to.point }, defaultEdgeState, entry.from, entry.to);
+  next.set(targetKey, { from, to, state: dot < 0 ? "one_way_backward" : "one_way_forward", source: "user" });
+  return next;
 }
 
 export function applyTool(

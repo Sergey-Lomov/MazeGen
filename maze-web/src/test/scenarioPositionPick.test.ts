@@ -122,6 +122,16 @@ describe("scenario position pick panel (GitHub issue #1166)", () => {
     expect(scenarioMazeShown(s())).toBe(false);
   });
 
+  it("a pick puts a random component at the exact position and drops its zone (GitHub issue #1165)", () => {
+    openPick(nodeId, "cell");
+    useMazeStore.setState({ scenarioComponents: s().scenarioComponents.map((c) => (c.id === nodeId ? { ...c, unplaced: true, zone: { kind: "zone" as const, id: 5 } } : c)) });
+    s().completeScenarioPositionPick({ target: "cell", cell: { x: 2, y: 2, level: 0 } });
+    const placed = s().scenarioComponents.find((c) => c.id === nodeId);
+    expect(placed).toMatchObject({ cell: { x: 2, y: 2, level: 0 } });
+    expect(placed?.unplaced).toBeUndefined();
+    expect(placed?.zone).toBeUndefined();
+  });
+
   it("commits both ends of a picked passage, and ignores a pick of the other target", () => {
     openPick(passageId, "passage");
     s().completeScenarioPositionPick({ target: "cell", cell: { x: 9, y: 9, level: 0 } });
@@ -139,7 +149,7 @@ describe("scenario position pick panel (GitHub issue #1166)", () => {
     expect(s().scenarioComponents).toBe(before);
   });
 
-  it("ends with its component, or when the component has no position to pick", () => {
+  it("ends with its component, or when the component lacks what it picks", () => {
     const behavior = PANEL_BEHAVIOR["scenario-position-pick"];
     const entry = (componentId: string, target: "cell" | "passage") => ({ uid: "u", parentUid: null, lifetime: "tool" as const, kind: "scenario-position-pick" as const, params: { componentId, target } });
     expect(behavior.lifetime).toBe("tool");
@@ -147,12 +157,9 @@ describe("scenario position pick panel (GitHub issue #1166)", () => {
     expect(behavior.isValid?.(entry(passageId, "passage"), s())).toBe(true);
     expect(behavior.isValid?.(entry("gone", "cell"), s())).toBe(false);
     expect(behavior.isValid?.(entry(passageId, "cell"), s())).toBe(false);
-    const map = {
-      components: s().scenarioComponents, routeConstraints: s().scenarioRouteConstraints, variables: s().scenarioVariables,
-      nextComponentNumber: s().nextScenarioComponentNumber, nextRouteConstraintNumber: s().nextScenarioRouteConstraintNumber, nextVariableId: s().nextScenarioVariableId,
-    };
-    useMazeStore.setState(scenarioProjectState(withComponentPatched(map, nodeId, { unplaced: true })));
-    expect(behavior.isValid?.(entry(nodeId, "cell"), s())).toBe(false);
+    // A random component keeps its pick: the pick makes it exact.
+    useMazeStore.setState({ scenarioComponents: s().scenarioComponents.map((c) => (c.id === nodeId ? { ...c, unplaced: true } : c)) });
+    expect(behavior.isValid?.(entry(nodeId, "cell"), s())).toBe(true);
   });
 
   it("warns about a teleport entrance with several teleports", () => {
