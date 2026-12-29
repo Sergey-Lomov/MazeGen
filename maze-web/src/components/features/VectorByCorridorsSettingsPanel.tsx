@@ -1,9 +1,10 @@
 import type React from "react";
 import { useState } from "react";
 import { useMazeStore } from "../../store/mazeStore";
-import type { VerticalArrowStyle } from "../../domain/renderers/types";
+import type { VerticalArrowStyle, RandomCorridorColorMode } from "../../domain/renderers/types";
 import { indent, inset, spacing, typography, ui } from "../../styles/theme";
 import { LinkedColorRow, LinkedSelectRow, LinkedSliderRow, LinkedToggleRow } from "./LinkedRows";
+import { RandomColorSettingsRows } from "./RandomColorSettingsRows";
 import { LinkContextProvider, type LinkContextValue } from "./LinkContext";
 import { TextFitContextProvider } from "./TextFitContext";
 import { CategoryInfoModal } from "../CategoryInfoModal";
@@ -80,6 +81,9 @@ export function VectorByCorridorsSettingsPanel({ settingsOpen = false, onSetting
   const setEdgeMarkerOverride = useMazeStore((s) => s.setVectorByCorridorsEdgeMarkerOverride);
   const setEdgeMarkerOverrides = useMazeStore((s) => s.setVectorByCorridorsEdgeMarkerOverrides);
   const setColor = useMazeStore((s) => s.setVectorByCorridorsColor);
+  const setRandomCorridorColorMode = useMazeStore((s) => s.setVectorByCorridorsRandomCorridorColorMode);
+  const setRandomColorPrototype = useMazeStore((s) => s.setVectorByCorridorsRandomColorPrototype);
+  const setRandomHueRange = useMazeStore((s) => s.setVectorByCorridorsRandomHueRange);
   const setJoin = useMazeStore((s) => s.setVectorByCorridorsJoin);
   const setRenderStyle = useMazeStore((s) => s.setVectorByCorridorsRenderStyle);
   const [renderStyleInfoOpen, setRenderStyleInfoOpen] = useState(false);
@@ -257,7 +261,40 @@ export function VectorByCorridorsSettingsPanel({ settingsOpen = false, onSetting
       />
       {isExpanded("cells") && (
         <div style={styles.block}>
-          <LinkedColorRow label={m["image_export.vector_by_corridors.color"]()} color={settings.color} onChange={setColor} defaultColor={D.color} priorityColors={[PC.bgGrid.at(settings.gridColor), bg]} field={PC.corridorFill} linkTarget="color" />
+          <LinkedToggleRow
+            label={m["image_export.vector_by_corridors.random_corridor_colors"]()}
+            checked={settings.randomCorridorColorMode !== "off"}
+            onChange={(enabled) => setRandomCorridorColorMode(enabled ? "per_segment" : "off")}
+            linkTarget={null}
+            zonePath="randomCorridorColorMode"
+            unsupportedHint={m["link_status.unsupported_hint_random_corridor_colors"]()}
+          />
+          {PC.corridorFill.isVisible(colorVisibility) ? (
+            <LinkedColorRow label={m["image_export.vector_by_corridors.color"]()} color={settings.color} onChange={setColor} defaultColor={D.color} priorityColors={[PC.bgGrid.at(settings.gridColor), bg]} field={PC.corridorFill} linkTarget="color" />
+          ) : (
+            <>
+            <LinkedSelectRow
+              label={m["image_export.vector_by_corridors.random_corridor_color_mode"]()}
+              value={settings.randomCorridorColorMode}
+              options={[
+                { value: "per_cell" as RandomCorridorColorMode, label: m["image_export.vector_by_corridors.random_corridor_colors_per_cell"]() },
+                { value: "per_segment" as RandomCorridorColorMode, label: m["image_export.vector_by_corridors.random_corridor_colors_per_segment"]() },
+              ]}
+              onChange={setRandomCorridorColorMode}
+              linkTarget={null}
+              zonePath="randomCorridorColorMode"
+            />
+            <RandomColorSettingsRows
+              prototype={settings.randomColorPrototype}
+              hueMin={settings.randomHueMin}
+              hueMax={settings.randomHueMax}
+              defaultPrototype={D.randomColorPrototype}
+              backgrounds={[settings.background]}
+              onPrototype={setRandomColorPrototype}
+              onHueRange={setRandomHueRange}
+            />
+            </>
+          )}
           <LinkedSelectRow
             label={m["image_export.vector_by_corridors.join"]()}
             value={settings.join}

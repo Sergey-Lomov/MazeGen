@@ -96,6 +96,7 @@ const ALLOWED_CONDITIONS: Record<string, string> = {
   "SharedStyleSection.tsx: simulateGaps": "the caller opts into the row (only 'Vector by walls' can cut real gaps)",
   "TopologySettingsSection.tsx: onTrimWallsAtFaceBoundaries": "the caller opts into the row (only 'Vector by walls' trims walls)",
   "VectorByWallsSettingsPanel.tsx: PC.tilesWall.isVisible(colorVisibility)": "the colour-visibility registry decides whether the tile wall colour is drawn",
+  "VectorByCorridorsSettingsPanel.tsx: PC.corridorFill.isVisible(colorVisibility)": "the colour-visibility registry decides whether the corridor colour is drawn",
   "LinkedRows.tsx: canEdit": "a parameter the zone context cannot override is disabled",
   "LinkedRows.tsx: zone.overridden.has(path)": "the row shows whether the zone sets the parameter itself",
   "LinkedRows.tsx: zoneRow?.disabled": "inside a zone context a global-only parameter is disabled",

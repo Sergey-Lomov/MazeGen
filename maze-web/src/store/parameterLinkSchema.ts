@@ -688,7 +688,7 @@ export const LINK_SCHEMA = {
 
   // ---- "Vector by corridors" cells and splits
   ...section(CORRIDORS, { group: G.cells }, {
-    color: f("color", "image_export.vector_by_corridors.color"),
+    color: f("color", "image_export.vector_by_corridors.color", { active: R.singleCorridorColor }),
     thickness: f("number", "image_export.vector_by_corridors.thickness"),
     junctionRadius: f("number", "image_export.vector_by_corridors.junction_radius", { active: R.contourJunction }),
     markerWidenPadding: f("number", "image_export.vector_by_corridors.marker_widen_padding"),

@@ -4,6 +4,7 @@ import type { OneWayPattern, VerticalArrowStyle, RandomWallColorMode } from "../
 import { indent, inset, spacing, typography, ui } from "../../styles/theme";
 import { SectionHeader } from "../SectionHeader";
 import { LinkedColorRow, LinkedSelectRow, LinkedSliderRow, LinkedToggleRow } from "./LinkedRows";
+import { RandomColorSettingsRows } from "./RandomColorSettingsRows";
 import { LinkContextProvider, type LinkContextValue } from "./LinkContext";
 import { TextFitContextProvider } from "./TextFitContext";
 import { splitSlotColor } from "../../domain/colorUtils";
@@ -89,6 +90,8 @@ export function VectorByWallsSettingsPanel({ settingsOpen = false, onSettingsClo
   const setBackdropFit = useMazeStore((s) => s.setVectorByWallsBackdropFit);
   const setWallColor = useMazeStore((s) => s.setVectorByWallsWallColor);
   const setRandomWallColorMode = useMazeStore((s) => s.setVectorByWallsRandomWallColorMode);
+  const setRandomColorPrototype = useMazeStore((s) => s.setVectorByWallsRandomColorPrototype);
+  const setRandomHueRange = useMazeStore((s) => s.setVectorByWallsRandomHueRange);
   const setMarkerLayout = useMazeStore((s) => s.setVectorByWallsMarkerLayout);
   const setMarkerScale = useMazeStore((s) => s.setVectorByWallsMarkerScale);
   const setWallJoin = useMazeStore((s) => s.setVectorByWallsWallJoin);
@@ -313,6 +316,7 @@ export function VectorByWallsSettingsPanel({ settingsOpen = false, onSettingsClo
               linkTarget="wallColor"
             />
           ) : (
+            <>
             <LinkedSelectRow
               label={m["image_export.vector_by_walls.random_wall_color_mode"]()}
               value={settings.randomWallColorMode}
@@ -324,6 +328,16 @@ export function VectorByWallsSettingsPanel({ settingsOpen = false, onSettingsClo
               linkTarget={null}
               zonePath="randomWallColorMode"
             />
+            <RandomColorSettingsRows
+              prototype={settings.randomColorPrototype}
+              hueMin={settings.randomHueMin}
+              hueMax={settings.randomHueMax}
+              defaultPrototype={D.randomColorPrototype}
+              backgrounds={[settings.floorColor, settings.background]}
+              onPrototype={setRandomColorPrototype}
+              onHueRange={setRandomHueRange}
+            />
+            </>
           )}
           <LinkedSelectRow
             label={m["image_export.vector_by_walls.wall_join"]()}

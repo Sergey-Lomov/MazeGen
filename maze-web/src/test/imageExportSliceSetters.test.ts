@@ -102,6 +102,7 @@ describe("flat vector setters write their settings path", () => {
     ["ShowFloor", "showFloor", false],
     ["WallColor", "wallColor", 0x555555],
     ["RandomWallColorMode", "randomWallColorMode", "per_wall"],
+    ["RandomColorPrototype", "randomColorPrototype", 0x123456],
     ["WallJoin", "wallJoin", "miter"],
     ["WallThickness", "wallThickness", 5],
     ["OneWayPattern", "oneWayPattern", "chevron"],
@@ -118,6 +119,7 @@ describe("flat vector setters write their settings path", () => {
     ["JunctionRadius", "junctionRadius", 7.5],
     ["Join", "join", "miter"],
     ["RenderStyle", "renderStyle", "segments"],
+    ["RandomColorPrototype", "randomColorPrototype", 0x123456],
     ["MarkerLayout", "markerLayout", "radial"],
     ["MarkerWidenPadding", "markerWidenPadding", 3],
     ["MarkerWidenShape", "markerWidenShape", "round"],
@@ -136,6 +138,14 @@ describe("flat vector setters write their settings path", () => {
     expect(fn, suffix).toBeTypeOf("function");
     fn(value);
     expect(readPath(useMazeStore.getState().vectorByCorridorsSettings, path)).toBe(value);
+  });
+});
+
+describe("random hue range (GitHub issue #1171)", () => {
+  it.each(MODES)("%s: sets both ends of the hue range at once", (mode) => {
+    actions()[`setVectorBy${mode}RandomHueRange`](120, 240);
+    const settings = useMazeStore.getState()[settingsKey(mode)];
+    expect([settings.randomHueMin, settings.randomHueMax]).toEqual([120, 240]);
   });
 });
 

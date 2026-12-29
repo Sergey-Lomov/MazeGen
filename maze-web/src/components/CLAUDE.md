@@ -16,6 +16,7 @@ All take `resetButton`, `disabled`, `info` where it makes sense.
 | Label + dropdown | `SelectRow` (not a raw `<select>`) |
 | Label + text field | `TextFieldRow` |
 | Label + integer field | `IntegerRow` |
+| Label + minimum and maximum number fields on one row | `RangeRow` (own bounds and label; `ElevatorSpanRow` is its integer, floors-only sibling) |
 | Label + color | `ColorRow` (non-project color: `UnregisteredColorRow`) |
 | Row with a parameter-link status icon | `features/LinkedRows.tsx` (`LinkedSelectRow`, `LinkedSliderRow`, `LinkedToggleRow`, ...), never the plain row plus a hand-made icon |
 | Generation/check/strategy params | `features/ParamFields` |

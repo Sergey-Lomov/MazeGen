@@ -5,6 +5,7 @@ import type { ColorField, ProjectColorEntry } from "../pixi/selectors/projectCol
 import { Inline } from "./Layout";
 import { useColorVisibility } from "./ColorVisibilityContext";
 import { Tooltip } from "./Tooltip";
+import { InfoIconButton } from "./InfoIconButton";
 import { RowLabelText, useInlineLabelStyle } from "./InlineRowLabels";
 
 /** Shared labeled color-picker row — label + `ColorSwatch`, mirrors `ToggleRow`'s label + `Switch`
@@ -40,6 +41,10 @@ interface ColorRowViewProps {
   /** Trailing control (GitHub issue #652's per-field link-status icon, `LinkStatusIcon`) — the
    *  label stays `flex: 1`, so this never shrinks it. */
   resetButton?: React.ReactNode;
+  /** Opens an info popup for this row: a small "ℹ" right after the label (as `SelectRow`'s `info`). */
+  info?: () => void;
+  /** An extra control (e.g. a `FlatIconButton`) right after the label and the info action. */
+  extra?: React.ReactNode;
   /** Forwarded to `ColorSwatch` (GitHub issue #666) — see its doc comment. */
   onOpen?: () => void;
   /** Forwarded to `ColorSwatch` (GitHub issue #666) — see its doc comment. */
@@ -57,12 +62,14 @@ interface ColorRowViewProps {
   field?: ColorField;
 }
 
-function ColorRowView({ label, color, alpha, onChange, disabled, disabledHint, resetButton, onOpen, onCancel, priorityColors, defaultColor, field }: ColorRowViewProps) {
+function ColorRowView({ label, color, alpha, onChange, disabled, disabledHint, resetButton, info, extra, onOpen, onCancel, priorityColors, defaultColor, field }: ColorRowViewProps) {
   const inlineLabel = useInlineLabelStyle();
   return (
     <Tooltip content={disabled ? disabledHint : undefined} block>
       <Inline gap="groupGap">
         <span style={{ ...styles.label, ...inlineLabel, ...(disabled ? { opacity: 0.4 } : {}) }} title={inlineLabel ? label : undefined}><RowLabelText>{label}</RowLabelText></span>
+        {info && <InfoIconButton onClick={info} />}
+        {extra}
         <ColorSwatch color={color} alpha={alpha} onChange={onChange} disabled={disabled} onOpen={onOpen} onCancel={onCancel} priorityColors={priorityColors} defaultColor={defaultColor} field={field} fallbackName={label} />
         {resetButton}
       </Inline>

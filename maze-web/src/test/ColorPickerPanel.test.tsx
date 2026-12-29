@@ -36,7 +36,7 @@ afterEach(() => { vi.unstubAllGlobals(); });
 function baseWallsSettings(overrides: Partial<VectorByWallsSettings> = {}): VectorByWallsSettings {
   return {
     background: 0x000000, showGrid: true, gridColor: 0x000000, showCutLines: true, cutLinesGlueColor: true, cutLinesColor: 0x808080, creases: DEFAULT_CREASE_STYLE, glueTabs: DEFAULT_GLUE_TAB_STYLE, edgeMarkers: DEFAULT_EDGE_MARKER_STYLE, showInnerGrid: false, innerGridColor: 0x000000, floorColor: 0x2a2a2a, showFloor: true, simulateGaps: true, backdropUrl: "", backdropFit: "fit", wallColor: 0x0a0a0a,
-    randomWallColorMode: "off", wallJoin: "round", wallThickness: 3,
+    randomWallColorMode: "off", randomColorPrototype: 0xef8080, randomHueMin: 0, randomHueMax: 360, wallJoin: "round", wallThickness: 3,
     oneWayPattern: "triangle", oneWayColor: 0xff0000, oneWayGapWidth: 0, oneWayGeometry: { triangle: { size: 0.18 }, chevron: { size: 0.18, thickness: 4 }, arrow: { length: 0.18, headWidth: 3, thickness: 4 } }, oneWayJoin: "round",
     markerLayout: "auto", markerScale: 1,
     startMarker: { sizeAdaptation: 0, shape: "circle", cornerStyle: "miter", fillColor: 0x00ff00, borderColor: 0x00ff00, borderWidth: 0, gapWidth: 0, size: 0.225, text: "S" },

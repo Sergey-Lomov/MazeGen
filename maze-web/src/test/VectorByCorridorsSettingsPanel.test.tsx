@@ -137,6 +137,31 @@ describe("VectorByCorridorsSettingsPanel", () => {
     expect(screen.getByText(m["image_export.vector_by_corridors.thickness"]())).toBeInTheDocument();
   });
 
+  it("toggles random corridor colors, swapping the color row for the mode select (GitHub issue #1171)", () => {
+    render(<VectorByCorridorsSettingsPanel />);
+    const toggle = screen.getByText(m["image_export.vector_by_corridors.random_corridor_colors"]());
+    fireEvent.click(toggle.parentElement!.parentElement!.querySelector('input[type="checkbox"]')!);
+    expect(screen.queryByText(m["image_export.vector_by_corridors.color"]())).not.toBeInTheDocument();
+    expect(screen.getByText(m["image_export.vector_by_corridors.random_corridor_color_mode"]())).toBeInTheDocument();
+    expect(useMazeStore.getState().vectorByCorridorsSettings.randomCorridorColorMode).toBe("per_segment");
+
+    const modeSelect = screen.getByDisplayValue(m["image_export.vector_by_corridors.random_corridor_colors_per_segment"]());
+    fireEvent.change(modeSelect, { target: { value: "per_cell" } });
+    expect(useMazeStore.getState().vectorByCorridorsSettings.randomCorridorColorMode).toBe("per_cell");
+  });
+
+  it("edits the prototype color's hue range while random corridor colors are on (GitHub issue #1171)", () => {
+    useMazeStore.setState((state) => ({ vectorByCorridorsSettings: { ...state.vectorByCorridorsSettings, randomCorridorColorMode: "per_cell" } }));
+    render(<VectorByCorridorsSettingsPanel />);
+    expect(screen.getByText(m["image_export.random_colors.prototype"]())).toBeInTheDocument();
+    expect(screen.getByText(m["image_export.random_colors.hue_range"]())).toBeInTheDocument();
+    const max = document.querySelector('input[name="range-max"]') as HTMLInputElement;
+    fireEvent.change(max, { target: { value: "200" } });
+    fireEvent.blur(max);
+    expect(useMazeStore.getState().vectorByCorridorsSettings.randomHueMax).toBe(200);
+    expect(useMazeStore.getState().vectorByCorridorsSettings.randomHueMin).toBe(0);
+  });
+
   it("changing the join select updates the store", () => {
     render(<VectorByCorridorsSettingsPanel />);
     // The "Cells" section's own join select is the first `<select>` in document order (GitHub

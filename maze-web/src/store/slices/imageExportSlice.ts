@@ -128,8 +128,8 @@ type GuardedSet = (partial: GuardedUpdate | ((s: MazeStore) => GuardedUpdate)) =
 /** Settings paths that are deliberately NOT linkable (not in the param registry) and so need no
  *  detach/propagate on write. Listing a registry path here is a compile error (`wallsPlain`/
  *  `corridorsPlain` constrain `path` to these) and a test failure (`imageExportLinkedSetters`). */
-export const WALLS_PLAIN_PATHS = ["randomWallColorMode", "markerLayout", "startMarker.text", "finishMarker.text", "startOpening.face", "finishOpening.face", "teleportGroupOverrides", "splitNodeColors", "backdropUrl", "backdropFit"] as const;
-export const CORRIDORS_PLAIN_PATHS = ["renderStyle", "markerWidenShape", "markerLayout", "startMarker.text", "finishMarker.text", "teleportGroupOverrides", "splitNodeColors", "backdropUrl", "backdropFit"] as const;
+export const WALLS_PLAIN_PATHS = ["randomWallColorMode", "randomColorPrototype", "randomHueMin", "randomHueMax", "markerLayout", "startMarker.text", "finishMarker.text", "startOpening.face", "finishOpening.face", "teleportGroupOverrides", "splitNodeColors", "backdropUrl", "backdropFit"] as const;
+export const CORRIDORS_PLAIN_PATHS = ["renderStyle", "randomCorridorColorMode", "randomColorPrototype", "randomHueMin", "randomHueMax", "markerWidenShape", "markerLayout", "startMarker.text", "finishMarker.text", "teleportGroupOverrides", "splitNodeColors", "backdropUrl", "backdropFit"] as const;
 
 const wallsPlain = (path: (typeof WALLS_PLAIN_PATHS)[number], value: unknown) => (s: MazeStore) => ({
   vectorByWallsSettings: markLinked(setParamValue(s.vectorByWallsSettings, path, value)),
@@ -400,6 +400,11 @@ const buildImageExportSlice = (set: GuardedSet): ImageExportState & ImageExportA
   setVectorByCorridorsJoin: (join) => set(corridorsParam("join", join)),
   setVectorByCorridorsRenderStyle: (v) =>
     set(corridorsPlain("renderStyle", v)),
+  setVectorByCorridorsRandomCorridorColorMode: (mode) =>
+    set(corridorsPlain("randomCorridorColorMode", mode)),
+  setVectorByCorridorsRandomColorPrototype: (color) => set(corridorsPlain("randomColorPrototype", color)),
+  setVectorByCorridorsRandomHueRange: (min, max) =>
+    set((s) => ({ vectorByCorridorsSettings: markLinked(setParamValue(setParamValue(s.vectorByCorridorsSettings, "randomHueMin", min), "randomHueMax", max)) })),
   patchVectorByCorridorsMarker: (kind, patch) =>
     set((s) => ({ vectorByCorridorsSettings: writeMarkerPatch(s.vectorByCorridorsSettings, kind, patch) })),
   setVectorByCorridorsMarkerWidenPadding: (v) => set(corridorsParam("markerWidenPadding", v)),
@@ -509,6 +514,9 @@ const buildImageExportSlice = (set: GuardedSet): ImageExportState & ImageExportA
   setVectorByWallsWallColor: (color) => set(wallsParam("wallColor", color)),
   setVectorByWallsRandomWallColorMode: (mode) =>
     set(wallsPlain("randomWallColorMode", mode)),
+  setVectorByWallsRandomColorPrototype: (color) => set(wallsPlain("randomColorPrototype", color)),
+  setVectorByWallsRandomHueRange: (min, max) =>
+    set((s) => ({ vectorByWallsSettings: markLinked(setParamValue(setParamValue(s.vectorByWallsSettings, "randomHueMin", min), "randomHueMax", max)) })),
   setVectorByWallsMarkerLayout: (mode) => set(wallsPlain("markerLayout", mode)),
   setVectorByWallsMarkerScale: (v) => set(wallsParam("markerScale", v)),
   setVectorByWallsWallJoin: (join) => set(wallsParam("wallJoin", join)),

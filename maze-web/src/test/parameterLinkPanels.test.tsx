@@ -206,6 +206,7 @@ const SETTING_VALUES: { [K in keyof ParamActivitySettings]-?: NonNullable<ParamA
     { enabled: true, labelMode: "index", backgroundShape: "capsule" },
   ],
   randomWallColorMode: ["off", "per_pass", "per_segment"],
+  randomCorridorColorMode: ["off", "per_cell", "per_segment"],
   scenarioNodeEvents: [
     { showBody: true, pictogram: "none", value: { signInText: true, signColored: [], backgroundShape: "none", borderWidth: 0 }, repeat: { backgroundShape: "none", borderWidth: 0 } },
     // Every sign-colorable element drawn and colored by the sign: the own color rows give way to the "by sign" notes.

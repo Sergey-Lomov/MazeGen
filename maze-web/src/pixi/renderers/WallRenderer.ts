@@ -8,49 +8,13 @@ import { drawOneWayTriangle, drawOneWayChevron, drawOneWayArrow, computeSquareCa
 import { WALL_THICKNESS } from "../../domain/renderConstants";
 import { canvas } from "../../domain/colorTokens";
 import { DEFAULT_MAZE_RENDER_STYLE } from "../../domain/defaultMazeRenderStyle";
+import { randomColorAt, separatedHueFractions, type RandomColorPalette } from "../../domain/renderers/randomColor";
 
 const WALL_STYLES = {
   solid:      { color: DEFAULT_MAZE_RENDER_STYLE.wall.color, cap: DEFAULT_MAZE_RENDER_STYLE.wall.cap, join: DEFAULT_MAZE_RENDER_STYLE.wall.join },
   faint:      { color: canvas.wall.undecided,   cap: "round" as const, join: "round" as const },
   background: { color: canvas.stage.background, cap: "round" as const, join: "round" as const },
 };
-
-function channel(color: number, shift: number): number {
-  return (color >> shift) & 0xff;
-}
-
-function relativeLuminance(color: number): number {
-  const linear = (value: number) => {
-    const s = value / 255;
-    return s <= 0.03928 ? s / 12.92 : ((s + 0.055) / 1.055) ** 2.4;
-  };
-  return 0.2126 * linear(channel(color, 16)) + 0.7152 * linear(channel(color, 8)) + 0.0722 * linear(channel(color, 0));
-}
-
-function contrastRatio(a: number, b: number): number {
-  const light = Math.max(relativeLuminance(a), relativeLuminance(b));
-  const dark = Math.min(relativeLuminance(a), relativeLuminance(b));
-  return (light + 0.05) / (dark + 0.05);
-}
-
-function hslToColor(hue: number, saturation: number, lightness: number): number {
-  const c = (1 - Math.abs(2 * lightness - 1)) * saturation;
-  const x = c * (1 - Math.abs((hue / 60) % 2 - 1));
-  const m = lightness - c / 2;
-  const [r, g, b] = hue < 60 ? [c, x, 0] : hue < 120 ? [x, c, 0] : hue < 180 ? [0, c, x] :
-    hue < 240 ? [0, x, c] : hue < 300 ? [x, 0, c] : [c, 0, x];
-  return (Math.round((r + m) * 255) << 16) | (Math.round((g + m) * 255) << 8) | Math.round((b + m) * 255);
-}
-
-export function randomContrastingWallColor(index: number, floorColor: number, backgroundColor: number): number {
-  const hue = (index * 137.508) % 360;
-  const candidates = [0.28, 0.4, 0.6, 0.72].map((lightness) => hslToColor(hue, 0.78, lightness));
-  return candidates.reduce((best, color) => {
-    const score = Math.min(contrastRatio(color, floorColor), contrastRatio(color, backgroundColor));
-    const bestScore = Math.min(contrastRatio(best, floorColor), contrastRatio(best, backgroundColor));
-    return score > bestScore ? color : best;
-  });
-}
 
 type Point = { x: number; y: number };
 type Segment = { v0: Point; v1: Point };
@@ -174,7 +138,7 @@ export class WallRenderer {
     extraWalls?: Point[][],
     extraWallsNoCap?: Point[],
     randomColorMode: RandomWallColorMode = "off",
-    randomColorContext?: { floorColor: number; backgroundColor: number },
+    randomPalette?: RandomColorPalette,
     zoneWallStyle?: (edge: WallEdge) => WallStyleOverride | undefined,
   ): void {
     this.g.clear();
@@ -251,11 +215,11 @@ export class WallRenderer {
         }
       }
     } else {
-      this.strokeSolidWalls(solidSegs, solidStyleOverride, extraWalls, extraWallsNoCap, randomColorMode, randomColorContext, oneWays, oneWayStyleOverride);
+      this.strokeSolidWalls(solidSegs, solidStyleOverride, extraWalls, extraWallsNoCap, randomColorMode, randomPalette, oneWays, oneWayStyleOverride);
       // That mode has drawn the one-way indicators already and takes no zone styles.
-      if (randomColorMode === "per_segment" && randomColorContext) return;
+      if (randomColorMode === "per_segment" && randomPalette) return;
       for (const { style, segs } of zoneSolidSegs.values()) {
-        this.strokeSolidWalls(segs, style, undefined, undefined, randomColorMode, randomColorContext, [], oneWayStyleOverride);
+        this.strokeSolidWalls(segs, style, undefined, undefined, randomColorMode, randomPalette, [], oneWayStyleOverride);
       }
     }
 
@@ -272,7 +236,7 @@ export class WallRenderer {
     extraWalls: Point[][] | undefined,
     extraWallsNoCap: Point[] | undefined,
     randomColorMode: RandomWallColorMode,
-    randomColorContext: { floorColor: number; backgroundColor: number } | undefined,
+    randomPalette: RandomColorPalette | undefined,
     oneWays: { cx: number; cy: number; dx: number; dy: number }[],
     oneWayStyleOverride: OneWayStyleOverride | undefined,
   ): void {
@@ -282,11 +246,13 @@ export class WallRenderer {
     const realCap = solidStyleOverride?.cap ?? WALL_STYLES.solid.cap;
     const allPaths = [...solidSegs.map((s) => s.polyline.map(([x, y]) => ({ x, y }))), ...(extraWalls ?? [])];
     const noCapKeys = new Set((extraWallsNoCap ?? []).map(pointKeyOf));
-    if (randomColorMode === "per_segment" && randomColorContext) {
+    if (randomColorMode === "per_segment" && randomPalette) {
+      // Segments that meet at a vertex get hues far apart.
+      const hues = separatedHueFractions(allPaths.flatMap((path) => path.slice(1).map((point, i) => [pointKeyOf(path[i]), pointKeyOf(point)])));
       let segmentIndex = 0;
       for (const path of allPaths) {
         for (let i = 1; i < path.length; i++) {
-          const segmentColor = randomContrastingWallColor(segmentIndex++, randomColorContext.floorColor, randomColorContext.backgroundColor);
+          const segmentColor = randomColorAt(randomPalette, hues[segmentIndex++]);
           const cap = realCap === "round" || (
             !noCapKeys.has(pointKeyOf(path[i - 1])) && !noCapKeys.has(pointKeyOf(path[i]))
           ) ? realCap : "butt";
@@ -300,6 +266,10 @@ export class WallRenderer {
       return;
     }
     const chainedPaths = chainPathsAtSharedVertices(allPaths);
+    // Passes that meet at a vertex get hues far apart.
+    const passHues = randomColorMode === "per_pass" && randomPalette
+      ? separatedHueFractions(chainedPaths.map((path) => [pointKeyOf(path[0]), pointKeyOf(path[path.length - 1])]))
+      : [];
     // A chained path's own two outer ends land either on a genuine free end (degree 1 — nothing
     // else meets it there) or a T-/triple-junction (degree >= 3 — other unrelated paths converge
     // at an angle). For the miter/square style, a protruding cap has no shared join with those
@@ -322,8 +292,8 @@ export class WallRenderer {
 
       this.g.moveTo(path[0].x, path[0].y);
       for (let i = 1; i < path.length; i++) this.g.lineTo(path[i].x, path[i].y);
-      const strokeColor = randomColorMode === "per_pass" && randomColorContext
-        ? randomContrastingWallColor(pathIndex, randomColorContext.floorColor, randomColorContext.backgroundColor)
+      const strokeColor = randomColorMode === "per_pass" && randomPalette
+        ? randomColorAt(randomPalette, passHues[pathIndex])
         : color;
       this.g.stroke({ width, color: strokeColor, join, cap: strokeCap });
 

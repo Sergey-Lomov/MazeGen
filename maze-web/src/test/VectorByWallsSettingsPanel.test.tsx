@@ -66,7 +66,7 @@ beforeEach(() => {
       backdropUrl: "",
       backdropFit: "fit",
       wallColor: 0x0a0a0a,
-      randomWallColorMode: "off",
+      randomWallColorMode: "off", randomColorPrototype: 0xef8080, randomHueMin: 0, randomHueMax: 360,
       wallJoin: "round",
       wallThickness: 3,
       oneWayPattern: "triangle",
@@ -183,7 +183,7 @@ describe("VectorByWallsSettingsPanel", () => {
     useMazeStore.setState({
       showZoneOverrideButtons: false,
       vectorByWallsSettings: {
-        background: 0, showGrid: false, gridColor: 0, showCutLines: true, cutLinesGlueColor: true, cutLinesColor: 0x808080, creases: DEFAULT_CREASE_STYLE, glueTabs: DEFAULT_GLUE_TAB_STYLE, edgeMarkers: DEFAULT_EDGE_MARKER_STYLE, showInnerGrid: false, innerGridColor: 0, floorColor: 0, showFloor: true, simulateGaps: true, backdropUrl: "", backdropFit: "fit", wallColor: 0, randomWallColorMode: "off", wallJoin: "round", wallThickness: 3,
+        background: 0, showGrid: false, gridColor: 0, showCutLines: true, cutLinesGlueColor: true, cutLinesColor: 0x808080, creases: DEFAULT_CREASE_STYLE, glueTabs: DEFAULT_GLUE_TAB_STYLE, edgeMarkers: DEFAULT_EDGE_MARKER_STYLE, showInnerGrid: false, innerGridColor: 0, floorColor: 0, showFloor: true, simulateGaps: true, backdropUrl: "", backdropFit: "fit", wallColor: 0, randomWallColorMode: "off", randomColorPrototype: 0xef8080, randomHueMin: 0, randomHueMax: 360, wallJoin: "round", wallThickness: 3,
         oneWayPattern: "triangle", oneWayColor: 0, oneWayGapWidth: 0, oneWayGeometry: { triangle: { size: 0.18 }, chevron: { size: 0.18, thickness: 4 }, arrow: { length: 0.18, headWidth: 3, thickness: 4 } }, oneWayJoin: "round",
         markerLayout: "auto", markerScale: 1,
         startMarker: { sizeAdaptation: 0, shape: "circle", cornerStyle: "miter", fillColor: 0, borderColor: 0, borderWidth: 0, gapWidth: 0, size: 0.225, text: "S" },
@@ -228,6 +228,17 @@ describe("VectorByWallsSettingsPanel", () => {
     expect(screen.getByText(m["image_export.vector_by_walls.wall_color"]())).toBeInTheDocument();
     expect(screen.getAllByText(m["image_export.vector_by_walls.wall_join"]())[0]).toBeInTheDocument();
     expect(screen.getByText(m["image_export.vector_by_walls.wall_thickness"]())).toBeInTheDocument();
+  });
+
+  it("shows the prototype color and hue range while random wall colors are on, and fits the prototype to the background (GitHub issue #1171)", () => {
+    useMazeStore.setState((state) => ({ vectorByWallsSettings: { ...state.vectorByWallsSettings, randomWallColorMode: "per_pass", randomColorPrototype: 0x400000, background: 0x101010, floorColor: 0x181818 } }));
+    render(<VectorByWallsSettingsPanel />);
+    expect(screen.getByText(m["image_export.random_colors.hue_range"]())).toBeInTheDocument();
+    fireEvent.click(screen.getByLabelText(m["image_export.random_colors.fit_to_background"]()));
+    // A dark prototype on a dark background is lightened.
+    const fitted = useMazeStore.getState().vectorByWallsSettings.randomColorPrototype;
+    expect(fitted).not.toBe(0x400000);
+    expect(Math.max(fitted >> 16 & 0xff, fitted >> 8 & 0xff, fitted & 0xff)).toBeGreaterThan(0x90);
   });
 
   it("collapsing the tiles section header hides its fields", () => {

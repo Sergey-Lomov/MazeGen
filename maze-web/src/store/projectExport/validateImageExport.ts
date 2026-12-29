@@ -102,6 +102,15 @@ function optSizeAdaptation(obj: Record<string, unknown> | null, key: string, fal
   return Math.min(1, Math.max(0, optNumber(obj, key, fallback)));
 }
 
+/** The random color settings (GitHub issue #1171): the prototype is an RGB integer, the hue limits are degrees 0-360. */
+function optRandomColorPrototype(obj: Record<string, unknown> | null, fallback: number): number {
+  return Math.min(0xffffff, Math.max(0, Math.round(optNumber(obj, "randomColorPrototype", fallback))));
+}
+
+function optHueDegrees(obj: Record<string, unknown> | null, key: string, fallback: number): number {
+  return Math.min(360, Math.max(0, optNumber(obj, key, fallback)));
+}
+
 function clampTextMargin(value: number): number {
   return Math.min(TEXT_MARGIN_RANGE.max, Math.max(TEXT_MARGIN_RANGE.min, value));
 }
@@ -930,6 +939,9 @@ export function validateVectorByWallsSettings(v: unknown, path: string, links: P
     backdropFit: optEnum(obj, "backdropFit", IMAGE_FIT_MODES, d.backdropFit),
     wallColor: optNumber(obj, "wallColor", d.wallColor),
     randomWallColorMode: optEnum(obj, "randomWallColorMode", ["off", "per_pass", "per_segment"] as const, d.randomWallColorMode),
+    randomColorPrototype: optRandomColorPrototype(obj, d.randomColorPrototype),
+    randomHueMin: optHueDegrees(obj, "randomHueMin", d.randomHueMin),
+    randomHueMax: optHueDegrees(obj, "randomHueMax", d.randomHueMax),
     wallJoin: optCornerStyle(obj, "wallJoin", d.wallJoin),
     wallThickness: optNumber(obj, "wallThickness", d.wallThickness),
     oneWayPattern: optOneWayPattern(obj, "oneWayPattern", d.oneWayPattern),
@@ -1151,6 +1163,10 @@ export function validateVectorByCorridorsSettings(v: unknown, path: string, link
     glueTabs: glueTabStyle(obj, d.glueTabs),
     edgeMarkers: edgeMarkerStyle(obj, d.edgeMarkers),
     color: optNumber(obj, "color", d.color),
+    randomCorridorColorMode: optEnum(obj, "randomCorridorColorMode", ["off", "per_cell", "per_segment"] as const, d.randomCorridorColorMode),
+    randomColorPrototype: optRandomColorPrototype(obj, d.randomColorPrototype),
+    randomHueMin: optHueDegrees(obj, "randomHueMin", d.randomHueMin),
+    randomHueMax: optHueDegrees(obj, "randomHueMax", d.randomHueMax),
     thickness: optNumber(obj, "thickness", d.thickness),
     junctionRadius: optNumber(obj, "junctionRadius", d.junctionRadius),
     join: optCornerStyle(obj, "join", d.join),
