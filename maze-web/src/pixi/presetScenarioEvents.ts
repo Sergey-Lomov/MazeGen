@@ -4,7 +4,9 @@ import { NO_VARIABLE } from "../scenario/scenarioModel";
 import type { ScenarioNodeEvent } from "../domain/selectors/mazeSelectors/scenarioNodeEvents";
 import type { ScenarioVariableOverride } from "../store/imageExportTypes";
 import { canvas } from "../domain/colorTokens";
-import { placeResolvedEditorScenarioEvents, type EditorScenarioEvents } from "./editorScenarioEvents";
+import { placeEditorScenarioConditions, placeResolvedEditorScenarioEvents, type EditorScenarioEvents } from "./editorScenarioEvents";
+import { conditionEventInput } from "./imageExport/scenarioConditionData";
+import type { ScenarioPassageCondition } from "../domain/selectors/mazeSelectors/scenarioPassageConditions";
 import { presetEndpoint, withoutLevel, type PresetEndpoint } from "../domain/presetEndpoint";
 import { waypointMarkerOf } from "../scenario/scenarioWaypoints";
 import { buildPresetMarkers } from "./selectors/presetSelectors";
@@ -35,6 +37,30 @@ export function presetScenarioEventsOf(components: readonly ScenarioComponent[],
     }
   }
   return events;
+}
+
+/** The conditions of the basic passages of the components on one floor (GitHub issue #1173), on synthetic nodes (one per cell) of their own. A component without a fixed position,
+ *  or with no condition chosen yet, draws nothing. */
+export function presetScenarioConditionsOf(components: readonly ScenarioComponent[], level: number): { conditions: ScenarioPassageCondition[]; nodeById: Map<number, NodeDto> } {
+  const ids = new Map<string, number>();
+  const nodeById = new Map<number, NodeDto>();
+  const idOf = (x: number, y: number): number => {
+    const key = `${x},${y}`;
+    let id = ids.get(key);
+    if (id === undefined) {
+      id = ids.size;
+      ids.set(key, id);
+      nodeById.set(id, { id, x, y, i: 0, level });
+    }
+    return id;
+  };
+  const conditions: ScenarioPassageCondition[] = [];
+  for (const c of components) {
+    if (c.unplaced === true || c.kind !== "passage_condition" || !c.condition || c.passageKind !== "basic" || !c.from || !c.to) continue;
+    if (c.from.level !== level || c.to.level !== level) continue;
+    conditions.push({ fromNode: idOf(c.from.x, c.from.y), nodeId: idOf(c.to.x, c.to.y), condition: c.condition });
+  }
+  return { conditions, nodeById };
 }
 
 /** A start or finish being dragged on the canvas (`presetDragOverride`'s `marker` variant): drawn at the pointer until the drop writes the component. */
@@ -110,10 +136,12 @@ export function placePresetScenarioEvents(
   variableOverrides: Record<string, ScenarioVariableOverride> | undefined,
 ): EditorScenarioEvents {
   const events = presetScenarioEventsOf(components, level);
-  const placed = placeResolvedEditorScenarioEvents(events, {
-    nodeById: nodesOf(events, components, level), edges: [], wallEdges: [], endpointNodes: [], variableOverrides, ...args,
-  });
-  return markUndefinedVariables(placed, definedVariables);
+  const common = { edges: [], wallEdges: [], endpointNodes: [], variableOverrides, ...args };
+  // The plates first: the events keep clear of them.
+  const { conditions, nodeById: conditionNodes } = presetScenarioConditionsOf(components, level);
+  const plates = placeEditorScenarioConditions({ ...common, nodeById: conditionNodes }, conditions);
+  const placed = placeResolvedEditorScenarioEvents(events, { ...common, nodeById: nodesOf(events, components, level) }, plates ? conditionEventInput(plates.drawables) : {});
+  return markUndefinedVariables({ ...placed, conditions: plates }, definedVariables);
 }
 
 /** The preset connections of a floor with the basic passages of the scenario components added as open passages (GitHub issue #1166): a passage with an

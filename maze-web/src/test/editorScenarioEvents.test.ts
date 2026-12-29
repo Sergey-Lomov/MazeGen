@@ -3,9 +3,10 @@ import type { NodeDto, ScenarioConfig } from "../wasm/types";
 import { warmCartesianCache } from "../domain/cartesianCache";
 import { fieldOf } from "./fieldConfigFixtures";
 import { placeEditorScenarioEvents } from "../pixi/editorScenarioEvents";
+import { placePresetScenarioEvents } from "../pixi/presetScenarioEvents";
 import { layoutEditorMarkersOnHosts } from "../pixi/editorMarkerLayout";
 import type { ScenarioPictogram } from "../domain/scenarioPictograms";
-import { DEFAULT_SCENARIO_NODE_EVENT_SETTINGS } from "../store/slices/imageExportDefaults";
+import { DEFAULT_SCENARIO_NODE_EVENT_SETTINGS, DEFAULT_VECTOR_BY_WALLS_SETTINGS } from "../store/slices/imageExportDefaults";
 
 const cells: [number, number][] = [[0, 0], [1, 0], [2, 0]];
 const cfg = fieldOf("square", { shape: "custom", points: cells });
@@ -36,6 +37,51 @@ describe("editor scenario events", () => {
     const events = place(scenario, { "0": { pictogram: "lock", fillColor: 0x123456 } });
     expect(events.drawables[0].style.pictogram).toBe("lock");
     expect(events.drawables[0].style.fillColor).not.toBe(0x123456);
+  });
+
+  it("lays the passage conditions out with the default look of the export", () => {
+    const withCondition: ScenarioConfig = {
+      ...scenario,
+      passage_conditions: [{ from: { point: [0, 0] }, to: { point: [1, 0] }, kind: "basic", condition: { nodes: [{ type: "compare", var: 0, op: "gt", value: 1 }], root: 0 } }],
+    } as ScenarioConfig;
+    const { conditions } = place(withCondition);
+    expect(conditions?.drawables).toHaveLength(1);
+    expect(conditions?.style).toBe(DEFAULT_VECTOR_BY_WALLS_SETTINGS.scenarioConditions);
+    expect(place(scenario).conditions).toBeNull();
+  });
+
+  it("moves a passage event off the side of a passage condition into a callout", () => {
+    // A 3x3 block: free cells around the passage between the two top-left cells for the callout.
+    const block: [number, number][] = [0, 1, 2].flatMap((y) => [0, 1, 2].map((x): [number, number] => [x, y]));
+    const blockCfg = fieldOf("square", { shape: "custom", points: block });
+    warmCartesianCache(blockCfg, null);
+    const blockNodes = block.map(([x, y], id) => ({ id, x, y, level: 0 }) as NodeDto);
+    const passageEvents = { passage_events: [{ from: { point: [0, 0] }, to: { point: [1, 0] }, kind: "basic", events: [{ var: 0, delta: 1 }] }] };
+    const condition = { passage_conditions: [{ from: { point: [0, 0] }, to: { point: [1, 0] }, kind: "basic", condition: { nodes: [{ type: "compare", var: 0, op: "gt", value: 1 }], root: 0 } }] };
+    const placed = (config: object) => placeEditorScenarioEvents({
+      scenario: { variables: scenario.variables, ...config } as ScenarioConfig, allNodes: blockNodes, splitPoints: {}, nodeById: new Map(blockNodes.map((n) => [n.id, n])),
+      edges: [], cfg: blockCfg, fieldCells: block, endpointNodes: [8, 7], teleportEdges: [], verticalMarkers: [], wallEdges: [],
+    });
+    const marker = (config: object) => placed(config).markers[0];
+    const box = placed({ ...passageEvents, ...condition }).conditions!.drawables[0].box!;
+    expect(marker(passageEvents).passage?.anchor).toBeUndefined();
+    expect(marker({ ...passageEvents, ...condition }).passage?.anchor).toBeDefined();
+    // The callout cell is not one the plate reaches into.
+    const [x, y] = marker({ ...passageEvents, ...condition }).pos;
+    expect(x >= box.x && x <= box.x + box.w && y >= box.y && y <= box.y + box.h).toBe(false);
+  });
+
+  it("draws the conditions of the placed components in the preset view, and none for an unplaced one", () => {
+    const component = (over: object) => ({
+      id: "c", kind: "passage_condition", name: "c", x: 0, y: 0, passageKind: "basic", from: { x: 0, y: 0, level: 0 }, to: { x: 1, y: 0, level: 0 },
+      condition: { type: "compare", variable: 0, op: "gt", value: 1 }, ...over,
+    }) as never;
+    const args = { cfg, fieldCells: cells, teleportEdges: [], verticalMarkers: [] };
+    expect(placePresetScenarioEvents([component({})], 0, args, new Set([0]), undefined).conditions?.drawables).toHaveLength(1);
+    // A condition whose variable is not chosen yet still draws (a question mark in place of the icon).
+    expect(placePresetScenarioEvents([component({ condition: { type: "compare", variable: -1, op: "ge", value: 1 } })], 0, args, new Set([0]), undefined).conditions?.drawables).toHaveLength(1);
+    expect(placePresetScenarioEvents([component({ unplaced: true })], 0, args, new Set([0]), undefined).conditions).toBeNull();
+    expect(placePresetScenarioEvents([component({ from: { x: 0, y: 0, level: 1 }, to: { x: 1, y: 0, level: 1 } })], 0, args, new Set([0]), undefined).conditions).toBeNull();
   });
 
   it("has no markers without a scenario", () => {

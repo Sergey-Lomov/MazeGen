@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { scenarioColorEntries, relatedScenarioColors, type ScenarioColorKey } from "../components/features/scenarioColorRelations";
+import { scenarioColorEntries, relatedScenarioColors, conditionColorEntries, relatedConditionColors, type ScenarioColorKey, type ConditionColorKey } from "../components/features/scenarioColorRelations";
 import { PC, selectActiveProfileColors } from "../pixi/selectors/projectColorsSelector";
 import { DEFAULT_VECTOR_BY_WALLS_SETTINGS } from "../store/slices/imageExportDefaults";
 
@@ -7,6 +7,7 @@ const source = {
   style: { fillColor: 1, borderColor: 2, pictogramColor: 3 },
   value: { textColor: 4, fillColor: 5, borderColor: 6, positiveColor: 7, negativeColor: 8 },
   repeat: { textColor: 9, fillColor: 10, borderColor: 11 },
+  passage: { lineColor: 12 },
 };
 const entries = scenarioColorEntries(source);
 const floor = PC.tilesFloor.at(100);
@@ -40,8 +41,35 @@ describe("related colors of the scenario node event markers", () => {
     expect(keysOf("repeatPlateBorder").slice(0, 2)).toEqual([key("repeatPlateFill"), key("repeatText")]);
   });
 
+  it("a passage's callout line lists the marker's fill, border and pictogram first", () => {
+    expect(keysOf("passageLine").slice(0, 3)).toEqual([key("markerFill"), key("markerBorder"), key("pictogram")]);
+  });
+
   it("the floor is always last", () => {
     for (const self of Object.keys(entries) as ScenarioColorKey[]) expect(keysOf(self).at(-1), self).toBe(floor.key);
+  });
+});
+
+describe("related colors of the passage conditions", () => {
+  const conditions = conditionColorEntries({ textColor: 21, fillColor: 22, borderColor: 23, arrowColor: 24 });
+  const listed = (self: ConditionColorKey) => relatedConditionColors(self, conditions, [background, floor]).map((entry) => entry.key);
+  const own = (k: ConditionColorKey) => conditions[k].key;
+
+  it("every color lists every other of the conditions and never itself, none of the markers' colors", () => {
+    for (const self of Object.keys(conditions) as ConditionColorKey[]) {
+      const keys = listed(self);
+      expect(keys, self).not.toContain(own(self));
+      for (const other of Object.keys(conditions) as ConditionColorKey[]) if (other !== self) expect(keys, `${self} lists ${other}`).toContain(own(other));
+      for (const marker of Object.keys(entries) as ScenarioColorKey[]) expect(keys, `${self} lists ${marker}`).not.toContain(key(marker));
+    }
+  });
+
+  it("puts the colors read together first, the background and the floor last", () => {
+    expect(listed("text").slice(0, 3)).toEqual([own("plateFill"), own("plateBorder"), own("arrow")]);
+    expect(listed("plateFill").slice(0, 2)).toEqual([own("text"), own("plateBorder")]);
+    expect(listed("plateBorder").slice(0, 2)).toEqual([own("plateFill"), own("text")]);
+    expect(listed("arrow")[0]).toBe(own("plateBorder"));
+    for (const self of Object.keys(conditions) as ConditionColorKey[]) expect(listed(self).slice(-2), self).toEqual([background.key, floor.key]);
   });
 });
 

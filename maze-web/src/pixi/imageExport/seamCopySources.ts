@@ -9,6 +9,7 @@ import { navigationLabelSize } from "../../domain/selectors/mazeSelectors/naviga
 import { VerticalConnectionRenderer, verticalMarkerFootprint, type VerticalConnectionRenderData } from "../renderers/VerticalConnectionRenderer";
 import { WaypointsRenderer } from "../renderers/WaypointsRenderer";
 import { ScenarioEventRenderer, type ScenarioNodeEventRenderData } from "../renderers/ScenarioEventRenderer";
+import { ScenarioConditionRenderer, type ScenarioConditionRenderData } from "../renderers/ScenarioConditionRenderer";
 import type { SeamCopySource } from "../renderers/SeamCopyRenderer";
 import { DEFAULT_MARKER_TEXT_SIZE } from "../../domain/renderConstants";
 import { NO_MARKER_SCALING, type MarkerScaler } from "../../domain/markerScale";
@@ -137,6 +138,27 @@ export function scenarioNodeEventSource(data: ScenarioNodeEventRenderData | null
   };
 }
 
+/** The circle bounding a passage condition: its plate, or the wall it stands on for a door. */
+export function scenarioConditionDisks(data: ScenarioConditionRenderData): SeamDisk[] {
+  return data.drawables.map((drawable) => {
+    const reach = drawable.box ? Math.hypot(drawable.width, drawable.height) / 2 : 0;
+    const wall = Math.max(0, ...drawable.side.map(([x, y]) => Math.hypot(x - drawable.center[0], y - drawable.center[1])));
+    return { x: drawable.center[0], y: drawable.center[1], r: Math.max(reach, wall) + data.style.gap + data.wall.width + 1 };
+  });
+}
+
+export function scenarioConditionSource(data: ScenarioConditionRenderData | null, eraseGaps = false): SeamCopySource | null {
+  if (!data || data.drawables.length === 0) return null;
+  return {
+    disks: scenarioConditionDisks(data),
+    draw: (layers, indices) => {
+      const renderer = new ScenarioConditionRenderer(layers.markers, eraseGaps);
+      renderer.render({ ...data, drawables: subset(data.drawables, indices) });
+      return () => renderer.destroy();
+    },
+  };
+}
+
 export interface SeamCopyInputs {
   markerIndex: MarkerIndexRenderData | null;
   navigation?: NavigationRenderData | null;
@@ -144,11 +166,13 @@ export interface SeamCopyInputs {
   waypoints: { markers: MarkerData[]; scaler?: MarkerScaler } | null;
   /** Progress event markers (GitHub issue #1157); Vector by walls only. */
   scenarioNodeEvents?: ScenarioNodeEventRenderData | null;
+  /** Passage conditions (GitHub issue #1173); Vector by walls only. */
+  scenarioConditions?: ScenarioConditionRenderData | null;
   /** Cut the copies' gap rings out instead of painting them (Vector by walls). */
   eraseGaps?: boolean;
 }
 
 /** Every kind of artwork that may cross a seam on this floor, for `SeamCopyRenderer.render`. */
-export function buildSeamCopySources({ markerIndex, navigation = null, vertical, waypoints, scenarioNodeEvents = null, eraseGaps = false }: SeamCopyInputs): SeamCopySource[] {
-  return [markerIndexSource(markerIndex, eraseGaps), navigationSource(navigation, eraseGaps), verticalSource(vertical, eraseGaps), waypointSource(waypoints, eraseGaps), scenarioNodeEventSource(scenarioNodeEvents, eraseGaps)].filter((source): source is SeamCopySource => source !== null);
+export function buildSeamCopySources({ markerIndex, navigation = null, vertical, waypoints, scenarioNodeEvents = null, scenarioConditions = null, eraseGaps = false }: SeamCopyInputs): SeamCopySource[] {
+  return [markerIndexSource(markerIndex, eraseGaps), navigationSource(navigation, eraseGaps), verticalSource(vertical, eraseGaps), waypointSource(waypoints, eraseGaps), scenarioConditionSource(scenarioConditions, eraseGaps), scenarioNodeEventSource(scenarioNodeEvents, eraseGaps)].filter((source): source is SeamCopySource => source !== null);
 }

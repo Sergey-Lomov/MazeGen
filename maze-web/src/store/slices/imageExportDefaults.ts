@@ -17,6 +17,7 @@ import type {
   MarkerIndexSettings,
   NavigationSettings,
   ScenarioNodeEventSettings,
+  ScenarioConditionSettings,
   MarkerLayoutSettingsFields,
   FloorLabelSettings,
   FloorLabelMode,
@@ -34,6 +35,7 @@ import { AUTO_HUE_BASE_COLOR, DEFAULT_MARKER_TEXT_SIZE, DEFAULT_ELEVATOR_BADGE_T
 import { DEFAULT_MAZE_RENDER_STYLE, type MazeRenderStyle } from "../../domain/defaultMazeRenderStyle";
 import { DEFAULT_SCENARIO_PICTOGRAM } from "../../domain/scenarioPictograms";
 import { propagate } from "./parameterLinksEngine";
+import { applyColorModifiers } from "../parameterLinks";
 import { DEFAULT_VECTOR_BY_WALLS_LINKS, DEFAULT_VECTOR_BY_CORRIDORS_LINKS } from "./parameterLinksDefaults";
 
 function markerSettings(style: MazeRenderStyle["startMarker"], text?: string): MarkerSettings {
@@ -391,6 +393,33 @@ export const DEFAULT_SCENARIO_NODE_EVENT_SETTINGS: ScenarioNodeEventSettings = {
   variableOverrides: {},
 };
 
+const CONDITION_COLOR = 0x6366f1;
+/** The text is the border's color, 15 lighter in OKLCH (a placeholder: the default link `scenarioConditions.borderColor` > `.textColor` computes it the same way). */
+const CONDITION_TEXT_COLOR = applyColorModifiers(CONDITION_COLOR, [{ model: "oklch", channel: "oklch-l", op: "add", value: 15 }]);
+
+/** "Scenario" > "Passage conditions" defaults (GitHub issue #1173), "Vector by walls" only: text 15 lighter (OKLCH) than the border, through a default link, on a floor-colored capsule plate with an indigo (#6366F1) border,
+ *  everything in the text color, regular-weight Roboto, a complex condition wrapped, AND / OR in upper case, no doors. */
+export const DEFAULT_SCENARIO_CONDITION_SETTINGS: ScenarioConditionSettings = {
+  ...SCENARIO_LABEL_DEFAULTS,
+  textColor: CONDITION_TEXT_COLOR,
+  textFont: { ...DEFAULT_LABEL_FONT, weight: 400 },
+  height: 14,
+  borderWidth: 2,
+  borderColor: CONDITION_COLOR,
+  autoWidth: true,
+  textMargin: 3,
+  colorMode: "constant",
+  wrap: true,
+  upperCase: true,
+  doors: false,
+  abbreviate: false,
+  arrows: true,
+  arrowColor: CONDITION_COLOR,
+  arrowLength: 8,
+  arrowWidth: 10,
+  arrowOffset: 0,
+};
+
 /** "Vector by walls"-only — see `VerticalDecorativeFields`'s own doc comment. `verticalStyle`
  * defaults to `"abstract"` (not `"decorative"`) — a plain opening marker is the one style that's
  * also correct for a physical single-sheet two-floor build, per the issue's own rationale;
@@ -491,12 +520,13 @@ export const DEFAULT_VECTOR_BY_WALLS_SETTINGS: VectorByWallsSettings = propagate
     markerIndex: DEFAULT_MARKER_INDEX_SETTINGS,
     navigation: DEFAULT_NAVIGATION_SETTINGS,
     scenarioNodeEvents: DEFAULT_SCENARIO_NODE_EVENT_SETTINGS,
+    scenarioConditions: DEFAULT_SCENARIO_CONDITION_SETTINGS,
     ...DEFAULT_MARKER_LAYOUT,
   } as unknown as Record<string, unknown>,
   DEFAULT_VECTOR_BY_WALLS_LINKS,
   [
     "markerShape", "cornerStyle", "markerSize", "markerSizeAdaptation", "markerFillColor", "markerBorderColor", "markerBorderWidth", "gapWidth", "markerTextMargin", "floorLabelType",
-    "floorColor", "scenarioNodeEvents.fillColor", "scenarioNodeEvents.value.textSize", "scenarioNodeEvents.value.textColor",
+    "floorColor", "scenarioConditions.borderColor", "scenarioConditions.arrowWidth", "scenarioNodeEvents.fillColor", "scenarioNodeEvents.value.textSize", "scenarioNodeEvents.value.textColor",
     "verticalCornerStyle", "verticalShape", "verticalSize", "verticalSizeAdaptation", "verticalBorderWidth", "verticalGapWidth", "verticalFillColor", "verticalBorderColor",
     "verticalArrowColor", "verticalArrowSize", "verticalArrowStyle", "verticalArrowCornerStyle",
     "verticalDecorativeLineColor", "verticalDecorativeLineWidth", "verticalDecorativeSize", "verticalDecorativeSizeAdaptation", "verticalDecorativeArrowSize",

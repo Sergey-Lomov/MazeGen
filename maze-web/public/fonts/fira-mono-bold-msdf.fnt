@@ -1,12 +1,12 @@
 <?xml version="1.0"?>
 <font>
     <info face="FiraMono-Bold" size="54" bold="0" italic="0" charset="" unicode="1" stretchH="100" smooth="1" aa="1" padding="4,4,4,4" spacing="0,0" outline="0"/>
-    <common lineHeight="65" base="50" scaleW="547" scaleH="560" pages="1" packed="0" alphaChnl="0" redChnl="0" greenChnl="0" blueChnl="0"/>
+    <common lineHeight="65" base="50" scaleW="567" scaleH="561" pages="1" packed="0" alphaChnl="0" redChnl="0" greenChnl="0" blueChnl="0"/>
     <pages>
         <page id="0" file="fira-mono-bold-msdf.png"/>
     </pages>
     <distanceField fieldType="msdf" distanceRange="8"/>
-    <chars count="175">
+    <chars count="178">
         <char id="106" index="190" char="j" width="30" height="64" xoffset="0" yoffset="2" xadvance="32" chnl="15" x="0" y="0" page="0"/>
         <char id="36" index="1057" char="$" width="36" height="63" xoffset="-2" yoffset="0" xadvance="32" chnl="15" x="31" y="0" page="0"/>
         <char id="40" index="1006" char="(" width="27" height="63" xoffset="1" yoffset="0" xadvance="32" chnl="15" x="0" y="65" page="0"/>
@@ -118,69 +118,72 @@
         <char id="1067" index="319" char="Ы" width="38" height="45" xoffset="-3" yoffset="9" xadvance="32" chnl="15" x="384" y="431" page="0"/>
         <char id="1068" index="317" char="Ь" width="36" height="45" xoffset="-1" yoffset="9" xadvance="32" chnl="15" x="228" y="433" page="0"/>
         <char id="1071" index="330" char="Я" width="37" height="45" xoffset="-4" yoffset="9" xadvance="32" chnl="15" x="265" y="433" page="0"/>
+        <char id="8804" index="1093" char="≤" width="32" height="43" xoffset="0" yoffset="11" xadvance="32" chnl="15" x="303" y="432" page="0"/>
+        <char id="8805" index="1086" char="≥" width="32" height="43" xoffset="0" yoffset="11" xadvance="32" chnl="15" x="336" y="432" page="0"/>
         <char id="8734" index="1087" char="∞" width="42" height="30" xoffset="-5" yoffset="18" xadvance="32" chnl="15" x="183" y="302" page="0"/>
         <char id="247" index="1079" char="÷" width="31" height="41" xoffset="0" yoffset="12" xadvance="32" chnl="15" x="252" y="298" page="0"/>
         <char id="1078" index="429" char="ж" width="41" height="37" xoffset="-4" yoffset="17" xadvance="32" chnl="15" x="284" y="298" page="0"/>
-        <char id="60" index="1092" char="&lt;" width="33" height="40" xoffset="0" yoffset="13" xadvance="32" chnl="15" x="303" y="432" page="0"/>
-        <char id="62" index="1085" char=">" width="33" height="40" xoffset="0" yoffset="13" xadvance="32" chnl="15" x="337" y="432" page="0"/>
-        <char id="119" index="253" char="w" width="40" height="37" xoffset="-4" yoffset="17" xadvance="32" chnl="15" x="466" y="0" page="0"/>
-        <char id="8212" index="1021" char="—" width="40" height="15" xoffset="-4" yoffset="26" xadvance="32" chnl="15" x="371" y="276" page="0"/>
-        <char id="97" index="136" char="a" width="36" height="39" xoffset="-2" yoffset="16" xadvance="32" chnl="15" x="452" y="92" page="0"/>
-        <char id="99" index="149" char="c" width="33" height="39" xoffset="0" yoffset="16" xadvance="32" chnl="15" x="456" y="184" page="0"/>
-        <char id="101" index="159" char="e" width="35" height="39" xoffset="-2" yoffset="16" xadvance="32" chnl="15" x="461" y="368" page="0"/>
-        <char id="111" index="210" char="o" width="36" height="39" xoffset="-2" yoffset="16" xadvance="32" chnl="15" x="466" y="408" page="0"/>
-        <char id="115" index="229" char="s" width="34" height="39" xoffset="-1" yoffset="16" xadvance="32" chnl="15" x="465" y="132" page="0"/>
-        <char id="1072" index="419" char="а" width="36" height="39" xoffset="-2" yoffset="16" xadvance="32" chnl="15" x="465" y="224" page="0"/>
-        <char id="1077" index="426" char="е" width="35" height="39" xoffset="-2" yoffset="16" xadvance="32" chnl="15" x="465" y="264" page="0"/>
-        <char id="1079" index="430" char="з" width="36" height="39" xoffset="-3" yoffset="16" xadvance="32" chnl="15" x="465" y="304" page="0"/>
-        <char id="1086" index="440" char="о" width="36" height="39" xoffset="-2" yoffset="16" xadvance="32" chnl="15" x="459" y="38" page="0"/>
-        <char id="1089" index="443" char="с" width="33" height="39" xoffset="0" yoffset="16" xadvance="32" chnl="15" x="0" y="483" page="0"/>
-        <char id="1101" index="461" char="э" width="33" height="39" xoffset="0" yoffset="16" xadvance="32" chnl="15" x="34" y="483" page="0"/>
-        <char id="1102" index="466" char="ю" width="38" height="39" xoffset="-2" yoffset="16" xadvance="32" chnl="15" x="68" y="483" page="0"/>
-        <char id="8230" index="983" char="…" width="39" height="17" xoffset="-3" yoffset="38" xadvance="32" chnl="15" x="466" y="448" page="0"/>
-        <char id="58" index="981" char=":" width="19" height="38" xoffset="7" yoffset="17" xadvance="32" chnl="15" x="489" y="78" page="0"/>
-        <char id="109" index="202" char="m" width="37" height="38" xoffset="-3" yoffset="16" xadvance="32" chnl="15" x="107" y="483" page="0"/>
-        <char id="110" index="203" char="n" width="33" height="38" xoffset="0" yoffset="16" xadvance="32" chnl="15" x="145" y="483" page="0"/>
-        <char id="114" index="225" char="r" width="34" height="38" xoffset="0" yoffset="16" xadvance="32" chnl="15" x="179" y="479" page="0"/>
-        <char id="117" index="241" char="u" width="33" height="38" xoffset="0" yoffset="17" xadvance="32" chnl="15" x="214" y="479" page="0"/>
-        <char id="120" index="258" char="x" width="38" height="37" xoffset="-3" yoffset="17" xadvance="32" chnl="15" x="423" y="460" page="0"/>
-        <char id="126" index="1077" char="~" width="38" height="20" xoffset="-3" yoffset="23" xadvance="32" chnl="15" x="465" y="344" page="0"/>
-        <char id="177" index="1106" char="±" width="31" height="38" xoffset="0" yoffset="16" xadvance="32" chnl="15" x="248" y="479" page="0"/>
-        <char id="1074" index="421" char="в" width="34" height="38" xoffset="0" yoffset="16" xadvance="32" chnl="15" x="280" y="479" page="0"/>
-        <char id="1083" index="437" char="л" width="36" height="38" xoffset="-3" yoffset="17" xadvance="32" chnl="15" x="315" y="477" page="0"/>
-        <char id="1084" index="438" char="м" width="38" height="37" xoffset="-3" yoffset="17" xadvance="32" chnl="15" x="462" y="466" page="0"/>
-        <char id="1093" index="448" char="х" width="38" height="37" xoffset="-3" yoffset="17" xadvance="32" chnl="15" x="352" y="477" page="0"/>
-        <char id="1096" index="451" char="ш" width="38" height="37" xoffset="-3" yoffset="17" xadvance="32" chnl="15" x="509" y="0" page="0"/>
-        <char id="1098" index="455" char="ъ" width="38" height="37" xoffset="-3" yoffset="17" xadvance="32" chnl="15" x="509" y="38" page="0"/>
-        <char id="1099" index="456" char="ы" width="38" height="37" xoffset="-3" yoffset="17" xadvance="32" chnl="15" x="509" y="76" page="0"/>
-        <char id="118" index="252" char="v" width="37" height="37" xoffset="-2" yoffset="17" xadvance="32" chnl="15" x="509" y="114" page="0"/>
-        <char id="122" index="264" char="z" width="32" height="37" xoffset="0" yoffset="17" xadvance="32" chnl="15" x="501" y="264" page="0"/>
-        <char id="171" index="1031" char="«" width="35" height="37" xoffset="-1" yoffset="16" xadvance="32" chnl="15" x="502" y="302" page="0"/>
-        <char id="187" index="1032" char="»" width="35" height="37" xoffset="-1" yoffset="16" xadvance="32" chnl="15" x="497" y="365" page="0"/>
-        <char id="1075" index="422" char="г" width="31" height="37" xoffset="3" yoffset="17" xadvance="32" chnl="15" x="391" y="477" page="0"/>
-        <char id="1080" index="431" char="и" width="33" height="37" xoffset="0" yoffset="17" xadvance="32" chnl="15" x="503" y="403" page="0"/>
-        <char id="1082" index="435" char="к" width="36" height="37" xoffset="0" yoffset="17" xadvance="32" chnl="15" x="506" y="441" page="0"/>
-        <char id="1085" index="439" char="н" width="33" height="37" xoffset="0" yoffset="17" xadvance="32" chnl="15" x="501" y="479" page="0"/>
-        <char id="1087" index="441" char="п" width="33" height="37" xoffset="0" yoffset="17" xadvance="32" chnl="15" x="502" y="152" page="0"/>
-        <char id="1090" index="444" char="т" width="36" height="37" xoffset="-2" yoffset="17" xadvance="32" chnl="15" x="502" y="190" page="0"/>
-        <char id="1095" index="449" char="ч" width="34" height="37" xoffset="-1" yoffset="17" xadvance="32" chnl="15" x="0" y="523" page="0"/>
-        <char id="1100" index="454" char="ь" width="33" height="37" xoffset="1" yoffset="17" xadvance="32" chnl="15" x="35" y="523" page="0"/>
-        <char id="1103" index="467" char="я" width="35" height="37" xoffset="-3" yoffset="17" xadvance="32" chnl="15" x="69" y="523" page="0"/>
-        <char id="8211" index="1022" char="–" width="37" height="15" xoffset="-3" yoffset="26" xadvance="32" chnl="15" x="423" y="498" page="0"/>
-        <char id="94" index="1388" char="^" width="36" height="25" xoffset="-2" yoffset="0" xadvance="32" chnl="15" x="461" y="504" page="0"/>
-        <char id="95" index="995" char="_" width="35" height="15" xoffset="-1" yoffset="49" xadvance="32" chnl="15" x="423" y="514" page="0"/>
-        <char id="61" index="1081" char="=" width="33" height="26" xoffset="0" yoffset="20" xadvance="32" chnl="15" x="105" y="530" page="0"/>
-        <char id="42" index="977" char="*" width="32" height="31" xoffset="0" yoffset="17" xadvance="32" chnl="15" x="502" y="228" page="0"/>
-        <char id="43" index="1104" char="+" width="31" height="31" xoffset="0" yoffset="17" xadvance="32" chnl="15" x="139" y="522" page="0"/>
-        <char id="44" index="982" char="," width="20" height="30" xoffset="6" yoffset="35" xadvance="32" chnl="15" x="171" y="530" page="0"/>
-        <char id="215" index="1099" char="×" width="30" height="30" xoffset="1" yoffset="19" xadvance="32" chnl="15" x="192" y="530" page="0"/>
+        <char id="8800" index="1100" char="≠" width="33" height="41" xoffset="0" yoffset="13" xadvance="32" chnl="15" x="466" y="0" page="0"/>
+        <char id="60" index="1092" char="&lt;" width="33" height="40" xoffset="0" yoffset="13" xadvance="32" chnl="15" x="466" y="42" page="0"/>
+        <char id="62" index="1085" char=">" width="33" height="40" xoffset="0" yoffset="13" xadvance="32" chnl="15" x="466" y="83" page="0"/>
+        <char id="119" index="253" char="w" width="40" height="37" xoffset="-4" yoffset="17" xadvance="32" chnl="15" x="461" y="184" page="0"/>
+        <char id="8212" index="1021" char="—" width="40" height="15" xoffset="-4" yoffset="26" xadvance="32" chnl="15" x="461" y="368" page="0"/>
+        <char id="97" index="136" char="a" width="36" height="39" xoffset="-2" yoffset="16" xadvance="32" chnl="15" x="465" y="124" page="0"/>
+        <char id="99" index="149" char="c" width="33" height="39" xoffset="0" yoffset="16" xadvance="32" chnl="15" x="466" y="384" page="0"/>
+        <char id="101" index="159" char="e" width="35" height="39" xoffset="-2" yoffset="16" xadvance="32" chnl="15" x="466" y="424" page="0"/>
+        <char id="111" index="210" char="o" width="36" height="39" xoffset="-2" yoffset="16" xadvance="32" chnl="15" x="465" y="222" page="0"/>
+        <char id="115" index="229" char="s" width="34" height="39" xoffset="-1" yoffset="16" xadvance="32" chnl="15" x="465" y="262" page="0"/>
+        <char id="1072" index="419" char="а" width="36" height="39" xoffset="-2" yoffset="16" xadvance="32" chnl="15" x="465" y="302" page="0"/>
+        <char id="1077" index="426" char="е" width="35" height="39" xoffset="-2" yoffset="16" xadvance="32" chnl="15" x="0" y="483" page="0"/>
+        <char id="1079" index="430" char="з" width="36" height="39" xoffset="-3" yoffset="16" xadvance="32" chnl="15" x="36" y="483" page="0"/>
+        <char id="1086" index="440" char="о" width="36" height="39" xoffset="-2" yoffset="16" xadvance="32" chnl="15" x="73" y="483" page="0"/>
+        <char id="1089" index="443" char="с" width="33" height="39" xoffset="0" yoffset="16" xadvance="32" chnl="15" x="110" y="483" page="0"/>
+        <char id="1101" index="461" char="э" width="33" height="39" xoffset="0" yoffset="16" xadvance="32" chnl="15" x="144" y="483" page="0"/>
+        <char id="1102" index="466" char="ю" width="38" height="39" xoffset="-2" yoffset="16" xadvance="32" chnl="15" x="423" y="460" page="0"/>
+        <char id="8230" index="983" char="…" width="39" height="17" xoffset="-3" yoffset="38" xadvance="32" chnl="15" x="462" y="464" page="0"/>
+        <char id="58" index="981" char=":" width="19" height="38" xoffset="7" yoffset="17" xadvance="32" chnl="15" x="462" y="482" page="0"/>
+        <char id="109" index="202" char="m" width="37" height="38" xoffset="-3" yoffset="16" xadvance="32" chnl="15" x="178" y="479" page="0"/>
+        <char id="110" index="203" char="n" width="33" height="38" xoffset="0" yoffset="16" xadvance="32" chnl="15" x="216" y="479" page="0"/>
+        <char id="114" index="225" char="r" width="34" height="38" xoffset="0" yoffset="16" xadvance="32" chnl="15" x="250" y="479" page="0"/>
+        <char id="117" index="241" char="u" width="33" height="38" xoffset="0" yoffset="17" xadvance="32" chnl="15" x="285" y="479" page="0"/>
+        <char id="120" index="258" char="x" width="38" height="37" xoffset="-3" yoffset="17" xadvance="32" chnl="15" x="319" y="477" page="0"/>
+        <char id="126" index="1077" char="~" width="38" height="20" xoffset="-3" yoffset="23" xadvance="32" chnl="15" x="358" y="500" page="0"/>
+        <char id="177" index="1106" char="±" width="31" height="38" xoffset="0" yoffset="16" xadvance="32" chnl="15" x="502" y="0" page="0"/>
+        <char id="1074" index="421" char="в" width="34" height="38" xoffset="0" yoffset="16" xadvance="32" chnl="15" x="482" y="482" page="0"/>
+        <char id="1083" index="437" char="л" width="36" height="38" xoffset="-3" yoffset="17" xadvance="32" chnl="15" x="0" y="523" page="0"/>
+        <char id="1084" index="438" char="м" width="38" height="37" xoffset="-3" yoffset="17" xadvance="32" chnl="15" x="319" y="515" page="0"/>
+        <char id="1093" index="448" char="х" width="38" height="37" xoffset="-3" yoffset="17" xadvance="32" chnl="15" x="37" y="523" page="0"/>
+        <char id="1096" index="451" char="ш" width="38" height="37" xoffset="-3" yoffset="17" xadvance="32" chnl="15" x="76" y="523" page="0"/>
+        <char id="1098" index="455" char="ъ" width="38" height="37" xoffset="-3" yoffset="17" xadvance="32" chnl="15" x="115" y="523" page="0"/>
+        <char id="1099" index="456" char="ы" width="38" height="37" xoffset="-3" yoffset="17" xadvance="32" chnl="15" x="154" y="523" page="0"/>
+        <char id="118" index="252" char="v" width="37" height="37" xoffset="-2" yoffset="17" xadvance="32" chnl="15" x="358" y="521" page="0"/>
+        <char id="122" index="264" char="z" width="32" height="37" xoffset="0" yoffset="17" xadvance="32" chnl="15" x="500" y="384" page="0"/>
+        <char id="171" index="1031" char="«" width="35" height="37" xoffset="-1" yoffset="16" xadvance="32" chnl="15" x="396" y="521" page="0"/>
+        <char id="187" index="1032" char="»" width="35" height="37" xoffset="-1" yoffset="16" xadvance="32" chnl="15" x="432" y="521" page="0"/>
+        <char id="1075" index="422" char="г" width="31" height="37" xoffset="3" yoffset="17" xadvance="32" chnl="15" x="502" y="39" page="0"/>
+        <char id="1080" index="431" char="и" width="33" height="37" xoffset="0" yoffset="17" xadvance="32" chnl="15" x="500" y="262" page="0"/>
+        <char id="1082" index="435" char="к" width="36" height="37" xoffset="0" yoffset="17" xadvance="32" chnl="15" x="468" y="521" page="0"/>
+        <char id="1085" index="439" char="н" width="33" height="37" xoffset="0" yoffset="17" xadvance="32" chnl="15" x="500" y="77" page="0"/>
+        <char id="1087" index="441" char="п" width="33" height="37" xoffset="0" yoffset="17" xadvance="32" chnl="15" x="193" y="518" page="0"/>
+        <char id="1090" index="444" char="т" width="36" height="37" xoffset="-2" yoffset="17" xadvance="32" chnl="15" x="227" y="518" page="0"/>
+        <char id="1095" index="449" char="ч" width="34" height="37" xoffset="-1" yoffset="17" xadvance="32" chnl="15" x="264" y="518" page="0"/>
+        <char id="1100" index="454" char="ь" width="33" height="37" xoffset="1" yoffset="17" xadvance="32" chnl="15" x="534" y="0" page="0"/>
+        <char id="1103" index="467" char="я" width="35" height="37" xoffset="-3" yoffset="17" xadvance="32" chnl="15" x="505" y="521" page="0"/>
+        <char id="8211" index="1022" char="–" width="37" height="15" xoffset="-3" yoffset="26" xadvance="32" chnl="15" x="371" y="276" page="0"/>
+        <char id="94" index="1388" char="^" width="36" height="25" xoffset="-2" yoffset="0" xadvance="32" chnl="15" x="465" y="342" page="0"/>
+        <char id="95" index="995" char="_" width="35" height="15" xoffset="-1" yoffset="49" xadvance="32" chnl="15" x="465" y="164" page="0"/>
+        <char id="61" index="1081" char="=" width="33" height="26" xoffset="0" yoffset="20" xadvance="32" chnl="15" x="534" y="38" page="0"/>
+        <char id="42" index="977" char="*" width="32" height="31" xoffset="0" yoffset="17" xadvance="32" chnl="15" x="534" y="65" page="0"/>
+        <char id="43" index="1104" char="+" width="31" height="31" xoffset="0" yoffset="17" xadvance="32" chnl="15" x="534" y="97" page="0"/>
+        <char id="44" index="982" char="," width="20" height="30" xoffset="6" yoffset="35" xadvance="32" chnl="15" x="226" y="302" page="0"/>
+        <char id="215" index="1099" char="×" width="30" height="30" xoffset="1" yoffset="19" xadvance="32" chnl="15" x="502" y="115" page="0"/>
         <char id="45" index="1024" char="-" width="29" height="15" xoffset="2" yoffset="26" xadvance="32" chnl="15" x="183" y="278" page="0"/>
-        <char id="176" index="1384" char="°" width="27" height="26" xoffset="0" yoffset="5" xadvance="32" chnl="15" x="223" y="530" page="0"/>
-        <char id="34" index="990" char="&quot;" width="26" height="23" xoffset="3" yoffset="6" xadvance="32" chnl="15" x="504" y="340" page="0"/>
-        <char id="39" index="991" char="'" width="16" height="23" xoffset="8" yoffset="6" xadvance="32" chnl="15" x="531" y="340" page="0"/>
-        <char id="8226" index="980" char="•" width="23" height="23" xoffset="5" yoffset="20" xadvance="32" chnl="15" x="226" y="302" page="0"/>
-        <char id="46" index="987" char="." width="20" height="20" xoffset="6" yoffset="35" xadvance="32" chnl="15" x="186" y="206" page="0"/>
-        <char id="183" index="979" char="·" width="20" height="20" xoffset="6" yoffset="22" xadvance="32" chnl="15" x="251" y="530" page="0"/>
+        <char id="176" index="1384" char="°" width="27" height="26" xoffset="0" yoffset="5" xadvance="32" chnl="15" x="534" y="129" page="0"/>
+        <char id="34" index="990" char="&quot;" width="26" height="23" xoffset="3" yoffset="6" xadvance="32" chnl="15" x="541" y="156" page="0"/>
+        <char id="39" index="991" char="'" width="16" height="23" xoffset="8" yoffset="6" xadvance="32" chnl="15" x="358" y="476" page="0"/>
+        <char id="8226" index="980" char="•" width="23" height="23" xoffset="5" yoffset="20" xadvance="32" chnl="15" x="397" y="477" page="0"/>
+        <char id="46" index="987" char="." width="20" height="20" xoffset="6" yoffset="35" xadvance="32" chnl="15" x="421" y="500" page="0"/>
+        <char id="183" index="979" char="·" width="20" height="20" xoffset="6" yoffset="22" xadvance="32" chnl="15" x="186" y="206" page="0"/>
         <char id="32" index="3" char=" " width="0" height="0" xoffset="-4" yoffset="46" xadvance="32" chnl="15" x="31" y="64" page="0"/>
     </chars>
     <kernings count="0"/>

@@ -4,9 +4,13 @@ import type { TeleportEdge, VerticalConnectionMarker, WallEdge } from "../domain
 import { resolveScenarioNodeEvents, type ScenarioNodeEvent, type ScenarioNodeEventMarker } from "../domain/selectors/mazeSelectors/scenarioNodeEvents";
 import type { ScenarioVariableOverride, VectorByWallsSettings } from "../store/imageExportTypes";
 import { DEFAULT_VECTOR_BY_WALLS_SETTINGS } from "../store/slices/imageExportDefaults";
-import { placeFloorScenarioEvents } from "./imageExport/scenarioPassageData";
+import { placeFloorScenarioEvents, type FloorScenarioInput } from "./imageExport/scenarioPassageData";
 import { buildScenarioDrawables, scenarioCalloutColor, scenarioFootprintRadius } from "./imageExport/scenarioNodeEventData";
 import type { Container } from "pixi.js";
+import { resolveScenarioPassageConditions, type ScenarioPassageCondition } from "../domain/selectors/mazeSelectors/scenarioPassageConditions";
+import { conditionEventInput, layoutScenarioConditions } from "./imageExport/scenarioConditionData";
+import { buildWallStyle } from "./imageExport/exportStyleBuilders";
+import { ScenarioConditionRenderer, type ScenarioConditionRenderData } from "./renderers/ScenarioConditionRenderer";
 import { ScenarioEventRenderer, type ScenarioNodeEventDrawable, type ScenarioNodeEventRenderData } from "./renderers/ScenarioEventRenderer";
 
 /** Scenario variable events (GitHub issue #1164 follow-up) for the editor canvases (`GenerationRenderer`, `PostEditRenderer`, `MazeOverlayRenderer`).
@@ -27,12 +31,16 @@ function editorSettings(overrides: VariableOverrides | undefined): VectorByWalls
   return settings;
 }
 
+const NO_WALL = { color: 0, width: 0, cap: "round", join: "round" } as const;
+
 export interface EditorScenarioEvents {
   /** The markers before the marker layout (it runs together with the other markers, see `layoutEditorMarkersOnHosts`). */
   markers: ScenarioNodeEventMarker[];
   drawables: ScenarioNodeEventDrawable[];
   /** Footprint radius of a marker, for the marker layout. */
   radius: (marker: ScenarioNodeEventMarker) => number;
+  /** The passage conditions of the drawn floor with the default look of the export (GitHub issue #1173); `null` for the preset view, which resolves its own events. */
+  conditions: ScenarioConditionRenderData | null;
 }
 
 interface PlaceArgs {
@@ -55,19 +63,35 @@ export function placeEditorScenarioEvents(args: PlaceArgs & {
   allNodes: readonly NodeDto[];
   splitPoints: Readonly<Record<string, number[]>>;
 }): EditorScenarioEvents {
-  return placeResolvedEditorScenarioEvents(resolveScenarioNodeEvents(args.scenario, args.allNodes, args.splitPoints), args);
+  // The plates go first: the passage events keep clear of them.
+  const conditions = placeEditorScenarioConditions(args, resolveScenarioPassageConditions(args.scenario, args.allNodes, args.splitPoints));
+  const events = placeResolvedEditorScenarioEvents(resolveScenarioNodeEvents(args.scenario, args.allNodes, args.splitPoints), args, conditions ? conditionEventInput(conditions.drawables) : {});
+  return { ...events, conditions };
+}
+
+/** The passage conditions laid out as the Vector by walls export lays them out, with its default settings; `floorColor` is taken from the canvas when drawn. */
+export function placeEditorScenarioConditions(args: PlaceArgs, conditions: readonly ScenarioPassageCondition[]): ScenarioConditionRenderData | null {
+  if (conditions.length === 0) return null;
+  const settings = editorSettings(args.variableOverrides);
+  const drawables = layoutScenarioConditions({ conditions, nodeById: args.nodeById, cfg: args.cfg, settings, wallEdges: args.wallEdges });
+  if (drawables.length === 0) return null;
+  const wallStyle = buildWallStyle(settings);
+  return {
+    drawables, style: settings.scenarioConditions, floorColor: 0,
+    wall: { color: wallStyle.color ?? settings.wallColor, width: wallStyle.width ?? settings.wallThickness, cap: wallStyle.cap ?? "round", join: wallStyle.join === "miter" ? "miter" : "round" },
+  };
 }
 
 /** The same for events already resolved to nodes (the preset view resolves its own, GitHub issue #1166). */
-export function placeResolvedEditorScenarioEvents(events: readonly ScenarioNodeEvent[], args: PlaceArgs): EditorScenarioEvents {
+export function placeResolvedEditorScenarioEvents(events: readonly ScenarioNodeEvent[], args: PlaceArgs, plates: Pick<FloorScenarioInput, "conditionObstacles" | "conditionPoints"> = {}): EditorScenarioEvents {
   const settings = editorSettings(args.variableOverrides);
   const { markers } = placeFloorScenarioEvents({
     events, nodeById: args.nodeById, edges: args.edges, cfg: args.cfg, fieldCells: args.fieldCells, endpointNodes: args.endpointNodes,
-    teleportEdges: args.teleportEdges, verticalMarkers: args.verticalMarkers, wallEdges: args.wallEdges, settings,
+    teleportEdges: args.teleportEdges, verticalMarkers: args.verticalMarkers, wallEdges: args.wallEdges, settings, ...plates,
   });
   const drawables = buildScenarioDrawables(markers, settings);
   const radii = new Map(markers.map((marker, i) => [marker, scenarioFootprintRadius(drawables[i])]));
-  return { markers, drawables, radius: (marker) => radii.get(marker) ?? 0 };
+  return { markers, drawables, radius: (marker) => radii.get(marker) ?? 0, conditions: null };
 }
 
 /** The render data of `ScenarioEventRenderer` for the laid-out markers (`MarkerLayoutResult.eventMarkers`). */
@@ -80,24 +104,30 @@ function editorScenarioRenderData(events: EditorScenarioEvents, laidOut: readonl
   };
 }
 
-/** The layer a feature renderer owns for the events: the base renderer on the feature's own container, fed with the laid-out markers. */
+/** The layer a feature renderer owns for the events and the passage conditions: the base renderers on the feature's own container, the conditions under the events,
+ *  fed with the laid-out markers. */
 export class EditorScenarioEventsLayer {
+  private readonly conditions: ScenarioConditionRenderer;
   private readonly renderer: ScenarioEventRenderer;
 
   constructor(container: Container) {
+    this.conditions = new ScenarioConditionRenderer(container);
     this.renderer = new ScenarioEventRenderer(container);
   }
 
   /** Draws `events` at the positions the marker layout gave them (`MarkerLayoutResult.eventMarkers`); no events clears the layer. */
   draw(events: EditorScenarioEvents | undefined, laidOut: readonly ScenarioNodeEventMarker[], floorColor: number): void {
+    this.conditions.render(events?.conditions ? { ...events.conditions, floorColor } : { drawables: [], style: EDITOR_SCENARIO_SETTINGS.scenarioConditions, wall: NO_WALL, floorColor });
     this.renderer.render(events ? editorScenarioRenderData(events, laidOut, floorColor) : { markers: [], floorColor });
   }
 
   clear(): void {
+    this.conditions.clear();
     this.renderer.clear();
   }
 
   destroy(): void {
+    this.conditions.destroy();
     this.renderer.destroy();
   }
 }

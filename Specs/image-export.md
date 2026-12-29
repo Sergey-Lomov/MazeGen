@@ -240,6 +240,8 @@ Sections:
 
   **Scenario node events** ("Scenario" section, GitHub issue #1157) — markers for the node events of the maze's scenario variables, Vector by walls only, global (not per zone); see `scenario-node-events.md`. Cut transfers: drawn once per `CutPlan` offset through the seam copy sources, like markers.
 
+  **Scenario passage conditions** ("Scenario" section, GitHub issue #1173) — a wall with a text plate (or a door) across each conditioned passage, Vector by walls only, global (not per zone); see `scenario-passage-conditions.md`. Cut transfers: drawn once per `CutPlan` offset through the seam copy sources, like markers.
+
   **Navigation markers** ("Navigation" section, GitHub issue #1137) — a label on every node of the navigation graph or on forks only (`node`), or on every side of a fork (`edge`, GitHub issue #1138); both vector modes, global (not per zone), drawn in the marker-index layers; see `navigation-markers.md`. Cut transfers: labels are drawn once per `CutPlan` offset through the seam copy sources, like markers.
 
   **Marker indices** ("Marker indices" section, GitHub issue #471) — a rectangular framed plate carrying a shared index drawn *under* every cross-floor connection marker (staircase / elevator / teleport), so a player matching the per-floor export images can tell where each one leads. A **separate, independent mechanism** from the elevator floor-number badges above (#430/#478) and the cross-floor teleport navigation badges (#480) — it is not wired into "Shared style". Off by default (`markerIndex.enabled`). Both vector modes draw it (`VectorByWallsRenderer`, `VectorByCorridorsRenderer`); it is **not** drawn on the Generation/Analytics canvas. Own renderer `MarkerIndexRenderer` (per `maze-web/CLAUDE.md`'s feature-renderer ownership rule). Like `borderColorFromMarker`, `borderWidthFromMarker` optionally makes each plate inherit its endpoint marker's border thickness; when off, the plate uses its own `borderWidth`.
@@ -734,9 +736,9 @@ green for an active driving link, blue when the field only has dependents, disab
 disabled driving link, and primary for no links. The field's own driving/dependent lines follow,
 each with its modifier chain — `linkModifiersSuffix`, e.g. `A × 2` / `− 15L (OKLCH)` — and a
 disabled line is suffixed "(disabled)" and rendered disabled gray, followed by a click hint.
-For linkable fields, clicking opens `LinkEditor` (add/edit) or, for a
-disabled driving link, re-enables it directly (`onSetLinkEnabled`, equivalent to the old
-`OverrideResetButton`'s reset action) without a dialog. An unsupported field instead has an
+For linkable fields, a click turns the driving link off or on (`onSetLinkEnabled`; turning it on is the old
+`OverrideResetButton`'s reset action) without a dialog, and opens `LinkEditor` (add) when there is no driving link; Ctrl+click (Cmd+click)
+opens `LinkEditor` (add/edit) always, whether the driving link is on, off or absent. The tooltip hint names both gestures. An unsupported field instead has an
 error-colored "Links not supported" heading and its tertiary explanation on the next line;
 its click opens a small
 info dialog instead, explaining why (a per-field `unsupportedHint` override is supported for a field

@@ -25,6 +25,8 @@ export const STATIC_COLOR_FIELD_KEYS = [
   "scenarioFill", "scenarioBorder", "scenarioPictogram",
   "scenarioValueText", "scenarioValueFill", "scenarioValueBorder", "scenarioPositive", "scenarioNegative",
   "scenarioRepeatText", "scenarioRepeatFill", "scenarioRepeatBorder",
+  "scenarioConditionText", "scenarioConditionFill", "scenarioConditionBorder", "scenarioConditionArrow",
+  "scenarioPassageLine",
 ] as const;
 
 export type StaticColorFieldKey = (typeof STATIC_COLOR_FIELD_KEYS)[number];

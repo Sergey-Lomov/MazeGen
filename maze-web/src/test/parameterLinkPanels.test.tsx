@@ -215,6 +215,12 @@ const SETTING_VALUES: { [K in keyof ParamActivitySettings]-?: NonNullable<ParamA
     { showBody: true, pictogram: "none", value: { signInText: true, signColored: ["valuePlateFill", "repeatPlateBorder"], backgroundShape: "capsule", borderWidth: 2 }, repeat: { backgroundShape: "capsule", borderWidth: 2 } },
     // A hidden value label takes its elements out; the marker's own sign colors stay.
     { showBody: true, pictogram: "key", value: { enabled: false, signInText: true, signColored: ["markerFill", "pictogram", "valueText"], backgroundShape: "capsule", borderWidth: 1 }, repeat: { enabled: false, backgroundShape: "capsule", borderWidth: 1 } },
+  ],  // GitHub issue #1173 — the plate colors need a plate, the arrow color the arrows.
+  scenarioConditions: [
+    { backgroundShape: "capsule", arrows: true },
+    { backgroundShape: "none", arrows: false },
+    { backgroundShape: "rectangle", arrows: true, autoWidth: false },
+    { backgroundShape: "parallelogram", arrows: true, autoWidth: false },
   ],
 };
 

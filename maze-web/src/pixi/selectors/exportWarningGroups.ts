@@ -41,11 +41,12 @@ import { computeMarkerExtensionHitsCorridorWarning, computeTeleportMarkerOverlap
 import { markersLookAlikeWarningOf, projectMarkerLooks } from "./exportMarkerLookAlike";
 import type { ExportWarning, ExportWarningId, WarningFloor } from "./exportWarnings";
 import { computeNavigationData, type NavigationData } from "../imageExport/navigationData";
-import { effectiveNavigation, navigationColorOf, navigationShapeOf, type NavigationLabel } from "../../domain/selectors/mazeSelectors/navigationMarkers";
+import { effectiveNavigation, navigationColorOf, navigationLabelFootprint, navigationShapeOf, type NavigationLabel, type NavigationObstacle } from "../../domain/selectors/mazeSelectors/navigationMarkers";
 import { hasLowContrast } from "../colorContrast";
 import { resolveScenarioNodeEvents, type ScenarioNodeEvent } from "../../domain/selectors/mazeSelectors/scenarioNodeEvents";
-import { computeScenarioWarnings, SCENARIO_WARNING_IDS, warningTarget, type ScenarioWarningInput, type WarningTarget } from "./exportScenarioWarnings";
-import { cellsFillBounds, nearestCellCoord } from "../../domain/tessellationGeometry";
+import { computeScenarioConditionWarnings, computeScenarioWarnings, SCENARIO_CONDITION_WARNING_IDS, SCENARIO_WARNING_IDS, warningTarget, type ScenarioWarningInput, type WarningTarget } from "./exportScenarioWarnings";
+import { wallsOneWayObstacles } from "../imageExport/navigationObstacles";
+import { cellsFillBounds, getCellCenter, nearestCellCoord } from "../../domain/tessellationGeometry";
 import { placeFloorScenarioEvents } from "../imageExport/scenarioPassageData";
 import { buildMazeWalls } from "../../domain/selectors/mazeSelectors";
 import { inputMemo } from "./trackedMemo";
@@ -197,6 +198,13 @@ export class WarningFloorEnv {
     return inputMemo("scenarioNodeEvents", [input.scenario, this.unscopedNodes, input.splitPoints], () => resolveScenarioNodeEvents(input.scenario, this.unscopedNodes, input.splitPoints));
   }
 
+  /** The conditions of the basic passages of the scenario over the whole maze, resolved to nodes (GitHub issue #1173). */
+  get scenarioPassageConditions(): ScenarioPassageCondition[] {
+    const { scenario: input } = this.options;
+    if (!input?.scenario) return NO_SCENARIO_CONDITIONS;
+    return inputMemo("scenarioPassageConditions", [input.scenario, this.unscopedNodes, input.splitPoints], () => resolveScenarioPassageConditions(input.scenario, this.unscopedNodes, input.splitPoints));
+  }
+
   projectTeleportGroups(settings: AnySettings): TeleportGroup[] {
     if (this.options.teleportGroups) return this.options.teleportGroups;
     return this.options.project ? projectGroupsForMarkerIndex(this.options.project, this.cfg, settings) : [];
@@ -205,6 +213,11 @@ export class WarningFloorEnv {
 
 /** The events of a maze with no scenario variables: one shared list, so a group that keys its cache on it hits. */
 const NO_SCENARIO_EVENTS: ScenarioNodeEvent[] = [];
+const NO_SCENARIO_CONDITIONS: ScenarioPassageCondition[] = [];
+
+import { resolveScenarioPassageConditions, type ScenarioPassageCondition } from "../../domain/selectors/mazeSelectors/scenarioPassageConditions";
+import { conditionEventInput, layoutScenarioConditions, withoutConditionedOneWays } from "../imageExport/scenarioConditionData";
+import { buildScenarioDrawables, scenarioFootprintRadius } from "../imageExport/scenarioNodeEventData";
 
 const maybe = (warning: ExportWarning | null): ExportWarning[] => (warning ? [warning] : []);
 
@@ -365,18 +378,44 @@ const corridorsNavigation = group<VectorByCorridorsSettings>("navigation", NAVIG
   return computeNavigationWarnings(env, resolved, buildVerticalConnectionStyle(resolved, resolved.color));
 });
 
+/** What the scenario groups share of one floor under one settings object: computed once, by the first group that asks (the walls, the laid-out plates, the placed events). */
+const envScenarioCache = new WeakMap<WarningFloorEnv, WeakMap<object, Map<string, unknown>>>();
+function sharedForEnv<T>(env: WarningFloorEnv, s: object, key: string, compute: () => T): T {
+  let bySettings = envScenarioCache.get(env);
+  if (!bySettings) envScenarioCache.set(env, bySettings = new WeakMap());
+  let values = bySettings.get(s);
+  if (!values) bySettings.set(s, values = new Map());
+  if (!values.has(key)) values.set(key, compute());
+  return values.get(key) as T;
+}
+
+const envWallEdges = (env: WarningFloorEnv, s: VectorByWallsSettings) => sharedForEnv(env, s, "walls", () => buildMazeWalls(env.nodes, env.edges, env.cfg));
+const envConditionPlates = (env: WarningFloorEnv, s: VectorByWallsSettings) => sharedForEnv(env, s, "plates", () => (
+  layoutScenarioConditions({ conditions: env.scenarioPassageConditions, nodeById: env.nodeById, cfg: env.cfg, settings: s, wallEdges: envWallEdges(env, s) })
+));
+
+/** The scenario events of the floor placed as the renderer places them: the passage condition plates laid out first, the events keeping clear of them. */
+function placeEnvScenarioEvents(env: WarningFloorEnv, s: VectorByWallsSettings): ReturnType<typeof placeFloorScenarioEvents> {
+  return sharedForEnv(env, s, "events", () => computeEnvScenarioEvents(env, s));
+}
+
+function computeEnvScenarioEvents(env: WarningFloorEnv, s: VectorByWallsSettings): ReturnType<typeof placeFloorScenarioEvents> {
+  const wallEdges = envWallEdges(env, s);
+  const plates = envConditionPlates(env, s);
+  const events = env.scenarioNodeEvents;
+  return placeFloorScenarioEvents({
+    navigationLabels: s.scenarioNodeEvents.passage.calloutMode !== "never" && events.some((event) => event.fromNode !== undefined) ? computeNavigationLabels(env, s) : undefined,
+    events, nodeById: env.nodeById, edges: env.edges, cfg: env.cfg, fieldCells: env.nodes.map((node): [number, number] => [node.x, node.y]), endpointNodes: [env.start, env.finish],
+    teleportEdges: env.teleportEdges, verticalMarkers: env.verticalMarkers(s.replaceTwoFloorElevatorsWithStairs), wallEdges, settings: s, ...conditionEventInput(plates),
+  });
+}
+
 /** Scenario variable event markers (GitHub issue #1157), "Vector by walls" only. The events belong to the whole maze, so the maze's scenario is a hidden input of the group. */
 const wallsProgress = group<VectorByWallsSettings>("scenarioNodeEvents", SCENARIO_WARNING_IDS, (env, s) => {
   const events = env.scenarioNodeEvents;
   if (events.length === 0) return [];
   // The passage events are placed as the renderer places them (GitHub issue #1159): a marker in a callout cell is highlighted by that cell, one on the side by the side.
-  const placements = events.some((event) => event.fromNode !== undefined)
-    ? placeFloorScenarioEvents({
-      navigationLabels: s.scenarioNodeEvents.passage.calloutMode !== "never" ? computeNavigationLabels(env, s) : undefined,
-      events, nodeById: env.nodeById, edges: env.edges, cfg: env.cfg, fieldCells: env.nodes.map((node): [number, number] => [node.x, node.y]), endpointNodes: [env.start, env.finish],
-      teleportEdges: env.teleportEdges, verticalMarkers: env.verticalMarkers(s.replaceTwoFloorElevatorsWithStairs), wallEdges: buildMazeWalls(env.nodes, env.edges, env.cfg), settings: s,
-    }).placements
-    : [];
+  const { placements } = placeEnvScenarioEvents(env, s);
   const calloutTargets = new Map<ScenarioNodeEvent, WarningTarget>();
   for (const placement of placements) {
     if (!placement.anchor) continue;
@@ -389,6 +428,32 @@ const wallsProgress = group<VectorByWallsSettings>("scenarioNodeEvents", SCENARI
   if (stuck.length > 0) out.push({ id: "scenario_callout_no_available_cell", key: "scenario_callout_no_available_cell", nodes: [], edges: stuck.map((placement): [number, number] => [placement.event.fromNode!, placement.event.nodeId]) });
   return out;
 }, (env) => [env.scenarioNodeEvents]);
+
+/** Passage conditions (GitHub issue #1173), "Vector by walls" only: the plates are laid out as the renderer lays them out and judged against what lies near. */
+const wallsScenarioConditions = group<VectorByWallsSettings>("scenarioConditions", SCENARIO_CONDITION_WARNING_IDS, (env, s) => {
+  const conditions = env.scenarioPassageConditions;
+  if (conditions.length === 0) return [];
+  const wallEdges = envWallEdges(env, s);
+  const drawables = envConditionPlates(env, s);
+  // A one-way passage with a condition draws no indicator.
+  const obstacles: NavigationObstacle[] = [...wallsOneWayObstacles(withoutConditionedOneWays(wallEdges, drawables), env.cfg, s)];
+  // Edge labels with adaptive positioning move off the plates themselves, so only the other labels are judged.
+  if (s.navigation.mode !== "none" && !(s.navigation.mode === "edge" && s.navigation.positioning === "adaptive")) {
+    const { w, h } = navigationLabelFootprint(s.navigation);
+    obstacles.push(...computeNavigationLabels(env, s).map((label): NavigationObstacle => ({ x: label.pos[0], y: label.pos[1], r: Math.max(w, h) / 2 })));
+  }
+  const point = (pos: readonly [number, number], r: number): NavigationObstacle => ({ x: pos[0], y: pos[1], r });
+  for (const edge of env.teleportEdges) obstacles.push(point(edge.from, s.teleportMarker.size / 2), point(edge.to, s.teleportMarker.size / 2));
+  for (const marker of env.verticalMarkers(s.replaceTwoFloorElevatorsWithStairs)) obstacles.push(point(marker.pos, s.verticalSize / 2));
+  for (const id of [env.start, env.finish]) {
+    const node = id == null ? undefined : env.nodeById.get(id);
+    if (node) obstacles.push({ ...getCellCenter(node.x, node.y, env.cfg), r: Math.max(s.startMarker.size, s.finishMarker.size) / 2 });
+  }
+  // The event markers (node events and passage events, in a callout cell or on the side), as placed with the plates kept clear of.
+  const { markers } = placeEnvScenarioEvents(env, s);
+  buildScenarioDrawables(markers, s).forEach((drawable, i) => obstacles.push(point(markers[i].pos, scenarioFootprintRadius(drawable))));
+  return computeScenarioConditionWarnings(drawables, obstacles, s, env.colors(s));
+}, (env) => [env.scenarioPassageConditions, env.scenarioNodeEvents]);
 
 // --- Groups shared by both modes ---
 
@@ -653,7 +718,7 @@ export const WALLS_WARNING_GROUPS: readonly WarningGroup<VectorByWallsSettings>[
   teleportMarkerInvisible, teleportMergedWithoutConnectors, teleportGroupAmbiguous, teleportWaypointOverlap, markersLookAlike, waypointInvisible, wallsWaypointOpening, wallsFloorHiddenGaps, wallsBackdropCovered, wallsTeleportConnectors,
   ...contrastGroups,
   wallsTeleportConnectorContrast, wallsSplitContrast, wallsElevatorBadges,
-  textOverflow, wallsMarkerIndexStopLine, elevatorIndistinguishable, wallsNavigation, wallsProgress,
+  textOverflow, wallsMarkerIndexStopLine, elevatorIndistinguishable, wallsNavigation, wallsProgress, wallsScenarioConditions,
 ];
 
 // --- "Vector by corridors" ---

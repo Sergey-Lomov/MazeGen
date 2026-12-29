@@ -176,6 +176,16 @@ export const DEFAULT_VECTOR_BY_WALLS_LINKS: ParamLink<VectorByWallsParamPath>[] 
   link("scenarioNodeEvents.fillColor", "scenarioNodeEvents.borderColor", true, undefined, [{ model: "oklch", channel: "oklch-l", op: "sub", value: 20 }]),
   link("floorColor", "scenarioNodeEvents.pictogramColor"),
   link("floorColor", "scenarioNodeEvents.value.fillColor"),
+  // GitHub issue #1173 — a passage condition's plate is floor-colored, and its direction arrows take the plate's border color.
+  link("floorColor", "scenarioConditions.fillColor"),
+  link("scenarioConditions.borderColor", "scenarioConditions.arrowColor"),
+  // The text is a lighter shade of the border (indigo on indigo), so it reads on the floor-colored plate.
+  link("scenarioConditions.borderColor", "scenarioConditions.textColor", true, undefined, [{ model: "oklch", channel: "oklch-l", op: "add", value: 15 }]),
+  // The plate's gap follows the common gap; its text margin follows the common one (on), its font can (off: the plate keeps its own look); the arrow's length is 0.8 of its width.
+  link("gapWidth", "scenarioConditions.gap"),
+  link("labelFont", "scenarioConditions.textFont", false),
+  link("markerTextMargin", "scenarioConditions.textMargin"),
+  link("scenarioConditions.arrowWidth", "scenarioConditions.arrowLength", true, [{ op: "mul", value: 0.8 }]),
   link("scenarioNodeEvents.size", "scenarioNodeEvents.pictogramSize", true, [{ op: "sub", value: 4 }]),
   link("labelFont", "scenarioNodeEvents.value.textFont"),
   link("markerTextMargin", "scenarioNodeEvents.value.textMargin"),

@@ -1,8 +1,8 @@
 # Scenario node events (GitHub issue #1157)
 
 Markers for the events the maze's nodes apply to its **scenario variables** (the core's `MazeScenario`, see
-`maze-meta.md`). The UI calls the section "Scenario" and the markers "events" (code: `ScenarioNodeEvent*`); it never says "conditional passages" or "progress": displaying passage conditions is
-out of scope. Drawn by **Vector by walls** and by the editing features (see "Editing features"); "Vector by corridors" ignores them.
+`maze-meta.md`). The UI calls the section "Scenario" and the markers "events" (code: `ScenarioNodeEvent*`); it never says "conditional passages" or "progress": passage conditions have their own
+spec, `scenario-passage-conditions.md`. Drawn by **Vector by walls** and by the editing features (see "Editing features"); "Vector by corridors" ignores them.
 
 ## Data
 
@@ -133,15 +133,15 @@ The field editor shows no events. The preset connections view draws the events o
 ## Colors
 
 Fields in `colorFieldKeys.ts`/`colorFieldRegistry.ts`/`projectColorsSelector.ts`: `scenarioFill`, `scenarioBorder`,
-`scenarioPictogram`, `scenarioValueText/Fill/Border`, `scenarioPositive`, `scenarioNegative`, `scenarioRepeatText/Fill/Border`;
+`scenarioPictogram`, `scenarioValueText/Fill/Border`, `scenarioPositive`, `scenarioNegative`, `scenarioRepeatText/Fill/Border`, `scenarioPassageLine` (the callout line color of a passage event);
 visible only while their section is, and a field the sign has taken over (see "Sign colors") is not listed while it is so; `scenarioPositive`/`scenarioNegative` only while a drawn element is sign-colored. Priority colors (the related colors pinned on top of the picker, `scenarioColorRelations.ts`): **every** color of the markers is related to every other one, in both directions, and so are the variable
 override rows (from the variable's own look; the sign colors are the common ones). The picker drops what is not shown (hidden fields, a color the sign has taken over, the positive / negative colors while no element uses them). Borders are listed whatever their width, like their rows in the panel. Order: a fill lists its border first, a border its fill first, a text its plate's fill then the plate's border, a plate's fill its text then the plate's
-border, a plate's border its fill then the text; then the rest in the order marker (fill, border, icon), value label, repeat label, positive, negative; then the background and, always last, the floor. The fill is **not** logically tied to the start/finish fill. A per-variable (marker or label)
+border, a plate's border its fill then the text; the callout line lists the marker's fill, border and icon first; then the rest in the order marker (fill, border, icon), value label, repeat label, positive, negative, callout line; then the background and, always last, the floor. The fill is **not** logically tied to the start/finish fill. A per-variable (marker or label)
 override color has no field (it is not in the project-colors list); its warnings treat it as an unowned color.
 
 ## Passage events
 
-Settings group "On passages" (info icons on "Scaling", "Callout" and "Callout color" open a help modal in the style of the navigation "Positioning" one: what the parameter does, then each value; "Callout length" has a hover tooltip saying it is counted in cells from the passage) (`scenarioNodeEvents.passage`: scaling, callout mode, max callout length, callout line width, callout color mode and line color; plain global settings, not link-registered, no per-variable overrides), placement, callouts and the `scenario_callout_no_available_cell` warning: `scenario-passage-events.md`.
+Settings group "On passages" (info icons on "Scaling", "Callout" and "Callout color" open a help modal in the style of the navigation "Positioning" one: what the parameter does, then each value; "Callout length" has a hover tooltip saying it is counted in cells from the passage) (`scenarioNodeEvents.passage`: scaling, callout mode, max callout length, callout line width, callout color mode and line color; plain global settings, no per-variable overrides; the line color is a project-color field `scenarioPassageLine` and a link-registered leaf; the adaptive mode uses it as the fallback), placement, callouts and the `scenario_callout_no_available_cell` warning: `scenario-passage-events.md`.
 
 ## Warnings
 

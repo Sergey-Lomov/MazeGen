@@ -28,6 +28,7 @@ function LinkStatusTooltip({
   hint,
   locked,
   dynamicNote,
+  extraHint,
 }: {
   status: LinkStatus;
   header: string;
@@ -37,6 +38,8 @@ function LinkStatusTooltip({
   locked: boolean;
   /** Set for the link of a dynamic parameter (derived, not editable): a muted warning line under the hint. */
   dynamicNote?: string;
+  /** A second hint line under the first (the Ctrl+click gesture). */
+  extraHint?: string;
 }) {
   return (
     <>
@@ -47,6 +50,7 @@ function LinkStatusTooltip({
         </span>
       ))}
       {hint !== "" && <span style={locked ? styles.tooltipHintLocked : styles.tooltipHint}>{hint}</span>}
+      {extraHint !== undefined && <span style={styles.tooltipHintLine}>{extraHint}</span>}
       {dynamicNote !== undefined && <span style={styles.tooltipDynamicNote}>{dynamicNote}</span>}
     </>
   );
@@ -94,10 +98,11 @@ function UnsupportedLinkTooltip({ header, hint }: { header: string; hint: string
  *    case — this isn't a more severe state, just a different reason), red `X` badge (unsupported
  *    indicator); click opens a small info dialog explaining why instead of `LinkEditor`.
  *
- *  Click behavior: no driving link opens `LinkEditor` preselected to `target`; an enabled driving
- *  link opens `LinkEditor` prefilled with that link's endpoints; a disabled (override) driving link
- *  re-enables it directly (`onSetLinkEnabled(target, true)`), snapping the field back to following
- *  its source — no dialog. Unsupported fields (`target === null`) always open the info dialog.
+ *  Click behavior: a click with a driving link turns it on or off (`onSetLinkEnabled`; turning it
+ *  on snaps the field back to following its source); with no driving link it opens `LinkEditor`
+ *  preselected to `target`. Ctrl+click (Cmd+click) always opens `LinkEditor`, whether the driving
+ *  link is on, off or absent, prefilled with that link's endpoints. Unsupported fields
+ *  (`target === null`) always open the info dialog.
  *
  *  Gated by `ImageExportState.linkIconVisibility` (GitHub issue #652 follow-up), read straight from
  *  the store rather than threaded through every call site (it's one global switch shared by both
@@ -196,19 +201,17 @@ export function LinkStatusIcon<P extends string>({
     return group.length === 0 ? label : `${group.join(" / ")} / ${label}`;
   }
 
-  function handleClick() {
+  function handleClick(event: React.MouseEvent) {
     if (readOnly) {
       if (zoneToggle && incoming !== null) zoneToggle(!incoming.enabled);
       return;
     }
     if (onToggleLink) {
       if (incoming !== null) onToggleLink();
-    } else if (incoming === null) {
-      setEditing(true);
-    } else if (incoming.enabled) {
+    } else if (incoming === null || event.ctrlKey || event.metaKey) {
       setEditing(true);
     } else {
-      onSetLinkEnabled(linkTarget, true);
+      onSetLinkEnabled(linkTarget, !incoming.enabled);
     }
   }
 
@@ -244,11 +247,13 @@ export function LinkStatusIcon<P extends string>({
         ? m["link_status.hint_group_break"]()
         : m["link_status.hint_group_restore"]();
   } else if (incoming === null) hint = m["link_status.hint_click_to_link"]();
-  else if (incoming.enabled) hint = m["link_status.hint_click_to_edit"]();
+  else if (incoming.enabled) hint = m["link_status.hint_click_to_disable"]();
   else hint = m["link_status.hint_click_to_enable"]();
+  // With a driving link a plain click toggles it, so the editor needs its own gesture.
+  const extraHint = !readOnly && onToggleLink === undefined && incoming !== null ? m["link_status.hint_ctrl_click"]() : undefined;
   // Group mode (`onToggleLink`) is the link of a dynamically generated parameter (a teleport group, an edge marker, a scenario variable): derived from the common parameter's link, so it cannot be configured here.
   const dynamicNote = onToggleLink !== undefined && !readOnly ? m["link_status.dynamic_note"]() : undefined;
-  const tooltip = <LinkStatusTooltip status={status} header={header} lines={tooltipLines} hint={hint} locked={readOnly && !zoneToggleable} dynamicNote={dynamicNote} />;
+  const tooltip = <LinkStatusTooltip status={status} header={header} lines={tooltipLines} hint={hint} locked={readOnly && !zoneToggleable} dynamicNote={dynamicNote} extraHint={extraHint} />;
 
   // Rule 4: the chain glyph itself is disabled-colored whenever there's no *active* link driving
   // this field — either no link at all, or a driving link that exists but is disabled (override).
@@ -333,5 +338,6 @@ const styles: Record<string, React.CSSProperties> = {
   tooltipUnsupportedHeader: { display: "block", color: ui.text.error },
   tooltipHintLocked: { display: "block", marginTop: "1.2em", color: ui.text.disabled },
   tooltipHint: { display: "block", marginTop: 2, color: ui.text.tertiary },
+  tooltipHintLine: { display: "block", color: ui.text.tertiary },
   tooltipDynamicNote: { display: "block", marginTop: 2, color: ui.text.warning, opacity: 0.75 },
 };

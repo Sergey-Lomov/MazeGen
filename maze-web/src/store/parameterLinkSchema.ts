@@ -20,7 +20,7 @@ export type LinkMode = "walls" | "corridors";
  *    only its dependents are refreshed (`propagateLinkedSources`);
  *  - a `PatchGroup`: the field is written through a multi-field `patch*` action that detaches the
  *    incoming link of every field present in the patch (`applyLinkedPatch`). */
-export type PatchGroup = "teleport" | "elevatorBadges" | "markerIndex" | "floorLabel" | "glueTabs" | "edgeMarkers" | "verticalSettings" | "oneWay" | "decorativeLine" | "navigation" | "scenarioNodeEvents";
+export type PatchGroup = "teleport" | "elevatorBadges" | "markerIndex" | "floorLabel" | "glueTabs" | "edgeMarkers" | "verticalSettings" | "oneWay" | "decorativeLine" | "navigation" | "scenarioNodeEvents" | "scenarioConditions";
 export type LinkUpdate = "param" | "source" | PatchGroup;
 
 type MsgKey = Extract<keyof typeof m, string>;
@@ -142,6 +142,10 @@ const G = {
   scenarioRepeat: g("image_export.scenario.section", "image_export.scenario.events", "image_export.scenario.repeat_group"),
   scenarioRepeatText: g("image_export.scenario.section", "image_export.scenario.events", "image_export.scenario.repeat_group", "image_export.scenario.text_group"),
   scenarioRepeatBackplate: g("image_export.scenario.section", "image_export.scenario.events", "image_export.scenario.repeat_group", "image_export.scenario.plate_group"),
+  scenarioConditionText: g("image_export.scenario.section", "image_export.scenario.conditions", "image_export.scenario.text_group"),
+  scenarioConditionSpecial: g("image_export.scenario.section", "image_export.scenario.conditions", "image_export.scenario.condition_special_group"),
+  scenarioConditionPlate: g("image_export.scenario.section", "image_export.scenario.conditions", "image_export.scenario.plate_group"),
+  scenarioConditionArrows: g("image_export.scenario.section", "image_export.scenario.conditions", "image_export.scenario.condition_arrows_group"),
   topology: g("topology.title"),
   cutLines: g("topology.title", "image_export.topology.cut_lines"),
   creases: g("topology.title", "image_export.creases.title"),
@@ -583,8 +587,55 @@ export const LINK_SCHEMA = {
   ...prefixed("scenarioNodeEvents", section(WALLS, { group: G.scenarioMarkerIcon, active: R.scenarioPictogramStroke, update: "scenarioNodeEvents" }, {
     pictogramStrokeWidth: f("number", "image_export.scenario.pictogram_stroke_width"),
   })),
+  // ---- passage conditions (GitHub issue #1173, "Vector by walls" only): every boolean, number, color and plate shape can be linked; only the color mode (a new enum) is a plain row
+  ...prefixed("scenarioConditions", section(WALLS, { group: G.scenarioConditionText, active: R.scenarioConditionsShown, update: "scenarioConditions" }, {
+    textFont: f("labelFont", "image_export.label_font_family"),
+    textSize: f("number", "image_export.floors.size"),
+    textMargin: f("number", "image_export.floors.padding"),
+    textColor: f("color", "image_export.scenario.text_color"),
+    wrap: f("boolean", "image_export.scenario.condition_wrap"),
+    upperCase: f("boolean", "image_export.scenario.condition_upper_case"),
+  })),
+  ...prefixed("scenarioConditions", section(WALLS, { group: G.scenarioConditionSpecial, active: R.scenarioConditionsShown, update: "scenarioConditions" }, {
+    doors: f("boolean", "image_export.scenario.condition_doors"),
+    abbreviate: f("boolean", "image_export.scenario.condition_abbreviate"),
+  })),
+  ...prefixed("scenarioConditions", section(WALLS, { group: G.scenarioConditionPlate, active: R.scenarioConditionsShown, update: "scenarioConditions" }, {
+    backgroundShape: f("plateShape", "image_export.floors.shape"),
+  })),
+  ...prefixed("scenarioConditions", section(WALLS, { group: G.scenarioConditionPlate, active: R.scenarioConditionPlate, update: "scenarioConditions" }, {
+    autoWidth: f("boolean", "image_export.scenario.auto_width"),
+    height: f("number", `${VW}.marker_index_height`),
+    gap: f("number", `${VW}.marker_index_gap`),
+    borderWidth: f("number", `${VW}.marker_index_border_width`),
+    fillColor: f("color", `${VW}.marker_index_fill_color`),
+    borderColor: f("color", `${VW}.marker_index_border_color`),
+  })),
+  ...prefixed("scenarioConditions", section(WALLS, { group: G.scenarioConditionPlate, active: R.scenarioConditionPlateWidth, update: "scenarioConditions" }, {
+    width: f("number", `${VW}.marker_index_width`),
+  })),
+  ...prefixed("scenarioConditions", section(WALLS, { group: G.scenarioConditionPlate, active: R.scenarioConditionPlateRounded, update: "scenarioConditions" }, {
+    cornerRadius: f("number", `${VW}.marker_index_corner_radius`),
+  })),
+  ...prefixed("scenarioConditions", section(WALLS, { group: G.scenarioConditionPlate, active: R.scenarioConditionPlateSlanted, update: "scenarioConditions" }, {
+    skew: f("number", "image_export.floors.skew"),
+  })),
+  ...prefixed("scenarioConditions", section(WALLS, { group: G.scenarioConditionArrows, active: R.scenarioConditionsShown, update: "scenarioConditions" }, {
+    arrows: f("boolean", "image_export.scenario.condition_arrows"),
+  })),
+  ...prefixed("scenarioConditions", section(WALLS, { group: G.scenarioConditionArrows, active: R.scenarioConditionArrows, update: "scenarioConditions" }, {
+    arrowColor: f("color", "image_export.scenario.condition_arrow_color"),
+    arrowLength: f("number", "image_export.scenario.condition_arrow_length"),
+    arrowWidth: f("number", "image_export.scenario.condition_arrow_width"),
+    arrowOffset: f("number", "image_export.scenario.condition_arrow_offset"),
+  })),
   ...prefixed("scenarioNodeEvents.passage", section(WALLS, { group: G.scenarioPassage, active: R.scenarioVariables, update: "scenarioNodeEvents" }, {
     cornerStyle: f("cornerStyle", "image_export.scenario.passage_corner_style"),
+    maxCalloutLength: f("number", "image_export.scenario.passage_max_callout_length"),
+    lineWidth: f("number", "image_export.scenario.passage_line_width"),
+  })),
+  ...prefixed("scenarioNodeEvents.passage", section(WALLS, { group: G.scenarioPassage, active: R.scenarioVariables, update: "scenarioNodeEvents" }, {
+    lineColor: f("color", "image_export.scenario.passage_line_color"),
   })),
   ...prefixed("scenarioNodeEvents.value", section(WALLS, { group: G.scenarioValue, active: R.scenarioVariables, update: "scenarioNodeEvents" }, {
     enabled: f("boolean", "image_export.scenario.show_value"),

@@ -979,6 +979,35 @@ export interface ScenarioNodeEventSettings extends ScenarioMarkerStyle {
   variableOverrides: Record<string, ScenarioVariableOverride>;
 }
 
+/** How the icon of a variable in a passage condition is colored: its own pictogram color (the per-variable override included) or the text color. */
+/** "constant": everything in the text color; "icons": each comparison in its variable's icon color (AND / OR in the text color); "combined": the text in the text color, each icon in its own. */
+export const SCENARIO_CONDITION_COLOR_MODES = ["constant", "icons", "combined"] as const;
+export type ScenarioConditionColorMode = (typeof SCENARIO_CONDITION_COLOR_MODES)[number];
+
+/** "Scenario" > "Passage conditions" (GitHub issue #1173): the plate drawn across a wall that stands for a passage's condition, drawn only by Vector
+ *  by walls. Global only. See `Specs/scenario-passage-conditions.md`. */
+export type ScenarioConditionSettings = Omit<TextStyleFields, "textAlignment"> & TextPlateStyle & {
+  /** The plate is as wide as the condition needs (never narrower than it is high) instead of `width`. */
+  autoWidth: boolean;
+  colorMode: ScenarioConditionColorMode;
+  /** A complex condition wraps: each part of the top-level AND / OR goes on its own line. Off: one line. */
+  wrap: boolean;
+  /** Write "AND" / "OR" in upper case (else "and" / "or"). */
+  upperCase: boolean;
+  /** "Doors": a condition that checks one variable to be above 0 is drawn as a door in the variable's color instead of text. */
+  doors: boolean;
+  /** "Abbreviation > 1": a condition that is one "above 0" check reads as its icon alone. Off: the full form with the operator and the value. */
+  abbreviate: boolean;
+  /** Small triangles beside the plate that point along the passage: both ways of a two-way passage, the direction of a one-way one. */
+  arrows: boolean;
+  /** Follows the plate's border color through a default parameter link. */
+  arrowColor: number;
+  /** The triangle's size along the passage and across it, and the gap between it and the plate. */
+  arrowLength: number;
+  arrowWidth: number;
+  arrowOffset: number;
+};
+
 /** "Vector by walls" mode's own settings (GitHub issue #289, floor color added in #290) —
  * background appearance and floor appearance ("general settings" and "floor" sections of #288's
  * panel). Defaults match the editor's normal grid/floor appearance (`canvas.stage.background`,
@@ -1097,6 +1126,8 @@ export interface VectorByWallsSettings extends CutLineStyleFields, CreaseStyleFi
   navigation: NavigationSettings;
   /** "Scenario" > "Events" (GitHub issue #1157) — see `ScenarioNodeEventSettings`. */
   scenarioNodeEvents: ScenarioNodeEventSettings;
+  /** "Scenario" > "Passage conditions" (GitHub issue #1173) — see `ScenarioConditionSettings`. */
+  scenarioConditions: ScenarioConditionSettings;
 }
 
 /** One-way passage indicator settings (GitHub issue #312) — a row of chevrons ("`>`" shapes with
@@ -1542,6 +1573,8 @@ export interface ImageExportActions {
   patchVectorByWallsNavigationSettings: (patch: Partial<NavigationSettings>) => void;
   /** Patches "Scenario" > "Events" (GitHub issue #1157) — single-patch-call convention: detaches the incoming link of every field the patch changes. */
   patchVectorByWallsScenarioNodeEvents: (patch: ScenarioNodeEventsPatch) => void;
+  /** Patches "Scenario" > "Passage conditions" (GitHub issue #1173). */
+  patchVectorByWallsScenarioConditions: (patch: Partial<ScenarioConditionSettings>) => void;
   patchVectorByWallsFloorLabelSettings: (patch: Partial<FloorLabelSettings>) => void;
   patchVectorByWallsTeleportSettings: (patch: Partial<TeleportSettingsFields>) => void;
   setVectorByWallsTeleportGroupOverride: (groupKey: string, patch: TeleportGroupOverride | null) => void;

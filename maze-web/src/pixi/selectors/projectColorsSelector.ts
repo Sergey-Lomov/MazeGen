@@ -44,6 +44,8 @@ type SectionKey =
   | "scenario_marker"
   | "scenario_value"
   | "scenario_repeat"
+  | "scenario_conditions"
+  | "scenario_passage"
   | "floors"
   | "vertical"
   | "shared_style";
@@ -102,6 +104,8 @@ const sectionLabel: Record<SectionKey, () => string> = {
   scenario_marker: m["image_export.scenario.marker_group"],
   scenario_value: m["image_export.scenario.value_group"],
   scenario_repeat: m["image_export.scenario.repeat_group"],
+  scenario_conditions: m["image_export.scenario.conditions"],
+  scenario_passage: m["image_export.scenario.passage_group"],
   floors: m["image_export.floors.section"],
   vertical: m["color_picker.entry.section.vertical_shared_style"],
   shared_style: m["color_picker.entry.section.shared_style"],
@@ -273,6 +277,11 @@ const STATIC_FIELDS = defineFields({
   scenarioRepeatText: [["scenario", "scenario_repeat"], "text"],
   scenarioRepeatFill: [["scenario", "scenario_repeat"], "plate_fill"],
   scenarioRepeatBorder: [["scenario", "scenario_repeat"], "plate_border"],
+  scenarioConditionText: [["scenario", "scenario_conditions"], "text"],
+  scenarioConditionFill: [["scenario", "scenario_conditions"], "fill"],
+  scenarioConditionBorder: [["scenario", "scenario_conditions"], "border"],
+  scenarioConditionArrow: [["scenario", "scenario_conditions"], "arrow"],
+  scenarioPassageLine: [["scenario", "scenario_passage"], "line"],
 });
 
 /** The registry of every project-color field (GitHub issue #503). Static fields are keyed by their

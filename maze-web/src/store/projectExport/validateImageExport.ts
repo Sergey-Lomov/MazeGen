@@ -1,5 +1,5 @@
 import {
-  type MarkerSettings, type WaypointOpeningSettings, DirectionIndicatorGeometry, type MarkerAppearance, type BadgeSettings, type DecorativeLineStyle, type ElevatorBadgeSettings, type ElevatorBadgeLabelType, type ElevatorBadgePlacement, type ElevatorBadgeBacking, type MarkerIndexSettings, type NavigationSettings, type ScenarioNodeEventSettings, type ScenarioLabelStyle, type ScenarioMarkerStyle, type ScenarioVariableOverride, type ScenarioValueSettings, type ScenarioRepeatSettings, type TextPlateStyle, type TextStyleFields, type VectorByWallsSettings, type VectorByCorridorsSettings, type TeleportSettingsFields, type VerticalSettingsFields, type VerticalDecorativeFields, type MarkerWidenShape, type PngExportSettings, type CutExportSettings, type CutLineSetting, type CutLineStyleFields, type CreaseExportStyle, type GlueTabStyle, type EdgeMarkerStyle, type EdgeMarkerOverride,
+  type MarkerSettings, type WaypointOpeningSettings, DirectionIndicatorGeometry, type MarkerAppearance, type BadgeSettings, type DecorativeLineStyle, type ElevatorBadgeSettings, type ElevatorBadgeLabelType, type ElevatorBadgePlacement, type ElevatorBadgeBacking, type MarkerIndexSettings, type NavigationSettings, type ScenarioNodeEventSettings, type ScenarioConditionSettings, type ScenarioLabelStyle, type ScenarioMarkerStyle, type ScenarioVariableOverride, type ScenarioValueSettings, type ScenarioRepeatSettings, type TextPlateStyle, type TextStyleFields, type VectorByWallsSettings, type VectorByCorridorsSettings, type TeleportSettingsFields, type VerticalSettingsFields, type VerticalDecorativeFields, type MarkerWidenShape, type PngExportSettings, type CutExportSettings, type CutLineSetting, type CutLineStyleFields, type CreaseExportStyle, type GlueTabStyle, type EdgeMarkerStyle, type EdgeMarkerOverride,
   type PngExportOutputMode, type PngCanvasMode, type PrintDensity, type PaperSize, type PaperOrientation, type PrintAnchor,
   DIGITAL_QUALITIES, type DigitalQuality, type DigitalExportSettings, type PrintExportSettings, type FloorLabelSettings, type AnchorPosition, type TextHorizontalAlignment, ANCHOR_POSITIONS,
 } from "../storeTypes";
@@ -9,7 +9,7 @@ import { CSS_FONT_WEIGHTS, DEFAULT_LABEL_FONT, type LabelFont } from "../../doma
 import { TELEPORT_GROUP_ROLES } from "../teleportGroupLinks";
 import { sanitizeMarkerGlyph } from "../../domain/renderers/markerGlyph";
 import { DEFAULT_MARKER_TEXT_SIZE, DEFAULT_TEXT_MARGIN, TEXT_SIZE_RANGE, TEXT_MARGIN_RANGE, CREASE_LINE_WIDTH_RANGE, CREASE_MARK_SIZE_RANGE, CREASE_MARK_TIP_LENGTH_RANGE, GLUE_TAB_INSET_RANGE, GLUE_TAB_LINE_WIDTH_RANGE, GLUE_TAB_WIDTH_RANGE, EDGE_MARKER_SIZE_RANGE, MARKER_INDEX_MIN_HEIGHT, MARKER_INDEX_WIDTH_RANGE, FLOOR_LABEL_TEXT_SIZE_RANGE, FLOOR_LABEL_WIDTH_RANGE, PLATE_SKEW_RANGE } from "../../domain/renderConstants";
-import { TEXT_PLATE_SHAPES, SCENARIO_PASSAGE_SCALINGS, SCENARIO_CALLOUT_MODES, SCENARIO_CALLOUT_COLOR_MODES } from "../imageExportTypes";
+import { TEXT_PLATE_SHAPES, SCENARIO_PASSAGE_SCALINGS, SCENARIO_CALLOUT_MODES, SCENARIO_CALLOUT_COLOR_MODES, SCENARIO_CONDITION_COLOR_MODES } from "../imageExportTypes";
 import { SCENARIO_LABEL_FIELDS } from "../scenarioNodeEventStyle";
 import type { RenderModeId, LinkIconVisibility, ZoneOverrideDisplay } from "../mazeStore";
 import type { ProjectFileImageExport } from "./types";
@@ -587,6 +587,26 @@ export function validateScenarioNodeEventSettings(v: unknown, path: string, fall
   return { ...marker, value, repeat, passage, variableOverrides };
 }
 
+/** "Scenario" > "Passage conditions" (GitHub issue #1173), read leniently: an absent or unusable field keeps its default. */
+export function validateScenarioConditionSettings(v: unknown, path: string, fallback: ScenarioConditionSettings): ScenarioConditionSettings {
+  if (v == null) return fallback;
+  let obj: Record<string, unknown> | null;
+  try { obj = assertObject(v, path); } catch { return fallback; }
+  return {
+    ...readLabelStyle(obj, fallback),
+    colorMode: optEnum(obj, "colorMode", SCENARIO_CONDITION_COLOR_MODES, fallback.colorMode),
+    wrap: optBool(obj, "wrap", fallback.wrap),
+    upperCase: optBool(obj, "upperCase", fallback.upperCase),
+    doors: optBool(obj, "doors", fallback.doors),
+    abbreviate: optBool(obj, "abbreviate", fallback.abbreviate),
+    arrows: optBool(obj, "arrows", fallback.arrows),
+    arrowColor: optNumber(obj, "arrowColor", fallback.arrowColor),
+    arrowLength: optNumber(obj, "arrowLength", fallback.arrowLength),
+    arrowWidth: optNumber(obj, "arrowWidth", fallback.arrowWidth),
+    arrowOffset: optNumber(obj, "arrowOffset", fallback.arrowOffset),
+  };
+}
+
 export function validateFloorLabelSettings(v: unknown, path: string, fallback: FloorLabelSettings): FloorLabelSettings {
   if (v == null) return fallback;
   let obj: Record<string, unknown> | null;
@@ -990,6 +1010,7 @@ export function validateVectorByWallsSettings(v: unknown, path: string, links: P
     markerIndex: validateMarkerIndexSettings(obj.markerIndex, `${path}.markerIndex`, d.markerIndex),
     navigation: validateNavigationSettings(obj.navigation, `${path}.navigation`, d.navigation),
     scenarioNodeEvents: validateScenarioNodeEventSettings(obj.scenarioNodeEvents, `${path}.scenarioNodeEvents`, d.scenarioNodeEvents),
+    scenarioConditions: validateScenarioConditionSettings(obj.scenarioConditions, `${path}.scenarioConditions`, d.scenarioConditions),
     markerLayout: optMarkerLayout(obj, "markerLayout", d.markerLayout),
     markerScale: optNumber(obj, "markerScale", d.markerScale),
   };

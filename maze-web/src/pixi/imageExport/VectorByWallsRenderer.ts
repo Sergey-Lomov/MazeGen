@@ -28,6 +28,9 @@ import { MarkerIndexRenderer, type MarkerIndexRenderData } from "../renderers/Ma
 import { NavigationRenderer, type NavigationRenderData } from "../renderers/NavigationRenderer";
 import { teleportAvoidanceOf } from "../editorMarkerLayout";
 import { ScenarioEventRenderer, type ScenarioNodeEventRenderData } from "../renderers/ScenarioEventRenderer";
+import { ScenarioConditionRenderer, type ScenarioConditionRenderData } from "../renderers/ScenarioConditionRenderer";
+import { conditionAvoidancePoints, conditionEventInput, conditionObstacles, layoutScenarioConditions, withoutConditionedOneWays } from "./scenarioConditionData";
+import { resolveScenarioPassageConditions } from "../../domain/selectors/mazeSelectors/scenarioPassageConditions";
 import { buildScenarioDrawables, footprintsOfEvents, scenarioCalloutColor, scenarioFootprintRadius } from "./scenarioNodeEventData";
 import { placeFloorScenarioEvents } from "./scenarioPassageData";
 import { resolveScenarioNodeEvents } from "../../domain/selectors/mazeSelectors/scenarioNodeEvents";
@@ -393,6 +396,7 @@ export class VectorByWallsRenderer {
   private markerIndex!: VariantPool<MarkerIndexRenderer>;
   private navigation!: NavigationRenderer;
   private scenarioNodeEvents!: ScenarioEventRenderer;
+  private scenarioConditions!: ScenarioConditionRenderer;
   /** Marker index plates and elevator badges carried over a glued face (GitHub issue #981). */
   private readonly seamCopies: SeamCopyRenderer;
   private readonly floorLabel: FloorLabelRenderer;
@@ -528,6 +532,8 @@ export class VectorByWallsRenderer {
     this.teleports = new VariantPool(() => new TeleportRenderer(this.teleportContainer, erase));
     this.verticalConnections = new VariantPool(() => new VerticalConnectionRenderer(this.verticalContainer, erase));
     this.markers = new WaypointsRenderer(this.markersContainer, erase);
+    // The conditions' walls and plates lie under the event markers: this layer joins the container first.
+    this.scenarioConditions = new ScenarioConditionRenderer(this.scenarioContainer, erase);
     this.scenarioNodeEvents = new ScenarioEventRenderer(this.scenarioContainer, erase);
     this.markerIndex = new VariantPool(() => new MarkerIndexRenderer(this.markerIndexGapContainer, this.markerIndexBodyContainer, erase));
     this.navigation = new NavigationRenderer(this.markerIndexBodyContainer, erase);
@@ -542,6 +548,7 @@ export class VectorByWallsRenderer {
     this.teleports.destroy();
     this.verticalConnections.destroy();
     this.markers.destroy();
+    this.scenarioConditions.destroy();
     this.scenarioNodeEvents.destroy();
     this.markerIndex.destroy();
     this.navigationPreview = null;
@@ -879,10 +886,16 @@ export class VectorByWallsRenderer {
     const finishVariant = variants.list[variants.of(cellOfNode(finish))];
     const openings = buildWaypointOpenings({ startOpening: startVariant.startOpening, finishOpening: finishVariant.finishOpening }, nodeById, start, finish, cells, cfg);
     const cutOpenings = openings.filter((o) => openingCutsWall(o.mode));
+    // Passage conditions (GitHub issue #1173): a wall with a plate across the passage's side. Laid out before the walls: a one-way passage with a condition draws no indicator
+    // (its direction arrows stand for it), and the navigation labels and the teleport connectors keep clear of the plates.
+    const conditionDrawables = layoutScenarioConditions({
+      conditions: resolveScenarioPassageConditions(state.scenario, state.nodes, state.postEditDraftSplitPoints), nodeById, cfg, settings: global, wallEdges: cache.wallEdges,
+    });
+    const wallEdges = withoutConditionedOneWays(cache.wallEdges, conditionDrawables);
     // A wall belongs to the cells on both its sides; a one-way wall to the cell it leads out of.
     const wallOwner = (edge: WallEdge): [number, number][] => (edge.oneWayDir ? [edge.kind === "forward" ? edge.a : edge.b] : [edge.a, edge.b]);
     const wallParts = variants.partition(
-      cutOpenings.length === 0 ? cache.wallEdges : cache.wallEdges.filter((e) => !cutOpenings.some((o) => isOpeningWall(e, o.cell, o.outer))),
+      cutOpenings.length === 0 ? wallEdges : wallEdges.filter((e) => !cutOpenings.some((o) => isOpeningWall(e, o.cell, o.outer))),
       wallOwner,
     );
     this.walls.drawAll(Math.max(wallParts.length, 1), (renderer, variant) => {
@@ -930,13 +943,14 @@ export class VectorByWallsRenderer {
       ? computeNavigationData({
         nodes: state.nodes, edges: state.edges, floorNodeById: nodeById, cfg, settings: global, start: rawEndpoints.start, finish: rawEndpoints.finish,
         floorStart: start, floorFinish: finish, floorEdges: edges, activeFloorIndex, teleportEdges: cache.teleportEdges, verticalMarkers: cache.verticalConnectionMarkers, verticalStyle,
-        edgeObstacles: global.navigation.mode === "edge" && global.navigation.positioning === "adaptive" ? [...wallsOneWayObstacles(cache.wallEdges, cfg, global), ...alignmentMarkObstacles(state, "vector_by_walls")] : undefined,
+        edgeObstacles: global.navigation.mode === "edge" && global.navigation.positioning === "adaptive" ? [...wallsOneWayObstacles(wallEdges, cfg, global), ...alignmentMarkObstacles(state, "vector_by_walls"), ...conditionObstacles(conditionDrawables)] : undefined,
       })?.labels
       : undefined;
     const { markers: scenarioMarkers } = placeFloorScenarioEvents({
       navigationLabels,
       events: scenarioNodeEventList, nodeById, edges, cfg, fieldCells: cells, endpointNodes: [start, finish],
-      teleportEdges: cache.teleportEdges, verticalMarkers: cache.verticalConnectionMarkers, wallEdges: cache.wallEdges, settings: global,
+      teleportEdges: cache.teleportEdges, verticalMarkers: cache.verticalConnectionMarkers, wallEdges, settings: global,
+      ...conditionEventInput(conditionDrawables),
     });
     const scenarioDrawables = buildScenarioDrawables(scenarioMarkers, global);
     const scenarioRadius = new Map(scenarioMarkers.map((marker, i) => [marker, scenarioFootprintRadius(scenarioDrawables[i])]));
@@ -968,9 +982,10 @@ export class VectorByWallsRenderer {
     const markerData = layout.markers;
     // Also avoid vertical passage/elevator markers and one-way wall indicators (GitHub issue #518).
     const teleportWaypoints = teleportAvoidanceOf(layout, {
-      oneWayWallEdges: cache.wallEdges,
+      oneWayWallEdges: wallEdges,
       cfg,
       splitPassages: cache.splitPassages,
+      extraPoints: conditionAvoidancePoints(conditionDrawables),
     });
     // Overrides are stored under project-wide (cross-floor merged) group keys; re-key them onto this floor's groups.
     const teleportGroupOverrides = this.resolveTeleportGroupOverrides(state, rawEndpoints, layout.teleportEdges);
@@ -1015,6 +1030,12 @@ export class VectorByWallsRenderer {
       callout: { width: global.scenarioNodeEvents.passage.lineWidth, cornerStyle: global.scenarioNodeEvents.passage.cornerStyle, colorOf: (drawable) => scenarioCalloutColor(drawable, global.scenarioNodeEvents.passage) },
     };
     this.scenarioNodeEvents.render(scenarioData);
+    const wallStyle = buildWallStyle(global);
+    const conditionData: ScenarioConditionRenderData = {
+      drawables: conditionDrawables, style: global.scenarioConditions, floorColor,
+      wall: { color: wallStyle.color ?? global.wallColor, width: wallStyle.width ?? global.wallThickness, cap: wallStyle.cap ?? "round", join: wallStyle.join === "miter" ? "miter" : "round" },
+    };
+    this.scenarioConditions.render(conditionData);
 
     let markerIndexPlates: ElevatorBadgeObstacle[] = [];
     const markerIndexData: MarkerIndexRenderData[] = [];
@@ -1053,7 +1074,7 @@ export class VectorByWallsRenderer {
       activeFloorIndex, teleportEdges: layout.teleportEdges, verticalMarkers: layout.verticalMarkers, verticalStyle,
       connectorLeaves: global.navigation.mode === "edge" ? this.teleports.renderers.flatMap((renderer) => renderer.getConnectorLeaves()) : undefined,
       edgeObstacles: global.navigation.mode === "edge" && global.navigation.positioning === "adaptive"
-        ? [...wallsOneWayObstacles(cache.wallEdges, cfg, global), ...alignmentMarkObstacles(state, "vector_by_walls"), ...this.teleports.renderers.flatMap((renderer) => renderer.getConnectorObstacles())]
+        ? [...wallsOneWayObstacles(wallEdges, cfg, global), ...alignmentMarkObstacles(state, "vector_by_walls"), ...conditionObstacles(conditionDrawables), ...this.teleports.renderers.flatMap((renderer) => renderer.getConnectorObstacles())]
         : undefined,
     };
     const drawNavigation = (navigationSettings: NavigationSettings): NavigationRenderData | null => {
@@ -1087,7 +1108,7 @@ export class VectorByWallsRenderer {
     const renderSeamCopies = (navigation: NavigationRenderData | null): void => this.seamCopies.render(
       cfg,
       this.mazeContent.mask
-        ? verticalData.flatMap((vertical, variant) => buildSeamCopySources({ markerIndex: markerIndexData[variant] ?? null, navigation: variant === 0 ? navigation : null, vertical, waypoints: variant === 0 ? waypointData : null, scenarioNodeEvents: variant === 0 ? scenarioData : null, eraseGaps: this.erase }))
+        ? verticalData.flatMap((vertical, variant) => buildSeamCopySources({ markerIndex: markerIndexData[variant] ?? null, navigation: variant === 0 ? navigation : null, vertical, waypoints: variant === 0 ? waypointData : null, scenarioNodeEvents: variant === 0 ? scenarioData : null, scenarioConditions: variant === 0 ? conditionData : null, eraseGaps: this.erase }))
         : [],
     );
     if (!navigationDeferred) renderSeamCopies(navigationData);
@@ -1170,6 +1191,7 @@ export class VectorByWallsRenderer {
     this.teleports.destroy();
     this.verticalConnections.destroy();
     this.markers.destroy();
+    this.scenarioConditions.destroy();
     this.scenarioNodeEvents.destroy();
     this.markerIndex.destroy();
     this.navigationPreview = null;

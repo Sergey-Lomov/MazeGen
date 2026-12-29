@@ -33,6 +33,7 @@ export {
   DEFAULT_MARKER_INDEX_SETTINGS,
   DEFAULT_NAVIGATION_SETTINGS,
   DEFAULT_SCENARIO_NODE_EVENT_SETTINGS,
+  DEFAULT_SCENARIO_CONDITION_SETTINGS,
   DEFAULT_FLOOR_LABEL_SETTINGS,
   DEFAULT_ONE_WAY_SETTINGS,
   DEFAULT_SHARED_STYLE_SOURCE,
@@ -543,6 +544,8 @@ const buildImageExportSlice = (set: GuardedSet): ImageExportState & ImageExportA
     set(wallsPatch({ navigation: patch }, wallsPatchPaths("navigation"), (c) => ({ ...c, navigation: effectiveNavigation({ ...c.navigation, ...patch }) }))),
   patchVectorByWallsScenarioNodeEvents: (patch) =>
     set((s) => wallsPatch(pruneUnchanged(s.vectorByWallsSettings, { scenarioNodeEvents: patch }), wallsPatchPaths("scenarioNodeEvents"), (c) => ({ ...c, scenarioNodeEvents: mergeScenarioNodeEvents(c.scenarioNodeEvents, patch) }))(s)),
+  patchVectorByWallsScenarioConditions: (patch) =>
+    set(wallsPatch({ scenarioConditions: patch }, wallsPatchPaths("scenarioConditions"), (c) => ({ ...c, scenarioConditions: { ...c.scenarioConditions, ...patch } }))),
   patchVectorByWallsFloorLabelSettings: (patch) =>
     set(wallsPatch({ floorLabel: patch }, wallsPatchPaths("floorLabel"), (c) => ({ ...c, floorLabel: { ...c.floorLabel, ...patch } }))),
   setVectorByWallsElevatorBadgesCornerStyle: (style) => set(wallsParam("elevatorBadges.cornerStyle", style)),

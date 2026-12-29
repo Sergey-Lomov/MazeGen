@@ -25,6 +25,10 @@ export interface FloorScenarioInput {
   settings: VectorByWallsSettings;
   /** The navigation labels of the floor (`settings.navigation`): what a side carries, so the callout line keeps clear of them and a side one covers is crowded. */
   navigationLabels?: readonly NavigationLabel[];
+  /** The passage condition plates (`conditionEventInput`): an event on a side with a plate goes to a callout, which ends clear of the plate. */
+  conditionObstacles?: readonly PassageObstacle[];
+  /** Points across the plates (`conditionEventInput`): the cells they fall in are occupied, so no callout sits where a plate reaches. */
+  conditionPoints?: readonly (readonly [number, number])[];
 }
 
 /** The scenario events of a floor placed (GitHub issue #1159): the node events on their nodes, then the passage events on their sides or in callout cells.
@@ -52,9 +56,10 @@ export function placeFloorScenarioEvents(input: FloorScenarioInput): { markers: 
       ...input.teleportEdges.flatMap((edge) => [edge.from, edge.to]),
       ...input.verticalMarkers.map((marker) => marker.pos),
       ...nodeMarkers.map((marker) => marker.pos),
+      ...(input.conditionPoints ?? []),
       ...(settings.navigation.mode === "node" ? labels.map((label) => label.pos) : []),
     ],
-    obstacles: [...wallsOneWayObstacles(input.wallEdges, cfg, settings).filter((o): o is PassageObstacle => "r" in o), ...navigationObstacles],
+    obstacles: [...wallsOneWayObstacles(input.wallEdges, cfg, settings).filter((o): o is PassageObstacle => "r" in o), ...navigationObstacles, ...(input.conditionObstacles ?? [])],
     settings: settings.scenarioNodeEvents.passage,
     markerRadius: (event) => {
       const { style } = resolveScenarioVariable(settings, event.variable);

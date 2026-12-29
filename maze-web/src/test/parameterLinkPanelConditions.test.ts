@@ -73,6 +73,7 @@ function scanConditions(): string[] {
 }
 
 const ALLOWED_CONDITIONS: Record<string, string> = {
+  "ScenarioConditionsSection.tsx: settings.arrows": "the arrow rows apply only while the arrows are shown (plain, unlinked rows)",
   "TextSettingsRows.tsx: show": "a plain row is hidden by the plate shape; a linked row ignores it, the link schema decides",
   "EdgeMarkerSettingsSubsection.tsx: hasCollision": "warning icon of a marker cell that looks like another one",
   "EdgeMarkerSettingsSubsection.tsx: keys.length > 0": "the per-edge override list is shown only for floors that have edge markers",

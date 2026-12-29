@@ -13,7 +13,7 @@ type ConditionType = ScenarioCondition["type"];
 
 const TYPES: readonly ConditionType[] = ["compare", "all", "any", "not"];
 
-const OP_SYMBOL: Record<ScenarioCompareOp, string> = { lt: "<", le: "<=", gt: ">", ge: ">=", eq: "=", ne: "!=" };
+const OP_SYMBOL: Record<ScenarioCompareOp, string> = { lt: "<", le: "≤", gt: ">", ge: "≥", eq: "=", ne: "≠" };
 
 function typeLabel(type: ConditionType): string {
   return { compare: m["scenario_map.cond_compare"], all: m["scenario_map.cond_all"], any: m["scenario_map.cond_any"], not: m["scenario_map.cond_not"] }[type]();

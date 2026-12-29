@@ -14,7 +14,7 @@ import {
   WarningFloorEnv, TELEPORT_CONNECTORS_GROUP, TEXT_OVERFLOW_GROUP, WALLS_WARNING_GROUPS, CORRIDORS_WARNING_GROUPS, computeNavigationDistinct, computeNavigationLabels,
   type AnySettings, type WarningGroup, type WarningMode,
 } from "./exportWarningGroups";
-import { SCENARIO_WARNING_IDS, type ScenarioWarningInput } from "./exportScenarioWarnings";
+import { SCENARIO_WARNING_IDS, SCENARIO_CONDITION_WARNING_IDS, type ScenarioWarningInput } from "./exportScenarioWarnings";
 export type { ScenarioWarningInput } from "./exportScenarioWarnings";
 
 /** One export-method-specific warning — a maze can be perfectly valid QC-wise but a particular
@@ -79,6 +79,20 @@ export type ExportWarningId =
   | "scenario_label_overflow"
   | "scenario_marker_invisible"
   | "scenario_callout_no_available_cell"
+  /** "Vector by walls" only (GitHub issue #1173), passage conditions: a variable without an icon (a question mark is drawn); a plate over a one-way indicator, navigation label, teleport or marker. */
+  | "scenario_condition_no_icon"
+  | "scenario_condition_overlap"
+  /** A one-way passage with a condition draws no indicator; with the direction arrows off nothing shows which way it leads. */
+  | "scenario_condition_one_way_unclear"
+  /** Passage conditions, colors: the text on the plate or on the floor, the plate against the floor, the arrows against the floor, the icons' actual colors on the plate or on the floor. */
+  | "scenario_condition_text_low_contrast"
+  | "scenario_condition_text_floor_low_contrast"
+  | "scenario_condition_fill_floor_low_contrast"
+  | "scenario_condition_border_floor_low_contrast"
+  | "scenario_condition_border_fill_low_contrast"
+  | "scenario_condition_arrow_low_contrast"
+  | "scenario_condition_icon_low_contrast"
+  | "scenario_condition_icon_floor_low_contrast"
   | "scenario_marker_low_contrast"
   | "scenario_marker_border_low_contrast"
   | "scenario_border_floor_low_contrast"
@@ -540,4 +554,4 @@ export const BOUNDARY_WARNING_IDS: ReadonlySet<string> = new Set([
 ]);
 
 /** Warnings whose edges the mode renderer highlights as the passages' sides: the boundary ones, and the scenario ones (a passage event's side; their nodes stay coordinate targets). */
-export const EDGE_HIGHLIGHT_WARNING_IDS: ReadonlySet<string> = new Set([...BOUNDARY_WARNING_IDS, ...SCENARIO_WARNING_IDS]);
+export const EDGE_HIGHLIGHT_WARNING_IDS: ReadonlySet<string> = new Set([...BOUNDARY_WARNING_IDS, ...SCENARIO_WARNING_IDS, ...SCENARIO_CONDITION_WARNING_IDS]);

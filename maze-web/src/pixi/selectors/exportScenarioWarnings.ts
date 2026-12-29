@@ -1,5 +1,5 @@
 import type { ScenarioConfig } from "../../wasm/types";
-import type { ScenarioRepeatSettings, ScenarioValueSettings, VectorByWallsSettings } from "../../store/imageExportTypes";
+import type { ScenarioConditionSettings, ScenarioRepeatSettings, ScenarioValueSettings, VectorByWallsSettings } from "../../store/imageExportTypes";
 import { anchoredBoxCenter, mixedSignVariables, type ScenarioNodeEvent } from "../../domain/selectors/mazeSelectors/scenarioNodeEvents";
 import { isSignColored, isSignShownByColor, type ScenarioSignTarget } from "../../domain/scenarioSignTargets";
 import { buildScenarioDrawables } from "../imageExport/scenarioNodeEventData";
@@ -10,6 +10,8 @@ import { visibleColor, unownedColor, type ColorVisibilityContext, type VisibleCo
 import type { ColorFieldKey } from "../colorFieldKeys";
 import { pushContrastWarningEntries, type ContrastEntry, type WarningEdge } from "./exportContrastWarnings";
 import type { ExportWarning, ExportWarningId } from "./exportWarnings";
+import type { NavigationObstacle } from "../../domain/selectors/mazeSelectors/navigationMarkers";
+import { boxOverlapsObstacle, type ScenarioConditionDrawable } from "../imageExport/scenarioConditionData";
 
 // The export warnings of the scenario variables' event markers (GitHub issue #1157). See `Specs/export-warnings.md`.
 
@@ -24,6 +26,11 @@ export const SCENARIO_WARNING_IDS: readonly ExportWarningId[] = [
   "scenario_marker_low_contrast", "scenario_marker_border_low_contrast", "scenario_border_floor_low_contrast", "scenario_pictogram_low_contrast", "scenario_pictogram_floor_low_contrast",
   "scenario_value_low_contrast", "scenario_value_floor_low_contrast", "scenario_value_marker_low_contrast", "scenario_value_pictogram_low_contrast",
   "scenario_repeat_low_contrast", "scenario_repeat_floor_low_contrast", "scenario_repeat_marker_low_contrast", "scenario_repeat_pictogram_low_contrast",
+];
+
+/** The warnings of the passage conditions (GitHub issue #1173), judged by `computeScenarioConditionWarnings`. */
+export const SCENARIO_CONDITION_WARNING_IDS: readonly ExportWarningId[] = ["scenario_condition_no_icon", "scenario_condition_overlap", "scenario_condition_one_way_unclear",
+  "scenario_condition_text_low_contrast", "scenario_condition_text_floor_low_contrast", "scenario_condition_fill_floor_low_contrast", "scenario_condition_border_floor_low_contrast", "scenario_condition_border_fill_low_contrast", "scenario_condition_arrow_low_contrast", "scenario_condition_icon_low_contrast", "scenario_condition_icon_floor_low_contrast",
 ];
 
 type Box = { left: number; right: number; top: number; bottom: number };
@@ -206,4 +213,53 @@ function pushContrastWarnings(out: ExportWarning[], onFloor: readonly ScenarioNo
   pushContrastWarningEntries(out, "scenario_repeat_floor_low_contrast", repeat.floor);
   pushContrastWarningEntries(out, "scenario_repeat_marker_low_contrast", repeat.marker);
   pushContrastWarningEntries(out, "scenario_repeat_pictogram_low_contrast", repeat.pictogram);
+}
+
+/** The warnings of the passage conditions laid out on the floor (GitHub issue #1173): `no_icon` for a plate that shows a question mark for a variable, `overlap` for a plate
+ *  that covers one of `obstacles`. Both highlight the passage's side. */
+export function computeScenarioConditionWarnings(
+  drawables: readonly ScenarioConditionDrawable[], obstacles: readonly NavigationObstacle[], settings: Pick<VectorByWallsSettings, "scenarioConditions">, colors: ColorVisibilityContext,
+): ExportWarning[] {
+  const sideOf = (drawable: ScenarioConditionDrawable): WarningEdge => [drawable.fromNode, drawable.nodeId];
+  const noIcon = drawables.filter((drawable) => drawable.variablesWithoutIcon.length > 0);
+  const overlapping = drawables.filter((drawable) => drawable.box !== null && obstacles.some((obstacle) => boxOverlapsObstacle(drawable.box!, obstacle)));
+  const out: ExportWarning[] = [];
+  if (noIcon.length > 0) out.push({ id: "scenario_condition_no_icon", key: "scenario_condition_no_icon", nodes: [], edges: uniqueEdges(noIcon.map(sideOf)) });
+  const unclear = drawables.filter((drawable) => drawable.oneWay && drawable.arrows.length === 0);
+  if (unclear.length > 0) out.push({ id: "scenario_condition_one_way_unclear", key: "scenario_condition_one_way_unclear", nodes: [], edges: uniqueEdges(unclear.map(sideOf)) });
+  if (overlapping.length > 0) out.push({ id: "scenario_condition_overlap", key: "scenario_condition_overlap", nodes: [], edges: uniqueEdges(overlapping.map(sideOf)) });
+  pushConditionContrastWarnings(out, drawables, settings.scenarioConditions, colors);
+  return out;
+}
+
+/** The colors of the passage conditions against what they sit on (GitHub issue #1173). The text sits on the plate's fill, or on the floor without a plate; a plate's fill meets the
+ *  floor when it has no border, else its border does; the arrows always sit on the floor. The icons are judged by the colors they are drawn in (the color mode may give them their
+ *  markers' colors, which no field edits), on the plate's fill or the floor. Doors have no plate and no text. */
+function pushConditionContrastWarnings(out: ExportWarning[], drawables: readonly ScenarioConditionDrawable[], style: ScenarioConditionSettings, colors: ColorVisibilityContext): void {
+  const floor = visibleColor(colors, "tilesFloor");
+  const plated = style.backgroundShape !== "none";
+  const fill = visibleColor(colors, "scenarioConditionFill");
+  const border = visibleColor(colors, "scenarioConditionBorder");
+  const text = visibleColor(colors, "scenarioConditionText");
+  const arrow = visibleColor(colors, "scenarioConditionArrow");
+  const behind = plated ? fill : floor;
+  const entries = { text: [] as ContrastEntry[], plate: [] as ContrastEntry[], arrow: [] as ContrastEntry[], icon: [] as ContrastEntry[], borderFill: [] as ContrastEntry[] };
+  for (const drawable of drawables) {
+    const edges: WarningEdge[] = [[drawable.fromNode, drawable.nodeId]];
+    if (drawable.arrows.length > 0) entries.arrow.push({ foreground: arrow, background: floor, edges });
+    if (drawable.door) continue;
+    // A piece the color mode draws in the text color is the text (in the constant mode the icons too); the others are in a variable's own color.
+    if (drawable.pieces.some((piece) => piece.textColored)) entries.text.push({ foreground: text, background: behind, edges });
+    // The icons, and the operators and values the "icons" mode draws in their icon's color.
+    for (const piece of drawable.pieces) {
+      if (!piece.textColored) entries.icon.push({ foreground: unownedColor(piece.color), background: behind, edges });
+    }
+    if (plated) entries.plate.push(style.borderWidth > 0 ? { foreground: border, background: floor, edges } : { foreground: fill, background: floor, edges });
+    if (plated && style.borderWidth > 0) entries.borderFill.push({ foreground: border, background: fill, edges });
+  }
+  pushContrastWarningEntries(out, plated ? "scenario_condition_text_low_contrast" : "scenario_condition_text_floor_low_contrast", entries.text);
+  pushContrastWarningEntries(out, style.borderWidth > 0 ? "scenario_condition_border_floor_low_contrast" : "scenario_condition_fill_floor_low_contrast", entries.plate);
+  pushContrastWarningEntries(out, "scenario_condition_border_fill_low_contrast", entries.borderFill);
+  pushContrastWarningEntries(out, "scenario_condition_arrow_low_contrast", entries.arrow);
+  pushContrastWarningEntries(out, plated ? "scenario_condition_icon_low_contrast" : "scenario_condition_icon_floor_low_contrast", entries.icon);
 }

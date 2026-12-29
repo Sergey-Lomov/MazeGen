@@ -214,7 +214,7 @@ function VariableOverrides({ id, settings, look, onChange, baseColors }: {
   const fields = overriddenScenarioFields(own).sort((a, b) => SCENARIO_OVERRIDE_ORDER.indexOf(a) - SCENARIO_OVERRIDE_ORDER.indexOf(b));
 
   // The colors of the variable as it is drawn, with the common sign colors: every color is related to every other (`scenarioColorRelations.ts`).
-  const entries = scenarioColorEntries({ style: look.style, value: { ...look.value, positiveColor: settings.value.positiveColor, negativeColor: settings.value.negativeColor }, repeat: look.repeat });
+  const entries = scenarioColorEntries({ style: look.style, value: { ...look.value, positiveColor: settings.value.positiveColor, negativeColor: settings.value.negativeColor }, repeat: look.repeat, passage: settings.passage });
 
   // Whether the sign colors a color of this variable is its own decision, the common one while it has none: a variable can take its own color where the common
   // settings are by sign, and the sign where they have a color. A decision equal to the common one is not kept.

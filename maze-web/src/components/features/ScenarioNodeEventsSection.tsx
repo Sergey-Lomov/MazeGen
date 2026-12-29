@@ -15,7 +15,6 @@ import { Modal } from "../Modal";
 import { Tooltip } from "../Tooltip";
 import { CollapsibleSubGroup } from "./CollapsibleSubGroup";
 import { StaticSubGroup } from "./StaticSubGroup";
-import { UnregisteredColorRow } from "../ColorRow";
 import { LinkedColorRow, LinkedSelectRow, LinkedSliderRow, LinkedToggleRow } from "./LinkedRows";
 import { useGate, useLinkContext } from "./LinkContext";
 import { AutoFitIcon } from "./TextFitContext";
@@ -110,7 +109,7 @@ export function ScenarioNodeEventsSection({ settings, variableIds, events, resol
   const signToggles = useSignToggles(value.signColored, (signColored) => setValue({ signColored }));
 
   // Every color of the markers is related to every other (the pickers drop the ones not shown), the floor last: see `scenarioColorRelations.ts`.
-  const entries = scenarioColorEntries({ style: settings, value, repeat });
+  const entries = scenarioColorEntries({ style: settings, value, repeat, passage });
   const related = (key: ScenarioColorKey) => relatedScenarioColors(key, entries, baseColors);
   const textLabels = { size: m["image_export.scenario.text_size"](), color: m["image_export.scenario.text_color"]() };
   return (
@@ -325,7 +324,7 @@ export function ScenarioNodeEventsSection({ settings, variableIds, events, resol
         onChange={(maxCalloutLength) => setPassage({ maxCalloutLength: Math.round(maxCalloutLength) })}
         min={1} max={8} step={1}
         format={(v) => String(Math.round(v))}
-        linkTarget={null}
+        linkTarget="scenarioNodeEvents.passage.maxCalloutLength"
       />
       </Tooltip>
       <LinkedSliderRow
@@ -334,7 +333,7 @@ export function ScenarioNodeEventsSection({ settings, variableIds, events, resol
         onChange={(lineWidth) => setPassage({ lineWidth })}
         min={0} max={6} step={0.25}
         format={(v) => String(Math.round(v * 100) / 100)}
-        linkTarget={null}
+        linkTarget="scenarioNodeEvents.passage.lineWidth"
       />
       <LinkedSelectRow
         label={m["image_export.scenario.passage_corner_style"]()}
@@ -357,11 +356,14 @@ export function ScenarioNodeEventsSection({ settings, variableIds, events, resol
         info={() => setPassageInfo("color")}
         linkTarget={null}
       />
-      <UnregisteredColorRow
+      <LinkedColorRow
         label={m["image_export.scenario.passage_line_color"]()}
         color={passage.lineColor}
         onChange={(lineColor) => setPassage({ lineColor })}
         defaultColor={D.passage.lineColor}
+        field={PC.scenarioPassageLine}
+        priorityColors={related("passageLine")}
+        linkTarget="scenarioNodeEvents.passage.lineColor"
       />
       </CollapsibleSubGroup>
 

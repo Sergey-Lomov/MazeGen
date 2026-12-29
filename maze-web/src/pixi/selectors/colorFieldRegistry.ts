@@ -316,6 +316,26 @@ export const STATIC_FIELD_DEFS: Record<StaticColorFieldKey, ColorFieldDef> = {
     get: (s) => ("scenarioNodeEvents" in s ? s.scenarioNodeEvents.value.borderColor : undefined),
     set: (s, v) => { if ("scenarioNodeEvents" in s) s.scenarioNodeEvents.value.borderColor = v; },
   }),
+  scenarioConditionText: schemaField("scenarioConditions.textColor", {
+    get: (s) => ("scenarioConditions" in s ? s.scenarioConditions.textColor : undefined),
+    set: (s, v) => { if ("scenarioConditions" in s) s.scenarioConditions.textColor = v; },
+  }),
+  scenarioConditionFill: schemaField("scenarioConditions.fillColor", {
+    get: (s) => ("scenarioConditions" in s ? s.scenarioConditions.fillColor : undefined),
+    set: (s, v) => { if ("scenarioConditions" in s) s.scenarioConditions.fillColor = v; },
+  }),
+  scenarioConditionBorder: schemaField("scenarioConditions.borderColor", {
+    get: (s) => ("scenarioConditions" in s ? s.scenarioConditions.borderColor : undefined),
+    set: (s, v) => { if ("scenarioConditions" in s) s.scenarioConditions.borderColor = v; },
+  }),
+  scenarioConditionArrow: schemaField("scenarioConditions.arrowColor", {
+    get: (s) => ("scenarioConditions" in s ? s.scenarioConditions.arrowColor : undefined),
+    set: (s, v) => { if ("scenarioConditions" in s) s.scenarioConditions.arrowColor = v; },
+  }),
+  scenarioPassageLine: schemaField("scenarioNodeEvents.passage.lineColor", {
+    get: (s) => ("scenarioNodeEvents" in s ? s.scenarioNodeEvents.passage.lineColor : undefined),
+    set: (s, v) => { if ("scenarioNodeEvents" in s) s.scenarioNodeEvents.passage.lineColor = v; },
+  }),
   scenarioPositive: schemaField("scenarioNodeEvents.value.positiveColor", {
     get: (s) => ("scenarioNodeEvents" in s ? s.scenarioNodeEvents.value.positiveColor : undefined),
     set: (s, v) => { if ("scenarioNodeEvents" in s) s.scenarioNodeEvents.value.positiveColor = v; },
@@ -358,7 +378,7 @@ export const STATIC_FIELD_ORDER: readonly (readonly StaticColorFieldKey[])[] = [
     "elevatorBadgeFill", "elevatorBadgeBorder", "elevatorBadgeText",
   ],
   ["floorLabelFill", "floorLabelBorder", "floorLabelText", "markerIndexFill", "markerIndexText", "markerIndexBorder", "navigationFill", "navigationText", "navigationBorder", "navigationSymbol", "navigationSymbolBorder"],
-  ["scenarioFill", "scenarioBorder", "scenarioPictogram", "scenarioValueText", "scenarioValueFill", "scenarioValueBorder", "scenarioPositive", "scenarioNegative", "scenarioRepeatText", "scenarioRepeatFill", "scenarioRepeatBorder"],
+  ["scenarioFill", "scenarioBorder", "scenarioPictogram", "scenarioValueText", "scenarioValueFill", "scenarioValueBorder", "scenarioPositive", "scenarioNegative", "scenarioRepeatText", "scenarioRepeatFill", "scenarioRepeatBorder", "scenarioConditionText", "scenarioConditionFill", "scenarioConditionBorder", "scenarioConditionArrow", "scenarioPassageLine"],
 ];
 
 declare const visibleColorBrand: unique symbol;

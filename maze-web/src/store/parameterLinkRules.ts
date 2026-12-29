@@ -132,6 +132,13 @@ export const R = {
   navigationBaseColor: (_, s) => navigationOn(s.navigation) && navigationShapeMarking(s.navigation) && !(s.navigation?.marking === "color" && s.navigation?.paletteMode === "manual"),
   /** Scenario variable event markers (GitHub issue #1157): the whole section exists only when the maze has a variable. */
   scenarioVariables: (c) => c.hasScenarioVariables,
+  /** Passage conditions (GitHub issue #1173): they exist with the variables; the plate colors need a plate, the arrow color the arrows. */
+  scenarioConditionsShown: (c) => c.hasScenarioVariables,
+  scenarioConditionPlate: (c, s) => c.hasScenarioVariables && s.scenarioConditions?.backgroundShape !== "none",
+  scenarioConditionPlateWidth: (c, s) => c.hasScenarioVariables && s.scenarioConditions?.backgroundShape !== "none" && s.scenarioConditions?.autoWidth !== true,
+  scenarioConditionPlateRounded: (c, s) => c.hasScenarioVariables && s.scenarioConditions?.backgroundShape !== "none" && s.scenarioConditions?.backgroundShape !== "capsule",
+  scenarioConditionPlateSlanted: (c, s) => c.hasScenarioVariables && s.scenarioConditions?.backgroundShape === "parallelogram",
+  scenarioConditionArrows: (c, s) => c.hasScenarioVariables && s.scenarioConditions?.arrows !== false,
   /** Per-variable marker sections: a single variable has nothing to be told apart from. */
   scenarioSeveralVariables: (c) => c.hasScenarioVariables && c.hasSeveralScenarioVariables,
   /** The pictogram's color and size matter only while a pictogram is chosen. */

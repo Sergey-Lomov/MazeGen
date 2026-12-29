@@ -21,6 +21,7 @@ import { CollapsibleSubGroup } from "./CollapsibleSubGroup";
 import { MarkerIndexSection } from "./MarkerIndexSection";
 import { NavigationSection } from "./NavigationSection";
 import { ScenarioNodeEventsSection } from "./ScenarioNodeEventsSection";
+import { ScenarioConditionsSection } from "./ScenarioConditionsSection";
 import { resolveScenarioVariable } from "../../store/scenarioNodeEventStyle";
 import { listScenarioEvents } from "../../domain/selectors/mazeSelectors/scenarioNodeEvents";
 import { FloorLabelSection } from "./FloorLabelSection";
@@ -110,6 +111,7 @@ export function VectorByWallsSettingsPanel({ settingsOpen = false, onSettingsClo
   const patchMarkerIndex = useMazeStore((s) => s.patchVectorByWallsMarkerIndexSettings);
   const patchNavigation = useMazeStore((s) => s.patchVectorByWallsNavigationSettings);
   const patchScenarioNodeEvents = useMazeStore((s) => s.patchVectorByWallsScenarioNodeEvents);
+  const patchScenarioConditions = useMazeStore((s) => s.patchVectorByWallsScenarioConditions);
   const scenario = useMazeStore((s) => s.scenario);
   const scenarioEventList = React.useMemo(() => listScenarioEvents(scenario), [scenario]);
   const scenarioVariableIds = React.useMemo(() => (scenario?.variables ?? []).map((v) => v.id), [scenario]);
@@ -1474,6 +1476,9 @@ export function VectorByWallsSettingsPanel({ settingsOpen = false, onSettingsClo
                   isExpanded={isExpanded}
                   onToggle={toggleSection}
                 />
+              </CollapsibleSubGroup>
+              <CollapsibleSubGroup id="scenario_conditions" label={m["image_export.scenario.conditions"]()} isExpanded={isExpanded} onToggle={toggleSection}>
+                <ScenarioConditionsSection settings={settings.scenarioConditions} onChange={patchScenarioConditions} baseColors={[background, floor]} isExpanded={isExpanded} onToggle={toggleSection} />
               </CollapsibleSubGroup>
             </div>
           )}

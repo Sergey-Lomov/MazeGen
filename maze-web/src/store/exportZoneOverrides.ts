@@ -16,7 +16,7 @@ const GLOBAL_ONLY: Partial<Record<ExportOverrideMode, readonly string[]>> = {
     "background", "showGrid", "gridColor", "showInnerGrid", "showCutLines", "cutLinesGlueColor", "cutLinesColor",
     "creases.", "glueTabs.", "edgeMarkers.", "trimWallsAtFaceBoundaries", "floorLabel.", "floorLabelType", "labelFont.",
     "markerLayout", "markerScale", "teleportMergeMode", "teleportAvoidFieldExit", "teleportThroughSeams", "teleportGroupCustomization",
-    "teleportGroupOverrides", "manualTeleportConnectorPaths", "splitSpecialShapes", "splitNodeColors", "markerIndex.coverage.", "navigation.", "scenarioNodeEvents.", "links",
+    "teleportGroupOverrides", "manualTeleportConnectorPaths", "splitSpecialShapes", "splitNodeColors", "markerIndex.coverage.", "navigation.", "scenarioNodeEvents.", "scenarioConditions.", "links",
   ],
   // Width, corner shape, junction rounding and look can differ per zone; the corridors then step at the zone's border.
   // The split points' identity colours and special shapes stay global, as in the walls mode.
