@@ -181,31 +181,22 @@ describe("WallRenderer.render", () => {
     expect(new Set(colors).size).toBe(3);
   });
 
-  it("draws a one-way indicator (roundPoly triangle, bordered) for an edge with oneWayDir, even without a style override", () => {
+  it.each(["off", "per_segment"] as const)("draws one bordered one-way indicator above the wall in %s mode", (mode) => {
     const renderer = new WallRenderer(new Container());
     const oneWayEdges: WallEdge[] = [{ a: [0, 0], b: [1, 0], kind: "forward", style: "solid", oneWayDir: { dx: 1, dy: 0 } }];
-    renderer.render({ edges: oneWayEdges }, squareCfg);
+    renderer.render({ edges: oneWayEdges }, squareCfg, undefined, undefined, undefined, undefined, mode,
+      { prototype: 0xef8080, hueMin: 0, hueMax: 360 });
     const g = (renderer as unknown as { g: InstanceType<typeof Graphics> & { calls: { fn: string; args: unknown[] }[] } }).g;
 
+    const wallStrokeIndex = g.calls.findIndex((c) => c.fn === "stroke");
+    expect(wallStrokeIndex).toBeGreaterThanOrEqual(0);
+    expect(g.calls.findIndex((c) => c.fn === "roundPoly")).toBeGreaterThan(wallStrokeIndex);
     const roundPolyCalls = g.calls.filter((c) => c.fn === "roundPoly");
     // One roundPoly call for the fill, one for the border stroke (GitHub issue #292 follow-up:
     // the default look always has a border, so both passes always run).
     expect(roundPolyCalls).toHaveLength(2);
     const strokeAfterFill = g.calls.filter((c) => c.fn === "stroke");
-    expect(strokeAfterFill.length).toBeGreaterThan(0);
     expect(strokeAfterFill[strokeAfterFill.length - 1].args[0]).toMatchObject({ width: 3 });
-  });
-
-  it("draws walls before the one-way indicator so the indicator renders on top", () => {
-    const renderer = new WallRenderer(new Container());
-    const oneWayEdges: WallEdge[] = [{ a: [0, 0], b: [1, 0], kind: "forward", style: "solid", oneWayDir: { dx: 1, dy: 0 } }];
-    renderer.render({ edges: oneWayEdges }, squareCfg);
-    const g = (renderer as unknown as { g: InstanceType<typeof Graphics> & { calls: { fn: string; args: unknown[] }[] } }).g;
-
-    const wallStrokeIndex = g.calls.findIndex((c) => c.fn === "stroke");
-    const roundPolyIndex = g.calls.findIndex((c) => c.fn === "roundPoly");
-    expect(wallStrokeIndex).toBeGreaterThanOrEqual(0);
-    expect(roundPolyIndex).toBeGreaterThan(wallStrokeIndex);
   });
 
   it("dispatches to the chevron/arrow pattern instead of the triangle when the override says so", () => {

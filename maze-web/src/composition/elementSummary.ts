@@ -48,5 +48,7 @@ export function elementSummary(element: CompositionElement, state: MazeStore): s
 /** A grid's offset, or that it has none. */
 function gridSummary(data: GridData): string {
   const { x, y } = data.offset;
-  return x === 0 && y === 0 ? m["composition.summary.grid_no_offset"]() : m["composition.summary.grid_offset"]({ x, y });
+  return x === 0 && y === 0
+    ? m["composition.summary.grid_no_offset"]()
+    : m["composition.summary.grid_offset"]({ x: Math.trunc(x), y: Math.trunc(y) });
 }
