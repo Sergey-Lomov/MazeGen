@@ -443,7 +443,7 @@ function drawAsterisk(g: Graphics, radius: number, color: number): void {
   }
 }
 
-const EVENT_COLOR = hexToNumber(base.info);
+const EVENT_COLOR = 0x6366f1;
 const EVENT_RADIUS = BOX * 0.12;
 /** The sign sits across a wall: the wall is cut under it so the sign stays readable. */
 const SIGN_KNOCKOUT_RADIUS = BOX * 0.23;
@@ -453,6 +453,26 @@ const scenario_node_event: GlyphFn = (g) => {
   const side = BOX * 0.58;
   g.roundRect(C - side / 2, C - side / 2, side, side, S.wall.width).stroke({ color: S.wall.color, width: S.wall.width, join: S.wall.join });
   drawAsterisk(g, EVENT_RADIUS, EVENT_COLOR);
+};
+
+/** The scenario in general (the "Place scenario element" tool, GitHub issue #1176): a script page with lines of text and an event sign. */
+const scenario_element: GlyphFn = (g) => {
+  const style = { color: S.wall.color, width: S.wall.width, cap: S.wall.cap, join: S.wall.join } as const;
+  const u = BOX / 40;
+  g.roundRect(8 * u, 7 * u, 24 * u, 27 * u, 3 * u).stroke({ ...style, cap: undefined });
+  for (const [y, to] of [[14, 21], [20, 19], [26, 21]]) g.moveTo(13 * u, y * u).lineTo(to * u, y * u).stroke(style);
+  const sign = { color: EVENT_COLOR, width: S.wall.width, cap: "round", join: "round" } as const;
+  const cx = 27 * u;
+  const cy = 21 * u;
+  // The sign breaks the frame where it crosses it, so the blue stays readable on the light stroke.
+  g.circle(cx, cy, 6.5 * u).fill(GAP);
+  g.rect(27 * u, 13 * u, 8 * u, 16 * u).fill(GAP);
+  for (let i = 0; i < 3; i++) {
+    const a = Math.PI / 2 + (i * Math.PI) / 3;
+    const dx = Math.cos(a) * 4 * u;
+    const dy = Math.sin(a) * 4 * u;
+    g.moveTo(cx - dx, cy - dy).lineTo(cx + dx, cy + dy).stroke(sign);
+  }
 };
 
 /** A passage event: the asterisk across a wall. */
@@ -512,6 +532,7 @@ export const GLYPHS: Partial<Record<PresetConnectionTool | PostEditTool | "post_
   elevator,
   set_start,
   set_finish,
+  place_scenario: scenario_element,
   manage_split_nodes,
   lock_in,
   lock_out,

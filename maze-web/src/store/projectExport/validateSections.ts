@@ -541,11 +541,12 @@ export function validateQcRule(v: unknown, path: string): ProjectFileQcRule {
 function validateZoneScope(v: unknown, path: string): QcZoneScopeTarget {
   const obj = assertObject(v, path);
   const id = assertNumber(obj.id, `${path}.id`);
-  if (obj.kind === "zone") return { kind: "zone", id };
+  const missing = obj.missingCellType === undefined ? {} : { missingCellType: assertString(obj.missingCellType, path + ".missingCellType") };
+  if (obj.kind === "zone") return { kind: "zone", id, ...missing };
   if (obj.kind !== "group") throw new Error(`Invalid zone scope kind at ${path}.kind`);
   const mode = obj.mode ?? "union";
   if (mode !== "union" && mode !== "iteration") throw new Error(`Invalid zone scope mode at ${path}.mode`);
-  return { kind: "group", id, mode };
+  return { kind: "group", id, mode, ...missing };
 }
 
 function validateQcProblem(v: unknown, path: string): QcProblem {

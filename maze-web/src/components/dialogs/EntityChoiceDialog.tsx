@@ -12,11 +12,14 @@ export interface EntityChoiceRow {
   bubbles: string[];
   showArrow?: boolean;
   arrow?: string;
+  /** The row that creates something new: the primary button, its text centered. */
+  primary?: boolean;
 }
 
 interface Props {
   title: string;
-  hint: string;
+  /** Omitted for a dialog whose title says it all. */
+  hint?: string;
   rows: EntityChoiceRow[];
   /** Omitted (with `onDeleteAll`) for a pure choice dialog — e.g. the move/settings pickers. */
   deleteAllLabel?: string;
@@ -26,16 +29,18 @@ interface Props {
   /** One line per row; the dialog is exactly as wide as its widest row (the hint wraps to that
    *  width instead of widening it). */
   compact?: boolean;
+  /** No separator and no Cancel row: the dialog closes by Escape or a click outside. */
+  bare?: boolean;
 }
 
 /** Shared presentation for entity-delete, move/settings pick and post-edit command-choice dialogs. */
-export function EntityChoiceDialog({ title, hint, rows, deleteAllLabel, onSelect, onDeleteAll, onClose, compact = false }: Props) {
+export function EntityChoiceDialog({ title, hint, rows, deleteAllLabel, onSelect, onDeleteAll, onClose, compact = false, bare = false }: Props) {
   return (
     <Modal title={title} size={compact ? "fit" : "approveWide"} onClose={onClose}>
-      <p style={compact ? { ...styles.hint, ...styles.compactHint } : styles.hint}>{hint}</p>
+      {hint && <p style={compact ? { ...styles.hint, ...styles.compactHint } : styles.hint}>{hint}</p>}
       <div style={styles.list}>
         {rows.map((row) => (
-          <Button key={row.key} variant="secondary" layoutStyle={compact ? { ...styles.item, ...styles.compactItem } : styles.item} onClick={() => onSelect(row)}>
+          <Button key={row.key} variant={row.primary ? "primary" : "secondary"} layoutStyle={{ ...styles.item, ...(compact ? styles.compactItem : {}), ...(row.primary ? styles.primaryItem : {}) }} onClick={() => onSelect(row)}>
             <span style={styles.action}>{row.title}</span>
             {row.entityId !== undefined && <Bubble variant="success">id: {row.entityId}</Bubble>}
             <div style={compact ? { ...styles.bubbles, ...styles.compactBubbles } : styles.bubbles}>
@@ -49,12 +54,12 @@ export function EntityChoiceDialog({ title, hint, rows, deleteAllLabel, onSelect
           </Button>
         ))}
       </div>
-      <div style={styles.footer}>
+      {!bare && <div style={styles.footer}>
         <Button variant="secondary" layoutStyle={styles.footerButton} onClick={onClose}>{m["common.cancel"]()}</Button>
         {onDeleteAll && deleteAllLabel && (
           <Button variant="destructive" layoutStyle={styles.footerButton} onClick={onDeleteAll}>{deleteAllLabel}</Button>
         )}
-      </div>
+      </div>}
     </Modal>
   );
 }
@@ -69,6 +74,7 @@ const styles: Record<string, React.CSSProperties> = {
     width: "100%", justifyContent: "flex-start", padding: `${inset.buttonInsetY}px ${inset.buttonInsetX}px`, borderRadius: radius.sm,
   },
   compactItem: { flexWrap: "nowrap" },
+  primaryItem: { justifyContent: "center" },
   action: { ...typography.body, whiteSpace: "nowrap" },
   bubbles: { display: "flex", flexWrap: "wrap", alignItems: "center", gap: spacing.itemGap / 2 },
   compactBubbles: { flexWrap: "nowrap" },

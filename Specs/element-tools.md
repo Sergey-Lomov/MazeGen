@@ -55,7 +55,7 @@ presets, `delete` on post-edit).
 - A left press on a cell lists the cell's movable elements across every node of a split tile
   (`presetEntitiesForPurpose`/`postEditEntitiesForPurpose`, `domain/entityToolKinds.ts`): start,
   finish, generation source (presets), teleport endpoints, vertical-passage endpoints, and elevator
-  stops, and user locks (presets). Auto locks, edges, and split tiles are not movable.
+  stops, user locks, and placed scenario components (presets; a component is put down by the next click through the `place_scenario` tool, `Specs/preset-connections.md`, "Scenario components in the presets"). Auto locks, edges, and split tiles are not movable.
 - **One element:** the press picks it up. Dragging and releasing elsewhere drops it there in one
   gesture. Releasing without leaving the cell starts **carrying**: the element follows the pointer
   with no button held, and the next left click drops it.

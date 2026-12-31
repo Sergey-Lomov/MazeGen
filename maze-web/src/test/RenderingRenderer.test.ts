@@ -4,7 +4,11 @@ import { Container } from "pixi.js";
 const created: { mode: string; card: string | undefined; onViewportChanged: ReturnType<typeof vi.fn>; destroy: ReturnType<typeof vi.fn> }[] = [];
 vi.mock("../pixi/imageExport/modeRendererFactory", () => ({
   createModeRenderer: vi.fn((mode: string, _container: unknown, _source: unknown, card?: string) => {
-    const renderer = { mode, card, onViewportChanged: vi.fn(), destroy: vi.fn() };
+    const renderer = {
+      mode, card,
+      layers: { content: new Container(), overlay: new Container(), highlight: new Container() },
+      setRenderPass: vi.fn(), onViewportChanged: vi.fn(), destroy: vi.fn(),
+    };
     created.push(renderer);
     return renderer;
   }),

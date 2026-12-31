@@ -1,4 +1,21 @@
+import type { MazeStore, RenderModeId } from "../../store/storeTypes";
 import type { ExportMargin } from "../../domain/imageExport/exportMargins";
+
+/** Renderers and cut masks must follow the same content changes. */
+export function marginInputs(state: MazeStore, mode: RenderModeId): readonly unknown[] {
+  const walls = mode === "vector_by_walls";
+  return [
+    state.nodes, state.edges, state.start, state.finish, state.postEditMeta, state.postEditDraftSplitPoints, state.activeFieldConfig,
+    state.activeFloorId, state.floors, state.floorFields, state.floorTopology, state.smoothPrimitives, state.pngExportSettings?.cuts,
+    state.exportZoneOverrides, state.zones, state.zoneGroups, walls ? state.vectorByWallsSettings : state.vectorByCorridorsSettings,
+    state.scenario,
+  ];
+}
+
+export function sheetInputs(state: MazeStore): readonly unknown[] {
+  const mode = state.activeRenderMode;
+  return mode ? [mode, ...marginInputs(state, mode)] : [mode];
+}
 
 /** Remembers the last measured export margin of a mode renderer together with the state references its drawn content was built from
  *  (GitHub issue #1130). `getRequiredExportMargin` redraws the whole floor before it measures, and it is asked for on every store

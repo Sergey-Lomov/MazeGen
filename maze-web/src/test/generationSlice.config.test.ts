@@ -3,7 +3,7 @@ import { useMazeStore } from "../store/mazeStore";
 import { presetEndpoint } from "../domain/presetEndpoint";
 import { nodeEndpoint } from "../domain/postEditEndpoint";
 import { encodePoint } from "../domain/tessellationProjection";
-import { buildExactGenerateCallPayload } from "../store/slices/generationSlice";
+import { buildExactGenerateCallPayload, generateWithSeedAsync } from "../store/slices/generationSlice";
 import { serializeProject } from "../store/projectExport";
 import { TRANSIENT_UI_STATE } from "../store/transientUiState";
 import { DEFAULT_VECTOR_BY_CORRIDORS_SETTINGS } from "../store/slices/imageExportSlice";
@@ -20,6 +20,7 @@ function emptyDebugArena(): DebugArenaHandle {
 }
 
 vi.mock("../wasm/mazeService", async (importActual) => ({
+  getTessellationCellTypes: (await importActual<typeof import("../wasm/mazeService")>()).getTessellationCellTypes,
   getFieldPreset: (await importActual<typeof import("../wasm/mazeService")>()).getFieldPreset,
   getFieldCapabilities: (await importActual<typeof import("../wasm/mazeService")>()).getFieldCapabilities,
   translateFieldCells: (await importActual<typeof import("../wasm/mazeService")>()).translateFieldCells,
@@ -311,6 +312,26 @@ describe("mazeStore generation misc actions", () => {
     file.debug = { ...file.debug, debugMode: true, debugStep: 1 };
     await useMazeStore.getState().loadProject(file);
     expect(useMazeStore.getState().debugStep).toBe(1);
+  });
+
+  it("retires a running generation when switching tessellations", async () => {
+    const cancel = vi.fn();
+    vi.mocked(startGenerateMaze).mockReturnValueOnce({ promise: Promise.resolve(mockGenerateMazeResult), cancel } as never);
+    const run = generateWithSeedAsync(42, useMazeStore.getState, useMazeStore.setState);
+    useMazeStore.getState().setTessellationKind("hex");
+    await run;
+    expect(cancel).toHaveBeenCalledOnce();
+    expect(useMazeStore.getState().generationStatus).toBe("idle");
+    expect(useMazeStore.getState().activeFieldConfig.tessellation.kind).toBe("hex");
+  });
+
+  it("removes stale placement keys before regenerating a saved project (#1189)", async () => {
+    vi.mocked(generateMaze).mockReturnValue(mockGenerateMazeResult);
+    useMazeStore.setState({ mazeDirty: true, rules: [] });
+    const file = serializeProject(useMazeStore.getState());
+    file.generation.elements = { teleport_chance: 0.2, cell_type_restrictions: { start: { triangle: false } } };
+    await useMazeStore.getState().loadProject(file);
+    expect(vi.mocked(generateMaze).mock.calls[0][1].elements).toEqual({ teleport_chance: 0.2 });
   });
 
   it("loadProject skips generation when the project was saved without a generated maze (GitHub issue #932)", async () => {

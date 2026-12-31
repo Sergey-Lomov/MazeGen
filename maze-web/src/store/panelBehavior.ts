@@ -81,13 +81,13 @@ export const PANEL_BEHAVIOR: Registry = {
     escapeFirst: true,
     isValid: (entry, s) => s.scenarioComponents.some((c) => c.id === (entry as PanelEntryOf<"scenario-zone-target">).params.componentId),
   }),
-  // Ends with the component, or once the component has nothing to pick (a random location has no position).
+  // Ends with the component, or once the component has nothing to pick. A random component can be picked too: the pick makes it exact.
   "scenario-position-pick": tool({
     escapeFirst: true,
     isValid: (entry, s) => {
       const { componentId, target } = (entry as PanelEntryOf<"scenario-position-pick">).params;
       const c = s.scenarioComponents.find((x) => x.id === componentId);
-      if (!c || c.unplaced === true) return false;
+      if (!c) return false;
       return target === "cell" ? c.cell !== undefined : c.from !== undefined && c.to !== undefined;
     },
   }),

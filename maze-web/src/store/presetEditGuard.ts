@@ -37,6 +37,7 @@ export const GUARDED_PRESET_ACTIONS: GuardedAction[] = [
   { name: "confirmPresetElevatorPlacement" }, { name: "removePresetElevator" }, { name: "movePresetElevatorEndpoint" },
   { name: "addPresetSplitNode" }, { name: "removePresetSplitNode" }, { name: "removePresetSplitAll" },
   { name: "rotatePresetSplitPoint" }, { name: "applyPresetSplitBlueprint" }, { name: "applyPresetSplitTargetPick" },
+  { name: "movePresetScenarioComponent" }, { name: "movePresetOneWayEdge" }, { name: "unplaceScenarioComponent" }, { name: "choosePresetScenarioComponent" },
   { name: "resetPresetPoint" }, { name: "removePresetPointEntity" }, { name: "removeAllPresetPointEntities" },
   // The bulk shortcut removes several entities in one go; without `bulk` the call only opens a
   // picker or delegates to a guarded single removal.

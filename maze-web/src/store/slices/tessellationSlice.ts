@@ -2,17 +2,12 @@ import type { StateCreator } from "zustand";
 import type { TessellationConfig } from "../../fieldConfig";
 import { warmCartesianCache } from "../../domain/cartesianCache";
 import { resolveFieldConfig } from "../../domain/tessellationCells";
-import type { PresetConnectionEntry } from "../../domain/fieldEditUtils";
-import type { NodeLockKind } from "../../wasm/types";
 import type { MazeStore, TessellationState, TessellationActions, FloorFieldConfig } from "../storeTypes";
 import { DEFAULT_HEX_ORI, DEFAULT_TRI_ORI } from "../storeTypes";
-import { splitPatternsFor } from "../../domain/shapeTemplates";
-import { qcForTessellation } from "./qcTessellationFilter";
 import { buildPreviewConfig, buildPreviewState, debugStaleOf, tessellationOf, sameTessellationSettings, defaultTessellationOf, buildResetDownstreamState, defaultFloorFieldConfig, makeOrientationSetter } from "../storeHelpers";
 import { computeMirrorPreview } from "../../domain/mirror";
 import { decodePoint, encodePoint } from "../../domain/tessellationProjection";
-import { zonesInitialState } from "./zonesSlice";
-import { withPositionsReset } from "../../scenario/scenarioTessellationReset";
+import { resetForTessellation } from "./resetForTessellation";
 import { notifyScenarioPositionsLost } from "../../notifications/scenarioNotifications";
 
 /** Field-editing modes and previews that never outlive the project they were opened in (GitHub issue #946). */
@@ -31,7 +26,19 @@ export const tessellationTransientUi = {
   fieldClipboard: null,
 } satisfies Partial<TessellationState>;
 
-export const createTessellationSlice: StateCreator<MazeStore, [], [], TessellationState & TessellationActions> = (set) => ({
+function newTessellationFields(
+  state: MazeStore, tessellation: TessellationConfig,
+  hex: MazeStore["hexOrientation"], tri: MazeStore["triOrientation"],
+) {
+  const fresh = defaultFloorFieldConfig(tessellation, hex, tri);
+  warmCartesianCache(fresh.fieldConfig, null);
+  const floorFields: Record<string, FloorFieldConfig> = {};
+  for (const id of Object.keys(state.floorFields)) floorFields[id] = fresh;
+  const reset = resetForTessellation(state, fresh.fieldConfig.tessellation);
+  return { ...reset, patch: { ...reset.patch, floorFields, activeFieldConfig: resolveFieldConfig(fresh.fieldConfig, state.smoothPrimitives) } };
+}
+
+export const createTessellationSlice: StateCreator<MazeStore, [], [], TessellationState & TessellationActions> = (set, get) => ({
   seed: 42,
   tessellationKind: "square",
   tessellationParams: {},
@@ -81,146 +88,40 @@ export const createTessellationSlice: StateCreator<MazeStore, [], [], Tessellati
   ),
 
   confirmTessellation: () => {
-    let scenarioPositionsLost = false;
-    set((state) => {
-      const tessellation: TessellationConfig = { kind: state.previewKind, params: state.previewParams };
-      const hexOrientation = state.previewHexOrientation;
-      const triOrientation = state.previewTriOrientation;
-      // Any settings change (kind, params, orientation) discards the maze, presets included.
-      const clearMaze = !sameTessellationSettings(
-        { tessellation, hexOrientation, triOrientation },
-        { tessellation: tessellationOf(state), hexOrientation: state.hexOrientation, triOrientation: state.triOrientation },
-      );
-      const freshField = defaultFloorFieldConfig(tessellation, hexOrientation, triOrientation);
-      const scenarioReset = withPositionsReset(state.scenarioComponents);
-      if (clearMaze) scenarioPositionsLost = scenarioReset.lost;
-      // Re-confirming unchanged settings keeps every floor's field as it is.
-      const unchanged = !clearMaze;
-      const activeField = unchanged ? state.floorFields[state.activeFloorId] ?? freshField : freshField;
-      warmCartesianCache(activeField.fieldConfig, clearMaze ? null : state.floorTopology[state.activeFloorId] ?? null);
-      // Kind/orientation are maze-wide (Specs/field-editor.md) — every floor's own field config is
-      // rebuilt against the newly confirmed kind, same as a single-floor maze always did.
-      const floorFields: Record<string, FloorFieldConfig> = {};
-      for (const floorId of Object.keys(state.floorFields)) {
-        floorFields[floorId] = unchanged ? state.floorFields[floorId] : freshField;
-      }
-      return {
-        tessellationKind: tessellation.kind,
-        tessellationParams: tessellation.params,
-        hexOrientation,
-        triOrientation,
-        tessellationConfirmed: true,
-        ...buildPreviewState(tessellation, hexOrientation, triOrientation),
-        floorFields,
-        ...(clearMaze ? { floorTopology: {}, floorCreases: {}, creaseDraft: null, creaseHover: null } : {}),
-        backgroundAutoFillPreview: null,
-        mirrorAxisPoints: [],
-        mirrorPolygon: [],
-        mirrorPolygonFinished: false,
-        ...(clearMaze ? {
-          ...buildResetDownstreamState(),
-          pngExportSettings: {
-            ...state.pngExportSettings,
-            print: { ...state.pngExportSettings.print, scaleAutoFit: false },
-          },
-          error: null,
-          presetConnections: new Map<string, PresetConnectionEntry>(),
-          lockedNodes: new Map<string, NodeLockKind>(),
-          autoLockedNodes: new Set<string>(),
-          presetGenSource: null,
-          defaultEdgeState: "undefined" as const,
-          presetTeleports: [],
-          presetTeleportPendingFrom: null,
-          _nextPresetTeleportId: 1,
-          presetVerticalPassages: [],
-          presetVerticalPassagePending: null,
-          _nextPresetVerticalPassageId: 1,
-          presetElevators: [],
-          presetElevatorPending: null,
-          _nextPresetElevatorId: 1,
-          presetSplitPointIds: {},
-          _nextPresetSplitPointId: 1,
-          presetEntityOrder: [],
-          debugArena: null, debugStep: 0, debugStale: false,
-          // A split point (GitHub issue #221/#231) is a geometric-point-shaped concept — its slotIds
-          // are meaningless once the tessellation kind changes and every point coordinate means
-          // something else entirely. Left uncleared, a stale entry kept the split-node dot on the
-          // canvas with none of its connections (all cleared above, since they live in
-          // presetConnections/postEditDraftEdges).
-          presetSplitPoints: {},
-          presetActiveSplitNode: {},
-          presetSplitTargetPrompt: null,
-          presetEntityDeletePrompt: null,
-          presetEntityPickPrompt: null,
-          presetMoveRequest: null,
-          presetConnectionSettingsPrompt: null,
-          presetLockSettingsPrompt: null,
-          postEditDraftSplitPoints: {},
-          postEditActiveSplitNode: {},
-          // Zone cell coordinates belong to the old tessellation, so neither saved manual zones
-          // nor an in-progress zone edit can survive a tessellation change.
-          ...zonesInitialState,
-          // Positions and zones of the scenario components belong to the old tessellation too (GitHub issue #1166).
-          scenarioComponents: scenarioReset.components,
-        } : { debugStale: debugStaleOf(state) }),
-        // A split pattern belongs to a shape template, not a tessellation (GitHub issue #758): it
-        // survives any tessellation config change (kind or params) only when the new config provides
-        // its template. Both filters return the same references when nothing is dropped.
-        splitPatterns: splitPatternsFor(state.splitPatterns, freshField.fieldConfig.tessellation),
-        ...qcForTessellation(state, freshField.fieldConfig.tessellation),
-        presetsDirty: false,
-        mazeDirty: false,
-        postEditDirty: false,
-      };
+    const state = get();
+    const tessellation = { kind: state.previewKind, params: state.previewParams };
+    const hexOrientation = state.previewHexOrientation;
+    const triOrientation = state.previewTriOrientation;
+    const changed = !sameTessellationSettings(
+      { tessellation, hexOrientation, triOrientation },
+      { tessellation: tessellationOf(state), hexOrientation: state.hexOrientation, triOrientation: state.triOrientation },
+    );
+    const reset = changed ? newTessellationFields(state, tessellation, hexOrientation, triOrientation) : null;
+    set({
+      ...reset?.patch,
+      tessellationKind: tessellation.kind,
+      tessellationParams: tessellation.params,
+      hexOrientation,
+      triOrientation,
+      tessellationConfirmed: true,
+      ...buildPreviewState(tessellation, hexOrientation, triOrientation),
     });
-    if (scenarioPositionsLost) notifyScenarioPositionsLost();
+    if (reset?.positionsLost) notifyScenarioPositionsLost();
   },
 
-  setTessellationKind: (kind) => set((state) => {
-    if (kind === state.tessellationKind) return {};
+  setTessellationKind: (kind) => {
+    const state = get();
+    if (kind === state.tessellationKind) return;
     const tessellation = defaultTessellationOf(kind);
-    const freshField = defaultFloorFieldConfig(tessellation, state.hexOrientation, state.triOrientation);
-    // Kind is maze-wide — every floor's per-kind field config is meaningless once it changes
-    // (same rationale confirmTessellation's kind-change branch already applies).
-    const floorFields: Record<string, FloorFieldConfig> = {};
-    for (const floorId of Object.keys(state.floorFields)) floorFields[floorId] = freshField;
-    return {
+    const reset = newTessellationFields(state, tessellation, state.hexOrientation, state.triOrientation);
+    set({
+      ...reset.patch,
       tessellationKind: kind,
       tessellationParams: tessellation.params,
-      floorFields,
-      floorTopology: {},
-      floorCreases: {},
-      creaseDraft: null,
-      creaseHover: null,
-      backgroundAutoFillPreview: null,
-      mirrorAxisPoints: [],
-      mirrorPolygon: [],
-      mirrorPolygonFinished: false,
-      pngExportSettings: {
-        ...state.pngExportSettings,
-        print: { ...state.pngExportSettings.print, scaleAutoFit: false },
-      },
-      ...buildResetDownstreamState(),
-      error: null,
-      debugArena: null, debugStep: 0, debugStale: false,
-      presetTeleports: [],
-      presetTeleportPendingFrom: null,
-      _nextPresetTeleportId: 1,
-      presetVerticalPassages: [],
-      presetVerticalPassagePending: null,
-      _nextPresetVerticalPassageId: 1,
-      presetElevators: [],
-      presetElevatorPending: null,
-      _nextPresetElevatorId: 1,
-      presetSplitPointIds: {},
-      _nextPresetSplitPointId: 1,
-      presetEntityOrder: [],
-      // This direct kind switch also invalidates every manual zone coordinate.
-      ...zonesInitialState,
-      splitPatterns: splitPatternsFor(state.splitPatterns, freshField.fieldConfig.tessellation),
-      ...qcForTessellation(state, freshField.fieldConfig.tessellation),
-    };
-  }),
+      ...buildPreviewState(tessellation, state.hexOrientation, state.triOrientation),
+    });
+    if (reset.positionsLost) notifyScenarioPositionsLost();
+  },
 
   setHexOrientation: (orientation) => set(makeOrientationSetter("hex", "hexOrientation")(orientation)),
   setTriOrientation: (orientation) => set(makeOrientationSetter("tri", "triOrientation")(orientation)),

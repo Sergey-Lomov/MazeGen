@@ -262,6 +262,8 @@ Every probability and balance control in this panel uses `SliderRow`'s percentag
 
 ### Element placement by cell type
 
+When the editor changes tessellation settings, it keeps placement entries for shared cell types and removes unsupported keys from every row, including hidden multi-floor rows. The preview warns about this loss before confirmation. Loading a project applies the same filter before regeneration to recover files saved with stale keys (#1189).
+
 `ElementsConfig.cell_type_restrictions` is an optional matrix keyed by generated element kind (`start`, `finish`, `one_way`, `teleport`, `split`, `vertical_passage`, `elevator`) and a tessellation cell-type key. An explicit `false` forbids the combination; omitted entries, including the entire field in older project files, remain allowed. The matrix is resolved against the active tessellation before generation so unknown element or cell-type keys fail the request instead of being ignored.
 
 The CustomVertexBased settings panel shows the placement dialog only when the active tessellation has more than one cell type. The dialog contains switches for each element/type pair; vertical-passage and elevator rows appear only for multiple floors. Its width grows with the number of type columns, up to the viewport width. Changes are a local draft until **Confirm**; **Cancel** and closing the dialog discard them. The two per-column bulk-action buttons share the natural width of their longer localized label.

@@ -30,15 +30,17 @@ describe("installPanelStaleSync (GitHub issue #1116)", () => {
     expect(kinds()).toEqual(["zones"]);
   });
 
-  it("a tessellation change closes the split-node panels of every feature, open or not", () => {
+  it.each([{ tessellationKind: "hex" as const }, { tessellationParams: { first_ring_cells: 12 } }])(
+    "closes split-node panels on every stack when changing %o", (change) => {
+    useMazeStore.setState({ tessellationKind: "radial" });
     useMazeStore.setState({
       panelStacks: {
         preset_connections: [panelEntry("preset-list", {}), panelEntry("preset-split-nodes", { point: [1, 1] })],
         post_edit: [panelEntry("post-edit-changes", {}), panelEntry("post-edit-split-nodes", { point: [2, 2] })],
       },
-      tessellationKind: "square",
     });
-    useMazeStore.setState({ tessellationKind: "hex" });
+    expect(kinds("preset_connections")).toContain("preset-split-nodes");
+    useMazeStore.setState(change);
     expect(kinds("preset_connections")).toEqual(["preset-list"]);
     expect(kinds("post_edit")).toEqual(["post-edit-changes"]);
   });

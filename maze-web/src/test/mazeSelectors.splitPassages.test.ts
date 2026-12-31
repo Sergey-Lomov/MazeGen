@@ -241,11 +241,11 @@ describe("buildSplitPassages", () => {
     expect(node2Passage.connectors[0].to).toEqual(node2Passage.wallSegments[1].center);
   });
 
-  it("a node with 2 connected faces keeps its hub point when it carries a start/finish/teleport marker", () => {
+  it.each([undefined, 8])("keeps the marker hub on an ordinary split with corridor width %s", (width) => {
     // Same setup as the straightening test above, but node 2 is now in `specialNodeIds`.
     const nodes = [n(0, 0, 0), n(1, 1, 0), n(2, 0, 0), n(3, 0, 1)];
     const edges: EdgeDto[] = [...twoWay(2, 1), ...twoWay(2, 3)];
-    const { passages } = buildSplitPassages(nodes, edges, squareCfg, new Set([2]));
+    const { passages } = buildSplitPassages(nodes, edges, squareCfg, new Set([2]), {}, {}, undefined, width);
     const node2Passage = passages.find(p => p.wallSegments.length === 2)!;
     expect(node2Passage.connectors).toHaveLength(2);
     const center = { x: 20, y: -20 };
@@ -361,14 +361,30 @@ describe("buildSplitPassages", () => {
     expect(node0Passage.connectors.some((c) => c.oneWayOut === true)).toBe(true);
   });
 
-  it("recognizes a degree-4 diagonal-divider topology (each node an adjacent-face pair)", () => {
-    // Point (0,0) split into node 0 (slot 0: east+north) and node 4 (slot 1: west+south).
+  function squareDiagonal(markers: number[] = [], corridorWidth?: number) {
+    // Node 0 connects east and north, node 4 connects west and south.
     const nodes = [
       n(0, 0, 0), n(1, 1, 0), n(2, 0, 1),
       n(3, -1, 0), n(4, 0, 0), n(5, 0, -1),
     ];
-    const edges: EdgeDto[] = [...twoWay(0, 1), ...twoWay(0, 2), ...twoWay(4, 3), ...twoWay(4, 5)];
-    const { specialShapes } = buildSplitPassages(nodes, edges, squareCfg);
+    const edges = [...twoWay(0, 1), ...twoWay(0, 2), ...twoWay(4, 3), ...twoWay(4, 5)];
+    return buildSplitPassages(nodes, edges, squareCfg, new Set(markers), {}, {}, undefined, corridorWidth);
+  }
+
+  it.each([0, 4])("keeps diagonal ribbons intact with a marker on node %i (#1192)", (id) => {
+    const plain = squareDiagonal([], 8).passages;
+    const marked = squareDiagonal([id], 8).passages;
+    expect(plain.map(p => p.connectors.length)).toEqual([1, 1]);
+    expect(marked.map(p => p.connectors)).toEqual(plain.map(p => p.connectors));
+  });
+
+  it("keeps the diagonal marker hub in wall mode (#1192)", () => {
+    const { passages } = squareDiagonal([0]);
+    expect(passages.find(p => p.nodeIndex === 0)?.connectors).toHaveLength(2);
+  });
+
+  it("recognizes a degree-4 diagonal-divider topology (each node an adjacent-face pair)", () => {
+    const { specialShapes } = squareDiagonal();
     expect(specialShapes).toHaveLength(1);
     const shape = specialShapes[0];
     expect(shape.kind).toBe("diagonal");

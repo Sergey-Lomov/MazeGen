@@ -112,7 +112,7 @@ function passagePresets(p: Extract<ScenarioPreset, { kind: "passage" }>, into: P
   if (seen.has(key)) return;
   seen.add(key);
   switch (p.passageKind) {
-    case "basic": into.connections.push({ from, to, state: "passage" }); break;
+    case "basic": break; // the core opens an undefined side itself and keeps what the user decided (GitHub issue #1176)
     case "teleport": into.connections.push({ from, to, state: "teleport_forward" }); break;
     case "vertical_passage": into.verticalPassages.push({ from, to, one_way: "forward" }); break;
     case "elevator": into.elevators.push({ floors: [from, to] }); break;

@@ -4,6 +4,7 @@ import { RuleZoneScopeDialog } from "../components/dialogs/RuleZoneScopeDialog";
 import { RuleZoneScope } from "../components/features/quality/RuleZoneScope";
 import { useMazeStore } from "../store/mazeStore";
 import { zonesInitialState } from "../store/slices/zonesSlice";
+import { autoZoneIdOf } from "../domain/autoZones";
 import type { Zone } from "../wasm/mazeService";
 import { baseStoreState, makeRule } from "./storeTestHelpers";
 import * as m from "~/paraglide/messages";
@@ -53,6 +54,12 @@ describe("rule zone scope caption", () => {
 
   it("names the kind of binding and the target", () => {
     expect(scope({ kind: "zone", id: 2 })).toBe(`${m["quality.zone_scope_zone"]()}Beta`);
+  });
+
+  it("shows a missing cell type even when its old index now belongs to another zone", () => {
+    const id = autoZoneIdOf("type:0:0")!;
+    useMazeStore.setState({ zones: [{ id, name: "square", kind: "auto", cells: [[0, 1, 0]] }] });
+    expect(scope({ kind: "zone", id, missingCellType: "octagon" })).toContain(m["quality.zone_scope_missing"]());
   });
 
   it("names a union group", () => {

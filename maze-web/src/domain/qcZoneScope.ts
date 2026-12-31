@@ -19,6 +19,7 @@ export function zoneScopeHasNoZones(rule: ScopedRule, zones: readonly Zone[], gr
 export function zoneScopeProblem(rule: ScopedRule, zones: readonly Zone[], groups: readonly ZoneGroup[]): "missing" | "empty" | null {
   const target = rule.zoneScope;
   if (!target) return null;
+  if (target.missingCellType !== undefined) return "missing";
   if (target.kind === "zone") {
     if (!zones.some((z) => z.id === target.id)) return "missing";
     return zonesHaveCells([target.id], zones) ? null : "empty";
@@ -37,6 +38,7 @@ export const zoneScopeId = (kind: "zone" | "group", id: number): string => `${ki
 export function buildZoneScopesWire(rule: ScopedRule, zones: readonly Zone[], groups: readonly ZoneGroup[]): ZoneScopeWire[] | undefined {
   const target = rule.zoneScope;
   if (!target) return undefined;
+  if (target.missingCellType !== undefined) return [];
   const zoneById = new Map(zones.map((z) => [z.id, z]));
   const zoneScope = (id: number): ZoneScopeWire[] => {
     const zone = zoneById.get(id);

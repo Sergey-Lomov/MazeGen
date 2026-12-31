@@ -1,6 +1,6 @@
 /// GitHub issue #1164: the scenario stage places the start, the finish and the scenario components,
 /// at fixed positions or at random ones, deterministically per seed.
-use maze_runner::config::{GenerateConfig, StageConfig};
+use maze_runner::config::{GenerateConfig, PresetConnectionDto, PresetConnectionStateDto, StageConfig};
 use maze_runner::run_from_config;
 use maze_runner::config::PresetEndpointDto;
 use maze_runner::scenario_components::{
@@ -390,4 +390,62 @@ fn a_one_way_passage_is_skipped_with_a_warning_unless_allowed() {
     assert!(allowed.scenario_warnings.is_empty());
     assert_eq!(skipped(&allowed), 0);
     assert_eq!(allowed.scenario_config.passage_events.len(), 1);
+}
+
+fn at(point: [i32; 2]) -> PresetEndpointDto {
+    PresetEndpointDto { point, slot: None, level: None }
+}
+
+/// A fixed event on the basic passage between the cells (0, 0) and (1, 0), with `user` as the preset of that side.
+fn fixed_passage_config(user: Option<PresetConnectionStateDto>) -> GenerateConfig {
+    let mut config = base_config();
+    if let Some(state) = user {
+        config.preset_connections = vec![PresetConnectionDto { from: at([0, 0]), to: at([1, 0]), state }];
+    }
+    config.scenario_components.passage_events = vec![PassageEventsRequestDto {
+        from: Some(at([0, 0])),
+        to: Some(at([1, 0])),
+        zone_cells: None,
+        kind: EdgeKindDto::Basic,
+        kinds: None,
+        one_way: false,
+        events: vec![event()],
+    }];
+    config
+}
+
+/// GitHub issue #1176: a fixed passage on a side the user left undefined makes it a passage.
+#[test]
+fn a_fixed_passage_on_an_undefined_side_is_a_passage() {
+    for seed in [1, 2, 3] {
+        let result = run_from_config(seed, &fixed_passage_config(None)).expect("generation must succeed");
+        assert!(result.scenario_warnings.is_empty(), "seed {seed}");
+        assert_eq!(result.scenario_config.passage_events.len(), 1, "seed {seed}");
+    }
+}
+
+/// GitHub issue #1176: the scenario never overrides a wall of the preset; the component is reported unplaced.
+#[test]
+fn a_fixed_passage_on_a_user_wall_is_skipped_with_a_warning() {
+    let result = run_from_config(2, &fixed_passage_config(Some(PresetConnectionStateDto::Wall))).expect("generation must succeed");
+    assert_eq!(
+        result.scenario_warnings,
+        vec![ScenarioWarningDto { kind: ScenarioWarningKindDto::PassageEvent, index: 0 }]
+    );
+    assert!(result.scenario_config.passage_events.is_empty());
+}
+
+/// GitHub issue #1176: a one-way side keeps its direction and takes the event as it is.
+#[test]
+fn a_fixed_passage_on_a_one_way_side_keeps_the_direction() {
+    let result = run_from_config(2, &fixed_passage_config(Some(PresetConnectionStateDto::OneWayForward))).expect("generation must succeed");
+    assert!(result.scenario_warnings.is_empty());
+    assert_eq!(result.scenario_config.passage_events.len(), 1);
+    let scenario = &result.scenario;
+    let holding = result
+        .graph
+        .edges()
+        .filter(|e| !scenario.edge_events(&result.graph, e.id).is_empty())
+        .count();
+    assert_eq!(holding, 1, "one edge holds the event: the passage stays one-way");
 }

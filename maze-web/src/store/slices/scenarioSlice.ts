@@ -8,7 +8,7 @@ import { notifyDuplicateRouteConstraint } from "../../notifications/scenarioNoti
 import { scenarioVariableKey, withVariablePictogram, withoutVariableOverrides } from "../scenarioNodeEventStyle";
 import type { ScenarioPictogram } from "../../domain/scenarioPictograms";
 import { SCENARIO_KIND_UI } from "../../scenario/scenarioKindUi";
-import { positionPatch } from "../../scenario/scenarioPositionPick";
+import { placementPatch } from "../../scenario/scenarioPlacement";
 import {
   canAddComponent, canRemoveComponent, defaultScenarioMap, indexedComponentName, indexedVariableName, variableNameProblem, withComponentAdded, withComponentPatched,
   withComponentRemoved, hasRouteConstraintBetween, withRouteConstraintAdded, withRouteConstraintRemoved, withVariableAdded, withVariablePatched, withVariableRemoved, type ScenarioMap,
@@ -106,7 +106,7 @@ export const createScenarioSlice: StateCreator<MazeStore, [], [], ScenarioState 
   completeScenarioPositionPick: (position) => {
     const entry = topEntryOfKind(get(), "scenario-position-pick");
     if (!entry || entry.params.target !== position.target) return;
-    get().patchScenarioComponentSettings(entry.params.componentId, positionPatch(position));
+    get().patchScenarioComponentSettings(entry.params.componentId, { ...placementPatch(position), passageKinds: undefined, oneWay: undefined });
     get().closePanel(entry.uid, "done");
   },
   openScenarioComponentPanel: (id, isNew = false) => {

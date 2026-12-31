@@ -1,6 +1,7 @@
 import { describe, expect, it, vi, beforeEach } from "vitest";
 import { useMazeStore } from "../store/mazeStore";
 import { baseStoreState } from "./storeTestHelpers";
+import { selectTessellationWouldLoseData } from "../store/tessellationLoss";
 import { fakeTessellationShapes } from "./tessellationShapesFake";
 import { scenarioProjectState, scenarioTransientUi } from "../store/slices/scenarioSlice";
 import { defaultScenarioMap, withComponentAdded, withComponentPatched, NO_VARIABLE } from "../scenario/scenarioModel";
@@ -69,8 +70,9 @@ describe("tessellation change resets the scenario positions (GitHub issue #1166)
   });
 
   it("frees the components and warns when the tessellation changes", () => {
-    useMazeStore.setState({ tessellationKind: "square" });
+    useMazeStore.setState({ tessellationKind: "square", presetsDirty: false });
     useMazeStore.getState().setPreviewKind("hex");
+    expect(selectTessellationWouldLoseData(useMazeStore.getState())).toBe(true);
     useMazeStore.getState().confirmTessellation();
     const s = useMazeStore.getState();
     expect(s.scenarioComponents.filter((c) => c.kind !== "start" && c.kind !== "finish").every((c) => c.unplaced === true && !c.cell && !c.from)).toBe(true);

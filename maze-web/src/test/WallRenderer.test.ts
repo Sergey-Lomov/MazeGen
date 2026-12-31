@@ -128,17 +128,41 @@ describe("WallRenderer.render", () => {
     expect(closePathCalls).toHaveLength(3);
   });
 
-  it("keeps synthetic cut points uncapped for per-segment miter rendering", () => {
+  it.each([
+    ["per_segment", 2],
+    ["per_pass", 1],
+  ] as const)("colors adjacent radial faces in %s mode", (mode, expectedStrokes) => {
     const renderer = new WallRenderer(new Container());
-    const path = [[{ x: 0, y: 0 }, { x: 10, y: 0 }]];
-    renderer.render({ edges: [] }, squareCfg, { color: 0x123456, width: 5, join: "miter", cap: "square" }, undefined, path, [{ x: 0, y: 0 }], "per_segment", { prototype: 0xef8080, hueMin: 0, hueMax: 360 });
-    const g = (renderer as unknown as { g: InstanceType<typeof Graphics> & { calls: { fn: string; args: unknown[] }[] } }).g;
-    expect(g.calls.filter((c) => c.fn === "stroke")[0].args[0]).toMatchObject({ cap: "butt" });
+    const cfg = fieldOf("radial", { shape: "circle", radius: 4 });
+    const edges: WallEdge[] = [
+      { a: [0, 0], b: [1, 0], kind: "none", style: "solid" },
+      { a: [0, 0], b: [1, 1], kind: "none", style: "solid" },
+    ];
+    renderer.render({ edges }, cfg, { width: 5, join: "round", cap: "round" }, undefined, undefined, undefined, mode,
+      { prototype: 0xef8080, hueMin: 0, hueMax: 360 });
+    const { calls } = (renderer as unknown as { g: { calls: { fn: string; args: unknown[] }[] } }).g;
+    expect(calls.filter(c => c.fn === "lineTo").length).toBeGreaterThan(2);
+    const colors = calls.filter(c => c.fn === "stroke").map(c => (c.args[0] as { color: number }).color);
+    expect(colors).toHaveLength(expectedStrokes);
+    expect(new Set(colors).size).toBe(expectedStrokes);
   });
 
-  it("gives the segments of a random-colored wall different colors where they meet (GitHub issue #1171)", () => {
+  it("restores the square cap only at the uncut end in the face color", () => {
     const renderer = new WallRenderer(new Container());
-    const path = [[{ x: 0, y: 0 }, { x: 10, y: 0 }, { x: 10, y: 10 }]];
+    const path = [[{ x: 0, y: 0 }, { x: 5, y: 5 }, { x: 10, y: 5 }]];
+    renderer.render({ edges: [] }, squareCfg, { color: 0x123456, width: 5, join: "miter", cap: "square" }, undefined, path, [{ x: 0, y: 0 }], "per_segment", { prototype: 0xef8080, hueMin: 0, hueMax: 360 });
+    const g = (renderer as unknown as { g: InstanceType<typeof Graphics> & { calls: { fn: string; args: unknown[] }[] } }).g;
+    const strokes = g.calls.filter(c => c.fn === "stroke");
+    expect(strokes).toHaveLength(1);
+    const stroke = strokes[0].args[0] as { cap: string; color: number };
+    expect(stroke.cap).toBe("butt");
+    expect(g.calls.filter(c => c.fn === "fill").map(c => c.args[0])).toEqual([stroke.color]);
+    expect(g.calls.some(c => c.fn === "lineTo" && Number(c.args[0]) > 10)).toBe(true);
+  });
+
+  it("gives the faces of a random-colored wall different colors where they meet (GitHub issue #1171)", () => {
+    const renderer = new WallRenderer(new Container());
+    const path = [[{ x: 0, y: 0 }, { x: 10, y: 0 }], [{ x: 10, y: 0 }, { x: 10, y: 10 }]];
     renderer.render({ edges: [] }, squareCfg, { color: 0x123456, width: 5, join: "miter", cap: "square" }, undefined, path, undefined, "per_segment", { prototype: 0xef8080, hueMin: 0, hueMax: 360 });
     const g = (renderer as unknown as { g: InstanceType<typeof Graphics> & { calls: { fn: string; args: unknown[] }[] } }).g;
     const colors = g.calls.filter((c) => c.fn === "stroke").map((c) => (c.args[0] as { color: number }).color);
@@ -157,31 +181,22 @@ describe("WallRenderer.render", () => {
     expect(new Set(colors).size).toBe(3);
   });
 
-  it("draws a one-way indicator (roundPoly triangle, bordered) for an edge with oneWayDir, even without a style override", () => {
+  it.each(["off", "per_segment"] as const)("draws one bordered one-way indicator above the wall in %s mode", (mode) => {
     const renderer = new WallRenderer(new Container());
     const oneWayEdges: WallEdge[] = [{ a: [0, 0], b: [1, 0], kind: "forward", style: "solid", oneWayDir: { dx: 1, dy: 0 } }];
-    renderer.render({ edges: oneWayEdges }, squareCfg);
+    renderer.render({ edges: oneWayEdges }, squareCfg, undefined, undefined, undefined, undefined, mode,
+      { prototype: 0xef8080, hueMin: 0, hueMax: 360 });
     const g = (renderer as unknown as { g: InstanceType<typeof Graphics> & { calls: { fn: string; args: unknown[] }[] } }).g;
 
+    const wallStrokeIndex = g.calls.findIndex((c) => c.fn === "stroke");
+    expect(wallStrokeIndex).toBeGreaterThanOrEqual(0);
+    expect(g.calls.findIndex((c) => c.fn === "roundPoly")).toBeGreaterThan(wallStrokeIndex);
     const roundPolyCalls = g.calls.filter((c) => c.fn === "roundPoly");
     // One roundPoly call for the fill, one for the border stroke (GitHub issue #292 follow-up:
     // the default look always has a border, so both passes always run).
     expect(roundPolyCalls).toHaveLength(2);
     const strokeAfterFill = g.calls.filter((c) => c.fn === "stroke");
-    expect(strokeAfterFill.length).toBeGreaterThan(0);
     expect(strokeAfterFill[strokeAfterFill.length - 1].args[0]).toMatchObject({ width: 3 });
-  });
-
-  it("draws walls before the one-way indicator so the indicator renders on top", () => {
-    const renderer = new WallRenderer(new Container());
-    const oneWayEdges: WallEdge[] = [{ a: [0, 0], b: [1, 0], kind: "forward", style: "solid", oneWayDir: { dx: 1, dy: 0 } }];
-    renderer.render({ edges: oneWayEdges }, squareCfg);
-    const g = (renderer as unknown as { g: InstanceType<typeof Graphics> & { calls: { fn: string; args: unknown[] }[] } }).g;
-
-    const wallStrokeIndex = g.calls.findIndex((c) => c.fn === "stroke");
-    const roundPolyIndex = g.calls.findIndex((c) => c.fn === "roundPoly");
-    expect(wallStrokeIndex).toBeGreaterThanOrEqual(0);
-    expect(roundPolyIndex).toBeGreaterThan(wallStrokeIndex);
   });
 
   it("dispatches to the chevron/arrow pattern instead of the triangle when the override says so", () => {

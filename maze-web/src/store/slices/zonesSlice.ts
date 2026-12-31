@@ -10,10 +10,20 @@ import { isFieldOpError } from "../../domain/fieldOps";
 import { encodePoint } from "../../domain/tessellationProjection";
 import { overridesWithDraft, zoneFloors, zonesWithDraft } from "../../domain/selectors/zoneSelectors";
 import { combineZoneCells } from "../../domain/selectors/zoneCombine";
-import { isAutoGroupId } from "../../domain/autoZones";
+import { isAutoGroupId, isAutoZoneId } from "../../domain/autoZones";
 import { invalidManualZones, withoutCells } from "../../domain/zoneProblems";
 import { resolveFieldAtOf } from "../storeHelpers";
 import { anyRuleScopedTo } from "../../domain/qcZoneScope";
+
+/** Missing QC targets must stay missing even after resetting zones or loading a file without them. */
+export function zoneCountersForRules(rules: MazeState["rules"], nextZoneId = 1, nextZoneGroupId = 1) {
+  for (const { zoneScope } of rules) {
+    if (!zoneScope || isAutoZoneId(zoneScope.id)) continue;
+    if (zoneScope.kind === "zone") nextZoneId = Math.max(nextZoneId, zoneScope.id + 1);
+    else nextZoneGroupId = Math.max(nextZoneGroupId, zoneScope.id + 1);
+  }
+  return { nextZoneId, nextZoneGroupId };
+}
 
 /** The zones state that is saved with the project (GitHub issue #1048) and set from the file by `loadProject`; these are
  *  the values of a new project and of a file without zones. */

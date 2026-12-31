@@ -193,7 +193,7 @@ pub fn build_generation_config(config: &GenerateConfig) -> GenerationConfig {
         InitialGenerationConfig::KruskalAlgorithm => GenerationAlgorithm::KruskalAlgorithm,
     };
     let elements = build_elements_config(&config.elements);
-    let preset_connections = config
+    let mut preset_connections: Vec<PresetConnection> = config
         .preset_connections
         .iter()
         .map(|dto| PresetConnection {
@@ -216,6 +216,7 @@ pub fn build_generation_config(config: &GenerateConfig) -> GenerationConfig {
             },
         })
         .collect();
+    preset_connections.extend(forced_scenario_passages(config, &preset_connections));
     let preset_vertical_passages = config
         .preset_vertical_passages
         .iter()
@@ -261,6 +262,45 @@ pub fn build_generation_config(config: &GenerateConfig) -> GenerationConfig {
         split_generation,
         zone_overrides: Default::default(),
     }
+}
+
+/// The plain passages the scenario stage needs for the basic passages its components name by both
+/// ends (GitHub issue #1176): a passage event or restriction on a side the user left undefined
+/// makes that side a passage. A side the user decided already is never overridden: a wall stays
+/// (the stage then reports the component as unplaced), a one-way passage keeps its direction and
+/// takes the event or restriction as it is.
+fn forced_scenario_passages(
+    config: &GenerateConfig,
+    user: &[PresetConnection],
+) -> Vec<PresetConnection> {
+    if !config.stages.iter().any(|stage| stage.scenario) {
+        return Vec::new();
+    }
+    let components = &config.scenario_components;
+    let ends = components
+        .passage_events
+        .iter()
+        .map(|c| (&c.from, &c.to, c.kind))
+        .chain(components.passage_conditions.iter().map(|c| (&c.from, &c.to, c.kind)));
+    let same_pair = |a: &PresetEndpoint, b: &PresetEndpoint, c: &PresetConnection| {
+        (c.from == *a && c.to == *b) || (c.from == *b && c.to == *a)
+    };
+    let mut forced: Vec<PresetConnection> = Vec::new();
+    for (from, to, kind) in ends {
+        let (Some(from), Some(to), EdgeKindDto::Basic) = (from, to, kind) else {
+            continue;
+        };
+        let (from, to) = (build_preset_endpoint(from), build_preset_endpoint(to));
+        if user.iter().chain(&forced).any(|c| same_pair(&from, &to, c)) {
+            continue;
+        }
+        forced.push(PresetConnection {
+            from,
+            to,
+            state: PresetConnectionState::Passage,
+        });
+    }
+    forced
 }
 
 /// Resolves the wire zone overrides against the built field (GitHub issue #1038): every node of
