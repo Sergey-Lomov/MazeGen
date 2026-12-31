@@ -2,6 +2,7 @@ import { describe, it, expect, vi } from "vitest";
 import { buildMazeMarkers, buildHoveredEntityHighlight, getSplitAwareNodePosition, type MarkerStyle } from "../domain/selectors/mazeSelectors";
 import { type PostEditHoveredEntity } from "../domain/postEditEndpoint";
 import { getCellCenter } from "../domain/tessellationGeometry";
+import { TILE_SIZE } from "../domain/constants";
 import type { NodeDto, EdgeDto } from "../wasm/types";
 import { n, squareCfg, twoWay, hexCfg, hexNeighborNodes } from "./mazeSelectorsKit";
 
@@ -79,25 +80,26 @@ describe("buildMazeMarkers", () => {
     expect(buildMazeMarkers(nodeById, null, null, squareCfg)).toEqual([]);
   });
 
-  it("start on a node recognized as a diagonal split shape anchors to its own half-tile point, not the hub circle (GitHub issue #318)", () => {
-    // Point (0,0) split into node 0 (connects E,N) and node 1 (connects W,S) — a recognized
-    // "diagonal" topology. Node 0 is start.
+  const quarter = TILE_SIZE / 4;
+  it.each([
+    { corner: "NE", neighbors: [10, 11, 12, 13], dx: quarter, dy: -quarter },
+    { corner: "NW", neighbors: [11, 12, 13, 10], dx: -quarter, dy: -quarter },
+    { corner: "SW", neighbors: [12, 13, 10, 11], dx: -quarter, dy: quarter },
+    { corner: "SE", neighbors: [13, 10, 11, 12], dx: quarter, dy: quarter },
+  ])("anchors start in the $corner half and finish in the opposite half", ({ neighbors: [a, b, c, d], dx, dy }) => {
     const nodeById = new Map<number, NodeDto>([
       [0, n(0, 0, 0)], [1, n(1, 0, 0)],
       [10, n(10, 1, 0)], [11, n(11, 0, 1)], [12, n(12, -1, 0)], [13, n(13, 0, -1)], // E,N,W,S neighbors
     ]);
     const edges: EdgeDto[] = [
-      ...twoWay(0, 10), ...twoWay(0, 11), ...twoWay(1, 12), ...twoWay(1, 13),
+      ...twoWay(0, a), ...twoWay(0, b), ...twoWay(1, c), ...twoWay(1, d),
     ];
-    const markers = buildMazeMarkers(nodeById, 0, null, squareCfg, undefined, undefined, edges);
-    expect(markers).toHaveLength(1);
+    const markers = buildMazeMarkers(nodeById, 0, 1, squareCfg, undefined, undefined, edges);
     const center = getCellCenter(0, 0, squareCfg);
-    // Diagonal offset for node0's (E,N) face pair: (TILE_SIZE/4, -TILE_SIZE/4).
-    expect(markers[0].pos[0]).toBeCloseTo(center.x + 40 / 4);
-    expect(markers[0].pos[1]).toBeCloseTo(center.y - 40 / 4);
-    // Not on the generic hub circle (radius TILE_SIZE/4 from center).
-    const hubDist = Math.hypot(markers[0].pos[0] - center.x, markers[0].pos[1] - center.y);
-    expect(hubDist).not.toBeCloseTo(10);
+    expect(markers.map(marker => marker.pos)).toEqual([
+      [center.x + dx, center.y + dy],
+      [center.x - dx, center.y - dy],
+    ]);
   });
 
   it("start on a hex bridge uses the bridge lane anchor from buildNodePositions", () => {

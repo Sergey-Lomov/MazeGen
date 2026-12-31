@@ -55,7 +55,7 @@ const SQUARE_DIAGONAL_NODE_OFFSET: Record<string, Pos> = {
   "0,1": { x: 1 / 4, y: -1 / 4 }, // E,N
   "1,2": { x: -1 / 4, y: -1 / 4 }, // N,W
   "2,3": { x: -1 / 4, y: 1 / 4 }, // W,S
-  "3,0": { x: 1 / 4, y: 1 / 4 }, // S,E
+  "0,3": { x: 1 / 4, y: 1 / 4 }, // E,S
 };
 
 /** Unit direction vector for each square face index (`0=E,1=N,2=W,3=S`), screen coordinates. */
