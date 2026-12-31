@@ -8,14 +8,14 @@ import { cellBounds, getCellVertices } from "../../domain/tessellationGeometry";
 import type { ExportMargin } from "../../domain/imageExport/exportMargins";
 import { floorStateSource, floorViewOf, type StateSource, type StateView } from "../floorView";
 import { watchStoreInputs } from "../storeWatch";
-import { NO_MARGIN, activeFloorNodes, resolveCutPlan } from "./exportContent";
+import { NO_MARGIN } from "./exportContent";
 import { mazeAreaPictureBox } from "./compositionBounds";
 import { GlueTabRenderer } from "../renderers/GlueTabRenderer";
 import { selectExportGlueTabs, tabsOfCells } from "./glueTabExport";
-import { COPY_LAYERS, createSheetCopy, destroySheetCopy, type CopyLayer, type SheetCopy } from "./sheetCopies";
+import { sheetInputs } from "./exportMarginMemo";
+import { FloorSheet } from "./sheetCopies";
 import { CutLinesOverlay } from "./CutLinesOverlay";
 import { CreaseExportOverlay } from "./CreaseExportOverlay";
-import type { RenderModeId } from "../../store/storeTypes";
 import type { CompositionDisplay } from "./compositionElementDisplays";
 import { exportPictureCard } from "./modeRendererCard";
 
@@ -23,16 +23,7 @@ import { exportPictureCard } from "./modeRendererCard";
  *  entry is whether a card that shows the composition is open: a hidden area is not rebuilt (GitHub issue #1130), and when it comes back it
  *  is rebuilt only if something else changed meanwhile. */
 function areaInputs(st: MazeStore): readonly unknown[] {
-  return [...areaDataInputs(st), exportPictureCard(st.openCard)];
-}
-
-function areaDataInputs(st: MazeStore): readonly unknown[] {
-  return [
-    st.activeRenderMode, st.nodes, st.floors, st.activeFieldConfig, st.floorTopology, st.floorFields, st.smoothPrimitives,
-    st.pngExportSettings.cuts,
-    // The mode's margin, which the cut region keeps around the field, follows its settings.
-    st.vectorByWallsSettings, st.vectorByCorridorsSettings,
-  ];
+  return [...sheetInputs(st), exportPictureCard(st.openCard)];
 }
 
 const MASK_FILL = 0xffffff;
@@ -70,14 +61,10 @@ export class MazeAreaDisplay extends Container implements CompositionDisplay {
   private readonly glueTabRenderer = new GlueTabRenderer(this.tabs);
   private readonly content = new Container();
   /** The copies of the cut sheet, masked by the cut region. */
-  private readonly sheet = new Container();
-  private readonly layers: Record<CopyLayer, Container> = { content: new Container(), overlay: new Container(), highlight: new Container() };
-  private readonly regionMask = new Graphics();
+  private readonly sheet: FloorSheet;
   private readonly guides = new Container();
   private readonly cutLines: CutLinesOverlay;
   private readonly creases: CreaseExportOverlay;
-  private copies: SheetCopy[] = [];
-  private copiesMode: RenderModeId | null = null;
   /** What the picture was last built from; `null` while it is not built. */
   private builtInputs: readonly unknown[] | null = null;
   private viewport = { x: 0, y: 0, w: 0, h: 0, scale: 1 };
@@ -100,17 +87,16 @@ export class MazeAreaDisplay extends Container implements CompositionDisplay {
     this.addChild(this.tabs);
     this.addChild(this.frameClip);
     this.frameClip.addChild(this.content);
-    this.content.addChild(this.sheet);
-    for (const layer of COPY_LAYERS) this.sheet.addChild(this.layers[layer]);
-    this.content.addChild(this.regionMask);
+    this.sheet = new FloorSheet(this.content, this.source, "image_export");
     this.content.addChild(this.guides);
     this.cutLines = new CutLinesOverlay(this.guides, this.floorOf);
-    this.creases = new CreaseExportOverlay(this.guides, () => this.margin(), this.floorOf);
     this.unsubscribe = watchStoreInputs(areaInputs, () => this.rebuild(), this.floorOf);
+    // Build the floor first so the initial guides use its measured cut region, including in PNG.
+    this.creases = new CreaseExportOverlay(this.guides, () => this.sheet.cutPlan, this.floorOf);
   }
 
   private margin(): ExportMargin {
-    return this.copies[0]?.renderer.getRequiredExportMargin() ?? NO_MARGIN;
+    return this.sheet.renderer?.getRequiredExportMargin() ?? NO_MARGIN;
   }
 
   /** The viewport as the area's own coordinates see it: the element's offset moves the picture within the canvas. */
@@ -126,17 +112,15 @@ export class MazeAreaDisplay extends Container implements CompositionDisplay {
   onViewportChanged(x: number, y: number, w: number, h: number, scale: number): void {
     this.viewport = { x, y, w, h, scale };
     const local = this.localViewport();
-    for (const copy of this.copies) copy.renderer.onViewportChanged(local.x, local.y, local.w, local.h, local.scale);
+    this.sheet.setViewport(local);
     this.cutLines.onViewportChanged(local.x, local.y, local.w, local.h, local.scale);
     this.backdropLayer.onViewportChanged(local);
   }
 
   private clear(): void {
     this.builtInputs = null;
-    this.destroyCopies();
-    this.sheet.mask = null;
+    this.sheet.clear();
     this.content.mask = null;
-    this.regionMask.clear();
     this.areaMask.clear();
     this.backdropMask.clear();
     this.radiusMask.clear();
@@ -146,16 +130,10 @@ export class MazeAreaDisplay extends Container implements CompositionDisplay {
     this.visible = false;
   }
 
-  private destroyCopies(): void {
-    for (const copy of this.copies) destroySheetCopy(copy);
-    this.copies = [];
-    this.copiesMode = null;
-  }
-
   private rebuild(): void {
     const st = this.source();
     if (!exportPictureCard(st.openCard)) return;
-    const inputs = areaDataInputs(st);
+    const inputs = sheetInputs(st);
     const built = this.builtInputs;
     if (built && built.length === inputs.length && built.every((ref, i) => Object.is(ref, inputs[i]))) return;
     this.builtInputs = inputs;
@@ -167,33 +145,8 @@ export class MazeAreaDisplay extends Container implements CompositionDisplay {
     }
     this.visible = true;
     const local = this.localViewport();
-    // The plan needs the mode's margin, which only a renderer of the floor can measure: build the first copy before it.
-    if (this.copiesMode !== mode) {
-      this.destroyCopies();
-      this.copies.push(createSheetCopy(mode, this.layers, local, this.source));
-      this.copiesMode = mode;
-    }
+    this.sheet.sync(mode, local);
     this.backdropLayer.sync(mode, local);
-    const plan = resolveCutPlan({
-      cfg: st.activeFieldConfig,
-      floorId: this.data.floorId,
-      topology: st.floorTopology[this.data.floorId],
-      cuts: st.pngExportSettings.cuts,
-      floorNodes: activeFloorNodes(st),
-      margin: () => this.margin(),
-    });
-    const offsets = plan?.offsets ?? [[0, 0] as [number, number]];
-    while (this.copies.length > offsets.length) destroySheetCopy(this.copies.pop()!);
-    while (this.copies.length < offsets.length) this.copies.push(createSheetCopy(mode, this.layers, local, this.source));
-    this.copies.forEach((copy, i) => copy.holders.forEach((holder) => holder.position.set(...offsets[i])));
-
-    this.regionMask.clear();
-    if (plan) {
-      this.regionMask.poly(plan.region.flat()).fill(MASK_FILL);
-      this.sheet.mask = this.regionMask;
-    } else {
-      this.sheet.mask = null;
-    }
 
     const tabStyle = mode === "vector_by_walls" ? st.vectorByWallsSettings.glueTabs : st.vectorByCorridorsSettings.glueTabs;
     const floorTabs = selectExportGlueTabs(st, tabStyle);
@@ -245,10 +198,9 @@ export class MazeAreaDisplay extends Container implements CompositionDisplay {
     this.cutLines.destroy();
     this.creases.destroy();
     this.glueTabRenderer.destroy();
-    this.destroyCopies();
+    this.sheet.clear();
     this.backdropLayer.clear();
     this.backdrop.mask = null;
-    this.sheet.mask = null;
     this.content.mask = null;
     super.destroy(options ?? { children: true });
   }

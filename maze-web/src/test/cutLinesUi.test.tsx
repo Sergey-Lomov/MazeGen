@@ -261,6 +261,16 @@ describe("CutLineDragController", () => {
     return new CutLineDragController(() => viewport as never, pan);
   };
 
+  it("edits a manual cut only from the active card's topology panel", () => {
+    setState(cylinder(), { [TEST_FLOOR_ID]: { 0: { mode: "manual", offset: 0.5 } } });
+    useMazeStore.setState({ openCard: "rendering" });
+    expect(hasManualCutLine(useMazeStore.getState())).toBe(false);
+    useMazeStore.getState().pushPanel("image-export-topology", {});
+    expect(hasManualCutLine(useMazeStore.getState())).toBe(true);
+    useMazeStore.setState({ openCard: "compositions" });
+    expect(hasManualCutLine(useMazeStore.getState())).toBe(false);
+  });
+
   it("is active only for a manual line while the export topology panel is open", () => {
     setState(cylinder(), { [TEST_FLOOR_ID]: { 0: { mode: "auto", offset: 0 } } });
     expect(cutEditingActive(useMazeStore.getState())).toBe(true);

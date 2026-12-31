@@ -1,3 +1,4 @@
+import { exportPictureCard } from "./modeRendererCard";
 import type { FieldConfig } from "../../fieldConfig";
 import type { WireTopology } from "../../wasm/types";
 import type { CutExportSettings, CutMode } from "../../store/imageExportTypes";
@@ -112,12 +113,12 @@ export function resolveCutPlan(inputs: CutInputs): CutPlan | null {
   return buildCutPlan(geometry.bounds, entries, inputs.margin?.(), geometry.tiles);
 }
 
-/// The cut sheet of the active floor while the export card is open, or `null` for the plain maze.
+/// The cut sheet of the active floor on a card showing the rendered picture, or `null` for the plain maze.
 export function resolveActiveCutPlan(
   state: Pick<MazeStore, "openCard" | "activeRenderMode" | "nodes" | "floors" | "activeFloorId" | "activeFieldConfig" | "floorTopology" | "pngExportSettings">,
   margin: () => ExportMargin,
 ): CutPlan | null {
-  if (state.openCard !== "image_export" || state.activeRenderMode === null || state.nodes.length === 0) return null;
+  if ((state.openCard !== "rendering" && !exportPictureCard(state.openCard)) || state.activeRenderMode === null || state.nodes.length === 0) return null;
   return resolveCutPlan({
     cfg: state.activeFieldConfig,
     floorId: state.activeFloorId,

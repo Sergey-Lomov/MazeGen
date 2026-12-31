@@ -66,6 +66,6 @@ export function selectActiveExportModePanel(state: SidePanelSlice): PngExportOut
 export const selectOpenRenderModeSettings = (state: SidePanelSlice): RenderModeId | null =>
   topEntryOfKind(state, "image-export-render-mode", "rendering")?.params.mode ?? null;
 
-/** True while the export topology panel (cut lines) is open on the Export card. */
+/** True while the export topology panel (cut lines) is open on the current rendering or export card. */
 export const selectExportTopologyOpen = (state: SidePanelSlice): boolean =>
-  hasPanelOfKind(state, "image-export-topology", "image_export");
+  (state.openCard === "rendering" || state.openCard === "image_export") && hasPanelOfKind(state, "image-export-topology");

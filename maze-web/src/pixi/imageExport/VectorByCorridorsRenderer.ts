@@ -51,7 +51,7 @@ import { TILE_SIZE } from "../../domain/constants";
 import { disabledOfNumber } from "../../styles/palette";
 import type { ModeRenderer, ModeRendererOptions, RenderPass } from "./modeRendererFactory";
 import { resolveBackgroundColor, measureContentMargin, type ExportMargin } from "../../domain/imageExport/exportMargins";
-import { ExportMarginMemo } from "./exportMarginMemo";
+import { ExportMarginMemo, marginInputs } from "./exportMarginMemo";
 import { selectExportGlueTabs } from "./glueTabExport";
 import { GlueTabRenderer } from "../renderers/GlueTabRenderer";
 import { cellCenterBounds, exactCellBounds, getCellCenter, getCellVertices, pointInPolygon } from "../../domain/tessellationGeometry";
@@ -533,7 +533,7 @@ export class VectorByCorridorsRenderer implements ModeRenderer {
   getRequiredExportMargin(): ExportMargin {
     const state = this.source();
     if (state.nodes.length === 0) return { left: 0, right: 0, top: 0, bottom: 0 };
-    const inputs = this.marginInputs(state);
+    const inputs = marginInputs(state, "vector_by_corridors");
     const known = this.marginMemo.get(inputs);
     if (known) return known;
     if (!this.renderedFrom(state)) this.renderAll(state);
@@ -556,17 +556,8 @@ export class VectorByCorridorsRenderer implements ModeRenderer {
 
   private renderedFrom(state: ReturnType<typeof useMazeStore.getState>): boolean {
     const drawn = this.renderedInputs;
-    const now = this.marginInputs(state);
+    const now = marginInputs(state, "vector_by_corridors");
     return drawn !== null && drawn.length === now.length && drawn.every((ref, i) => Object.is(ref, now[i]));
-  }
-
-  /** What the drawn content is a function of: the margin measured from the same references is the same (`ExportMarginMemo`). */
-  private marginInputs(state: ReturnType<typeof useMazeStore.getState>): readonly unknown[] {
-    return [
-      state.nodes, state.edges, state.start, state.finish, state.postEditMeta, state.postEditDraftSplitPoints, state.activeFieldConfig,
-      state.activeFloorId, state.floors, state.floorFields, state.floorTopology, state.smoothPrimitives, state.pngExportSettings?.cuts,
-      state.exportZoneOverrides, state.zones, state.zoneGroups, state.vectorByCorridorsSettings,
-    ];
   }
 
   readonly hasOverlay = true;
@@ -591,7 +582,7 @@ export class VectorByCorridorsRenderer implements ModeRenderer {
 
   private renderAll(state: ReturnType<typeof useMazeStore.getState>): void {
     this.renderAllInner(state);
-    this.renderedInputs = this.marginInputs(state);
+    this.renderedInputs = marginInputs(state, "vector_by_corridors");
   }
 
   private renderAllInner(state: ReturnType<typeof useMazeStore.getState>): void {
