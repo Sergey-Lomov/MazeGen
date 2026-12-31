@@ -29,7 +29,7 @@ import { NavigationRenderer, type NavigationRenderData } from "../renderers/Navi
 import { teleportAvoidanceOf } from "../editorMarkerLayout";
 import { ScenarioEventRenderer, type ScenarioNodeEventRenderData } from "../renderers/ScenarioEventRenderer";
 import { ScenarioConditionRenderer, type ScenarioConditionRenderData } from "../renderers/ScenarioConditionRenderer";
-import { conditionAvoidancePoints, conditionEventInput, conditionObstacles, layoutScenarioConditions, withoutConditionedOneWays } from "./scenarioConditionData";
+import { conditionAvoidancePoints, conditionEventInput, conditionObstacles, layoutScenarioConditions, wallsConditionLayoutInput, withoutConditionedOneWays } from "./scenarioConditionData";
 import { resolveScenarioPassageConditions } from "../../domain/selectors/mazeSelectors/scenarioPassageConditions";
 import { buildScenarioDrawables, footprintsOfEvents, scenarioCalloutColor, scenarioFootprintRadius } from "./scenarioNodeEventData";
 import { placeFloorScenarioEvents } from "./scenarioPassageData";
@@ -37,7 +37,7 @@ import { resolveScenarioNodeEvents } from "../../domain/selectors/mazeSelectors/
 import { NavigationDeferral } from "../renderers/NavigationDeferral";
 import { computeNavigationData, type NavigationInput } from "./navigationData";
 import type { NavigationSettings, NavigationSizeDraft } from "../../store/storeTypes";
-import { wallsOneWayObstacles, alignmentMarkObstacles } from "./navigationObstacles";
+import { wallsOneWayObstacles, wallsDoorOneWayShifts, alignmentMarkObstacles } from "./navigationObstacles";
 import { SeamCopyRenderer } from "../renderers/SeamCopyRenderer";
 import { buildSeamCopySources } from "./seamCopySources";
 import { BackdropImageLayer } from "./backdropImage";
@@ -889,9 +889,9 @@ export class VectorByWallsRenderer {
     // Passage conditions (GitHub issue #1173): a wall with a plate across the passage's side. Laid out before the walls: a one-way passage with a condition draws no indicator
     // (its direction arrows stand for it), and the navigation labels and the teleport connectors keep clear of the plates.
     const conditionDrawables = layoutScenarioConditions({
-      conditions: resolveScenarioPassageConditions(state.scenario, state.nodes, state.postEditDraftSplitPoints), nodeById, cfg, settings: global, wallEdges: cache.wallEdges,
+      conditions: resolveScenarioPassageConditions(state.scenario, state.nodes, state.postEditDraftSplitPoints), nodeById, cfg, settings: global, ...wallsConditionLayoutInput(cache.wallEdges),
     });
-    const wallEdges = withoutConditionedOneWays(cache.wallEdges, conditionDrawables);
+    const wallEdges = withoutConditionedOneWays(cache.wallEdges, conditionDrawables, wallsDoorOneWayShifts(conditionDrawables, global));
     // A wall belongs to the cells on both its sides; a one-way wall to the cell it leads out of.
     const wallOwner = (edge: WallEdge): [number, number][] => (edge.oneWayDir ? [edge.kind === "forward" ? edge.a : edge.b] : [edge.a, edge.b]);
     const wallParts = variants.partition(
@@ -943,13 +943,13 @@ export class VectorByWallsRenderer {
       ? computeNavigationData({
         nodes: state.nodes, edges: state.edges, floorNodeById: nodeById, cfg, settings: global, start: rawEndpoints.start, finish: rawEndpoints.finish,
         floorStart: start, floorFinish: finish, floorEdges: edges, activeFloorIndex, teleportEdges: cache.teleportEdges, verticalMarkers: cache.verticalConnectionMarkers, verticalStyle,
-        edgeObstacles: global.navigation.mode === "edge" && global.navigation.positioning === "adaptive" ? [...wallsOneWayObstacles(wallEdges, cfg, global), ...alignmentMarkObstacles(state, "vector_by_walls"), ...conditionObstacles(conditionDrawables)] : undefined,
+        edgeObstacles: global.navigation.mode === "edge" && global.navigation.positioning === "adaptive" ? [...wallsOneWayObstacles(wallEdges, cfg, global), ...alignmentMarkObstacles(state, "vector_by_walls"), ...conditionObstacles(conditionDrawables, global.scenarioConditions.doorThickness)] : undefined,
       })?.labels
       : undefined;
     const { markers: scenarioMarkers } = placeFloorScenarioEvents({
       navigationLabels,
       events: scenarioNodeEventList, nodeById, edges, cfg, fieldCells: cells, endpointNodes: [start, finish],
-      teleportEdges: cache.teleportEdges, verticalMarkers: cache.verticalConnectionMarkers, wallEdges, settings: global,
+      teleportEdges: cache.teleportEdges, verticalMarkers: cache.verticalConnectionMarkers, oneWayObstacles: wallsOneWayObstacles(wallEdges, cfg, global), settings: global,
       ...conditionEventInput(conditionDrawables),
     });
     const scenarioDrawables = buildScenarioDrawables(scenarioMarkers, global);
@@ -1033,7 +1033,7 @@ export class VectorByWallsRenderer {
     const wallStyle = buildWallStyle(global);
     const conditionData: ScenarioConditionRenderData = {
       drawables: conditionDrawables, style: global.scenarioConditions, floorColor,
-      wall: { color: wallStyle.color ?? global.wallColor, width: wallStyle.width ?? global.wallThickness, cap: wallStyle.cap ?? "round", join: wallStyle.join === "miter" ? "miter" : "round" },
+      wall: { color: wallStyle.color ?? global.wallColor, width: wallStyle.width ?? global.wallThickness, cap: wallStyle.cap ?? "round", join: wallStyle.join === "miter" ? "miter" : "round", plateWall: true },
     };
     this.scenarioConditions.render(conditionData);
 
@@ -1074,7 +1074,7 @@ export class VectorByWallsRenderer {
       activeFloorIndex, teleportEdges: layout.teleportEdges, verticalMarkers: layout.verticalMarkers, verticalStyle,
       connectorLeaves: global.navigation.mode === "edge" ? this.teleports.renderers.flatMap((renderer) => renderer.getConnectorLeaves()) : undefined,
       edgeObstacles: global.navigation.mode === "edge" && global.navigation.positioning === "adaptive"
-        ? [...wallsOneWayObstacles(wallEdges, cfg, global), ...alignmentMarkObstacles(state, "vector_by_walls"), ...conditionObstacles(conditionDrawables), ...this.teleports.renderers.flatMap((renderer) => renderer.getConnectorObstacles())]
+        ? [...wallsOneWayObstacles(wallEdges, cfg, global), ...alignmentMarkObstacles(state, "vector_by_walls"), ...conditionObstacles(conditionDrawables, global.scenarioConditions.doorThickness), ...this.teleports.renderers.flatMap((renderer) => renderer.getConnectorObstacles())]
         : undefined,
     };
     const drawNavigation = (navigationSettings: NavigationSettings): NavigationRenderData | null => {

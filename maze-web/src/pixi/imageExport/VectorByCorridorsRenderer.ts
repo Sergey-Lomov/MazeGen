@@ -17,13 +17,20 @@ import { MarkerIndexRenderer, type MarkerIndexRenderData } from "../renderers/Ma
 import { NavigationRenderer, type NavigationRenderData } from "../renderers/NavigationRenderer";
 import { NavigationDeferral } from "../renderers/NavigationDeferral";
 import { computeNavigationData, corridorLineAnchors, type NavigationInput } from "./navigationData";
-import { corridorsOneWayObstacles, alignmentMarkObstacles } from "./navigationObstacles";
+import { corridorsOneWayObstacles, corridorsDoorChevronExtent, alignmentMarkObstacles } from "./navigationObstacles";
 import { SeamCopyRenderer } from "../renderers/SeamCopyRenderer";
 import { buildSeamCopySources } from "./seamCopySources";
 import { drawTrimMask } from "./seamTrim";
 import { getSeamModel } from "../../domain/selectors/seams";
 import { FloorLabelRenderer, floorLabelPosition } from "../renderers/FloorLabelRenderer";
 import { WaypointsRenderer } from "../renderers/WaypointsRenderer";
+import { ScenarioEventRenderer, type ScenarioNodeEventRenderData } from "../renderers/ScenarioEventRenderer";
+import { ScenarioConditionRenderer, type ScenarioConditionRenderData } from "../renderers/ScenarioConditionRenderer";
+import { conditionAvoidancePoints, conditionEventInput, conditionObstacles, doorIndicatorOffset, doorOneWayClearances, layoutScenarioConditions, nodePairKey, oneWaySidesOfSegments, withoutConditionedOneWaySegments } from "./scenarioConditionData";
+import { resolveScenarioPassageConditions } from "../../domain/selectors/mazeSelectors/scenarioPassageConditions";
+import { buildScenarioDrawables, buildScenarioWidenMarkers, footprintsOfEvents, scenarioCalloutColor, scenarioFootprintRadius } from "./scenarioNodeEventData";
+import { placeFloorScenarioEvents } from "./scenarioPassageData";
+import { resolveScenarioNodeEvents } from "../../domain/selectors/mazeSelectors/scenarioNodeEvents";
 import { buildMarkerScaler } from "../../domain/markerScale";
 import { footprintsOfMarkers, footprintsOfTeleports, footprintsOfVertical } from "../markerFootprints";
 import { TeleportRenderer } from "../renderers/TeleportRenderer";
@@ -147,6 +154,10 @@ export class VectorByCorridorsRenderer implements ModeRenderer {
   private readonly teleportContainer: Container;
   private teleports!: VariantPool<TeleportRenderer>;
   private readonly markersContainer: Container;
+  /** Scenario variable events and passage conditions (GitHub issue #1174), above the connection markers, below the marker-index plates. */
+  private readonly scenarioContainer: Container;
+  private scenarioConditions!: ScenarioConditionRenderer;
+  private scenarioNodeEvents!: ScenarioEventRenderer;
   private markers!: WaypointsRenderer;
   /** Own instance, not shared with `VectorByWallsRenderer`'s own — per
    *  `maze-web/CLAUDE.md`'s feature-renderer ownership rule (GitHub issue #348, "Vector by
@@ -372,11 +383,14 @@ export class VectorByCorridorsRenderer implements ModeRenderer {
     this.verticalContainer = new Container();
     container.addChild(this.verticalContainer);
 
+    this.scenarioContainer = new Container();
+    container.addChild(this.scenarioContainer);
+
     this.markerIndexBodyContainer = new Container();
     container.addChild(this.markerIndexBodyContainer);
     this.buildGapRenderers(!this.source().vectorByCorridorsSettings.simulateGaps);
     this.seamCopies = new SeamCopyRenderer(container);
-    this.seamTrimMasks = [this.markerIndexGapContainer, this.verticalContainer, this.markersContainer, this.markerIndexBodyContainer].map((target) => {
+    this.seamTrimMasks = [this.markerIndexGapContainer, this.verticalContainer, this.markersContainer, this.scenarioContainer, this.markerIndexBodyContainer].map((target) => {
       const mask = new Graphics();
       container.addChild(mask);
       return { mask, target };
@@ -424,6 +438,8 @@ export class VectorByCorridorsRenderer implements ModeRenderer {
     this.verticalConnections = new VariantPool(() => new VerticalConnectionRenderer(this.verticalContainer, erase));
     this.markerIndex = new VariantPool(() => new MarkerIndexRenderer(this.markerIndexGapContainer, this.markerIndexBodyContainer, erase));
     this.navigation = new NavigationRenderer(this.markerIndexBodyContainer, erase);
+    this.scenarioConditions = new ScenarioConditionRenderer(this.scenarioContainer, erase);
+    this.scenarioNodeEvents = new ScenarioEventRenderer(this.scenarioContainer, erase);
   }
 
   /** Switches the gap mode: the renderers of the old mode are dropped and the next draw makes them anew. */
@@ -436,6 +452,8 @@ export class VectorByCorridorsRenderer implements ModeRenderer {
     this.markerIndex.destroy();
     this.navigationPreview = null;
     this.navigation.destroy();
+    this.scenarioConditions.destroy();
+    this.scenarioNodeEvents.destroy();
     this.buildGapRenderers(erase);
   }
 
@@ -453,6 +471,7 @@ export class VectorByCorridorsRenderer implements ModeRenderer {
         state.finish !== prev.finish ||
         state.postEditMeta !== prev.postEditMeta ||
         state.postEditDraftSplitPoints !== prev.postEditDraftSplitPoints ||
+        state.scenario !== prev.scenario ||
         state.activeFieldConfig !== prev.activeFieldConfig ||
         state.activeFloorId !== prev.activeFloorId ||
         state.floors !== prev.floors ||
@@ -495,6 +514,7 @@ export class VectorByCorridorsRenderer implements ModeRenderer {
     this.markerWidenContainer.visible = visible;
     this.teleportContainer.visible = visible;
     this.markersContainer.visible = visible;
+    this.scenarioContainer.visible = visible;
     this.verticalContainer.visible = visible;
     this.markerIndexGapContainer.visible = visible;
     this.markerIndexBodyContainer.visible = visible;
@@ -549,7 +569,7 @@ export class VectorByCorridorsRenderer implements ModeRenderer {
     const floorNodes = selectFloorScopedMaze(state.nodes, state.edges, state.floors, state.activeFloorId).nodes;
     const cellBounds = cellCenterBounds(floorNodes, state.activeFieldConfig);
     return this.marginMemo.set(inputs, measureContentMargin(
-      [this.backgroundGrid.glueTabs, this.corridorsContainer, this.splitLinesHolder, this.splitShapesLayer, this.markerWidenContainer, this.teleportContainer, this.markersContainer, this.verticalContainer, this.markerIndexGapContainer, this.markerIndexBodyContainer, this.floorLabelContainer],
+      [this.backgroundGrid.glueTabs, this.corridorsContainer, this.splitLinesHolder, this.splitShapesLayer, this.markerWidenContainer, this.teleportContainer, this.markersContainer, this.scenarioContainer, this.verticalContainer, this.markerIndexGapContainer, this.markerIndexBodyContainer, this.floorLabelContainer],
       cellBounds,
     ));
   }
@@ -565,7 +585,7 @@ export class VectorByCorridorsRenderer implements ModeRenderer {
     return [
       state.nodes, state.edges, state.start, state.finish, state.postEditMeta, state.postEditDraftSplitPoints, state.activeFieldConfig,
       state.activeFloorId, state.floors, state.floorFields, state.floorTopology, state.smoothPrimitives, state.pngExportSettings?.cuts,
-      state.exportZoneOverrides, state.zones, state.zoneGroups, state.vectorByCorridorsSettings,
+      state.exportZoneOverrides, state.zones, state.zoneGroups, state.vectorByCorridorsSettings, state.scenario,
     ];
   }
 
@@ -716,18 +736,34 @@ export class VectorByCorridorsRenderer implements ModeRenderer {
     // `oneWayLength` is a multiplier of the chevron's own full opening width (GitHub issue #312
     // follow-up), not an absolute pixel size — so the chevron's opening angle stays constant as
     // `oneWayWidth`/`thickness` change, instead of visibly flattening/sharpening on its own.
-    for (const seg of this.geometryCache.segments) {
+    // Passage conditions (GitHub issue #1174): a plate (or a door wall across the corridor) at the passage center. Laid out before the chevrons:
+    // a one-way passage with a condition draws no indicator (its direction arrows stand for it).
+    const nodeById = new Map(nodes.map((n) => [n.id, n]));
+    const conditionDrawables = layoutScenarioConditions({
+      conditions: resolveScenarioPassageConditions(state.scenario, state.nodes, state.postEditDraftSplitPoints), nodeById, cfg, settings,
+      oneWaySides: oneWaySidesOfSegments(this.geometryCache.segments, nodeById), corridorWidth: this.contourWidth(settings),
+      lineAnchors: settings.renderStyle === "contour" && settings.join !== "miter" ? this.lineAnchors(nodeById, this.geometryCache.segments, cfg, settings) : undefined,
+    });
+    const corridorSegments = withoutConditionedOneWaySegments(this.geometryCache.segments, conditionDrawables);
+    // A one-way door keeps its indicator: a single chevron moved along the passage to stand clear of the door's symbol.
+    const doorShifts = doorOneWayClearances(conditionDrawables, settings.scenarioConditions.doorThickness, true);
+    for (const seg of corridorSegments) {
       if (!seg.oneWayDir) continue;
       // A one-way passage belongs to the cell it leads out of.
       const leadsFromV0 = seg.oneWayDir.dx * (seg.v1.x - seg.v0.x) + seg.oneWayDir.dy * (seg.v1.y - seg.v0.y) >= 0;
       const style = variants.list[variants.of(cellOfNode(leadsFromV0 ? seg.fromNode : seg.toNode))];
       const oneWayFullWidth = style.oneWayWidth * style.thickness;
       const oneWayLengthPx = style.oneWayLength * oneWayFullWidth;
-      const cx = (seg.v0.x + seg.v1.x) / 2;
-      const cy = (seg.v0.y + seg.v1.y) / 2;
+      const doorShift = doorShifts.get(nodePairKey(seg.fromNode, seg.toNode));
+      // A door's indicator stands on the corridor's own leg from the door (toward the cell the passage leads to, for the open door toward the one it comes from) and points along the passage there.
+      const dirX = doorShift ? doorShift.flow[0] : seg.oneWayDir.dx;
+      const dirY = doorShift ? doorShift.flow[1] : seg.oneWayDir.dy;
+      const offset = doorShift === undefined ? [0, 0] : doorIndicatorOffset(doorShift, corridorsDoorChevronExtent(oneWayLengthPx, style.oneWayThickness));
+      const cx = (doorShift ? doorShift.center[0] : (seg.v0.x + seg.v1.x) / 2) + offset[0];
+      const cy = (doorShift ? doorShift.center[1] : (seg.v0.y + seg.v1.y) / 2) + offset[1];
       drawOneWayChevronRow(
-        this.corridors, cx, cy, seg.oneWayDir.dx, seg.oneWayDir.dy,
-        style.oneWayCount, oneWayLengthPx, style.oneWayGap,
+        this.corridors, cx, cy, dirX, dirY,
+        doorShift === undefined ? style.oneWayCount : 1, oneWayLengthPx, style.oneWayGap,
         {
           color: style.oneWayColor,
           thickness: style.oneWayThickness,
@@ -740,7 +776,6 @@ export class VectorByCorridorsRenderer implements ModeRenderer {
       );
     }
 
-    const nodeById = new Map(nodes.map((n) => [n.id, n]));
     // Marker positioning layer (GitHub issue #735) — several markers on one host get distinct slots;
     // everything below (widen patches, teleports, markers, index labels) uses the laid-out copies.
     const verticalStyle = buildVerticalConnectionStyle(settings, settings.color);
@@ -748,6 +783,32 @@ export class VectorByCorridorsRenderer implements ModeRenderer {
     const startVariant = variants.list[variants.of(cellOfNode(effStart))];
     const finishVariant = variants.list[variants.of(cellOfNode(effFinish))];
     const cache = this.geometryCache;
+    // Scenario variable events (GitHub issues #1157, #1159): global, never per zone. The passage events judge their sides on a pass of the
+    // navigation labels over the unlaid-out markers (the labels barely move).
+    const scenarioNodeEventList = resolveScenarioNodeEvents(state.scenario, state.nodes, state.postEditDraftSplitPoints);
+    const passageEventsOn = settings.scenarioNodeEvents.passage.calloutMode !== "never" && scenarioNodeEventList.some((event) => event.fromNode !== undefined);
+    const oneWayObstacles = corridorsOneWayObstacles(corridorSegments, settings, doorShifts);
+    const navigationLabels = passageEventsOn
+      ? computeNavigationData({
+        nodes: state.nodes, edges: state.edges, floorNodeById: nodeById, cfg, settings, start: rawEndpoints.start, finish: rawEndpoints.finish,
+        floorStart: effStart, floorFinish: effFinish, floorEdges: edges, activeFloorIndex, teleportEdges: cache.teleportEdges, verticalMarkers: cache.verticalConnectionMarkers, verticalStyle,
+        edgeObstacles: settings.navigation.mode === "edge" && settings.navigation.positioning === "adaptive" ? [...oneWayObstacles, ...alignmentMarkObstacles(state, "vector_by_corridors"), ...conditionObstacles(conditionDrawables, settings.scenarioConditions.doorThickness)] : undefined,
+        lineAnchors: settings.navigation.mode !== "none" && settings.renderStyle === "contour" && settings.join !== "miter" ? this.lineAnchors(nodeById, this.geometryCache.segments, cfg, settings) : undefined,
+      })?.labels
+      : undefined;
+    // A node event sits where its corridor passes through the cell (the contour does not always cross the center), unless the node hosts another marker, which sits at the center.
+    const markerHosts = new Set<number>([effStart, effFinish, ...cache.teleportEdges.flatMap((edge) => [edge.fromNode, edge.toNode]), ...cache.verticalConnectionMarkers.map((marker) => marker.fromNode)].filter((id): id is number => id != null));
+    const nodeAnchors = scenarioNodeEventList.some((event) => event.fromNode === undefined) && settings.renderStyle === "contour" && settings.join !== "miter"
+      ? new Map([...this.lineAnchors(nodeById, this.geometryCache.segments, cfg, settings)].filter(([id]) => !markerHosts.has(id)))
+      : undefined;
+    const { markers: scenarioMarkers } = placeFloorScenarioEvents({
+      navigationLabels, nodeAnchors,
+      events: scenarioNodeEventList, nodeById, edges, cfg, fieldCells: nodes.map((n): [number, number] => [n.x, n.y]), endpointNodes: [effStart, effFinish],
+      teleportEdges: cache.teleportEdges, verticalMarkers: cache.verticalConnectionMarkers, oneWayObstacles, settings,
+      ...conditionEventInput(conditionDrawables),
+    });
+    const scenarioDrawables = buildScenarioDrawables(scenarioMarkers, settings);
+    const scenarioRadius = new Map(scenarioMarkers.map((marker, i) => [marker, scenarioFootprintRadius(scenarioDrawables[i])]));
     const layoutWith = (verticalMarkers: VerticalConnectionMarker[]) => layoutExportMarkers({
       markers: buildMazeMarkers(
         nodeById, effStart, effFinish, cfg,
@@ -760,6 +821,7 @@ export class VectorByCorridorsRenderer implements ModeRenderer {
       settings,
       verticalStyle,
       splitHostKeys: buildSplitHostKeys(nodeById, edges, cfg),
+      events: { markers: scenarioMarkers, radius: (marker) => scenarioRadius.get(marker) ?? 0 },
     });
     const layout = layoutWith(cache.verticalConnectionMarkers);
     // "Replace two-floor elevators with stairs" can differ per zone: the markers are built (and laid out) once per value in use.
@@ -783,6 +845,7 @@ export class VectorByCorridorsRenderer implements ModeRenderer {
       ...footprintsOfMarkers(markerData),
       ...footprintsOfVertical(layout.verticalMarkers, verticalStyle),
       ...footprintsOfTeleports(layout.teleportEdges, teleportStyle),
+      ...footprintsOfEvents(scenarioDrawables, layout.eventMarkers),
     ]);
 
     this.markerWiden.clear();
@@ -837,6 +900,9 @@ export class VectorByCorridorsRenderer implements ModeRenderer {
     // separate vertical-only setting.
     for (let variant = 0; variant < variants.list.length; variant++) widen(buildVerticalWidenMarkers(verticalOf(variant), variants.list[variant]), variant);
 
+    // Scenario event markers (GitHub issue #1174) widen the corridor under them like the other markers.
+    variants.partition(buildScenarioWidenMarkers(scenarioDrawables, layout.eventMarkers), (marker) => cellNear(marker.pos)).forEach((part, variant) => widen(part, variant));
+
     // Split points (GitHub issue #314) — drawn after the plain corridor stroke and marker widen
     // patches (so a split hub sitting under a start/finish/teleport marker is already widened the
     // same way a plain corridor is), before the markers/teleports themselves land on top.
@@ -859,8 +925,9 @@ export class VectorByCorridorsRenderer implements ModeRenderer {
     // the corridor-vs-wall visual model, so the settings and rendering transfer as-is.
     // Also avoid vertical passage/elevator markers and one-way corridor chevrons (GitHub issue #518).
     const teleportWaypoints = teleportAvoidanceOf(layout, {
-      oneWayCorridorSegments: this.geometryCache.segments,
+      oneWayCorridorSegments: corridorSegments,
       splitPassages: this.geometryCache.splitFor(settings.thickness).passages,
+      extraPoints: conditionAvoidancePoints(conditionDrawables),
     });
     this.teleports.drawAll(Math.max(teleportParts.length, 1), (renderer, variant) => {
       const style = variants.list[variant ?? 0];
@@ -928,7 +995,7 @@ export class VectorByCorridorsRenderer implements ModeRenderer {
       activeFloorIndex, teleportEdges: layout.teleportEdges, verticalMarkers: layout.verticalMarkers, verticalStyle,
       connectorLeaves: settings.navigation.mode === "edge" ? this.teleports.renderers.flatMap((renderer) => renderer.getConnectorLeaves()) : undefined,
       edgeObstacles: settings.navigation.mode === "edge" && settings.navigation.positioning === "adaptive"
-        ? [...corridorsOneWayObstacles(this.geometryCache.segments, settings), ...alignmentMarkObstacles(state, "vector_by_corridors"), ...this.teleports.renderers.flatMap((renderer) => renderer.getConnectorObstacles())]
+        ? [...oneWayObstacles, ...alignmentMarkObstacles(state, "vector_by_corridors"), ...conditionObstacles(conditionDrawables, settings.scenarioConditions.doorThickness), ...this.teleports.renderers.flatMap((renderer) => renderer.getConnectorObstacles())]
         : undefined,
       // Contour corridors do not always run through the cell center; the miter join and the legacy lines start at it.
       lineAnchors: settings.navigation.mode !== "none" && settings.renderStyle === "contour" && settings.join !== "miter"
@@ -942,6 +1009,18 @@ export class VectorByCorridorsRenderer implements ModeRenderer {
       return data;
     };
     // Labels are not rebuilt while a connector is dragged: they stay in place and are redrawn on release (GitHub issue #1149).
+    const scenarioData: ScenarioNodeEventRenderData = {
+      markers: scenarioDrawables.map((drawable, i) => ({ ...drawable, marker: layout.eventMarkers[i] })),
+      floorColor: settings.color, scaler,
+      callout: { width: settings.scenarioNodeEvents.passage.lineWidth, cornerStyle: settings.scenarioNodeEvents.passage.cornerStyle, colorOf: (drawable) => scenarioCalloutColor(drawable, settings.scenarioNodeEvents.passage) },
+    };
+    this.scenarioNodeEvents.render(scenarioData);
+    // A door is a wall across the corridor; a plate stands on the corridor itself, with no wall under it.
+    const conditionData: ScenarioConditionRenderData = {
+      drawables: conditionDrawables, style: settings.scenarioConditions, floorColor: settings.color,
+      wall: { color: settings.color, width: settings.oneWayThickness, cap: settings.join === "miter" ? "square" : "round", join: settings.join === "miter" ? "miter" : "round", plateWall: false },
+    };
+    this.scenarioConditions.render(conditionData);
     const navigationDeferred = this.navigationDeferral.begin(state.teleportConnectorDragging);
     const navigationData = navigationDeferred ? null : drawNavigation(settings.navigation);
 
@@ -959,7 +1038,7 @@ export class VectorByCorridorsRenderer implements ModeRenderer {
     this.verticalConnections.drawAll(verticalData.length, (renderer, variant) => renderer.render(variant === null ? { ...verticalData[0], markers: [] } : verticalData[variant]));
     // A glued face cuts the plates and badges; what they lose is drawn on the other side (GitHub issue #981).
     const glued = this.updateSeamTrim(state, nodes);
-    const renderSeamCopies = (navigation: NavigationRenderData | null): void => this.seamCopies.render(cfg, glued ? verticalData.flatMap((vertical, variant) => buildSeamCopySources({ markerIndex: markerIndexData[variant] ?? null, navigation: variant === 0 ? navigation : null, vertical, waypoints: variant === 0 ? waypointData : null, eraseGaps: this.erase })) : []);
+    const renderSeamCopies = (navigation: NavigationRenderData | null): void => this.seamCopies.render(cfg, glued ? verticalData.flatMap((vertical, variant) => buildSeamCopySources({ markerIndex: markerIndexData[variant] ?? null, navigation: variant === 0 ? navigation : null, vertical, waypoints: variant === 0 ? waypointData : null, scenarioNodeEvents: variant === 0 ? scenarioData : null, scenarioConditions: variant === 0 ? conditionData : null, eraseGaps: this.erase })) : []);
     if (!navigationDeferred) renderSeamCopies(navigationData);
     this.navigationPreviewed = false;
     this.navigationPreview = (navigationSettings) => renderSeamCopies(drawNavigation(navigationSettings));
@@ -1881,7 +1960,7 @@ export class VectorByCorridorsRenderer implements ModeRenderer {
     const warnings = [...computeVectorByCorridorsWarningsAcrossFloors(
       state.nodes, state.edges, state.floors, state.activeFieldConfig, state.vectorByCorridorsSettings,
       rawEndpoints.start, rawEndpoints.finish, floorIdsWithCut(state.floors, state.activeFieldConfig, state.floorTopology, state.pngExportSettings.cuts),
-      hasAnyGlue(state.floorTopology),
+      hasAnyGlue(state.floorTopology), { scenario: state.scenario, splitPoints: state.postEditDraftSplitPoints },
     ), ...computeTopologyWarnings(state, state.vectorByCorridorsSettings, rawEndpoints)];
     const oneWayBoundaryWidth = state.vectorByCorridorsSettings.oneWayWidth * state.vectorByCorridorsSettings.thickness + state.vectorByCorridorsSettings.oneWayThickness;
     this.warningHighlight.render(hoveredExportWarningKey, warnings, nodes, state.activeFieldConfig, state.vectorByCorridorsSettings, 2 / (this.viewport.scale || 1), oneWayBoundaryWidth, true);
@@ -1908,7 +1987,10 @@ export class VectorByCorridorsRenderer implements ModeRenderer {
     this.teleports.destroy();
     this.teleportContainer.destroy();
     this.markers.destroy();
+    this.scenarioConditions.destroy();
+    this.scenarioNodeEvents.destroy();
     this.markersContainer.destroy();
+    this.scenarioContainer.destroy();
     this.markerWiden.destroy();
     this.markerWidenContainer.destroy();
     this.verticalConnections.destroy();

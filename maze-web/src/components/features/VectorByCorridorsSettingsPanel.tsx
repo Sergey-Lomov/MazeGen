@@ -1,5 +1,5 @@
 import type React from "react";
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { useMazeStore } from "../../store/mazeStore";
 import type { VerticalArrowStyle, RandomCorridorColorMode } from "../../domain/renderers/types";
 import { indent, inset, spacing, typography, ui } from "../../styles/theme";
@@ -24,6 +24,10 @@ import { manualSlotsShown } from "../../domain/navigationOptions";
 import { SharedStyleSection, RendererSettingsDialog } from "./SharedStyleSection";
 import type { RenderModeSettingsPanelProps } from "./imageExportRegistry";
 import { TopologySettingsSection } from "./TopologySettingsSection";
+import { ScenarioNodeEventsSection } from "./ScenarioNodeEventsSection";
+import { ScenarioConditionsSection } from "./ScenarioConditionsSection";
+import { resolveScenarioVariable } from "../../store/scenarioNodeEventStyle";
+import { listScenarioEvents } from "../../domain/selectors/mazeSelectors/scenarioNodeEvents";
 import { DEFAULT_VECTOR_BY_CORRIDORS_SETTINGS as D } from "../../store/slices/imageExportDefaults";
 import { VECTOR_BY_CORRIDORS_PARAM_REGISTRY } from "../../store/parameterLinksRegistry";
 import { computeVectorByCorridorsWarningsAcrossFloors } from "../../pixi/selectors/exportWarnings";
@@ -101,6 +105,11 @@ export function VectorByCorridorsSettingsPanel({ settingsOpen = false, onSetting
   const patchElevatorBadges = useMazeStore((s) => s.patchVectorByCorridorsElevatorBadges);
   const patchMarkerIndex = useMazeStore((s) => s.patchVectorByCorridorsMarkerIndexSettings);
   const patchNavigation = useMazeStore((s) => s.patchVectorByCorridorsNavigationSettings);
+  const patchScenarioNodeEvents = useMazeStore((s) => s.patchVectorByCorridorsScenarioNodeEvents);
+  const patchScenarioConditions = useMazeStore((s) => s.patchVectorByCorridorsScenarioConditions);
+  const scenario = useMazeStore((s) => s.scenario);
+  const scenarioEventList = useMemo(() => listScenarioEvents(scenario), [scenario]);
+  const scenarioVariableIds = useMemo(() => (scenario?.variables ?? []).map((v) => v.id), [scenario]);
   const setNavigationSizeDraft = useMazeStore((s) => s.setNavigationSizeDraft);
   const patchFloorLabel = useMazeStore((s) => s.patchVectorByCorridorsFloorLabelSettings);
   const setElevatorBadgesCornerStyle = useMazeStore((s) => s.setVectorByCorridorsElevatorBadgesCornerStyle);
@@ -1276,6 +1285,37 @@ export function VectorByCorridorsSettingsPanel({ settingsOpen = false, onSetting
           symbolColorField={PC.navigationSymbol}
           symbolBorderColorField={PC.navigationSymbolBorder}
         />
+      )}
+
+      {gate("scenarioVariables") && (
+        <>
+          <div style={styles.divider} />
+
+          <SectionHeader
+            label={m["image_export.scenario.section"]()}
+            expanded={isExpanded("progress")}
+            onToggle={() => toggleSection("progress")}
+          />
+          {isExpanded("progress") && (
+            <div style={styles.block}>
+              <CollapsibleSubGroup id="scenario_node_events" label={m["image_export.scenario.events"]()} isExpanded={isExpanded} onToggle={toggleSection}>
+                <ScenarioNodeEventsSection
+                  settings={settings.scenarioNodeEvents}
+                  variableIds={scenarioVariableIds}
+                  events={scenarioEventList}
+                  resolveLook={(variable) => resolveScenarioVariable(settings, variable)}
+                  onChange={patchScenarioNodeEvents}
+                  baseColors={[bg, corridor]}
+                  isExpanded={isExpanded}
+                  onToggle={toggleSection}
+                />
+              </CollapsibleSubGroup>
+              <CollapsibleSubGroup id="scenario_conditions" label={m["image_export.scenario.conditions"]()} isExpanded={isExpanded} onToggle={toggleSection}>
+                <ScenarioConditionsSection settings={settings.scenarioConditions} onChange={patchScenarioConditions} baseColors={[bg, corridor]} isExpanded={isExpanded} onToggle={toggleSection} />
+              </CollapsibleSubGroup>
+            </div>
+          )}
+        </>
       )}
 
       <TopologySettingsSection

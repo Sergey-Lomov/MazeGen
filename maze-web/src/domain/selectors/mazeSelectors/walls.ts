@@ -1,6 +1,7 @@
 import type { NodeDto, EdgeDto } from "../../../wasm/types";
 import type { FieldConfig } from "../../../fieldConfig";
 import type { WallEdge, PassageKind } from "../../renderers/types";
+import { oneWayIndicatorCenter } from "../../renderers/oneWayShift";
 import { getCellCenter, getFaceEdgeSegment, getSharedEdgeSegment, getCellNeighborOffsets } from "../../tessellationGeometry";
 import { buildCellSet } from "../sharedSelectors";
 import { getSeamModel } from "../seams";
@@ -193,7 +194,7 @@ export function buildOneWayWallIndicatorPositions(
     if (!edge.oneWayDir) continue;
     const seg = edge.face === undefined ? getSharedEdgeSegment(edge.a, edge.b, cfg) : getFaceEdgeSegment(edge.a, edge.face, cfg);
     if (!seg) continue;
-    result.push([seg.contact.x, seg.contact.y]);
+    result.push(oneWayIndicatorCenter(edge, seg.contact));
   }
   return result;
 }

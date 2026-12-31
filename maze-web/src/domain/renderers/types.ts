@@ -75,6 +75,10 @@ export type WallEdge = {
   kind: PassageKind;
   style: WallStyle;
   oneWayDir?: { dx: number; dy: number };
+  /** The one-way indicator is centered at this offset (px) from the wall's middle: it stands clear of a conditioned door's symbol, on the corridor's line. */
+  oneWayOffset?: [number, number];
+  /** The wall itself is not drawn, only its one-way indicator: a door stands on the passage, and the wall under it would show through the door's gaps. */
+  wallHidden?: boolean;
 };
 
 /** One split node's passage through its tile (GitHub issue #223, arrow moved onto the connector

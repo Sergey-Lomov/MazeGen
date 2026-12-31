@@ -82,6 +82,8 @@ function baseCorridorsSettings(overrides: Partial<VectorByCorridorsSettings> = {
     markerIndex: DEFAULT_MARKER_INDEX_SETTINGS,
     navigation: DEFAULT_NAVIGATION_SETTINGS,
     floorLabel: DEFAULT_FLOOR_LABEL_SETTINGS,
+    scenarioNodeEvents: DEFAULT_SCENARIO_NODE_EVENT_SETTINGS,
+    scenarioConditions: DEFAULT_SCENARIO_CONDITION_SETTINGS,
     ...overrides,
   };
 }

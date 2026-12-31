@@ -1,6 +1,6 @@
 # Scenario events on passages (GitHub issue #1159)
 
-Events the scenario attaches to **basic passages** (`passage_events`, `kind: "basic"`) are drawn in Vector by walls like node events (`scenario-node-events.md`: the same marker look, labels, signs,
+Events the scenario attaches to **basic passages** (`passage_events`, `kind: "basic"`) are drawn in Vector by walls and Vector by corridors (GitHub issue #1174; the one-way obstacles are the corridor chevron rows) like node events (`scenario-node-events.md`: the same marker look, labels, signs,
 warnings), with the adaptations below. Teleport, vertical and elevator passage events are not drawn. A passage event is a `ScenarioNodeEvent` with `fromNode` set;
 `buildScenarioNodeEventMarkers` skips it, `placeScenarioPassageEvents` places it.
 

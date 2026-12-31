@@ -2,7 +2,7 @@
 
 Markers for the events the maze's nodes apply to its **scenario variables** (the core's `MazeScenario`, see
 `maze-meta.md`). The UI calls the section "Scenario" and the markers "events" (code: `ScenarioNodeEvent*`); it never says "conditional passages" or "progress": passage conditions have their own
-spec, `scenario-passage-conditions.md`. Drawn by **Vector by walls** and by the editing features (see "Editing features"); "Vector by corridors" ignores them.
+spec, `scenario-passage-conditions.md`. Drawn by **Vector by walls**, **Vector by corridors** (GitHub issue #1174: the same pipeline, see "Vector by corridors") and by the editing features (see "Editing features").
 
 ## Data
 
@@ -145,7 +145,7 @@ Settings group "On passages" (info icons on "Scaling", "Callout" and "Callout co
 
 ## Warnings
 
-Group `scenarioNodeEvents` (`exportScenarioWarnings.ts`), "Vector by walls" only; the events are judged over the whole maze, the warning
+Group `scenarioNodeEvents` (`exportScenarioWarnings.ts`), both vector modes; the events are judged over the whole maze, the warning
 highlights the nodes of the floor (for a passage event, the callout cell its marker sits in, or, while the marker is on the side, the passage's side instead: the warning carries the edge `[fromNode, nodeId]` and no node, and the walls renderer draws it like the one-way boundary warnings, `EDGE_HIGHLIGHT_WARNING_IDS`):
 
 - `scenario_sign_undetermined` - a variable has events of both signs, but the sign is neither written in the text (`signed`) nor shown by the color of a drawn element
@@ -189,3 +189,14 @@ Inputs: `ScenarioWarningInput { scenario, splitPoints }`, an optional trailing a
 - The variant layouts for `replaceWithStairs` reuse the main layout's event positions.
 - Navigation host markers do not yet include event markers.
 - No Auto-fit button for the event labels (no `TextFitKind`).
+
+## Vector by corridors (GitHub issue #1174)
+
+`VectorByCorridorsRenderer` runs the same pipeline as Vector by walls (events resolved, plates laid out, passage events placed, markers laid out with the other markers, `ScenarioEventRenderer`, seam copy sources). What differs:
+
+- Settings: `VectorByCorridorsSettings.scenarioNodeEvents` and `.scenarioConditions` are the mode's own copies (defaults, validation, patch actions `patchVectorByCorridorsScenarioNodeEvents` / `...ScenarioConditions`, the Scenario section of the panel reusing `ScenarioNodeEventsSection` / `ScenarioConditionsSection`). Global only, never per zone. Every scenario parameter link section is `BOTH`; the corridors default links mirror the walls ones, with the corridor color (`color`) standing for the floor color.
+- The floor color (gap rings, plate fills) is the corridor color `settings.color`.
+- Obstacles of the passage events and the navigation labels: the one-way chevron rows (`corridorsOneWayObstacles`, without conditioned one-way passages).
+- Warnings: the same groups (`scenarioNodeEvents`, `scenarioConditions`), built from the corridors environment; the passage-side highlight of a passage event is not drawn in this mode.
+- Node event markers sit where the corridor passes through the cell (`corridorLineAnchors`, as the navigation labels do; contour style, not the miter join) unless the node hosts another marker (start, finish, teleport end, vertical connection), which sits at the cell center and shares its slots. A split node keeps its hub point.
+- Widen patches (`buildScenarioWidenMarkers`): every event marker widens the corridor under it like the other markers (`markerWidenPadding`/`markerWidenShape`). A passage event on its side widens at the side's contact point, which lies on the passage's corridor; a callout marker (in a free cell) gets none.

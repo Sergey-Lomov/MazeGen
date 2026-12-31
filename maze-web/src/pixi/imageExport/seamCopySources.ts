@@ -141,9 +141,10 @@ export function scenarioNodeEventSource(data: ScenarioNodeEventRenderData | null
 /** The circle bounding a passage condition: its plate, or the wall it stands on for a door. */
 export function scenarioConditionDisks(data: ScenarioConditionRenderData): SeamDisk[] {
   return data.drawables.map((drawable) => {
-    const reach = drawable.box ? Math.hypot(drawable.width, drawable.height) / 2 : 0;
+    // A door's symbol (padlock, bar, open leaf) reaches up to its size from the center, and may lie past a short wall.
+    const reach = drawable.box ? Math.hypot(drawable.width, drawable.height) / 2 : drawable.door?.size ?? 0;
     const wall = Math.max(0, ...drawable.side.map(([x, y]) => Math.hypot(x - drawable.center[0], y - drawable.center[1])));
-    return { x: drawable.center[0], y: drawable.center[1], r: Math.max(reach, wall) + data.style.gap + data.wall.width + 1 };
+    return { x: drawable.center[0], y: drawable.center[1], r: Math.max(reach, wall) + data.style.gap + Math.max(data.wall.width, data.style.doorThickness) + 1 };
   });
 }
 

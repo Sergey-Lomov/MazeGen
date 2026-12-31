@@ -138,6 +138,7 @@ export const R = {
   scenarioConditionPlateWidth: (c, s) => c.hasScenarioVariables && s.scenarioConditions?.backgroundShape !== "none" && s.scenarioConditions?.autoWidth !== true,
   scenarioConditionPlateRounded: (c, s) => c.hasScenarioVariables && s.scenarioConditions?.backgroundShape !== "none" && s.scenarioConditions?.backgroundShape !== "capsule",
   scenarioConditionPlateSlanted: (c, s) => c.hasScenarioVariables && s.scenarioConditions?.backgroundShape === "parallelogram",
+  scenarioConditionDoors: (c, s) => c.hasScenarioVariables && s.scenarioConditions?.doors === true,
   scenarioConditionArrows: (c, s) => c.hasScenarioVariables && s.scenarioConditions?.arrows !== false,
   /** Per-variable marker sections: a single variable has nothing to be told apart from. */
   scenarioSeveralVariables: (c) => c.hasScenarioVariables && c.hasSeveralScenarioVariables,

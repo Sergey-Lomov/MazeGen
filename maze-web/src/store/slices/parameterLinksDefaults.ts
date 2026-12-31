@@ -186,6 +186,8 @@ export const DEFAULT_VECTOR_BY_WALLS_LINKS: ParamLink<VectorByWallsParamPath>[] 
   link("labelFont", "scenarioConditions.textFont", false),
   link("markerTextMargin", "scenarioConditions.textMargin"),
   link("scenarioConditions.arrowWidth", "scenarioConditions.arrowLength", true, [{ op: "mul", value: 0.8 }]),
+  // A door is as thick as the maze's walls by default (it may be drawn thicker or thinner on purpose: the link can be switched off).
+  link("wallThickness", "scenarioConditions.doorThickness"),
   link("scenarioNodeEvents.size", "scenarioNodeEvents.pictogramSize", true, [{ op: "sub", value: 4 }]),
   link("labelFont", "scenarioNodeEvents.value.textFont"),
   link("markerTextMargin", "scenarioNodeEvents.value.textMargin"),
@@ -328,4 +330,46 @@ export const DEFAULT_VECTOR_BY_CORRIDORS_LINKS: ParamLink<VectorByCorridorsParam
   link("verticalArrowCornerStyle", "elevatorArrowCornerStyle", false),
   link("background", "glueTabs.fillColor"),
   link("gridColor", "glueTabs.lineColor"),
+
+  // GitHub issue #1157 (and #1174 for corridors, where the corridor color stands for the floor) — the event markers of the scenario variables follow the common marker size, adaptation, corner style and gap; the
+  // pictogram is a floor-colored cutout 2 px smaller than the marker, the border a darker shade of the fill, the value plate floor-colored. The labels follow the
+  // shared label font and margin, the repeatability label the value label (the text and the plate, not the position or the symbol).
+  link("cornerStyle", "scenarioNodeEvents.cornerStyle"),
+  // GitHub issue #1159 — the end of a callout line of a passage event follows it too.
+  link("cornerStyle", "scenarioNodeEvents.passage.cornerStyle"),
+  link("markerSize", "scenarioNodeEvents.size", false),
+  link("markerSizeAdaptation", "scenarioNodeEvents.sizeAdaptation"),
+  link("gapWidth", "scenarioNodeEvents.gapWidth"),
+  link("scenarioNodeEvents.fillColor", "scenarioNodeEvents.borderColor", true, undefined, [{ model: "oklch", channel: "oklch-l", op: "sub", value: 20 }]),
+  link("color", "scenarioNodeEvents.pictogramColor"),
+  link("color", "scenarioNodeEvents.value.fillColor"),
+  // GitHub issue #1173 — a passage condition's plate is floor-colored, and its direction arrows take the plate's border color.
+  link("color", "scenarioConditions.fillColor"),
+  link("scenarioConditions.borderColor", "scenarioConditions.arrowColor"),
+  // The text is a lighter shade of the border (indigo on indigo), so it reads on the floor-colored plate.
+  link("scenarioConditions.borderColor", "scenarioConditions.textColor", true, undefined, [{ model: "oklch", channel: "oklch-l", op: "add", value: 15 }]),
+  // The plate's gap follows the common gap; its text margin follows the common one (on), its font can (off: the plate keeps its own look); the arrow's length is 0.8 of its width.
+  link("gapWidth", "scenarioConditions.gap"),
+  link("labelFont", "scenarioConditions.textFont", false),
+  link("markerTextMargin", "scenarioConditions.textMargin"),
+  link("scenarioConditions.arrowWidth", "scenarioConditions.arrowLength", true, [{ op: "mul", value: 0.8 }]),
+  // A door symbol is half the corridor's width (GitHub issue #1174).
+  link("thickness", "scenarioConditions.doorSize", true, [{ op: "mul", value: 0.5 }]),
+  link("scenarioNodeEvents.size", "scenarioNodeEvents.pictogramSize", true, [{ op: "sub", value: 4 }]),
+  link("labelFont", "scenarioNodeEvents.value.textFont"),
+  link("markerTextMargin", "scenarioNodeEvents.value.textMargin"),
+  link("scenarioNodeEvents.value.textColor", "scenarioNodeEvents.repeat.textColor"),
+  link("scenarioNodeEvents.value.textFont", "scenarioNodeEvents.repeat.textFont"),
+  link("scenarioNodeEvents.value.textSize", "scenarioNodeEvents.repeat.textSize"),
+  link("scenarioNodeEvents.value.textMargin", "scenarioNodeEvents.repeat.textMargin"),
+  link("scenarioNodeEvents.value.backgroundShape", "scenarioNodeEvents.repeat.backgroundShape"),
+  link("scenarioNodeEvents.value.autoWidth", "scenarioNodeEvents.repeat.autoWidth"),
+  link("scenarioNodeEvents.value.width", "scenarioNodeEvents.repeat.width"),
+  link("scenarioNodeEvents.value.height", "scenarioNodeEvents.repeat.height"),
+  link("scenarioNodeEvents.value.cornerRadius", "scenarioNodeEvents.repeat.cornerRadius"),
+  link("scenarioNodeEvents.value.skew", "scenarioNodeEvents.repeat.skew"),
+  link("scenarioNodeEvents.value.gap", "scenarioNodeEvents.repeat.gap"),
+  link("scenarioNodeEvents.value.borderWidth", "scenarioNodeEvents.repeat.borderWidth"),
+  link("scenarioNodeEvents.value.fillColor", "scenarioNodeEvents.repeat.fillColor"),
+  link("scenarioNodeEvents.value.borderColor", "scenarioNodeEvents.repeat.borderColor"),
 ];

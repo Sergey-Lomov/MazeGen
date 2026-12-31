@@ -1,6 +1,6 @@
 import type { ParamLink } from "./parameterLinks";
 import type {
-  ScenarioNodeEventSettings, ScenarioNodeEventsPatch, ScenarioLabelStyle, ScenarioMarkerStyle, ScenarioRepeatSettings, ScenarioValueSettings, ScenarioVariableOverride, VectorByWallsSettings,
+  ScenarioNodeEventSettings, ScenarioNodeEventsPatch, ScenarioLabelStyle, ScenarioMarkerStyle, ScenarioRepeatSettings, ScenarioValueSettings, ScenarioVariableOverride, ScenarioStyleSource,
 } from "./imageExportTypes";
 import { applyLinkChain } from "./slices/parameterLinksEngine";
 import { scenarioVariableSignColored, type ScenarioSignTarget } from "../domain/scenarioSignTargets";
@@ -66,7 +66,7 @@ export function mergeScenarioNodeEvents(cur: ScenarioNodeEventSettings, patch: S
 export const scenarioVariableKey = (variable: number): string => String(variable);
 
 /** The marker group of the common settings: every field a variable can override. */
-export function commonScenarioStyle(settings: Pick<VectorByWallsSettings, "scenarioNodeEvents">): ScenarioMarkerStyle {
+export function commonScenarioStyle(settings: Pick<ScenarioStyleSource, "scenarioNodeEvents">): ScenarioMarkerStyle {
   const e = settings.scenarioNodeEvents;
   return { ...Object.fromEntries(SCENARIO_MARKER_FIELDS.map((field) => [field, e[field]])), gapWidth: e.gapWidth } as unknown as ScenarioMarkerStyle;
 }
@@ -152,7 +152,7 @@ export interface ScenarioVariableLook {
  *  overridable field through an enabled link (the border color follows the fill, the pictogram size the marker size, the repeatability label follows the value
  *  label, ...) is derived from the variable's own resolved source, through the link's modifiers, so a variable with its own fill gets the matching border. A field
  *  without such a link keeps the common value. */
-export function resolveScenarioVariable(settings: Pick<VectorByWallsSettings, "scenarioNodeEvents" | "links">, variable: number): ScenarioVariableLook {
+export function resolveScenarioVariable(settings: Pick<ScenarioStyleSource, "scenarioNodeEvents" | "links">, variable: number): ScenarioVariableLook {
   const e = settings.scenarioNodeEvents;
   const override = e.variableOverrides[scenarioVariableKey(variable)];
   if (!override) return { style: commonScenarioStyle(settings), value: e.value, repeat: e.repeat };
@@ -183,5 +183,5 @@ export function resolveScenarioVariable(settings: Pick<VectorByWallsSettings, "s
 }
 
 /** The marker look of `variable` (see `resolveScenarioVariable`). */
-export const resolveScenarioStyle = (settings: Pick<VectorByWallsSettings, "scenarioNodeEvents" | "links">, variable: number): ScenarioMarkerStyle =>
+export const resolveScenarioStyle = (settings: Pick<ScenarioStyleSource, "scenarioNodeEvents" | "links">, variable: number): ScenarioMarkerStyle =>
   resolveScenarioVariable(settings, variable).style;

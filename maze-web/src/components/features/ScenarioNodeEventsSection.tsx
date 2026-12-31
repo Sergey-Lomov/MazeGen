@@ -97,6 +97,7 @@ export function ScenarioNodeEventsSection({ settings, variableIds, events, resol
   const several = useGate("scenarioSeveralVariables");
   const [passageInfo, setPassageInfo] = React.useState<PassageInfoKind | null>(null);
   const passageInfoOpen = passageInfo !== null;
+  const [overridesInfoOpen, setOverridesInfoOpen] = React.useState(false);
   const { value, repeat, passage } = settings;
   const setPassage = (patch: Partial<ScenarioPassageEventSettings>) => onChange({ passage: patch });
   const setValue = (patch: Partial<ScenarioValueSettings>) => onChange({ value: patch });
@@ -368,11 +369,16 @@ export function ScenarioNodeEventsSection({ settings, variableIds, events, resol
       </CollapsibleSubGroup>
 
       {several && (
-        <CollapsibleSubGroup id="scenario_overrides" label={m["image_export.scenario.overrides_group"]()} isExpanded={isExpanded} onToggle={onToggle}>
+        <CollapsibleSubGroup id="scenario_overrides" label={m["image_export.scenario.overrides_group"]()} isExpanded={isExpanded} onToggle={onToggle} onOpenInfo={() => setOverridesInfoOpen(true)}>
           <ScenarioOverridesSection settings={settings} variableIds={variableIds} resolveLook={resolveLook} onChange={onChange} baseColors={baseColors} />
         </CollapsibleSubGroup>
       )}
       {passageInfoOpen && <PassageInfoModal kind={passageInfo} onClose={() => setPassageInfo(null)} />}
+      {overridesInfoOpen && (
+        <Modal title={m["image_export.scenario.overrides_group"]()} onClose={() => setOverridesInfoOpen(false)}>
+          <div style={infoStyles.text}>{m["image_export.scenario.overrides_info"]()}</div>
+        </Modal>
+      )}
     </div>
   );
 }

@@ -127,15 +127,21 @@ describe("scenario variables in the project file and generation", () => {
 
 describe("scenario variable icons in rendering", () => {
   const overrides = () => s().vectorByWallsSettings.scenarioNodeEvents.variableOverrides;
-  beforeEach(() => s().patchVectorByWallsScenarioNodeEvents({ variableOverrides: {} }));
+  const corridorsOverrides = () => s().vectorByCorridorsSettings.scenarioNodeEvents.variableOverrides;
+  beforeEach(() => {
+    s().patchVectorByWallsScenarioNodeEvents({ variableOverrides: {} });
+    s().patchVectorByCorridorsScenarioNodeEvents({ variableOverrides: {} });
+  });
 
   it("sets the pictogram override of the variable when its icon is applied, and removes it with the icon", () => {
     s().addScenarioVariable();
     expect(overrides()["0"]).toBeUndefined();
     s().patchScenarioVariable(0, { icon: "coins" });
     expect(overrides()["0"]).toEqual({ pictogram: "coins" });
+    expect(corridorsOverrides()["0"]).toEqual({ pictogram: "coins" });
     s().patchScenarioVariable(0, { icon: "none" });
     expect(overrides()["0"]).toBeUndefined();
+    expect(corridorsOverrides()["0"]).toBeUndefined();
   });
 
   it("leaves the rendering override alone while the icon is unchanged", () => {

@@ -1,11 +1,12 @@
 import type { MarkerFootprint } from "../../domain/markerScale";
-import type { ScenarioPassageEventSettings, VectorByWallsSettings } from "../../store/imageExportTypes";
+import type { MarkerData } from "../../domain/renderers/types";
+import type { ScenarioPassageEventSettings, ScenarioStyleSource } from "../../store/imageExportTypes";
 import { resolveScenarioVariable, type ScenarioVariableLook } from "../../store/scenarioNodeEventStyle";
 import { scenarioMarkerLabels, scenarioSign, type ScenarioNodeEventMarker } from "../../domain/selectors/mazeSelectors/scenarioNodeEvents";
 import { isSignColored, scenarioElementColors } from "../../domain/scenarioSignTargets";
 import type { ScenarioNodeEventDrawable } from "../renderers/ScenarioEventRenderer";
 
-type ScenarioSettingsSource = Pick<VectorByWallsSettings, "scenarioNodeEvents" | "links">;
+type ScenarioSettingsSource = Pick<ScenarioStyleSource, "scenarioNodeEvents" | "links">;
 
 /** The event markers as drawn (GitHub issue #1157): each with the look of its variable (marker group and both labels, the variable's own overrides in place), its
  *  labels' texts and the colors of its elements, where an element colored by the sign has the color of the event's sign (the marker's own fill, border and pictogram
@@ -56,4 +57,24 @@ export function footprintsOfEvents(drawables: readonly ScenarioNodeEventDrawable
     adaptation: drawable.marker.passage && !drawable.marker.passage.anchor ? 0 : drawable.style.sizeAdaptation,
     layoutScale: drawable.marker.passage ? (laidOut[i].scale ?? 1) * drawable.marker.passage.fit.marker : laidOut[i].scale,
   }));
+}
+
+/** The widen patches of the event markers for "Vector by corridors" (GitHub issue #1174), so the corridor is not swallowed by a marker on it. A node event sits on its
+ *  corridor, a passage event on its side on the passage's corridor; a callout marker sits in a free cell off any corridor and gets none. `laidOut` are the layout's markers, in the order of `drawables`. */
+export function buildScenarioWidenMarkers(drawables: readonly ScenarioNodeEventDrawable[], laidOut: readonly ScenarioNodeEventMarker[]): MarkerData[] {
+  const out: MarkerData[] = [];
+  drawables.forEach((drawable, i) => {
+    const marker = laidOut[i];
+    const { style } = drawable;
+    if (marker.passage?.anchor) return;
+    const onSide = marker.passage !== undefined;
+    const factor = (marker.scale ?? 1) * (marker.passage?.fit.marker ?? 1);
+    const radius = style.showBody ? style.size / 2 : style.pictogram !== "none" ? style.pictogramSize / 2 : 0;
+    if (radius <= 0) return;
+    out.push({
+      pos: marker.pos, color: 0, radius: radius * factor, shape: style.shape, cornerStyle: style.cornerStyle,
+      borderWidth: style.borderWidth * factor, gapWidth: style.gapWidth * factor, sizeAdaptation: onSide ? 0 : style.sizeAdaptation,
+    });
+  });
+  return out;
 }

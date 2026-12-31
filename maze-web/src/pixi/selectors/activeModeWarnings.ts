@@ -29,7 +29,7 @@ export function computeActiveModeWarnings(mode: RenderModeId, settings: VectorBy
   const hasGlues = hasAnyGlue(floorTopology);
   return mode === "vector_by_walls"
     ? computeVectorByWallsWarningsAcrossFloors(nodes, edges, floors, cfg, settings as VectorByWallsSettings, start, finish, undefined, hasGlues, scenario)
-    : computeVectorByCorridorsWarningsAcrossFloors(nodes, edges, floors, cfg, settings as VectorByCorridorsSettings, start, finish, undefined, hasGlues);
+    : computeVectorByCorridorsWarningsAcrossFloors(nodes, edges, floors, cfg, settings as VectorByCorridorsSettings, start, finish, undefined, hasGlues, scenario);
 }
 
 /** The text overflow warnings alone of the open render mode (GitHub issue #971), for a picker that

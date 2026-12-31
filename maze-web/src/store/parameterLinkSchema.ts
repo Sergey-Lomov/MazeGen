@@ -268,36 +268,36 @@ function decorativeArrows(prefix: "decorativeStairs" | "decorativeStairsOneWay",
 /** The text and backplate parameters of a scenario event label (GitHub issue #1157): the value-change or the repeatability one. */
 function scenarioLabel<Pre extends string>(prefix: Pre, textGroup: Thunk<string[]>, plateGroup: Thunk<string[]>, rules: Record<"shown" | "textColor" | "plate" | "width" | "fill" | "rounded" | "slanted" | "border", ActivityRule>) {
   return {
-    ...prefixed(prefix, section(WALLS, { group: textGroup, active: rules.shown, update: "scenarioNodeEvents" }, {
+    ...prefixed(prefix, section(BOTH, { group: textGroup, active: rules.shown, update: "scenarioNodeEvents" }, {
       textSize: f("number", "image_export.scenario.text_size"),
       textMargin: f("number", `${VW}.marker_text_margin`),
       textFont: f("labelFont", "image_export.label_font_family"),
     })),
-    ...prefixed(prefix, section(WALLS, { group: textGroup, active: rules.textColor, update: "scenarioNodeEvents" }, {
+    ...prefixed(prefix, section(BOTH, { group: textGroup, active: rules.textColor, update: "scenarioNodeEvents" }, {
       textColor: f("color", "image_export.scenario.text_color"),
     })),
-    ...prefixed(prefix, section(WALLS, { group: plateGroup, active: rules.shown, update: "scenarioNodeEvents" }, {
+    ...prefixed(prefix, section(BOTH, { group: plateGroup, active: rules.shown, update: "scenarioNodeEvents" }, {
       backgroundShape: f("plateShape", "image_export.floors.shape"),
     })),
-    ...prefixed(prefix, section(WALLS, { group: plateGroup, active: rules.plate, update: "scenarioNodeEvents" }, {
+    ...prefixed(prefix, section(BOTH, { group: plateGroup, active: rules.plate, update: "scenarioNodeEvents" }, {
       autoWidth: f("boolean", "image_export.scenario.auto_width"),
       height: f("number", `${VW}.marker_index_height`),
       gap: f("number", `${VW}.marker_index_gap`),
       borderWidth: f("number", `${VW}.marker_index_border_width`),
     })),
-    ...prefixed(prefix, section(WALLS, { group: plateGroup, active: rules.fill, update: "scenarioNodeEvents" }, {
+    ...prefixed(prefix, section(BOTH, { group: plateGroup, active: rules.fill, update: "scenarioNodeEvents" }, {
       fillColor: f("color", `${VW}.marker_index_fill_color`),
     })),
-    ...prefixed(prefix, section(WALLS, { group: plateGroup, active: rules.width, update: "scenarioNodeEvents" }, {
+    ...prefixed(prefix, section(BOTH, { group: plateGroup, active: rules.width, update: "scenarioNodeEvents" }, {
       width: f("number", `${VW}.marker_index_width`),
     })),
-    ...prefixed(prefix, section(WALLS, { group: plateGroup, active: rules.rounded, update: "scenarioNodeEvents" }, {
+    ...prefixed(prefix, section(BOTH, { group: plateGroup, active: rules.rounded, update: "scenarioNodeEvents" }, {
       cornerRadius: f("number", `${VW}.marker_index_corner_radius`),
     })),
-    ...prefixed(prefix, section(WALLS, { group: plateGroup, active: rules.slanted, update: "scenarioNodeEvents" }, {
+    ...prefixed(prefix, section(BOTH, { group: plateGroup, active: rules.slanted, update: "scenarioNodeEvents" }, {
       skew: f("number", "image_export.floors.skew"),
     })),
-    ...prefixed(prefix, section(WALLS, { group: plateGroup, active: rules.border, update: "scenarioNodeEvents" }, {
+    ...prefixed(prefix, section(BOTH, { group: plateGroup, active: rules.border, update: "scenarioNodeEvents" }, {
       borderColor: f("color", `${VW}.marker_index_border_color`),
     })),
   };
@@ -564,31 +564,31 @@ export const LINK_SCHEMA = {
     shape: f("markerShape", `${VW}.marker_shape`),
   })),
 
-  // ---- scenario variable event markers (GitHub issue #1157, "Vector by walls" only)
-  ...prefixed("scenarioNodeEvents", section(WALLS, { group: G.scenarioMarkerBody, active: R.scenarioVariables, update: "scenarioNodeEvents" }, {
+  // ---- scenario variable event markers (GitHub issue #1157)
+  ...prefixed("scenarioNodeEvents", section(BOTH, { group: G.scenarioMarkerBody, active: R.scenarioVariables, update: "scenarioNodeEvents" }, {
     showBody: f("boolean", "image_export.scenario.show_body"),
   })),
   // A hidden body has no other rows. The sign can take over the fill and the border color.
-  ...prefixed("scenarioNodeEvents", section(WALLS, { group: G.scenarioMarkerBody, active: R.scenarioBodyShown, update: "scenarioNodeEvents" }, {
+  ...prefixed("scenarioNodeEvents", section(BOTH, { group: G.scenarioMarkerBody, active: R.scenarioBodyShown, update: "scenarioNodeEvents" }, {
     ...markerAppearance(PLAIN_MARKER_LABELS),
     fillColor: f("color", `${VW}.marker_fill_color`, { active: R.scenarioFillColor }),
     borderColor: f("color", `${VW}.marker_border_color`, { active: R.scenarioBorderColor }),
   })),
-  ...prefixed("scenarioNodeEvents", section(WALLS, { group: G.scenarioMarkerIcon, active: R.scenarioVariables, update: "scenarioNodeEvents" }, {
+  ...prefixed("scenarioNodeEvents", section(BOTH, { group: G.scenarioMarkerIcon, active: R.scenarioVariables, update: "scenarioNodeEvents" }, {
     pictogram: f("scenarioPictogram", "image_export.scenario.pictogram"),
   })),
-  ...prefixed("scenarioNodeEvents", section(WALLS, { group: G.scenarioMarkerIcon, active: R.scenarioPictogram, update: "scenarioNodeEvents" }, {
+  ...prefixed("scenarioNodeEvents", section(BOTH, { group: G.scenarioMarkerIcon, active: R.scenarioPictogram, update: "scenarioNodeEvents" }, {
     pictogramFilled: f("boolean", "image_export.scenario.pictogram_filled"),
     pictogramSize: f("number", "image_export.scenario.pictogram_size"),
   })),
-  ...prefixed("scenarioNodeEvents", section(WALLS, { group: G.scenarioMarkerIcon, active: R.scenarioPictogramColor, update: "scenarioNodeEvents" }, {
+  ...prefixed("scenarioNodeEvents", section(BOTH, { group: G.scenarioMarkerIcon, active: R.scenarioPictogramColor, update: "scenarioNodeEvents" }, {
     pictogramColor: f("color", "image_export.scenario.pictogram_color"),
   })),
-  ...prefixed("scenarioNodeEvents", section(WALLS, { group: G.scenarioMarkerIcon, active: R.scenarioPictogramStroke, update: "scenarioNodeEvents" }, {
+  ...prefixed("scenarioNodeEvents", section(BOTH, { group: G.scenarioMarkerIcon, active: R.scenarioPictogramStroke, update: "scenarioNodeEvents" }, {
     pictogramStrokeWidth: f("number", "image_export.scenario.pictogram_stroke_width"),
   })),
-  // ---- passage conditions (GitHub issue #1173, "Vector by walls" only): every boolean, number, color and plate shape can be linked; only the color mode (a new enum) is a plain row
-  ...prefixed("scenarioConditions", section(WALLS, { group: G.scenarioConditionText, active: R.scenarioConditionsShown, update: "scenarioConditions" }, {
+  // ---- passage conditions (GitHub issue #1173): every boolean, number, color and plate shape can be linked; only the color mode (a new enum) is a plain row
+  ...prefixed("scenarioConditions", section(BOTH, { group: G.scenarioConditionText, active: R.scenarioConditionsShown, update: "scenarioConditions" }, {
     textFont: f("labelFont", "image_export.label_font_family"),
     textSize: f("number", "image_export.floors.size"),
     textMargin: f("number", "image_export.floors.padding"),
@@ -596,14 +596,18 @@ export const LINK_SCHEMA = {
     wrap: f("boolean", "image_export.scenario.condition_wrap"),
     upperCase: f("boolean", "image_export.scenario.condition_upper_case"),
   })),
-  ...prefixed("scenarioConditions", section(WALLS, { group: G.scenarioConditionSpecial, active: R.scenarioConditionsShown, update: "scenarioConditions" }, {
+  ...prefixed("scenarioConditions", section(BOTH, { group: G.scenarioConditionSpecial, active: R.scenarioConditionsShown, update: "scenarioConditions" }, {
     doors: f("boolean", "image_export.scenario.condition_doors"),
     abbreviate: f("boolean", "image_export.scenario.condition_abbreviate"),
   })),
-  ...prefixed("scenarioConditions", section(WALLS, { group: G.scenarioConditionPlate, active: R.scenarioConditionsShown, update: "scenarioConditions" }, {
+  ...prefixed("scenarioConditions", section(BOTH, { group: G.scenarioConditionSpecial, active: R.scenarioConditionDoors, update: "scenarioConditions" }, {
+    doorSize: f("number", "image_export.scenario.condition_door_size"),
+    doorThickness: f("number", "image_export.scenario.condition_door_thickness"),
+  })),
+  ...prefixed("scenarioConditions", section(BOTH, { group: G.scenarioConditionPlate, active: R.scenarioConditionsShown, update: "scenarioConditions" }, {
     backgroundShape: f("plateShape", "image_export.floors.shape"),
   })),
-  ...prefixed("scenarioConditions", section(WALLS, { group: G.scenarioConditionPlate, active: R.scenarioConditionPlate, update: "scenarioConditions" }, {
+  ...prefixed("scenarioConditions", section(BOTH, { group: G.scenarioConditionPlate, active: R.scenarioConditionPlate, update: "scenarioConditions" }, {
     autoWidth: f("boolean", "image_export.scenario.auto_width"),
     height: f("number", `${VW}.marker_index_height`),
     gap: f("number", `${VW}.marker_index_gap`),
@@ -611,52 +615,52 @@ export const LINK_SCHEMA = {
     fillColor: f("color", `${VW}.marker_index_fill_color`),
     borderColor: f("color", `${VW}.marker_index_border_color`),
   })),
-  ...prefixed("scenarioConditions", section(WALLS, { group: G.scenarioConditionPlate, active: R.scenarioConditionPlateWidth, update: "scenarioConditions" }, {
+  ...prefixed("scenarioConditions", section(BOTH, { group: G.scenarioConditionPlate, active: R.scenarioConditionPlateWidth, update: "scenarioConditions" }, {
     width: f("number", `${VW}.marker_index_width`),
   })),
-  ...prefixed("scenarioConditions", section(WALLS, { group: G.scenarioConditionPlate, active: R.scenarioConditionPlateRounded, update: "scenarioConditions" }, {
+  ...prefixed("scenarioConditions", section(BOTH, { group: G.scenarioConditionPlate, active: R.scenarioConditionPlateRounded, update: "scenarioConditions" }, {
     cornerRadius: f("number", `${VW}.marker_index_corner_radius`),
   })),
-  ...prefixed("scenarioConditions", section(WALLS, { group: G.scenarioConditionPlate, active: R.scenarioConditionPlateSlanted, update: "scenarioConditions" }, {
+  ...prefixed("scenarioConditions", section(BOTH, { group: G.scenarioConditionPlate, active: R.scenarioConditionPlateSlanted, update: "scenarioConditions" }, {
     skew: f("number", "image_export.floors.skew"),
   })),
-  ...prefixed("scenarioConditions", section(WALLS, { group: G.scenarioConditionArrows, active: R.scenarioConditionsShown, update: "scenarioConditions" }, {
+  ...prefixed("scenarioConditions", section(BOTH, { group: G.scenarioConditionArrows, active: R.scenarioConditionsShown, update: "scenarioConditions" }, {
     arrows: f("boolean", "image_export.scenario.condition_arrows"),
   })),
-  ...prefixed("scenarioConditions", section(WALLS, { group: G.scenarioConditionArrows, active: R.scenarioConditionArrows, update: "scenarioConditions" }, {
+  ...prefixed("scenarioConditions", section(BOTH, { group: G.scenarioConditionArrows, active: R.scenarioConditionArrows, update: "scenarioConditions" }, {
     arrowColor: f("color", "image_export.scenario.condition_arrow_color"),
     arrowLength: f("number", "image_export.scenario.condition_arrow_length"),
     arrowWidth: f("number", "image_export.scenario.condition_arrow_width"),
     arrowOffset: f("number", "image_export.scenario.condition_arrow_offset"),
   })),
-  ...prefixed("scenarioNodeEvents.passage", section(WALLS, { group: G.scenarioPassage, active: R.scenarioVariables, update: "scenarioNodeEvents" }, {
+  ...prefixed("scenarioNodeEvents.passage", section(BOTH, { group: G.scenarioPassage, active: R.scenarioVariables, update: "scenarioNodeEvents" }, {
     cornerStyle: f("cornerStyle", "image_export.scenario.passage_corner_style"),
     maxCalloutLength: f("number", "image_export.scenario.passage_max_callout_length"),
     lineWidth: f("number", "image_export.scenario.passage_line_width"),
   })),
-  ...prefixed("scenarioNodeEvents.passage", section(WALLS, { group: G.scenarioPassage, active: R.scenarioVariables, update: "scenarioNodeEvents" }, {
+  ...prefixed("scenarioNodeEvents.passage", section(BOTH, { group: G.scenarioPassage, active: R.scenarioVariables, update: "scenarioNodeEvents" }, {
     lineColor: f("color", "image_export.scenario.passage_line_color"),
   })),
-  ...prefixed("scenarioNodeEvents.value", section(WALLS, { group: G.scenarioValue, active: R.scenarioVariables, update: "scenarioNodeEvents" }, {
+  ...prefixed("scenarioNodeEvents.value", section(BOTH, { group: G.scenarioValue, active: R.scenarioVariables, update: "scenarioNodeEvents" }, {
     enabled: f("boolean", "image_export.scenario.show_value"),
   })),
-  ...prefixed("scenarioNodeEvents.value", section(WALLS, { group: G.scenarioValueSettings, active: R.scenarioValueShown, update: "scenarioNodeEvents" }, {
+  ...prefixed("scenarioNodeEvents.value", section(BOTH, { group: G.scenarioValueSettings, active: R.scenarioValueShown, update: "scenarioNodeEvents" }, {
     position: f("anchorPosition", "image_export.scenario.position"),
     signInText: f("boolean", "image_export.scenario.sign_in_text"),
     hideOne: f("boolean", "image_export.scenario.hide_one"),
   })),
-  ...prefixed("scenarioNodeEvents.value", section(WALLS, { group: G.scenarioValueSettings, active: R.scenarioHidePlus, update: "scenarioNodeEvents" }, {
+  ...prefixed("scenarioNodeEvents.value", section(BOTH, { group: G.scenarioValueSettings, active: R.scenarioHidePlus, update: "scenarioNodeEvents" }, {
     hidePlus: f("boolean", "image_export.scenario.hide_plus"),
   })),
-  ...prefixed("scenarioNodeEvents.value", section(WALLS, { group: G.scenarioValueSettings, active: R.scenarioSignColors, update: "scenarioNodeEvents" }, {
+  ...prefixed("scenarioNodeEvents.value", section(BOTH, { group: G.scenarioValueSettings, active: R.scenarioSignColors, update: "scenarioNodeEvents" }, {
     positiveColor: f("color", "image_export.scenario.positive_color"),
     negativeColor: f("color", "image_export.scenario.negative_color"),
   })),
   ...scenarioLabel("scenarioNodeEvents.value", G.scenarioValueText, G.scenarioValueBackplate, { shown: R.scenarioValueShown, textColor: R.scenarioValueTextColor, plate: R.scenarioValuePlate, fill: R.scenarioValuePlateFill, width: R.scenarioValuePlateWidth, rounded: R.scenarioValuePlateRounded, slanted: R.scenarioValuePlateSlanted, border: R.scenarioValuePlateBorderColor }),
-  ...prefixed("scenarioNodeEvents.repeat", section(WALLS, { group: G.scenarioRepeat, active: R.scenarioVariables, update: "scenarioNodeEvents" }, {
+  ...prefixed("scenarioNodeEvents.repeat", section(BOTH, { group: G.scenarioRepeat, active: R.scenarioVariables, update: "scenarioNodeEvents" }, {
     enabled: f("boolean", "image_export.scenario.show_repeat"),
   })),
-  ...prefixed("scenarioNodeEvents.repeat", section(WALLS, { group: G.scenarioRepeat, active: R.scenarioRepeatShown, update: "scenarioNodeEvents" }, {
+  ...prefixed("scenarioNodeEvents.repeat", section(BOTH, { group: G.scenarioRepeat, active: R.scenarioRepeatShown, update: "scenarioNodeEvents" }, {
     position: f("anchorPosition", "image_export.scenario.position"),
   })),
   ...scenarioLabel("scenarioNodeEvents.repeat", G.scenarioRepeatText, G.scenarioRepeatBackplate, { shown: R.scenarioRepeatShown, textColor: R.scenarioRepeatShown, plate: R.scenarioRepeatPlate, fill: R.scenarioRepeatPlateFill, width: R.scenarioRepeatPlateWidth, rounded: R.scenarioRepeatPlateRounded, slanted: R.scenarioRepeatPlateSlanted, border: R.scenarioRepeatPlateBorderColor }),

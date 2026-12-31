@@ -2,6 +2,7 @@ import { Container, Graphics } from "pixi.js";
 import type { WallEdge, WallStyleOverride, OneWayStyleOverride, RandomWallColorMode } from "../../domain/renderers/types";
 import type { FieldConfig } from "../../fieldConfig";
 import { getFaceEdgeSegment, getSharedEdgeSegment, type SharedEdge } from "../../domain/tessellationGeometry";
+import { oneWayIndicatorCenter } from "../../domain/renderers/oneWayShift";
 import { prefetchCellGeometries } from "../../domain/cartesianCache";
 import { tracePath } from "../../domain/geometry/pathRenderer";
 import { drawOneWayTriangle, drawOneWayChevron, drawOneWayArrow, computeSquareCapPatch } from "./wallUtils";
@@ -156,7 +157,9 @@ export class WallRenderer {
       const seg = this.getEdgeSegment(edge, cfg);
       if (!seg) continue;
 
-      if (edge.style === "solid") {
+      if (edge.wallHidden) {
+        // Only the indicator below is drawn.
+      } else if (edge.style === "solid") {
         // Random wall colours replace the wall colour altogether, so zone styles apply only without them.
         const zoneStyle = solidStyleOverride && randomColorMode === "off" ? zoneWallStyle?.(edge) : undefined;
         if (zoneStyle) {
@@ -174,9 +177,10 @@ export class WallRenderer {
       }
 
       if (edge.oneWayDir) {
+        const [cx, cy] = oneWayIndicatorCenter(edge, seg.contact);
         oneWays.push({
-          cx: seg.contact.x,
-          cy: seg.contact.y,
+          cx,
+          cy,
           dx: edge.oneWayDir.dx,
           dy: edge.oneWayDir.dy,
         });

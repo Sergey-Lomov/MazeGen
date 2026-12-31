@@ -327,7 +327,7 @@ export const DEFAULT_NAVIGATION_SETTINGS: NavigationSettings = {
   manualShapes: [],
 };
 
-/** "Scenario" > "Events" defaults (GitHub issue #1157), "Vector by walls" only. A circle in a bright blue, no border
+/** "Scenario" > "Events" defaults (GitHub issue #1157). A circle in a bright blue, no border
  * width, no pictogram. The linked fields (`cornerStyle`, `size`, `sizeAdaptation`,
  * `gapWidth`, `borderColor`, `pictogramColor`, `pictogramSize`, the label fonts, margins and the repeat label's text and plate) hold
  * placeholders here, overwritten by the `propagate` of `DEFAULT_VECTOR_BY_WALLS_SETTINGS` (see `DEFAULT_VECTOR_BY_WALLS_LINKS`).
@@ -397,7 +397,7 @@ const CONDITION_COLOR = 0x6366f1;
 /** The text is the border's color, 15 lighter in OKLCH (a placeholder: the default link `scenarioConditions.borderColor` > `.textColor` computes it the same way). */
 const CONDITION_TEXT_COLOR = applyColorModifiers(CONDITION_COLOR, [{ model: "oklch", channel: "oklch-l", op: "add", value: 15 }]);
 
-/** "Scenario" > "Passage conditions" defaults (GitHub issue #1173), "Vector by walls" only: text 15 lighter (OKLCH) than the border, through a default link, on a floor-colored capsule plate with an indigo (#6366F1) border,
+/** "Scenario" > "Passage conditions" defaults (GitHub issue #1173): text 15 lighter (OKLCH) than the border, through a default link, on a floor-colored capsule plate with an indigo (#6366F1) border,
  *  everything in the text color, regular-weight Roboto, a complex condition wrapped, AND / OR in upper case, no doors. */
 export const DEFAULT_SCENARIO_CONDITION_SETTINGS: ScenarioConditionSettings = {
   ...SCENARIO_LABEL_DEFAULTS,
@@ -412,6 +412,9 @@ export const DEFAULT_SCENARIO_CONDITION_SETTINGS: ScenarioConditionSettings = {
   wrap: true,
   upperCase: true,
   doors: false,
+  doorStyle: "lock",
+  doorSize: 12,
+  doorThickness: DEFAULT_MAZE_RENDER_STYLE.wall.width,
   abbreviate: false,
   arrows: true,
   arrowColor: CONDITION_COLOR,
@@ -594,11 +597,14 @@ export const DEFAULT_VECTOR_BY_CORRIDORS_SETTINGS: VectorByCorridorsSettings = p
     links: DEFAULT_VECTOR_BY_CORRIDORS_LINKS,
     markerIndex: DEFAULT_MARKER_INDEX_SETTINGS,
     navigation: DEFAULT_NAVIGATION_SETTINGS,
+    scenarioNodeEvents: DEFAULT_SCENARIO_NODE_EVENT_SETTINGS,
+    // A door in a corridor is as thick as the one-way indicator was before the door got its own thickness.
+    scenarioConditions: { ...DEFAULT_SCENARIO_CONDITION_SETTINGS, doorThickness: DEFAULT_ONE_WAY_SETTINGS.oneWayThickness },
     ...DEFAULT_MARKER_LAYOUT,
   } as unknown as Record<string, unknown>,
   DEFAULT_VECTOR_BY_CORRIDORS_LINKS,
   [
-    "thickness", "markerShape", "cornerStyle", "markerSize", "markerSizeAdaptation", "markerFillColor", "markerBorderColor", "markerBorderWidth", "gapWidth", "markerTextMargin", "floorLabelType",
+    "thickness", "color", "scenarioConditions.borderColor", "scenarioConditions.arrowWidth", "scenarioNodeEvents.fillColor", "scenarioNodeEvents.value.textSize", "scenarioNodeEvents.value.textColor", "markerShape", "cornerStyle", "markerSize", "markerSizeAdaptation", "markerFillColor", "markerBorderColor", "markerBorderWidth", "gapWidth", "markerTextMargin", "floorLabelType",
     "verticalCornerStyle", "verticalShape", "verticalSize", "verticalSizeAdaptation", "verticalBorderWidth", "verticalGapWidth", "verticalFillColor", "verticalBorderColor",
     "verticalArrowColor", "verticalArrowSize", "verticalArrowStyle", "verticalArrowCornerStyle",
   ],

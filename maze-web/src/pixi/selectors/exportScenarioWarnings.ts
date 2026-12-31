@@ -1,5 +1,5 @@
 import type { ScenarioConfig } from "../../wasm/types";
-import type { ScenarioConditionSettings, ScenarioRepeatSettings, ScenarioValueSettings, VectorByWallsSettings } from "../../store/imageExportTypes";
+import type { ScenarioConditionSettings, ScenarioDoorStyle, ScenarioRepeatSettings, ScenarioValueSettings, ScenarioStyleSource } from "../../store/imageExportTypes";
 import { anchoredBoxCenter, mixedSignVariables, type ScenarioNodeEvent } from "../../domain/selectors/mazeSelectors/scenarioNodeEvents";
 import { isSignColored, isSignShownByColor, type ScenarioSignTarget } from "../../domain/scenarioSignTargets";
 import { buildScenarioDrawables } from "../imageExport/scenarioNodeEventData";
@@ -30,8 +30,20 @@ export const SCENARIO_WARNING_IDS: readonly ExportWarningId[] = [
 
 /** The warnings of the passage conditions (GitHub issue #1173), judged by `computeScenarioConditionWarnings`. */
 export const SCENARIO_CONDITION_WARNING_IDS: readonly ExportWarningId[] = ["scenario_condition_no_icon", "scenario_condition_overlap", "scenario_condition_one_way_unclear",
-  "scenario_condition_text_low_contrast", "scenario_condition_text_floor_low_contrast", "scenario_condition_fill_floor_low_contrast", "scenario_condition_border_floor_low_contrast", "scenario_condition_border_fill_low_contrast", "scenario_condition_arrow_low_contrast", "scenario_condition_icon_low_contrast", "scenario_condition_icon_floor_low_contrast",
+  "scenario_condition_text_low_contrast", "scenario_condition_text_floor_low_contrast", "scenario_condition_fill_floor_low_contrast", "scenario_condition_border_floor_low_contrast", "scenario_condition_border_fill_low_contrast", "scenario_condition_arrow_low_contrast", "scenario_condition_door_low_contrast", "scenario_condition_door_too_small", "scenario_condition_icon_low_contrast", "scenario_condition_icon_floor_low_contrast",
 ];
+
+/** The least a door symbol may be before it is hard to tell apart (`scenario_condition_door_too_small`): a padlock this wide (px), an opening this wide between the visible ends of the wall (px), a bar this many wall widths long. */
+const MIN_LOCK_SIZE = 10;
+const MIN_DOOR_OPENING = 5;
+const MIN_DOOR_BAR_WALLS = 1.5;
+
+/** Whether a door symbol is too small for a door `wallWidth` thick (`doorThickness`). The strokes end in a cap (round or square, both) that reaches half the width into an opening on each side, so an opening or an open door shows only `size - wallWidth`. */
+export function doorTooSmall(door: { style: ScenarioDoorStyle; size: number }, wallWidth: number): boolean {
+  if (door.style === "lock") return door.size < MIN_LOCK_SIZE;
+  if (door.style === "tick") return door.size < MIN_DOOR_BAR_WALLS * wallWidth;
+  return door.size - wallWidth < MIN_DOOR_OPENING;
+}
 
 type Box = { left: number; right: number; top: number; bottom: number };
 
@@ -86,7 +98,7 @@ function uniqueEdges(edges: readonly WarningEdge[]): WarningEdge[] {
 export function computeScenarioWarnings(
   events: readonly ScenarioNodeEvent[],
   floorNodes: ReadonlySet<number>,
-  settings: Pick<VectorByWallsSettings, "scenarioNodeEvents" | "links">,
+  settings: Pick<ScenarioStyleSource, "scenarioNodeEvents" | "links">,
   colors: ColorVisibilityContext,
   /** What a warning about `event` highlights; the default is `warningTarget`. */
   targetOf: (event: ScenarioNodeEvent) => WarningTarget = warningTarget,
@@ -150,7 +162,7 @@ function textBackdrops(spot: TextSpot): Set<TextBackdrop> {
 
 /** The elements' colors against what they sit on. A color a variable overrides has no field to point at, so it is checked as an unowned value; a color the sign
  *  has taken over is the sign's color of the event, the positive or the negative one. */
-function pushContrastWarnings(out: ExportWarning[], onFloor: readonly ScenarioNodeEventDrawable[], settings: Pick<VectorByWallsSettings, "scenarioNodeEvents" | "links">, colors: ColorVisibilityContext, targetOf: (drawable: ScenarioNodeEventDrawable) => WarningTarget): void {
+function pushContrastWarnings(out: ExportWarning[], onFloor: readonly ScenarioNodeEventDrawable[], settings: Pick<ScenarioStyleSource, "scenarioNodeEvents" | "links">, colors: ColorVisibilityContext, targetOf: (drawable: ScenarioNodeEventDrawable) => WarningTarget): void {
   const { scenarioNodeEvents: e } = settings;
   const surface = visibleColor(colors, "tilesFloor");
   const common = (key: ColorFieldKey, resolved: number, commonValue: number): VisibleColor | null => (resolved === commonValue ? visibleColor(colors, key) : unownedColor(resolved));
@@ -218,16 +230,18 @@ function pushContrastWarnings(out: ExportWarning[], onFloor: readonly ScenarioNo
 /** The warnings of the passage conditions laid out on the floor (GitHub issue #1173): `no_icon` for a plate that shows a question mark for a variable, `overlap` for a plate
  *  that covers one of `obstacles`. Both highlight the passage's side. */
 export function computeScenarioConditionWarnings(
-  drawables: readonly ScenarioConditionDrawable[], obstacles: readonly NavigationObstacle[], settings: Pick<VectorByWallsSettings, "scenarioConditions">, colors: ColorVisibilityContext,
+  drawables: readonly ScenarioConditionDrawable[], obstacles: readonly NavigationObstacle[], settings: Pick<ScenarioStyleSource, "scenarioConditions">, colors: ColorVisibilityContext,
 ): ExportWarning[] {
   const sideOf = (drawable: ScenarioConditionDrawable): WarningEdge => [drawable.fromNode, drawable.nodeId];
   const noIcon = drawables.filter((drawable) => drawable.variablesWithoutIcon.length > 0);
   const overlapping = drawables.filter((drawable) => drawable.box !== null && obstacles.some((obstacle) => boxOverlapsObstacle(drawable.box!, obstacle)));
   const out: ExportWarning[] = [];
   if (noIcon.length > 0) out.push({ id: "scenario_condition_no_icon", key: "scenario_condition_no_icon", nodes: [], edges: uniqueEdges(noIcon.map(sideOf)) });
-  const unclear = drawables.filter((drawable) => drawable.oneWay && drawable.arrows.length === 0);
+  const unclear = drawables.filter((drawable) => drawable.oneWay && !drawable.door && drawable.arrows.length === 0);
   if (unclear.length > 0) out.push({ id: "scenario_condition_one_way_unclear", key: "scenario_condition_one_way_unclear", nodes: [], edges: uniqueEdges(unclear.map(sideOf)) });
   if (overlapping.length > 0) out.push({ id: "scenario_condition_overlap", key: "scenario_condition_overlap", nodes: [], edges: uniqueEdges(overlapping.map(sideOf)) });
+  const small = drawables.filter((drawable) => drawable.door !== null && doorTooSmall(drawable.door, settings.scenarioConditions.doorThickness));
+  if (small.length > 0) out.push({ id: "scenario_condition_door_too_small", key: "scenario_condition_door_too_small", nodes: [], edges: uniqueEdges(small.map(sideOf)) });
   pushConditionContrastWarnings(out, drawables, settings.scenarioConditions, colors);
   return out;
 }
@@ -243,11 +257,15 @@ function pushConditionContrastWarnings(out: ExportWarning[], drawables: readonly
   const text = visibleColor(colors, "scenarioConditionText");
   const arrow = visibleColor(colors, "scenarioConditionArrow");
   const behind = plated ? fill : floor;
-  const entries = { text: [] as ContrastEntry[], plate: [] as ContrastEntry[], arrow: [] as ContrastEntry[], icon: [] as ContrastEntry[], borderFill: [] as ContrastEntry[] };
+  const entries = { text: [] as ContrastEntry[], plate: [] as ContrastEntry[], arrow: [] as ContrastEntry[], door: [] as ContrastEntry[], icon: [] as ContrastEntry[], borderFill: [] as ContrastEntry[] };
   for (const drawable of drawables) {
     const edges: WarningEdge[] = [[drawable.fromNode, drawable.nodeId]];
     if (drawable.arrows.length > 0) entries.arrow.push({ foreground: arrow, background: floor, edges });
-    if (drawable.door) continue;
+    if (drawable.door) {
+      // A door is a wall in its variable's color across the passage, on the floor.
+      entries.door.push({ foreground: unownedColor(drawable.door.color), background: floor, edges });
+      continue;
+    }
     // A piece the color mode draws in the text color is the text (in the constant mode the icons too); the others are in a variable's own color.
     if (drawable.pieces.some((piece) => piece.textColored)) entries.text.push({ foreground: text, background: behind, edges });
     // The icons, and the operators and values the "icons" mode draws in their icon's color.
@@ -261,5 +279,6 @@ function pushConditionContrastWarnings(out: ExportWarning[], drawables: readonly
   pushContrastWarningEntries(out, style.borderWidth > 0 ? "scenario_condition_border_floor_low_contrast" : "scenario_condition_fill_floor_low_contrast", entries.plate);
   pushContrastWarningEntries(out, "scenario_condition_border_fill_low_contrast", entries.borderFill);
   pushContrastWarningEntries(out, "scenario_condition_arrow_low_contrast", entries.arrow);
+  pushContrastWarningEntries(out, "scenario_condition_door_low_contrast", entries.door);
   pushContrastWarningEntries(out, plated ? "scenario_condition_icon_low_contrast" : "scenario_condition_icon_floor_low_contrast", entries.icon);
 }

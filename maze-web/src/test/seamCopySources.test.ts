@@ -8,7 +8,8 @@ import type { VerticalConnectionMarker } from "../domain/renderers/types";
 import type { MarkerIndexLabel } from "../domain/selectors/mazeSelectors/markerIndex";
 import { Container } from "pixi.js";
 import { SeamCopyRenderer, type SeamCopySource } from "../pixi/renderers/SeamCopyRenderer";
-import { buildSeamCopySources, markerIndexDisks, markerIndexSource, verticalMarkerDisks, verticalSource, waypointDisks } from "../pixi/imageExport/seamCopySources";
+import type { ScenarioConditionRenderData } from "../pixi/renderers/ScenarioConditionRenderer";
+import { buildSeamCopySources, scenarioConditionDisks, markerIndexDisks, markerIndexSource, verticalMarkerDisks, verticalSource, waypointDisks } from "../pixi/imageExport/seamCopySources";
 import { DEFAULT_MARKER_INDEX_SETTINGS } from "../store/slices/imageExportDefaults";
 import type { WireFold, WireTopology } from "../wasm/types";
 import { fieldOf } from "./fieldConfigFixtures";
@@ -118,5 +119,14 @@ describe("seam copy plan", () => {
     expect(drawn).toEqual([]);
     expect(buildSeamCopySources({ markerIndex: null, vertical: null, waypoints: null })).toEqual([]);
     renderer.destroy();
+  });
+});
+
+describe("scenarioConditionDisks", () => {
+  it("covers a door symbol larger than its short wall", () => {
+    const door = { color: 0, style: "lock" as const, size: 30 };
+    const drawable = { center: [0, 0], side: [[-5, 0], [5, 0]], box: null, width: 0, height: 0, door } as unknown as ScenarioConditionRenderData["drawables"][number];
+    const data = { drawables: [drawable], style: { gap: 2, doorThickness: 3 }, wall: { width: 1 } } as unknown as ScenarioConditionRenderData;
+    expect(scenarioConditionDisks(data)[0].r).toBeGreaterThanOrEqual(door.size);
   });
 });

@@ -70,6 +70,8 @@ function withoutDanglingReferences(s: ScenarioState, map: ScenarioMap): Pick<Sce
  *  removes it. The override stays an ordinary one afterwards (the user can change or remove it in the rendering settings). */
 function syncVariableIconOverride(get: () => MazeStore, id: number, icon: ScenarioPictogram): void {
   get().patchVectorByWallsScenarioNodeEvents({ variableOverrides: withVariablePictogram(get().vectorByWallsSettings.scenarioNodeEvents.variableOverrides, id, icon) });
+  // Vector by corridors keeps its own overrides (GitHub issue #1174): the icon reaches it the same way.
+  get().patchVectorByCorridorsScenarioNodeEvents({ variableOverrides: withVariablePictogram(get().vectorByCorridorsSettings.scenarioNodeEvents.variableOverrides, id, icon) });
 }
 
 /** The component whose settings panel is open: the one the map shows as focused. */
@@ -148,6 +150,8 @@ export const createScenarioSlice: StateCreator<MazeStore, [], [], ScenarioState 
     // The rendering override of a removed variable would only linger: ids are never reused.
     const overrides = get().vectorByWallsSettings.scenarioNodeEvents.variableOverrides;
     if (scenarioVariableKey(id) in overrides) get().patchVectorByWallsScenarioNodeEvents({ variableOverrides: withoutVariableOverrides(overrides, id) });
+    const corridorsOverrides = get().vectorByCorridorsSettings.scenarioNodeEvents.variableOverrides;
+    if (scenarioVariableKey(id) in corridorsOverrides) get().patchVectorByCorridorsScenarioNodeEvents({ variableOverrides: withoutVariableOverrides(corridorsOverrides, id) });
     set((s) => {
       const map = withVariableRemoved(scenarioMapOf(s), id);
       return {
