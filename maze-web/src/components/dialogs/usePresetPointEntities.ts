@@ -6,6 +6,7 @@ import { buildCellSet } from "../../domain/selectors/sharedSelectors";
 import type { PresetSplitLabelContext } from "../../domain/presetSplitLabels";
 import type { EntityChoiceRow } from "./EntityChoiceDialog";
 import * as m from "~/paraglide/messages";
+import { presetStartOf, presetFinishOf } from "../../store/presetMarkers";
 
 /** Live preset entity descriptors (with dialog bubbles) for one point — shared by the entity-delete
  *  dialog and the move/settings pick dialog. Rebuilt from store state on every change, never cached
@@ -14,14 +15,15 @@ export function usePresetPointEntities(
   target: { point: [number, number]; level?: number; scope: PresetPointEntityScope } | null,
 ): PresetPointEntityDescriptor[] {
   const presetSplitPoints = useMazeStore((s) => s.presetSplitPoints);
-  const presetStart = useMazeStore((s) => s.presetStart);
-  const presetFinish = useMazeStore((s) => s.presetFinish);
+  const presetStart = useMazeStore((s) => presetStartOf(s));
+  const presetFinish = useMazeStore((s) => presetFinishOf(s));
   const presetGenSource = useMazeStore((s) => s.presetGenSource);
   const presetTeleports = useMazeStore((s) => s.presetTeleports);
   const presetVerticalPassages = useMazeStore((s) => s.presetVerticalPassages);
   const presetElevators = useMazeStore((s) => s.presetElevators);
   const presetConnections = useMazeStore((s) => s.presetConnections);
   const presetActiveSplitNode = useMazeStore((s) => s.presetActiveSplitNode);
+  const scenarioComponents = useMazeStore((s) => s.scenarioComponents);
   const lockedNodes = useMazeStore((s) => s.lockedNodes);
   const autoLockedNodes = useMazeStore((s) => s.autoLockedNodes);
   const activeFloorIndex = useMazeStore((s) => Math.max(s.floors.findIndex((f) => f.id === s.activeFloorId), 0));
@@ -54,12 +56,12 @@ export function usePresetPointEntities(
     return buildPresetPointEntities(target.point, target.level, activeFloorIndex, target.scope, {
       presetSplitPoints, presetStart, presetFinish, presetGenSource,
       presetTeleports, presetVerticalPassages, presetElevators,
-      presetConnections, lockedNodes, autoLockedNodes, splitCtx,
+      presetConnections, lockedNodes, autoLockedNodes, splitCtx, scenarioComponents,
     });
   }, [
     target, activeFloorIndex, presetSplitPoints, presetStart, presetFinish, presetGenSource,
     presetTeleports, presetVerticalPassages, presetElevators, presetConnections, lockedNodes, autoLockedNodes,
-    splitCtx,
+    splitCtx, scenarioComponents,
   ]);
 }
 

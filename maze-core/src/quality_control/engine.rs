@@ -5,12 +5,14 @@ use crate::Maze;
 use crate::event_log::EventLog;
 use crate::generation::PresetState;
 use crate::generation::pipeline::{GenerationTiming, RepairLimits};
+use crate::scenario_placement::ScenarioPlan;
 use crate::quality_control::issue_kinds::{
-    IndeterminateDistanceIssue, RepairLimitKind, RepairLimitReachedIssue,
+    IndeterminateDistanceIssue, RepairLimitKind, RepairLimitReachedIssue, ScenarioPlacementSkippedIssue,
 };
 use crate::space::Tessellation;
 use rand::RngCore;
 use std::collections::HashMap;
+use std::rc::Rc;
 
 /// `run_repair_stages`'s result: the exhausted repair budget, per-rule/per-check timing
 /// accumulators, and per-rule iteration counts.
@@ -90,11 +92,30 @@ impl RepairBudget {
 /// and is out of its scope.
 pub struct QualityControlEngine<T: Tessellation> {
     stages: Vec<Stage<T>>,
+    /// What the scenario stages place (GitHub issue #1164); without one they do nothing.
+    scenario_plan: Option<Rc<ScenarioPlan>>,
 }
 
 impl<T: Tessellation> QualityControlEngine<T> {
     pub fn new(stages: Vec<Stage<T>>) -> Self {
-        Self { stages }
+        Self {
+            stages,
+            scenario_plan: None,
+        }
+    }
+
+    pub fn with_scenario_plan(mut self, plan: Rc<ScenarioPlan>) -> Self {
+        self.scenario_plan = Some(plan);
+        self
+    }
+
+    pub fn scenario_plan(&self) -> Option<&ScenarioPlan> {
+        self.scenario_plan.as_deref()
+    }
+
+    /// Whether any stage is a scenario stage: the start and finish then come from it.
+    pub fn has_scenario_stage(&self) -> bool {
+        self.stages.iter().any(Stage::is_scenario)
     }
 
     pub fn stages_mut(&mut self) -> &mut [Stage<T>] {
@@ -133,6 +154,15 @@ impl<T: Tessellation> QualityControlEngine<T> {
         let mut remaining = self.collect_final_report(maze, rng, &mut repair_timing, &now_ms);
         if let Some(limit) = budget.limit_reached {
             remaining.push(Box::new(RepairLimitReachedIssue::new(limit)));
+        }
+        // A component the scenario stage could not place is an issue of the maze as well (GitHub issue #1169).
+        if let Some(plan) = &self.scenario_plan {
+            let skipped = plan.warnings();
+            if !skipped.is_empty() {
+                remaining.push(Box::new(ScenarioPlacementSkippedIssue::new(
+                    skipped.iter().map(|w| (w.kind, w.index)),
+                )));
+            }
         }
         timing.qc = self
             .stages
@@ -188,6 +218,23 @@ impl<T: Tessellation> QualityControlEngine<T> {
         let mut timing: HashMap<String, HashMap<String, RuleTimingAcc>> = HashMap::new();
         let mut iterations: HashMap<String, u32> = HashMap::new();
         for stage in &self.stages {
+            if stage.is_scenario() {
+                if let Some(plan) = &self.scenario_plan {
+                    let mut scope = event_log
+                        .as_deref_mut()
+                        .map(|log| log.enter(format!("stage {}", stage.id)));
+                    let placed = plan.run(maze, rng);
+                    if let Some(scope) = scope.as_mut() {
+                        if let Some(start) = placed.start {
+                            scope.emit(QcEvent::StartSet(start));
+                        }
+                        if let Some(finish) = placed.finish {
+                            scope.emit(QcEvent::FinishSet(finish));
+                        }
+                    }
+                }
+                continue;
+            }
             let stage_timing = timing.entry(stage.id.clone()).or_default();
             let outcome = {
                 let mut stage_scope = event_log
@@ -239,6 +286,9 @@ impl<T: Tessellation> QualityControlEngine<T> {
         maze.distance_diagnostics.clear();
         let mut issues: Vec<Box<dyn Issue>> = Vec::new();
         for stage in &self.stages {
+            if stage.is_scenario() {
+                continue;
+            }
             let stage_timing = timing.entry(stage.id.clone()).or_default();
             issues.append(&mut stage.run_report(maze, rng, stage_timing, now_ms));
         }

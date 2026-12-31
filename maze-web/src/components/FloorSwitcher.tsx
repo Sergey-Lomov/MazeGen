@@ -18,12 +18,10 @@ function floorDisplayLabel(floor: FloorState, index: number): string {
   return `${index + 1}: ${floor.title}`;
 }
 
-/** Widest rendered width, in px, of any floor's display label under the switcher's own title
- *  style — the panel is sized to fit the longest label without reflowing every time the active
- *  floor changes (GitHub issue #336 follow-up). Falls back to a rough ch-based estimate when
- *  `CanvasRenderingContext2D` isn't available (e.g. jsdom in tests). */
-function measureMaxTitleWidth(floors: FloorState[]): number {
-  const labels = floors.map((f, i) => floorDisplayLabel(f, i));
+/** Widest rendered width, in px, of any label under the switcher's own title style: the panel is sized to fit the
+ *  longest label without reflowing every time the active entry changes (GitHub issue #336 follow-up). Falls back to a
+ *  rough ch-based estimate when `CanvasRenderingContext2D` isn't available (e.g. jsdom in tests). */
+function measureMaxLabelWidth(labels: string[]): number {
   if (!measureCtx) {
     const canvas = typeof document !== "undefined" ? document.createElement("canvas") : null;
     measureCtx = canvas?.getContext("2d") ?? null;
@@ -34,6 +32,13 @@ function measureMaxTitleWidth(floors: FloorState[]): number {
   }
   measureCtx.font = `600 ${font.lg}px system-ui, -apple-system, "Segoe UI", Roboto, sans-serif`;
   return labels.reduce((max, label) => Math.max(max, measureCtx!.measureText(label).width), 0);
+}
+
+/** Width of a switcher's title for the longest of `labels`, capped so the whole panel stays within `MAX_PANEL_WIDTH`
+ *  (beyond it the title truncates). Shared by the floor and the composition switchers. */
+export function switcherTitleWidth(labels: string[]): number {
+  const arrowsAndGaps = 2 * 24 + 2 * spacing.itemGap + 2 * inset.panelInsetX;
+  return Math.min(Math.ceil(measureMaxLabelWidth(labels)), MAX_PANEL_WIDTH - arrowsAndGaps);
 }
 
 /** Shared floor-scoping panel (GitHub issue #336), docked top-center over the canvas. Shown by
@@ -57,11 +62,7 @@ export function FloorSwitcher() {
   // Sized once per `floors` change (not per active-floor switch) to the widest title among all
   // floors, so the panel never reflows/jumps as the user steps between floors of different name
   // lengths — capped at MAX_PANEL_WIDTH, beyond which the title itself truncates.
-  const titleWidth = useMemo(() => {
-    const widest = measureMaxTitleWidth(floors);
-    const arrowsAndGaps = 2 * 24 + 2 * spacing.itemGap + 2 * inset.panelInsetX;
-    return Math.min(Math.ceil(widest), MAX_PANEL_WIDTH - arrowsAndGaps);
-  }, [floors]);
+  const titleWidth = useMemo(() => switcherTitleWidth(floors.map((f, i) => floorDisplayLabel(f, i))), [floors]);
 
   function goUp() {
     if (canGoUp) setActiveFloorId(floors[index + 1].id);
@@ -72,15 +73,15 @@ export function FloorSwitcher() {
   }
 
   return (
-    <div style={styles.panel}>
+    <div style={switcherStyles.panel}>
       <IconActionButton action="move-down" title={m["floors.switcher_prev_floor"]()} disabled={!canGoDown} onClick={goDown} />
-      <span style={{ ...styles.title, width: titleWidth, textAlign: "center" }}>{floorDisplayLabel(activeFloor, index)}</span>
+      <span style={{ ...switcherStyles.title, width: titleWidth, textAlign: "center" }}>{floorDisplayLabel(activeFloor, index)}</span>
       <IconActionButton action="move-up" title={m["floors.switcher_next_floor"]()} disabled={!canGoUp} onClick={goUp} />
     </div>
   );
 }
 
-const styles: Record<string, React.CSSProperties> = {
+export const switcherStyles: Record<"panel" | "title", React.CSSProperties> = {
   panel: {
     position: "absolute",
     top: inset.panelInsetY,

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { brightColor, colorToOklch, distributeHueGroups, hueGroupColors } from "../domain/colorMath";
+import { brightColor, colorToOklch, distributeHueGroups, hueGroupColors, interleavedSlot } from "../domain/colorMath";
 import { AUTO_COLOR_COUNT, glueColor } from "../domain/glueColor";
 import { AUTO_HUE_BASE_COLOR } from "../domain/renderConstants";
 
@@ -53,26 +53,26 @@ describe("distributeHueGroups", () => {
   });
 });
 
-/** `distributeHueGroups` as it was before the zones work (GitHub issue #1031), for the base colour: the edge markers
- *  of the export take their colours from it, and extracting `hueGroupColors` must not move any of them. */
-const DISTRIBUTION_BEFORE_ZONES: Record<string, number[]> = {
+/** `distributeHueGroups` pinned for the base colour: the edge markers of the export take their colours from it (hues
+ *  interleaved within a group since GitHub issue #1123; the lightness and hue shifts of the groups are as of #1031). */
+const PINNED_DISTRIBUTION: Record<string, number[]> = {
   "1": [2651069],
   "2": [2651069, 10183424],
-  "3": [2651069, 11618652, 5406749],
-  "5": [2651069, 9851550, 11685428, 7894272, 33651],
-  "8": [2651069, 8019382, 10767495, 11750212, 10183424, 7174400, 34394, 32908],
-  "9": [23680, 6765711, 9513783, 6902016, 25923, 7702241, 13723525, 11111424, 42390],
-  "12": [23427, 6176662, 9120598, 8405248, 5331712, 25427, 6851297, 12152506, 13986400, 11634688, 5219418, 41392],
-  "18": [16721, 3287421, 6557006, 6627584, 4340480, 17965, 2651069, 9131690, 11618652, 10183424, 5406749, 33407, 10527487, 15174086, 16092774, 12562232, 4900754, 835818],
-  "25": [9773, 136032, 3539015, 4456472, 3479552, 2302720, 10520, 23427, 6176662, 9120598, 8405248, 5331712, 25427, 6851297, 12152506, 13986400, 11634688, 5219418, 41392, 13812479, 16757966, 16760205, 13097067, 5237451, 9819903],
-  "9h": [29856, 8278953, 11224141, 8677120, 32597, 9281532, 15564957, 12821803, 49584]
+  "3": [2651069, 5406749, 11618652],
+  "5": [2651069, 11685428, 33651, 9851550, 7894272],
+  "8": [2651069, 10767495, 10183424, 34394, 8019382, 11750212, 7174400, 32908],
+  "9": [23680, 9513783, 25923, 6765711, 6902016, 7702241, 11111424, 13723525, 42390],
+  "12": [23427, 9120598, 5331712, 6176662, 8405248, 25427, 6851297, 13986400, 5219418, 12152506, 11634688, 41392],
+  "18": [16721, 6557006, 4340480, 3287421, 6627584, 17965, 2651069, 11618652, 5406749, 9131690, 10183424, 33407, 10527487, 16092774, 4900754, 15174086, 12562232, 835818],
+  "25": [9773, 3539015, 3479552, 10520, 136032, 4456472, 2302720, 23427, 9120598, 5331712, 6176662, 8405248, 25427, 6851297, 13986400, 5219418, 12152506, 11634688, 41392, 13812479, 16760205, 5237451, 16757966, 13097067, 9819903],
+  "9h": [29856, 11224141, 32597, 8278953, 8677120, 9281532, 12821803, 15564957, 49584]
 };
 
-describe("distributeHueGroups stays as it was", () => {
-  it.each(Object.keys(DISTRIBUTION_BEFORE_ZONES))("case %s", (key) => {
+describe("distributeHueGroups stays pinned", () => {
+  it.each(Object.keys(PINNED_DISTRIBUTION))("case %s", (key) => {
     const hovered = key.endsWith("h");
     const count = Number.parseInt(key, 10);
-    expect(distributeHueGroups(AUTO_HUE_BASE_COLOR, count, hovered ? 8 : 0)).toEqual(DISTRIBUTION_BEFORE_ZONES[key]);
+    expect(distributeHueGroups(AUTO_HUE_BASE_COLOR, count, hovered ? 8 : 0)).toEqual(PINNED_DISTRIBUTION[key]);
   });
 });
 
@@ -99,5 +99,31 @@ describe("brightColor", () => {
       expect(after.l).toBeGreaterThan(75);
       if (before.c > 0.02) expect(Math.abs(((after.h - before.h + 540) % 360) - 180)).toBeLessThan(8);
     }
+  });
+});
+
+describe("interleaved hues", () => {
+  const hueStep = (a: number, b: number) => Math.round((((colorToOklch(b).h - colorToOklch(a).h) % 360) + 360) % 360);
+
+  it("hands a group of 8 out as wheel slots 0, 2, 4, 6, 1, 3, 5, 7", () => {
+    const group = hueGroupColors(AUTO_HUE_BASE_COLOR, 8, 0);
+    const offsets = group.map((c) => hueStep(group[0], c));
+    [0, 90, 180, 270, 45, 135, 225, 315].forEach((expected, i) => expect(Math.abs(((offsets[i] - expected + 540) % 360) - 180)).toBeLessThan(4));
+  });
+
+  it("keeps earlier glue colours when later ones are added", () => {
+    const small = Array.from({ length: 5 }, (_, i) => glueColor(i));
+    expect(Array.from({ length: 24 }, (_, i) => glueColor(i)).slice(0, 5)).toEqual(small);
+  });
+});
+
+describe("interleavedSlot", () => {
+  it.each([
+    [1, [0]],
+    [2, [0, 1]],
+    [3, [0, 2, 1]],
+    [8, [0, 2, 4, 6, 1, 3, 5, 7]],
+  ])("is a permutation of the slots that takes the evens first for size %i", (size, expected) => {
+    expect(Array.from({ length: size }, (_, i) => interleavedSlot(i, size))).toEqual(expected);
   });
 });

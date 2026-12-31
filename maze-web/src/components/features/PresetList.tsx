@@ -27,12 +27,12 @@ import { Button } from "../Button";
 import { ListCell, ListCellAction } from "../ListCell";
 import { SettingsListCellAction } from "../SettingsListCellAction";
 import { ToolGlyph } from "./ToolGlyph";
-import type { ToolGlyphKey } from "./toolGlyphs";
+import type { ToolGlyphKey } from "../../pixi/renderers/toolGlyphs";
 import * as m from "~/paraglide/messages";
-import { openAsChild } from "../sidePanelStack";
+import { presetStartOf, presetFinishOf } from "../../store/presetMarkers";
 
 export const PRESET_LIST_TYPES = [
-  "wall", "passage", "undefined", "one_way", "start", "finish", "gen_source",
+  "wall", "passage", "undefined", "one_way", "gen_source",
   "teleport", "vertical_passage_one_way", "vertical_passage_two_way", "elevator",
   "lock_in", "lock_out", "full_lock", "split",
 ] as const;
@@ -94,8 +94,6 @@ export interface PresetListCell {
 
 export interface PresetListInput {
   presetConnections: Map<string, PresetConnectionEntry>;
-  presetStart: PresetEndpoint | null;
-  presetFinish: PresetEndpoint | null;
   presetGenSource: PresetEndpoint | null;
   presetTeleports: PresetTeleportEntry[];
   presetVerticalPassages: PresetVerticalPassageEntry[];
@@ -161,8 +159,6 @@ function presetTypeLabel(type: PresetListType): string {
     case "passage": return m["preset.passage"]();
     case "undefined": return m["preset.default_undefined"]();
     case "one_way": return m["preset.one_way"]();
-    case "start": return m["status.cell_start"]();
-    case "finish": return m["status.cell_finish"]();
     case "gen_source": return m["status.cell_gen_source"]();
     case "teleport": return m["preset.list_filter_teleport"]();
     case "vertical_passage_one_way": return m["preset.vertical_passage_one_way"]();
@@ -179,8 +175,6 @@ function presetListFilterDefinitions(): PresetListFilterDefinition[] {
   return PRESET_LIST_TYPES.map((type) => ({
     type,
     glyph: type === "undefined" ? "reset"
-      : type === "start" ? "set_start"
-      : type === "finish" ? "set_finish"
         : type === "split" ? "manage_split_nodes"
             : type === "teleport" ? "teleport_two_way"
             : type,
@@ -253,7 +247,7 @@ export function buildPresetListCells(input: PresetListInput): PresetListCell[] {
     });
   }
 
-  const addMarker = (key: string, id: string, title: string, endpoint: PresetEndpoint, kind: "start" | "finish" | "gen_source") => {
+  const addMarker = (key: string, id: string, title: string, endpoint: PresetEndpoint, kind: "gen_source") => {
     add({
       key,
       type: kind,
@@ -263,8 +257,6 @@ export function buildPresetListCells(input: PresetListInput): PresetListCell[] {
       descriptor: descriptor(kind, key, endpoint, title),
     });
   };
-  if (input.presetStart) addMarker("start", "s", m["status.cell_start"](), input.presetStart, "start");
-  if (input.presetFinish) addMarker("finish", "f", m["status.cell_finish"](), input.presetFinish, "finish");
   if (input.presetGenSource) addMarker("gen_source", "gs", m["status.cell_gen_source"](), input.presetGenSource, "gen_source");
 
   for (const entry of input.presetTeleports) {
@@ -367,11 +359,11 @@ function endpointFromKey(key: string): PresetEndpoint | null {
   return { point: [x, y], ...(slotId === undefined ? {} : { slotId }), ...(level === undefined ? {} : { level }) };
 }
 
-export function PresetList({ onClose }: { onClose: () => void }) {
+export function PresetList() {
   const { locale } = useLocale();
   const presetConnections = useMazeStore((s) => s.presetConnections);
-  const presetStart = useMazeStore((s) => s.presetStart);
-  const presetFinish = useMazeStore((s) => s.presetFinish);
+  const presetStart = useMazeStore((s) => presetStartOf(s));
+  const presetFinish = useMazeStore((s) => presetFinishOf(s));
   const presetGenSource = useMazeStore((s) => s.presetGenSource);
   const presetTeleports = useMazeStore((s) => s.presetTeleports);
   const presetVerticalPassages = useMazeStore((s) => s.presetVerticalPassages);
@@ -446,7 +438,7 @@ export function PresetList({ onClose }: { onClose: () => void }) {
     return problems;
   }, [splitLabelContext, locale]);
   const cells = useMemo(() => buildPresetListCells({
-    presetConnections, presetStart, presetFinish, presetGenSource, presetTeleports,
+    presetConnections, presetGenSource, presetTeleports,
     presetVerticalPassages, presetElevators, lockedNodes, presetSplitPoints,
     presetSplitPointIds,
     presetSplitShapeLabels,
@@ -455,7 +447,7 @@ export function PresetList({ onClose }: { onClose: () => void }) {
     splitCtx: splitLabelContext,
     invalidEndpointKeys,
     multiFloor: floors.length > 1,
-  }), [presetConnections, presetStart, presetFinish, presetGenSource, presetTeleports, presetVerticalPassages, presetElevators, lockedNodes, presetSplitPoints, presetSplitPointIds, presetSplitShapeLabels, presetSplitProblems, presetEntityOrder, splitLabelContext, invalidEndpointKeys, floors.length]);
+  }), [presetConnections, presetGenSource, presetTeleports, presetVerticalPassages, presetElevators, lockedNodes, presetSplitPoints, presetSplitPointIds, presetSplitShapeLabels, presetSplitProblems, presetEntityOrder, splitLabelContext, invalidEndpointKeys, floors.length]);
   const visibleCells = useMemo(
     () => filterPresetListCells(cells, { types: selectedTypes, floor: floorFilter }),
     [cells, selectedTypes, floorFilter],
@@ -483,7 +475,7 @@ export function PresetList({ onClose }: { onClose: () => void }) {
   };
 
   return (
-    <SidePanel title={m["preset.list"]()} stackKey="preset-list" onClose={onClose}>
+    <SidePanel title={m["preset.list"]()}>
       <div style={styles.filterSection}>
         <SectionHeader
           label={m["preset.list_filters"]({ active: activeFilterCount, total: visibleFilterDefinitions.length })}
@@ -542,7 +534,7 @@ export function PresetList({ onClose }: { onClose: () => void }) {
                 if (cell.control?.kind !== "split") return;
                 navigateToFloor(cell.control.endpoint.level ?? 0);
                 const { point } = cell.control.endpoint;
-                openAsChild(() => setPresetFocusedPoint(point));
+                setPresetFocusedPoint(point);
               }}
               onDelete={() => removePresetPointEntity(cell.descriptor)}
               onHoverCell={() => {

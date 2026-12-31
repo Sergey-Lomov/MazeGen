@@ -1,6 +1,5 @@
 ﻿import { TESSELLATION_UI } from "../domain/geometry/tessellationUi";
 import { zoneOverrideWarningCount } from "../domain/zoneOverrides";
-import { exportOverrideWarningCount } from "../store/exportZoneOverrides";
 import React, { useRef, useState } from "react";
 import { useShallow } from "zustand/react/shallow";
 import { Maximize2, Bug } from "lucide-react";
@@ -19,7 +18,13 @@ import { QualityFeature } from "./features/QualityFeature";
 import { GenerationFeature } from "./features/GenerationFeature";
 import { PostEditFeature } from "./features/PostEditFeature";
 import { AnalyticsFeature } from "./features/AnalyticsFeature";
+import { RenderingFeature } from "./features/RenderingFeature";
+import { useRenderingWarningCount } from "./features/RenderingWarningsSection";
+import { useExportBlockedByTextureLimit, useExportCardWarningCount } from "./features/ExportWarningsCardSection";
 import { ImageExportFeature } from "./features/ImageExportFeature";
+import { ScenarioFeature } from "./features/ScenarioFeature";
+import { CompositionsFeature } from "./features/CompositionsFeature";
+import { useCompositionWarnings } from "./features/CompositionWarningsCardSection";
 import { resolveRenderMode } from "./features/imageExportRegistry";
 import { resolveIssue, isIssueEntirelyHidden } from "./issueRegistry";
 import { readJsonFile } from "./jsonFile";
@@ -38,7 +43,13 @@ import { isAutoGroupId } from "../domain/autoZones";
 import { selectZoneProblems, zoneWarningCount } from "../store/zoneProblemsSelector";
 import { ui, spacing, inset } from "../styles/theme";
 import type { FieldConfig } from "../fieldConfig";
+import { useScenarioWarnings } from "./features/useScenarioWarnings";
 import * as m from "~/paraglide/messages";
+import { presetStartOf, presetFinishOf } from "../store/presetMarkers";
+
+/** Pause between raising the project-load dialog and the first heavy synchronous step of `loadProject`, so the dialog gets a frame. */
+const PROJECT_LOAD_PAINT_DELAY_MS = 50;
+let latestProjectFileLoadId = 0;
 
 export function computeFieldStatus(
   tessellationConfirmed: boolean,
@@ -174,15 +185,38 @@ export interface ImageExportCardData {
   comment: string;
 }
 
+export interface RenderingCardData {
+  status: FeatureStatus;
+  comment: string;
+}
+
 /// A stale/unknown activeRenderMode (e.g. a project file naming a since-removed mode — see
 /// `imageExportRegistry.ts`'s `resolveRenderMode`) falls back to the same "not selected" reading
 /// as `null` — never crashes, never silently pretends a mode is active.
-export function computeImageExportCard(hasNodes: boolean, resolvedRenderMode: { label: () => string } | null, zoneOverrideWarnings = 0): ImageExportCardData {
+/// The warning count is the one of the card's Warnings section (renderer parameters and export zone overrides, GitHub issue #1040).
+export function computeRenderingCard(hasNodes: boolean, resolvedRenderMode: { label: () => string } | null, warningCount = 0): RenderingCardData {
   if (!hasNodes) return { status: "unavailable", comment: m["status.post_edit_unavailable"]() };
   if (resolvedRenderMode === null) return { status: "warning", comment: m["status.render_mode_not_selected"]() };
-  // Export zone overrides (GitHub issue #1040): one with no zones left, or one setting a parameter differently on a shared cell.
-  if (zoneOverrideWarnings > 0) return { status: "warning", comment: m["status.warnings_count"]({ count: zoneOverrideWarnings }) };
-  return { status: "set", comment: m["status.render_mode_active"]({ mode: resolvedRenderMode.label() }) };
+  if (warningCount > 0) return { status: "warning", comment: m["status.warnings_count"]({ count: warningCount }) };
+  return { status: "set", comment: m["status.renderer"]({ mode: resolvedRenderMode.label() }) };
+}
+
+/// The export needs a render mode as the rendering does. The warning count is the one of the card's Warnings section.
+export function computeImageExportCard(hasNodes: boolean, resolvedRenderMode: { label: () => string } | null, warningCount = 0, textureLimitExceeded = false): ImageExportCardData {
+  if (!hasNodes) return { status: "unavailable", comment: m["status.post_edit_unavailable"]() };
+  if (resolvedRenderMode === null) return { status: "warning", comment: m["status.render_mode_not_selected"]() };
+  if (textureLimitExceeded) return { status: "critical", comment: m["status.png_texture_limit"]() };
+  if (warningCount > 0) return { status: "warning", comment: m["status.warnings_count"]({ count: warningCount }) };
+  return { status: "set", comment: m["status.renderer"]({ mode: resolvedRenderMode.label() }) };
+}
+
+/// The Compositions card (GitHub issue #1120) needs a maze to show. The warning count is the one of its Warnings section: the
+/// visible elements of the active composition that are not fully drawn.
+export function computeCompositionsCard(hasNodes: boolean, warningCount = 0, autoCompositions = false, compositionCount = 0): ImageExportCardData {
+  if (!hasNodes) return { status: "unavailable", comment: m["status.post_edit_unavailable"]() };
+  if (warningCount > 0) return { status: "warning", comment: m["status.warnings_count"]({ count: warningCount }) };
+  if (autoCompositions) return { status: "set", comment: m["status.compositions_auto"]() };
+  return { status: "set", comment: m["status.compositions_count"]({ count: compositionCount }) };
 }
 
 /** Field-derived card state, selected as primitives: a cell edit replaces `floorFields`, and the panel
@@ -238,12 +272,10 @@ export function FeaturesPanel({ onRefit, onExportPng, onFocusTeleportConnector }
   const zones = useMazeStore((s) => s.zones);
   const zoneGroups = useMazeStore((s) => s.zoneGroups);
   const zoneOverrides = useMazeStore((s) => s.zoneOverrides);
-  const exportZoneOverrides = useMazeStore((s) => s.exportZoneOverrides);
-  const showZoneProblems = useMazeStore((s) => s.showZoneProblems);
   const zoneProblems = useMazeStore(selectZoneProblems);
   const presetConnections = useMazeStore((s) => s.presetConnections);
-  const presetStart = useMazeStore((s) => s.presetStart);
-  const presetFinish = useMazeStore((s) => s.presetFinish);
+  const presetStart = useMazeStore((s) => presetStartOf(s));
+  const presetFinish = useMazeStore((s) => presetFinishOf(s));
   const presetTeleports = useMazeStore((s) => s.presetTeleports);
   const presetVerticalPassages = useMazeStore((s) => s.presetVerticalPassages);
   const presetElevators = useMazeStore((s) => s.presetElevators);
@@ -260,7 +292,15 @@ export function FeaturesPanel({ onRefit, onExportPng, onFocusTeleportConnector }
   const nodes = useMazeStore((s) => s.nodes);
   const activeRenderMode = useMazeStore((s) => s.activeRenderMode);
   const analyticsIssues = useMazeStore(useShallow(selectAnalyticsIssues));
+  const compositionWarningTotal = useCompositionWarnings().length;
+  const autoCompositions = useMazeStore((s) => s.autoCompositions);
+  const compositionCount = useMazeStore((s) => s.compositions.length);
+  const renderingWarningTotal = useRenderingWarningCount();
+  const exportCardWarningTotal = useExportCardWarningCount();
+  const exportTextureLimitExceeded = useExportBlockedByTextureLimit();
   const showFullyPresetLockedIssues = useMazeStore((s) => s.showFullyPresetLockedIssues);
+  const scenarioComponentCount = useMazeStore((s) => s.scenarioComponents.length);
+  const scenarioWarningCount = useScenarioWarnings().length;
   const loadProject = useMazeStore((s) => s.loadProject);
 
   const fileInputRef = useRef<HTMLInputElement>(null);
@@ -310,7 +350,19 @@ export function FeaturesPanel({ onRefit, onExportPng, onFocusTeleportConnector }
         notify({ source: PROJECT_LOAD_SOURCE, code: PROJECT_LOAD_CODES.invalid, details: err instanceof Error ? err.message : String(err) });
         return;
       }
-      loadProject(project);
+      // `loadProject` starts with synchronous work that blocks the main thread for a complex project. Raise the
+      // loading dialog and give it a frame first, or it only appears once that work is done (GitHub issue #1143).
+      // `generationStatus` is the previous maze's until `loadProject` resets it; the dialog's phase label reads it.
+      useMazeStore.setState({ projectLoadInProgress: true, generationStatus: "idle" });
+      const requestId = ++latestProjectFileLoadId;
+      setTimeout(async () => {
+        try {
+          await loadProject(project);
+        } finally {
+          // A newer file picked meanwhile owns the dialog.
+          if (requestId === latestProjectFileLoadId) useMazeStore.setState({ projectLoadInProgress: false });
+        }
+      }, PROJECT_LOAD_PAINT_DELAY_MS);
     });
   }
 
@@ -367,7 +419,9 @@ export function FeaturesPanel({ onRefit, onExportPng, onFocusTeleportConnector }
   );
 
   const resolvedRenderMode = activeRenderMode !== null ? resolveRenderMode(activeRenderMode) : null;
-  const imageExportCard = computeImageExportCard(nodes.length > 0, resolvedRenderMode, showZoneProblems ? exportOverrideWarningCount(exportZoneOverrides, zones, zoneGroups) : 0);
+  const renderingCard = computeRenderingCard(nodes.length > 0, resolvedRenderMode, renderingWarningTotal);
+  const imageExportCard = computeImageExportCard(nodes.length > 0, resolvedRenderMode, exportCardWarningTotal, exportTextureLimitExceeded);
+  const compositionsCard = computeCompositionsCard(nodes.length > 0, compositionWarningTotal, autoCompositions, compositionCount);
 
   // No checks beats an unbounded repair loop — both are "warning", but having nothing to check
   // at all is the more fundamental gap, so its message takes priority when both are true.
@@ -417,6 +471,16 @@ export function FeaturesPanel({ onRefit, onExportPng, onFocusTeleportConnector }
         onOpen={() => handleToggle("zones")}
       >
         <ZonesFeature />
+      </FeatureCard>
+      <FeatureCard
+        title={m["scenario_map.title"]()}
+        status={!tessellationConfirmed ? "unavailable" : scenarioWarningCount > 0 ? "warning" : "set"}
+        comment={!tessellationConfirmed ? m["status.confirm_tessellation_first"]() : scenarioWarningCount > 0 ? m["status.warnings_count"]({ count: scenarioWarningCount }) : undefined}
+        subtitle={tessellationConfirmed ? m["scenario_map.subtitle_count"]({ count: scenarioComponentCount }) : undefined}
+        expanded={openCard === "scenario_map"}
+        onOpen={() => handleToggle("scenario_map")}
+      >
+        <ScenarioFeature />
       </FeatureCard>
       <FeatureCard
         title={m["preset.title"]()}
@@ -470,13 +534,31 @@ export function FeaturesPanel({ onRefit, onExportPng, onFocusTeleportConnector }
         <AnalyticsFeature />
       </FeatureCard>
       <FeatureCard
+        title={m["rendering.title"]()}
+        status={renderingCard.status}
+        comment={renderingCard.comment}
+        expanded={openCard === "rendering"}
+        onOpen={() => handleToggle("rendering")}
+      >
+        <RenderingFeature onFocusTeleportConnector={onFocusTeleportConnector ?? (() => {})} />
+      </FeatureCard>
+      <FeatureCard
+        title={m["compositions.title"]()}
+        status={compositionsCard.status}
+        comment={compositionsCard.comment}
+        expanded={openCard === "compositions"}
+        onOpen={() => handleToggle("compositions")}
+      >
+        <CompositionsFeature />
+      </FeatureCard>
+      <FeatureCard
         title={m["image_export.title"]()}
         status={imageExportCard.status}
         comment={imageExportCard.comment}
         expanded={openCard === "image_export"}
         onOpen={() => handleToggle("image_export")}
       >
-        <ImageExportFeature onExportPng={onExportPng} onFocusTeleportConnector={onFocusTeleportConnector ?? (() => {})} />
+        <ImageExportFeature onExportPng={onExportPng} />
       </FeatureCard>
       </div>
       <div style={styles.footer}>

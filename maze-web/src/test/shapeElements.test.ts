@@ -62,17 +62,14 @@ describe("shape elements (GitHub issue #1102)", () => {
     expect(validatePolygonData({ points: "no" }, "d").points).toEqual(fallback);
   });
 
-  it("draws a regular polygon from its centre, first vertex up, clockwise, turned by its rotation", () => {
-    const [a, b, c, d] = regularPolygonPoints({ cx: 10, cy: 20, radius: 5, sides: 4, rotation: 0 });
+  it("draws a regular polygon from its centre, first vertex up, clockwise", () => {
+    const [a, b, c, d] = regularPolygonPoints({ cx: 10, cy: 20, radius: 5, sides: 4 });
     expect(a.x).toBeCloseTo(10);
     expect(a.y).toBeCloseTo(15);
     expect(b.x).toBeCloseTo(15);
     expect(b.y).toBeCloseTo(20);
     expect(c.y).toBeCloseTo(25);
     expect(d.x).toBeCloseTo(5);
-    const [turned] = regularPolygonPoints({ cx: 0, cy: 0, radius: 5, sides: 4, rotation: 90 });
-    expect(turned.x).toBeCloseTo(5);
-    expect(turned.y).toBeCloseTo(0);
   });
 
   it("puts a line's arrow at its end with the shaft starting at the head's base", () => {
@@ -158,7 +155,7 @@ describe("shape elements (GitHub issue #1102)", () => {
   it("includes shapes in the composition's bounds", () => {
     const rect: RectangleData = { ...validateRectangleData({}, "d"), x: 0, y: 0, width: 10, height: 10, strokeWidth: 0 };
     const state = {
-      compositions: [{ id: "c", name: "C", elements: [{ id: "e", type: RECTANGLE_TYPE_ID, name: "R", visible: true, locked: false, data: rect }] }],
+      compositions: [{ id: "c", name: "C", elements: [{ id: "e", type: RECTANGLE_TYPE_ID, name: "R", visible: true, locked: false, rotation: 0, data: rect }] }],
       activeCompositionId: "c",
     };
     expect(compositionBounds(state as never, () => ({ left: 0, right: 0, top: 0, bottom: 0 }) as never)).toEqual({ minX: 0, minY: 0, maxX: 10, maxY: 10 });

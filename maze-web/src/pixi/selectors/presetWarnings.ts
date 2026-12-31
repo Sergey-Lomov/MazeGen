@@ -8,6 +8,8 @@ import {
 } from "../../domain/fieldValidity";
 import { computeIsolatedNodeKeys } from "./presetSelectors";
 import { computePresetSplitProblems, type PresetSplitPointProblems } from "./presetSplitProblems";
+import { presetStartOf, presetFinishOf } from "../../store/presetMarkers";
+import type { ScenarioComponent } from "../../scenario/scenarioModel";
 
 type SplitContextInput = Parameters<typeof presetSplitLabelContextOf>[0];
 
@@ -19,8 +21,7 @@ export interface PresetWarningInput {
   presetTeleports: PresetTeleportEntry[];
   presetVerticalPassages: PresetVerticalPassageEntry[];
   presetElevators: PresetElevatorEntry[];
-  presetStart: PresetEndpoint | null;
-  presetFinish: PresetEndpoint | null;
+  scenarioComponents: readonly ScenarioComponent[];
   presetGenSource: PresetEndpoint | null;
   lockedNodes: Map<string, NodeLockKind>;
   autoLockedNodes: Set<string>;
@@ -54,7 +55,7 @@ export function computePresetInvalidElementCount(
   input: PresetWarningInput,
   resolveFieldAt: Parameters<typeof computeInvalidKeys>[1],
 ): number {
-  const invalidMarkers = computeInvalidMarkers(input.presetStart, input.presetFinish, resolveFieldAt);
+  const invalidMarkers = computeInvalidMarkers(presetStartOf(input), presetFinishOf(input), resolveFieldAt);
   return listedInvalidConnections(input.presetConnections, input.presetSplitPoints, computeInvalidKeys(input.presetConnections, resolveFieldAt)).length
     + computeInvalidTeleportIds(input.presetTeleports, resolveFieldAt).size
     + computeInvalidVerticalPassageIds(input.presetVerticalPassages, resolveFieldAt).size

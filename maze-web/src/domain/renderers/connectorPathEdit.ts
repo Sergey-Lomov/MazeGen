@@ -63,6 +63,21 @@ export function isCurvePairAligned(points: readonly number[], index: number): bo
   return lengths > 0 && dx * pdx + dy * pdy < 0 && Math.abs(dx * pdy - dy * pdx) / lengths < .02;
 }
 
+/** Whether the pair of the dragged control stays on one line for the rest of a drag: it was aligned when the drag began, or it is
+ *  aligned now (a released pair brought back onto its line by `moveCurvePoint` keeps to it). Alt (`breakAlignment`) drops the lock, so the pair stays free after Alt is released. Shared by the connector editor and the
+ *  curve element, so Alt, Shift and the alignment behave alike; the drag takes `alignmentLocked` as it was before the move and
+ *  stores the result after it. */
+export function stickyAlignment(alignmentLocked: boolean, points: readonly number[], index: number, breakAlignment = false): boolean {
+  return !breakAlignment && (alignmentLocked || isCurvePairAligned(points, index));
+}
+
+/** One step of dragging a curve point, shared by the connector editor and the curve element so they behave alike: moves the point
+ *  (`moveCurvePoint`) and returns the pair's alignment lock for the next step (`stickyAlignment`). */
+export function dragCurvePoint(points: number[], index: number, point: readonly [number, number], modifiers: { symmetric: boolean; breakAlignment: boolean }, alignmentLocked: boolean): boolean {
+  moveCurvePoint(points, index, point, modifiers.symmetric, modifiers.breakAlignment, alignmentLocked);
+  return stickyAlignment(alignmentLocked, points, index, modifiers.breakAlignment);
+}
+
 /** Moves point `index` of a curve's flat list to `point`, in place. An anchor takes its controls along. A control moves alone,
  *  except that its pair across the anchor follows to keep the line smooth (`alignmentLocked`, a pair that was aligned when the
  *  drag began) or mirrors it (`symmetric`); `breakAlignment` moves it alone. A free pair snaps the dragged control onto the line

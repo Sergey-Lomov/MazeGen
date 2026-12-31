@@ -195,7 +195,8 @@ function primitivesForField(): PrimitiveToolOption[] {
   return primitives;
 }
 
-function toolIconProps() {
+/** Props of a tool glyph drawn like the field editor's: wall colour and wall stroke. */
+export function toolIconProps() {
   const iconSize = TILE_SIZE * 0.8;
   const wallStyle = DEFAULT_MAZE_RENDER_STYLE.wall;
   return {

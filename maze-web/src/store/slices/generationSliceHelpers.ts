@@ -177,6 +177,15 @@ export function newStage(index: number, ruleIds: string[] = []): RepairStageStat
   };
 }
 
+/** A scenario stage (GitHub issue #1164): no rules, named "Scenario" and then "Scenario N" with the smallest N no stage carries. */
+export function newScenarioStage(taken: readonly RepairStageState[] = []): RepairStageState {
+  const names = new Set(taken.map((s) => s.name));
+  const base = m["quality.scenario_stage_name"]();
+  let name: string = base;
+  for (let n = 2; names.has(name); n++) name = `${base} ${n}`;
+  return { id: `stage_${crypto.randomUUID()}`, name, ruleIds: [], disabled: false, collapsed: false, scenario: true };
+}
+
 // Appends `ruleId` to a stage's `ruleIds` — the "new rule goes at the end" placement used by
 // `addCheck` (singleton path), `createRule`, and `removeCheckFromRule`'s new-singleton path.
 // `targetStageId`, when given and resolving to a known stage, receives the rule (the per-stage

@@ -5,11 +5,13 @@ import { baseStoreState } from "./storeTestHelpers";
 import { canvas } from "../domain/colorTokens";
 import { WALL_THICKNESS } from "../domain/renderConstants";
 import { splitSlotColor } from "../domain/colorUtils";
-import { DEFAULT_PNG_EXPORT_SETTINGS, DEFAULT_SHARED_STYLE_SOURCE, DEFAULT_VERTICAL_SETTINGS, DEFAULT_VERTICAL_DECORATIVE_SETTINGS, DEFAULT_VERTICAL_SHARED_STYLE, DEFAULT_MARKER_INDEX_SETTINGS, DEFAULT_FLOOR_LABEL_SETTINGS } from "../store/slices/imageExportSlice";
+import { DEFAULT_PNG_EXPORT_SETTINGS, DEFAULT_SHARED_STYLE_SOURCE, DEFAULT_VERTICAL_SETTINGS, DEFAULT_VERTICAL_DECORATIVE_SETTINGS, DEFAULT_VERTICAL_SHARED_STYLE, DEFAULT_MARKER_INDEX_SETTINGS, DEFAULT_NAVIGATION_SETTINGS, DEFAULT_SCENARIO_NODE_EVENT_SETTINGS, DEFAULT_SCENARIO_CONDITION_SETTINGS, DEFAULT_FLOOR_LABEL_SETTINGS } from "../store/slices/imageExportSlice";
 import { DEFAULT_VECTOR_BY_WALLS_LINKS } from "../store/slices/parameterLinksDefaults";
 import { mmToPx, printCellMeasureMm, DPI_BY_DENSITY } from "../domain/imageExport/printFit";
 import { TILE_SIZE } from "../domain/constants";
 import { fieldOf } from "./fieldConfigFixtures";
+import { renderModePanelStacks } from "./panelKit";
+import { selectOpenRenderModeSettings } from "../store/sidePanelSelectors";
 
 vi.mock("../wasm/mazeService", async (importActual) => ({
   getFieldPreset: (await importActual<typeof import("../wasm/mazeService")>()).getFieldPreset,
@@ -32,8 +34,8 @@ vi.mock("../wasm/wasmLoader", async (importActual) => ({
 beforeEach(() => {
   useMazeStore.setState({
     ...baseStoreState(),
+    openCard: "rendering",
     activeRenderMode: null,
-    openRenderModeSettings: null,
     vectorByWallsSectionsExpanded: {},
     vectorByWallsSettings: {
       background: canvas.stage.background,
@@ -42,8 +44,13 @@ beforeEach(() => {
       showInnerGrid: false,
       innerGridColor: 0x3a3a3a,
       floorColor: canvas.floor.default,
+      showFloor: true,
+      simulateGaps: true,
+      
+      backdropUrl: "",
+      backdropFit: "fit",
       wallColor: canvas.wall.default,
-      randomWallColorMode: "off",
+      randomWallColorMode: "off", randomColorPrototype: 0xef8080, randomHueMin: 0, randomHueMax: 360,
       wallJoin: "round",
       wallThickness: WALL_THICKNESS,
       oneWayPattern: "triangle",
@@ -77,6 +84,9 @@ beforeEach(() => {
       splitNodeColors: [],
       splitSpecialShapes: false,
       markerIndex: DEFAULT_MARKER_INDEX_SETTINGS,
+      navigation: DEFAULT_NAVIGATION_SETTINGS,
+      scenarioNodeEvents: DEFAULT_SCENARIO_NODE_EVENT_SETTINGS,
+      scenarioConditions: DEFAULT_SCENARIO_CONDITION_SETTINGS,
       floorLabel: DEFAULT_FLOOR_LABEL_SETTINGS,
       ...DEFAULT_SHARED_STYLE_SOURCE,
       links: DEFAULT_VECTOR_BY_WALLS_LINKS,
@@ -140,7 +150,7 @@ describe("mazeStore image export", () => {
   it("starts with the walls render mode and no open settings panel", () => {
     const s = useMazeStore.getInitialState();
     expect(s.activeRenderMode).toBe("vector_by_walls");
-    expect(s.openRenderModeSettings).toBeNull();
+    expect(selectOpenRenderModeSettings(s)).toBeNull();
   });
 
   it("setActiveRenderMode sets the active mode", () => {
@@ -148,23 +158,23 @@ describe("mazeStore image export", () => {
     expect(useMazeStore.getState().activeRenderMode).toBe("vector_by_walls");
   });
 
-  it("setOpenRenderModeSettings sets and clears the open settings panel independently of the active mode", () => {
+  it("the render-mode settings panel opens and closes independently of the active mode", () => {
     useMazeStore.getState().setActiveRenderMode("vector_by_walls");
-    useMazeStore.getState().setOpenRenderModeSettings("vector_by_walls");
-    expect(useMazeStore.getState().openRenderModeSettings).toBe("vector_by_walls");
+    useMazeStore.getState().replacePanels("image-export-render-mode", { mode: "vector_by_walls" });
+    expect(selectOpenRenderModeSettings(useMazeStore.getState())).toBe("vector_by_walls");
     expect(useMazeStore.getState().activeRenderMode).toBe("vector_by_walls");
 
-    useMazeStore.getState().setOpenRenderModeSettings(null);
-    expect(useMazeStore.getState().openRenderModeSettings).toBeNull();
+    useMazeStore.getState().closePanelsOfKind("image-export-render-mode");
+    expect(selectOpenRenderModeSettings(useMazeStore.getState())).toBeNull();
     expect(useMazeStore.getState().activeRenderMode).toBe("vector_by_walls");
   });
 
-  it("reset() restores the default render mode and clears openRenderModeSettings", () => {
+  it("reset() restores the default render mode and leaves the settings panel of that mode as it was", () => {
     useMazeStore.getState().setActiveRenderMode("vector_by_walls");
-    useMazeStore.getState().setOpenRenderModeSettings("vector_by_walls");
+    useMazeStore.setState({ panelStacks: renderModePanelStacks("vector_by_walls") });
     useMazeStore.getState().reset();
     expect(useMazeStore.getState().activeRenderMode).toBe("vector_by_walls");
-    expect(useMazeStore.getState().openRenderModeSettings).toBeNull();
+    expect(selectOpenRenderModeSettings(useMazeStore.getState())).toBe("vector_by_walls");
   });
 });
 
@@ -178,8 +188,13 @@ describe("mazeStore vectorByWallsSettings", () => {
       showInnerGrid: false,
       innerGridColor: 0x3a3a3a,
       floorColor: canvas.floor.default,
+      showFloor: true,
+      simulateGaps: true,
+      
+      backdropUrl: "",
+      backdropFit: "fit",
       wallColor: canvas.wall.default,
-      randomWallColorMode: "off",
+      randomWallColorMode: "off", randomColorPrototype: 0xef8080, randomHueMin: 0, randomHueMax: 360,
       wallJoin: "round",
       wallThickness: WALL_THICKNESS,
       oneWayPattern: "triangle",
@@ -213,6 +228,9 @@ describe("mazeStore vectorByWallsSettings", () => {
       splitNodeColors: [],
       splitSpecialShapes: false,
       markerIndex: DEFAULT_MARKER_INDEX_SETTINGS,
+      navigation: DEFAULT_NAVIGATION_SETTINGS,
+      scenarioNodeEvents: DEFAULT_SCENARIO_NODE_EVENT_SETTINGS,
+      scenarioConditions: DEFAULT_SCENARIO_CONDITION_SETTINGS,
       floorLabel: DEFAULT_FLOOR_LABEL_SETTINGS,
       ...DEFAULT_SHARED_STYLE_SOURCE,
       links: DEFAULT_VECTOR_BY_WALLS_LINKS,

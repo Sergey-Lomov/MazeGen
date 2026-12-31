@@ -5,6 +5,8 @@ import type { ColorField, ProjectColorEntry } from "../pixi/selectors/projectCol
 import { Inline } from "./Layout";
 import { useColorVisibility } from "./ColorVisibilityContext";
 import { Tooltip } from "./Tooltip";
+import { InfoIconButton } from "./InfoIconButton";
+import { RowLabelText, useInlineLabelStyle } from "./InlineRowLabels";
 
 /** Shared labeled color-picker row — label + `ColorSwatch`, mirrors `ToggleRow`'s label + `Switch`
  *  shape so a color param and a toggle param line up identically in the same settings list. */
@@ -29,13 +31,20 @@ export function UnregisteredColorRow(props: ColorRowViewProps) {
 }
 
 interface ColorRowViewProps {
-  label: string; color: number; onChange: (color: number) => void; disabled?: boolean;
+  label: string; color: number; onChange: (color: number, alpha: number) => void; disabled?: boolean;
+  /** Opacity of the color (0 to 1), for a color that has one — a composition element's. Forwarded to `ColorSwatch`, which then
+   *  shows an opacity row in the picker and passes the opacity as `onChange`'s second argument. */
+  alpha?: number;
   /** Tooltip explaining why the row is disabled — shown over the whole row while `disabled`
    *  (accessible `Tooltip`, GitHub issue #768). */
   disabledHint?: string;
   /** Trailing control (GitHub issue #652's per-field link-status icon, `LinkStatusIcon`) — the
    *  label stays `flex: 1`, so this never shrinks it. */
   resetButton?: React.ReactNode;
+  /** Opens an info popup for this row: a small "ℹ" right after the label (as `SelectRow`'s `info`). */
+  info?: () => void;
+  /** An extra control (e.g. a `FlatIconButton`) right after the label and the info action. */
+  extra?: React.ReactNode;
   /** Forwarded to `ColorSwatch` (GitHub issue #666) — see its doc comment. */
   onOpen?: () => void;
   /** Forwarded to `ColorSwatch` (GitHub issue #666) — see its doc comment. */
@@ -53,12 +62,15 @@ interface ColorRowViewProps {
   field?: ColorField;
 }
 
-function ColorRowView({ label, color, onChange, disabled, disabledHint, resetButton, onOpen, onCancel, priorityColors, defaultColor, field }: ColorRowViewProps) {
+function ColorRowView({ label, color, alpha, onChange, disabled, disabledHint, resetButton, info, extra, onOpen, onCancel, priorityColors, defaultColor, field }: ColorRowViewProps) {
+  const inlineLabel = useInlineLabelStyle();
   return (
     <Tooltip content={disabled ? disabledHint : undefined} block>
       <Inline gap="groupGap">
-        <span style={{ ...styles.label, ...(disabled ? { opacity: 0.4 } : {}) }}>{label}</span>
-        <ColorSwatch color={color} onChange={onChange} disabled={disabled} onOpen={onOpen} onCancel={onCancel} priorityColors={priorityColors} defaultColor={defaultColor} field={field} fallbackName={label} />
+        <span style={{ ...styles.label, ...inlineLabel, ...(disabled ? { opacity: 0.4 } : {}) }} title={inlineLabel ? label : undefined}><RowLabelText>{label}</RowLabelText></span>
+        {info && <InfoIconButton onClick={info} />}
+        {extra}
+        <ColorSwatch color={color} alpha={alpha} onChange={onChange} disabled={disabled} onOpen={onOpen} onCancel={onCancel} priorityColors={priorityColors} defaultColor={defaultColor} field={field} fallbackName={label} />
         {resetButton}
       </Inline>
     </Tooltip>

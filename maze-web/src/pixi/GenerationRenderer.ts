@@ -4,16 +4,15 @@ import { SeamArrowLayer } from "./seamArrowSync";
 import { selectSeamHopContext } from "./selectors/seamHop";
 import { CellFillRenderer } from "./renderers/CellFillRenderer";
 import { WallRenderer } from "./renderers/WallRenderer";
-import { WaypointsRenderer } from "./renderers/WaypointsRenderer";
-import { TeleportRenderer } from "./renderers/TeleportRenderer";
+import { EditorMarkerScene } from "./EditorMarkerScene";
 import { GridRenderer } from "./renderers/GridRenderer";
 import { SplitJunctionRenderer, collectSplitWallPaths } from "./renderers/SplitJunctionRenderer";
-import { layoutEditorMarkers } from "./editorMarkerLayout";
-import { VerticalConnectionRenderer, DEFAULT_VERTICAL_STYLE } from "./renderers/VerticalConnectionRenderer";
+import { placeEditorScenarioEvents } from "./editorScenarioEvents";
 import { DebugRefHighlightOverlay } from "./DebugRefHighlightOverlay";
 import { DebugValueHighlightOverlay } from "./DebugValueHighlightOverlay";
 import { KruskalDsuHighlightOverlay } from "./KruskalDsuHighlightOverlay";
-import { buildMazeWalls, buildMazeMarkers, buildTeleportEdges, buildTeleportFloorInputs, buildClosedCells, buildSplitPassages, selectFloorScopedMaze, selectNodeLevelResolver, buildVerticalConnectionMarkers, selectVerticalPassagePairSet, buildTeleportAvoidanceWaypoints } from "../domain/selectors/mazeSelectors";
+import { buildMazeWalls, buildMazeMarkers, buildTeleportEdges, buildTeleportFloorInputs, buildClosedCells, buildSplitPassages, selectFloorScopedMaze, selectNodeLevelResolver, buildVerticalConnectionMarkers, selectVerticalPassagePairSet } from "../domain/selectors/mazeSelectors";
+import { buildSplitHostKeys } from "../domain/selectors/mazeSelectors/markerLayout";
 import { selectDebugMazeView } from "../store/debugSelectors";
 import type { DebugMazeView } from "../store/debugSelectors";
 import type { NodeDto, EdgeDto } from "../wasm/types";
@@ -39,6 +38,7 @@ export class GenerationRenderer {
   private readonly teleportContainer: Container;
   private readonly verticalContainer: Container;
   private readonly markersContainer: Container;
+  private readonly scenarioEventsContainer: Container;
   private readonly debugRefHighlightContainer: Container;
   private readonly debugValueHighlightContainer: Container;
   private readonly kruskalDsuHighlightContainer: Container;
@@ -50,9 +50,7 @@ export class GenerationRenderer {
   private readonly closedCells: CellFillRenderer;
   private readonly walls: WallRenderer;
   private readonly splitJunctions: SplitJunctionRenderer;
-  private readonly teleports: TeleportRenderer;
-  private readonly verticalConnections: VerticalConnectionRenderer;
-  private readonly markers: WaypointsRenderer;
+  private readonly markerScene: EditorMarkerScene;
   private readonly debugRefHighlight: DebugRefHighlightOverlay;
   private readonly debugValueHighlight: DebugValueHighlightOverlay;
   private readonly kruskalDsuHighlight: KruskalDsuHighlightOverlay;
@@ -99,6 +97,7 @@ export class GenerationRenderer {
     this.teleportContainer = new Container();
     this.verticalContainer = new Container();
     this.markersContainer = new Container();
+    this.scenarioEventsContainer = new Container();
     this.debugRefHighlightContainer = new Container();
     this.debugValueHighlightContainer = new Container();
     this.kruskalDsuHighlightContainer = new Container();
@@ -114,6 +113,7 @@ export class GenerationRenderer {
     viewport.addChild(this.teleportContainer);
     viewport.addChild(this.verticalContainer);
     viewport.addChild(this.markersContainer);
+    viewport.addChild(this.scenarioEventsContainer);
     viewport.addChild(this.debugValueHighlightContainer);
     // Hovered debug refs (including cell/region highlights) must stay above persistent debug-value
     // layers so the active event remains readable while frontier/reserve/visited are toggled on.
@@ -127,9 +127,7 @@ export class GenerationRenderer {
     this.closedCells = new CellFillRenderer(this.closedCellsContainer);
     this.walls = new WallRenderer(this.wallsContainer, true);
     this.splitJunctions = new SplitJunctionRenderer(this.splitJunctionContainer);
-    this.teleports = new TeleportRenderer(this.teleportContainer);
-    this.verticalConnections = new VerticalConnectionRenderer(this.verticalContainer);
-    this.markers = new WaypointsRenderer(this.markersContainer);
+    this.markerScene = new EditorMarkerScene({ teleports: this.teleportContainer, verticals: this.verticalContainer, waypoints: this.markersContainer, events: this.scenarioEventsContainer });
     this.debugRefHighlight = new DebugRefHighlightOverlay(this.debugRefHighlightContainer);
     this.debugValueHighlight = new DebugValueHighlightOverlay(this.debugValueHighlightContainer);
     this.kruskalDsuHighlight = new KruskalDsuHighlightOverlay(this.kruskalDsuHighlightContainer);
@@ -154,6 +152,8 @@ export class GenerationRenderer {
       const dataChanged =
         state._generatedNodes !== prev._generatedNodes ||
         state._generatedEdges !== prev._generatedEdges ||
+        state.scenario !== prev.scenario ||
+        state.vectorByWallsSettings.scenarioNodeEvents.variableOverrides !== prev.vectorByWallsSettings.scenarioNodeEvents.variableOverrides ||
         state.start !== prev.start ||
         state.finish !== prev.finish ||
         state.activeFloorId !== prev.activeFloorId ||
@@ -195,6 +195,7 @@ export class GenerationRenderer {
     this.teleportContainer.visible = visible;
     this.verticalContainer.visible = visible;
     this.markersContainer.visible = visible;
+    this.scenarioEventsContainer.visible = visible;
     this.debugRefHighlightContainer.visible = visible;
     this.debugValueHighlightContainer.visible = visible;
     this.kruskalDsuHighlightContainer.visible = visible;
@@ -328,27 +329,26 @@ export class GenerationRenderer {
       wallFaces: this.geometryCache.splitWallFaces,
       specialShapes: this.geometryCache.splitSpecialShapes,
     });
-    const layout = layoutEditorMarkers({
-      markers: buildMazeMarkers(nodeById, view.start, view.finish, cfg, undefined, undefined, view.edges),
+    // Scenario variable events: the default look of the export (see `editorScenarioEvents.ts`), laid out with the other markers.
+    const scenarioEvents = placeEditorScenarioEvents({
+      scenario: state.scenario, allNodes: unscopedNodes, splitPoints: {}, nodeById, edges: view.edges, cfg, fieldCells: cells,
+      endpointNodes: [view.start, view.finish], teleportEdges: this.geometryCache.teleportEdges,
+      verticalMarkers: this.geometryCache.verticalConnectionMarkers, wallEdges: this.geometryCache.wallEdges,
+      variableOverrides: state.vectorByWallsSettings.scenarioNodeEvents.variableOverrides,
+    });
+    this.markerScene.render({
+      cfg,
+      waypoints: buildMazeMarkers(nodeById, view.start, view.finish, cfg, undefined, undefined, view.edges),
       teleportEdges: this.geometryCache.teleportEdges,
       verticalMarkers: this.geometryCache.verticalConnectionMarkers,
-      nodeById, edges: view.edges, cfg,
-    });
-    const markerData = layout.markers;
-    // Keep orthogonal teleport connectors from cutting through start/finish markers (GitHub issue
-    // #300), same as the image-export renderers — regressed on this live canvas (GitHub issue #516).
-    // Also avoid vertical passage/elevator markers and one-way wall indicators (GitHub issue #518).
-    const teleportWaypoints = buildTeleportAvoidanceWaypoints({
-      markers: markerData,
-      verticalMarkers: layout.verticalMarkers,
+      events: scenarioEvents,
+      splitHostKeys: buildSplitHostKeys(nodeById, view.edges, cfg),
       oneWayWallEdges: this.geometryCache.wallEdges,
-      cfg,
       splitPassages: this.geometryCache.splitPassages,
+      floorColor: canvas.floor.default,
+      teleportNavigable: true,
+      verticalInteractive: true,
     });
-    this.teleports.render({ edges: layout.teleportEdges, cfg, floorNavigable: true, waypoints: teleportWaypoints });
-    this.verticalConnections.render({ markers: layout.verticalMarkers, style: DEFAULT_VERTICAL_STYLE, interactive: true });
-
-    this.markers.render({ markers: markerData });
 
     // Debug-tree ref highlighting (GitHub issue #130) — only meaningful while the debug panel is
     // open; `hoveredDebugRef` is itself reset to `null` on `setDebugMode(false)` (see
@@ -438,9 +438,7 @@ export class GenerationRenderer {
     this.closedCells.destroy();
     this.walls.destroy();
     this.splitJunctions.destroy();
-    this.teleports.destroy();
-    this.verticalConnections.destroy();
-    this.markers.destroy();
+    this.markerScene.destroy();
     this.debugRefHighlight.destroy();
     this.debugValueHighlight.destroy();
     this.kruskalDsuHighlight.destroy();
@@ -453,6 +451,7 @@ export class GenerationRenderer {
     this.teleportContainer.destroy();
     this.verticalContainer.destroy();
     this.markersContainer.destroy();
+    this.scenarioEventsContainer.destroy();
     this.debugRefHighlightContainer.destroy();
     this.debugValueHighlightContainer.destroy();
     this.kruskalDsuHighlightContainer.destroy();

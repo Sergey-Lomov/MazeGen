@@ -35,7 +35,11 @@ const WARNING_MESSAGES: Partial<Record<ExportWarningId, () => string>> = {
   floor_label_text_overflow: m["image_export.floors.warning_text_overflow"],
   one_way_arrows_overflow_corridor: m["image_export.vector_by_corridors.warning_one_way_arrows_overflow"],
   split_gap_may_shrink: m["image_export.vector_by_corridors.warning_split_gap_may_shrink"],
+  floor_hidden_gaps_simulated: m["image_export.warning.floor_hidden_gaps_simulated"],
+  backdrop_covered_by_floor: m["image_export.warning.backdrop_covered_by_floor"],
+  random_corridor_color_simulated_gaps: m["image_export.warning.random_corridor_color_simulated_gaps"],
   marker_extension_hits_corridor: m["image_export.vector_by_corridors.warning_marker_extension_hits_corridor"],
+  teleport_marker_overlaps_one_way: m["image_export.vector_by_corridors.warning_teleport_marker_overlaps_one_way"],
   elevator_indistinguishable: m["image_export.vector_by_walls.warning_elevator_indistinguishable"],
   markers_look_alike: m["image_export.warning.markers_look_alike"],
   start_invisible: m["image_export.warning.start_invisible"],
@@ -91,6 +95,44 @@ const WARNING_MESSAGES: Partial<Record<ExportWarningId, () => string>> = {
   floor_label_border_low_contrast_corridor: m["image_export.warning.floor_label_border_low_contrast_corridor"],
   floor_label_border_low_contrast_floor: m["image_export.warning.floor_label_border_low_contrast_floor"],
   floor_label_text_low_contrast: m["image_export.warning.floor_label_text_low_contrast"],
+  navigation_overlaps_markers: m["image_export.warning.navigation_overlaps_markers"],
+  navigation_overlaps_edge_markers: m["image_export.warning.navigation_overlaps_edge_markers"],
+  navigation_text_overflow: m["image_export.warning.navigation_text_overflow"],
+  navigation_not_enough_distinct: m["image_export.warning.navigation_not_enough_distinct"],
+  navigation_manual_colors_low_contrast: m["image_export.warning.navigation_manual_colors_low_contrast"],
+  navigation_manual_shapes_equal: m["image_export.warning.navigation_manual_shapes_equal"],
+  navigation_text_low_contrast: m["image_export.warning.navigation_text_low_contrast"],
+  navigation_symbol_low_contrast: m["image_export.warning.navigation_symbol_low_contrast"],
+  scenario_sign_undetermined: m["image_export.warning.scenario_sign_undetermined"],
+  scenario_labels_overlap: m["image_export.warning.scenario_labels_overlap"],
+  scenario_markers_indistinguishable: m["image_export.warning.scenario_markers_indistinguishable"],
+  scenario_label_overflow: m["image_export.warning.scenario_label_overflow"],
+  scenario_marker_invisible: m["image_export.warning.scenario_marker_invisible"],
+  scenario_callout_no_available_cell: m["image_export.warning.scenario_callout_no_available_cell"],
+  scenario_condition_no_icon: m["image_export.warning.scenario_condition_no_icon"],
+  scenario_condition_overlap: m["image_export.warning.scenario_condition_overlap"],
+  scenario_condition_one_way_unclear: m["image_export.warning.scenario_condition_one_way_unclear"],
+  scenario_condition_text_low_contrast: m["image_export.warning.scenario_condition_text_low_contrast"],
+  scenario_condition_text_floor_low_contrast: m["image_export.warning.scenario_condition_text_floor_low_contrast"],
+  scenario_condition_fill_floor_low_contrast: m["image_export.warning.scenario_condition_fill_floor_low_contrast"],
+  scenario_condition_border_floor_low_contrast: m["image_export.warning.scenario_condition_border_floor_low_contrast"],
+  scenario_condition_border_fill_low_contrast: m["image_export.warning.scenario_condition_border_fill_low_contrast"],
+  scenario_condition_arrow_low_contrast: m["image_export.warning.scenario_condition_arrow_low_contrast"],
+  scenario_condition_icon_low_contrast: m["image_export.warning.scenario_condition_icon_low_contrast"],
+  scenario_condition_icon_floor_low_contrast: m["image_export.warning.scenario_condition_icon_floor_low_contrast"],
+  scenario_marker_low_contrast: m["image_export.warning.scenario_marker_low_contrast"],
+  scenario_marker_border_low_contrast: m["image_export.warning.scenario_marker_border_low_contrast"],
+  scenario_border_floor_low_contrast: m["image_export.warning.scenario_border_floor_low_contrast"],
+  scenario_pictogram_low_contrast: m["image_export.warning.scenario_pictogram_low_contrast"],
+  scenario_pictogram_floor_low_contrast: m["image_export.warning.scenario_pictogram_floor_low_contrast"],
+  scenario_value_low_contrast: m["image_export.warning.scenario_value_low_contrast"],
+  scenario_value_floor_low_contrast: m["image_export.warning.scenario_value_floor_low_contrast"],
+  scenario_value_marker_low_contrast: m["image_export.warning.scenario_value_marker_low_contrast"],
+  scenario_value_pictogram_low_contrast: m["image_export.warning.scenario_value_pictogram_low_contrast"],
+  scenario_repeat_low_contrast: m["image_export.warning.scenario_repeat_low_contrast"],
+  scenario_repeat_floor_low_contrast: m["image_export.warning.scenario_repeat_floor_low_contrast"],
+  scenario_repeat_marker_low_contrast: m["image_export.warning.scenario_repeat_marker_low_contrast"],
+  scenario_repeat_pictogram_low_contrast: m["image_export.warning.scenario_repeat_pictogram_low_contrast"],
 };
 
 const WARNING_DESCRIPTIONS: Partial<Record<ExportWarningId, () => string>> = {
@@ -120,7 +162,11 @@ const WARNING_DESCRIPTIONS: Partial<Record<ExportWarningId, () => string>> = {
   floor_label_text_overflow: m["image_export.floors.warning_text_overflow_description"],
   one_way_arrows_overflow_corridor: m["image_export.vector_by_corridors.warning_one_way_arrows_overflow_description"],
   split_gap_may_shrink: m["image_export.vector_by_corridors.warning_split_gap_may_shrink_description"],
+  floor_hidden_gaps_simulated: m["image_export.warning.floor_hidden_gaps_simulated_description"],
+  backdrop_covered_by_floor: m["image_export.warning.backdrop_covered_by_floor_description"],
+  random_corridor_color_simulated_gaps: m["image_export.warning.random_corridor_color_simulated_gaps_description"],
   marker_extension_hits_corridor: m["image_export.vector_by_corridors.warning_marker_extension_hits_corridor_description"],
+  teleport_marker_overlaps_one_way: m["image_export.vector_by_corridors.warning_teleport_marker_overlaps_one_way_description"],
   elevator_indistinguishable: m["image_export.vector_by_walls.warning_elevator_indistinguishable_description"],
   // Needs the alike pairs; `resolveExportWarningDescription` builds it from `markerPairs`.
   markers_look_alike: () => "",
@@ -177,6 +223,44 @@ const WARNING_DESCRIPTIONS: Partial<Record<ExportWarningId, () => string>> = {
   floor_label_border_low_contrast_corridor: m["image_export.warning.floor_label_border_low_contrast_corridor_description"],
   floor_label_border_low_contrast_floor: m["image_export.warning.floor_label_border_low_contrast_floor_description"],
   floor_label_text_low_contrast: m["image_export.warning.floor_label_text_low_contrast_description"],
+  navigation_overlaps_markers: m["image_export.warning.navigation_overlaps_markers_description"],
+  navigation_overlaps_edge_markers: m["image_export.warning.navigation_overlaps_edge_markers_description"],
+  navigation_text_overflow: m["image_export.warning.navigation_text_overflow_description"],
+  navigation_not_enough_distinct: m["image_export.warning.navigation_not_enough_distinct_description"],
+  navigation_manual_colors_low_contrast: m["image_export.warning.navigation_manual_colors_low_contrast_description"],
+  navigation_manual_shapes_equal: m["image_export.warning.navigation_manual_shapes_equal_description"],
+  navigation_text_low_contrast: m["image_export.warning.navigation_text_low_contrast_description"],
+  navigation_symbol_low_contrast: m["image_export.warning.navigation_symbol_low_contrast_description"],
+  scenario_sign_undetermined: m["image_export.warning.scenario_sign_undetermined_description"],
+  scenario_labels_overlap: m["image_export.warning.scenario_labels_overlap_description"],
+  scenario_markers_indistinguishable: m["image_export.warning.scenario_markers_indistinguishable_description"],
+  scenario_label_overflow: m["image_export.warning.scenario_label_overflow_description"],
+  scenario_marker_invisible: m["image_export.warning.scenario_marker_invisible_description"],
+  scenario_callout_no_available_cell: m["image_export.warning.scenario_callout_no_available_cell_description"],
+  scenario_condition_no_icon: m["image_export.warning.scenario_condition_no_icon_description"],
+  scenario_condition_overlap: m["image_export.warning.scenario_condition_overlap_description"],
+  scenario_condition_one_way_unclear: m["image_export.warning.scenario_condition_one_way_unclear_description"],
+  scenario_condition_text_low_contrast: m["image_export.warning.scenario_condition_text_low_contrast_description"],
+  scenario_condition_text_floor_low_contrast: m["image_export.warning.scenario_condition_text_floor_low_contrast_description"],
+  scenario_condition_fill_floor_low_contrast: m["image_export.warning.scenario_condition_fill_floor_low_contrast_description"],
+  scenario_condition_border_floor_low_contrast: m["image_export.warning.scenario_condition_border_floor_low_contrast_description"],
+  scenario_condition_border_fill_low_contrast: m["image_export.warning.scenario_condition_border_fill_low_contrast_description"],
+  scenario_condition_arrow_low_contrast: m["image_export.warning.scenario_condition_arrow_low_contrast_description"],
+  scenario_condition_icon_low_contrast: m["image_export.warning.scenario_condition_icon_low_contrast_description"],
+  scenario_condition_icon_floor_low_contrast: m["image_export.warning.scenario_condition_icon_floor_low_contrast_description"],
+  scenario_marker_low_contrast: m["image_export.warning.scenario_marker_low_contrast_description"],
+  scenario_marker_border_low_contrast: m["image_export.warning.scenario_marker_border_low_contrast_description"],
+  scenario_border_floor_low_contrast: m["image_export.warning.scenario_border_floor_low_contrast_description"],
+  scenario_pictogram_low_contrast: m["image_export.warning.scenario_pictogram_low_contrast_description"],
+  scenario_pictogram_floor_low_contrast: m["image_export.warning.scenario_pictogram_floor_low_contrast_description"],
+  scenario_value_low_contrast: m["image_export.warning.scenario_value_low_contrast_description"],
+  scenario_value_floor_low_contrast: m["image_export.warning.scenario_value_floor_low_contrast_description"],
+  scenario_value_marker_low_contrast: m["image_export.warning.scenario_value_marker_low_contrast_description"],
+  scenario_value_pictogram_low_contrast: m["image_export.warning.scenario_value_pictogram_low_contrast_description"],
+  scenario_repeat_low_contrast: m["image_export.warning.scenario_repeat_low_contrast_description"],
+  scenario_repeat_floor_low_contrast: m["image_export.warning.scenario_repeat_floor_low_contrast_description"],
+  scenario_repeat_marker_low_contrast: m["image_export.warning.scenario_repeat_marker_low_contrast_description"],
+  scenario_repeat_pictogram_low_contrast: m["image_export.warning.scenario_repeat_pictogram_low_contrast_description"],
 };
 
 export function resolveExportWarningMessage(id: ExportWarningId): string {
@@ -225,25 +309,21 @@ export function resolveExportWarningDescription(
 }
 
 /** PNG canvas-fit warnings — resolved separately, by the specific `png_*` id, for
- *  `PngOverflowWarningBubble`/`PngFitWarningBubble` (`PngExportSettingsPanel.tsx`), which build
+ *  `PngOverflowWarningBubble`/`PngFitWarningBubble` (`DigitalExportSettingsPanel`/`PrintExportSettingsPanel` results, shown by `ExportWarningsCardSection`), which build
  *  their `ExportWarning` on the fly rather than going through `computeVectorByWallsWarnings`.
- *  `png_content_overflows_canvas` (digital mode) carries a fill-percentage parameter; the print
- *  mode ids (`png_content_clips_sheet`/`png_content_in_margin_zone`) are plain yes/no facts about
- *  the current placement and carry no parameter. */
+ *  All of them are plain yes/no facts about the current placement and carry no parameter. */
 export type PngOverflowWarningId = "png_content_overflows_canvas";
 export type PngFitWarningId = "png_content_clips_sheet" | "png_content_in_margin_zone";
 
-export function resolvePngExportWarningMessage(id: PngOverflowWarningId, percent: number): string {
-  const p = { percent: String(Math.round(percent)) };
+export function resolvePngExportWarningMessage(id: PngOverflowWarningId): string {
   switch (id) {
-    case "png_content_overflows_canvas": return m["image_export.format.png.warning_overflows_canvas"](p);
+    case "png_content_overflows_canvas": return m["image_export.format.png.warning_overflows_canvas"]();
   }
 }
 
-export function resolvePngExportWarningDescription(id: PngOverflowWarningId, percent: number): string {
-  const p = { percent: String(Math.round(percent)) };
+export function resolvePngExportWarningDescription(id: PngOverflowWarningId): string {
   switch (id) {
-    case "png_content_overflows_canvas": return m["image_export.format.png.warning_overflows_canvas_description"](p);
+    case "png_content_overflows_canvas": return m["image_export.format.png.warning_overflows_canvas_description"]();
   }
 }
 

@@ -8,9 +8,17 @@ import { NO_MARKER_SCALING, type MarkerScaler } from "../../domain/markerScale";
 
 export class WaypointsRenderer {
   private readonly g: Graphics;
+  /** With `eraseGaps`, the gap rings are cut out of what lies below (a real mask) instead of painted in the gap colour. Needs an
+   *  isolated parent group, so the cut does not reach past the maze's own drawing. */
+  private readonly gapG: Graphics | null;
   private readonly labels: Container;
 
-  constructor(container: Container) {
+  constructor(container: Container, eraseGaps = false) {
+    this.gapG = eraseGaps ? new Graphics() : null;
+    if (this.gapG) {
+      this.gapG.blendMode = "erase";
+      container.addChild(this.gapG);
+    }
     this.g = new Graphics();
     container.addChild(this.g);
     this.labels = new Container();
@@ -20,6 +28,7 @@ export class WaypointsRenderer {
   render(data: { markers: MarkerData[]; scaler?: MarkerScaler }): void {
     const scaler = data.scaler ?? NO_MARKER_SCALING;
     this.g.clear();
+    this.gapG?.clear();
     this.labels.removeChildren().forEach((c) => c.destroy({ children: true }));
     for (const m of data.markers) {
       const shape = m.shape ?? "circle";
@@ -33,7 +42,7 @@ export class WaypointsRenderer {
       // rationale; the marker's own border (drawn on top, below) covers the ring's inner
       // `borderWidth`-wide band, leaving only the outer `gapWidth`-wide band visible.
       if (gapWidth > 0) {
-        drawMarkerUnderlay(this.g, shape, m.pos[0], m.pos[1], radius, rounded, borderWidth + gapWidth, m.gapColor ?? m.color, borderWidth);
+        drawMarkerUnderlay(this.gapG ?? this.g, shape, m.pos[0], m.pos[1], radius, rounded, borderWidth + gapWidth, m.gapColor ?? m.color, borderWidth);
       }
       drawMarkerWithBorder(this.g, shape, m.pos[0], m.pos[1], radius, rounded, m.color, m.borderColor ?? m.color, borderWidth);
       if (m.text) {
@@ -46,6 +55,7 @@ export class WaypointsRenderer {
   }
 
   destroy(): void {
+    this.gapG?.destroy();
     this.g.destroy();
     this.labels.destroy({ children: true });
   }

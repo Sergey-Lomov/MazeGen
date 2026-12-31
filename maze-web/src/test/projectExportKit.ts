@@ -1,11 +1,12 @@
 import { parseAndValidate, serializeProject } from "../store/projectExport";
 import type { MazeState } from "../store/mazeStore";
-import { presetEndpoint } from "../domain/presetEndpoint";
 import { buildPostEditBaseline } from "../store/slices/postEditBaselineBuilders";
 import type { PostEditEdgeState } from "../store/postEditTypes";
 import type { PostEditEndpoint } from "../domain/postEditEndpoint";
 import { DEFAULT_VECTOR_BY_WALLS_SETTINGS, DEFAULT_VECTOR_BY_CORRIDORS_SETTINGS, DEFAULT_PNG_EXPORT_SETTINGS } from "../store/slices/imageExportSlice";
 import { defaultCompositionState } from "../store/slices/compositionSlice";
+import { scenarioProjectState } from "../store/slices/scenarioSlice";
+import { defaultScenarioMap } from "../scenario/scenarioModel";
 import { fieldOf } from "./fieldConfigFixtures";
 import type { WireTopology } from "../wasm/types";
 
@@ -42,7 +43,6 @@ export function makeState(overrides: Partial<MazeState> = {}): MazeState {
     splitMaxNodes: 2,
     splitPatterns: [],
     qcExperiment: false,
-    vertexSettingsPanelOpen: false,
     rules: [{ id: "rule_1", name: "Rule 1", kind: "k1", checks: [{ localId: 0, typeId: "check_a", params: { param_a: "1" }, disabled: false }], nextLocalCheckId: 1, strategyId: "strategy_a", strategyParams: { param_b: "2" }, disabled: false, ruleDisabled: false, nestedStrategies: [], params: {}, collapsed: false }],
     stages: [{ id: "stage_1", name: "Stage 1", ruleIds: ["rule_1"], disabled: false, collapsed: false }],
     repairMaxIterations: 100,
@@ -51,8 +51,6 @@ export function makeState(overrides: Partial<MazeState> = {}): MazeState {
     lockedNodes: new Map(),
     defaultEdgeState: "undefined",
     autoLock: true,
-    presetStart: presetEndpoint([1, 2]),
-    presetFinish: presetEndpoint([3, 4]),
     presetGenSource: null,
     generationSourceMode: "default",
     presetTeleports: [],
@@ -101,10 +99,11 @@ export function makeState(overrides: Partial<MazeState> = {}): MazeState {
     debugAutoPlayDelay: 200,
     showPresetOrigin: false,
     showFieldOrigin: true,
+    showPaperLayout: false,
+    showCompositionPaperLayout: true,
     openCard: "basic_config",
     postEditAutoConfirm: true,
     activeRenderMode: null,
-    openRenderModeSettings: null,
       vectorByWallsSettings: DEFAULT_VECTOR_BY_WALLS_SETTINGS,
     vectorByWallsSectionsExpanded: {},
     vectorByCorridorsSettings: DEFAULT_VECTOR_BY_CORRIDORS_SETTINGS,
@@ -112,6 +111,7 @@ export function makeState(overrides: Partial<MazeState> = {}): MazeState {
     pngExportSettings: DEFAULT_PNG_EXPORT_SETTINGS,
     floorLabelModeChosen: true,
     ...defaultCompositionState(),
+    ...scenarioProjectState(defaultScenarioMap()),
     floors: [{ id: "floor_1", title: "Floor 1" }],
     nextFloorNumber: 2,
     activeFloorId: "floor_1",

@@ -785,6 +785,7 @@ mod build_qc_and_repair_tests {
             id: "stage_1".to_string(),
             name: "Stage 1".to_string(),
             rules,
+            scenario: false,
         }]
     }
 
@@ -1019,6 +1020,7 @@ mod build_qc_and_repair_tests {
                         strategy: None,
                         params: std::collections::HashMap::new(),
                     }],
+                    scenario: false,
                 },
                 StageConfig {
                     id: "stage_1".to_string(),
@@ -1030,6 +1032,7 @@ mod build_qc_and_repair_tests {
                         strategy: None,
                         params: std::collections::HashMap::new(),
                     }],
+                    scenario: false,
                 },
             ],
             ..GenerateConfig::default()
@@ -1055,6 +1058,7 @@ mod build_qc_and_repair_tests {
                         strategy: None,
                         params: std::collections::HashMap::new(),
                     }],
+                    scenario: false,
                 },
                 StageConfig {
                     id: "stage_2".to_string(),
@@ -1066,6 +1070,7 @@ mod build_qc_and_repair_tests {
                         strategy: None,
                         params: std::collections::HashMap::new(),
                     }],
+                    scenario: false,
                 },
             ],
             ..GenerateConfig::default()
@@ -1099,6 +1104,7 @@ mod build_qc_and_repair_tests {
                         }),
                         params: HashMap::new(),
                     }],
+                    scenario: false,
                 },
                 StageConfig {
                     id: "stage_2".to_string(),
@@ -1110,6 +1116,7 @@ mod build_qc_and_repair_tests {
                         strategy: None,
                         params: HashMap::new(),
                     }],
+                    scenario: false,
                 },
             ],
             ..GenerateConfig::default()
@@ -1319,6 +1326,7 @@ mod preset_locked_end_to_end_tests {
             RepairLimits::default(),
             None,
             None,
+            Default::default(),
             None,
             None,
         );
@@ -1479,6 +1487,7 @@ mod preset_locked_end_to_end_tests {
             RepairLimits::default(),
             None,
             None,
+            Default::default(),
             None,
             None,
         );

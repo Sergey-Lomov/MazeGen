@@ -3,6 +3,7 @@ import { useMazeStore } from "../../store/mazeStore";
 import { presetEndpoint, presetEndpointsEqual, presetEndpointKey, type PresetEndpoint } from "../../domain/presetEndpoint";
 import { presetEdgeKey, resolvePresetActiveEndpoint, presetSplitNodeFaceKinds, rotatePresetSplitPointBreaksNeighborShape } from "../../domain/presetSplitResolve";
 import { activeFloorLevel } from "../../store/storeHelpers";
+import { usePanelEntry } from "../panelContext";
 import { resolveFaceNeighbor, resolveFaceNeighbors } from "../../domain/faceNeighbors";
 import { buildActiveCells } from "../../domain/selectors/fieldSelectors";
 import { buildCellSet } from "../../domain/selectors/sharedSelectors";
@@ -16,10 +17,10 @@ import type { TileFace } from "../../domain/tileFace";
 import { splitNodeLabel } from "../../domain/splitNodeLabels";
 import { resolveActiveSplitEndpoint, splitPointKey, useSplitDialogFieldCells, useSplitNodesDialogOrchestration } from "./splitNodesOrchestration";
 import * as m from "~/paraglide/messages";
+import { presetStartOf, presetFinishOf } from "../../store/presetMarkers";
 
 interface Props {
   point: [number, number];
-  onClose: () => void;
 }
 
 const AVAILABLE_KINDS: SplitEdgeKind[] = ["passage", "one_way", "undefined", "wall"];
@@ -32,7 +33,7 @@ const AVAILABLE_KINDS: SplitEdgeKind[] = ["passage", "one_way", "undefined", "wa
  * `presetConnections`/`presetTeleports`/`presetStart`/`presetFinish`/`presetGenSource` via
  * structural comparison. Offers a third kind, `"undefined"` (the "preset optional connection" —
  * a preset that allows an edge without forcing it), which post-edit has no equivalent of. */
-export function PresetSplitNodesDialog({ point, onClose }: Props) {
+export function PresetSplitNodesDialog({ point }: Props) {
   const splitPoints = useMazeStore((s) => s.presetSplitPoints);
   const activeSplitNode = useMazeStore((s) => s.presetActiveSplitNode);
   const addPresetSplitNode = useMazeStore((s) => s.addPresetSplitNode);
@@ -42,8 +43,8 @@ export function PresetSplitNodesDialog({ point, onClose }: Props) {
   const presetTeleports = useMazeStore((s) => s.presetTeleports);
   const presetVerticalPassages = useMazeStore((s) => s.presetVerticalPassages);
   const presetElevators = useMazeStore((s) => s.presetElevators);
-  const presetStart = useMazeStore((s) => s.presetStart);
-  const presetFinish = useMazeStore((s) => s.presetFinish);
+  const presetStart = useMazeStore((s) => presetStartOf(s));
+  const presetFinish = useMazeStore((s) => presetFinishOf(s));
   const presetGenSource = useMazeStore((s) => s.presetGenSource);
   const lockedNodes = useMazeStore((s) => s.lockedNodes);
   const autoLockedNodes = useMazeStore((s) => s.autoLockedNodes);
@@ -257,7 +258,6 @@ export function PresetSplitNodesDialog({ point, onClose }: Props) {
       onKindChange={setActiveKind}
       onFaceClick={handleFaceClick}
       onFaceRightClick={handleFaceRightClick}
-      onClose={() => { setPresetHoveredLink(null); setPresetHoveredEntity(null); onClose(); }}
       onSetActive={(ep) => setPresetActiveSplitNode(point, ep)}
       onAdd={() => addPresetSplitNode(point)}
       onRemove={(row) => { if (row.endpoint.slotId !== undefined) removePresetSplitNode(point, row.endpoint.slotId); }}
@@ -277,4 +277,11 @@ export function PresetSplitNodesDialog({ point, onClose }: Props) {
       onApplyBlueprint={(blueprint) => applyPresetSplitBlueprint(point, blueprint)}
     />
   );
+}
+
+/** The panel view of a `preset-split-nodes` entry: the point comes from its params, the floor remounts it. */
+export function PresetSplitNodesView() {
+  const { params } = usePanelEntry("preset-split-nodes");
+  const level = useMazeStore(activeFloorLevel) ?? 0;
+  return <PresetSplitNodesDialog key={`${params.point[0]},${params.point[1]}@${level}`} point={params.point} />;
 }

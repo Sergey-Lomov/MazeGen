@@ -59,7 +59,6 @@ describe("DetailedReportPanel", () => {
         floors={[{ id: "floor-0", title: "Floor 1" }]}
         cfg={activeFloorTessellationOf(useMazeStore.getState())}
         nodes={[]}
-        onClose={() => {}}
       />,
     );
     expect(screen.getByText("Floor 1")).toBeInTheDocument();
@@ -75,7 +74,6 @@ describe("DetailedReportPanel", () => {
         floors={[{ id: "floor-0", title: "Floor 1" }, { id: "floor-1", title: "Floor 2" }]}
         cfg={activeFloorTessellationOf(useMazeStore.getState())}
         nodes={[]}
-        onClose={() => {}}
       />,
     );
     expect(screen.getByText("Floor 1")).toBeInTheDocument();

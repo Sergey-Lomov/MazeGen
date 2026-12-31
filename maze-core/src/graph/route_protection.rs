@@ -118,6 +118,7 @@ mod tests {
         maze.meta = MazeMeta {
             start: Some(n0),
             finish: Some(n2),
+            ..MazeMeta::empty()
         };
         (maze, n0, n1, n2)
     }
@@ -163,6 +164,7 @@ mod tests {
         maze.meta = MazeMeta {
             start: Some(n0),
             finish: Some(n1),
+            ..MazeMeta::empty()
         };
 
         // n2/n3 form a disconnected side passage, never touched by the n0->n1 route.

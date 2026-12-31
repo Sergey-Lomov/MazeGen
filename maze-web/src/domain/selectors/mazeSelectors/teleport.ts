@@ -207,6 +207,8 @@ export function buildTeleportAvoidanceWaypoints(sources: {
   cfg?: FieldConfig;
   oneWayCorridorSegments?: CorridorSegment[];
   splitPassages?: SplitPassage[];
+  /** Further points to keep clear of, such as the plates of passage conditions (GitHub issue #1173). */
+  extraPoints?: readonly [number, number][];
 }): [number, number][] {
   const result: [number, number][] = [];
   if (sources.markers) for (const m of sources.markers) result.push(m.pos);
@@ -218,6 +220,7 @@ export function buildTeleportAvoidanceWaypoints(sources: {
     result.push(...buildOneWayCorridorIndicatorPositions(sources.oneWayCorridorSegments));
   }
   if (sources.splitPassages) result.push(...buildSplitJunctionPositions(sources.splitPassages));
+  if (sources.extraPoints) result.push(...sources.extraPoints);
   return result;
 }
 

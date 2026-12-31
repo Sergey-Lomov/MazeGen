@@ -20,7 +20,7 @@ use maze_core::{
     },
     quality_control::{
         CycleAnalysisOverflowedIssue, Issue, IssuePayload, QualityControlEngine,
-        RepairLimitReachedIssue, resolve_issue_payload,
+        RepairLimitReachedIssue, ScenarioPlacementSkippedIssue, resolve_issue_payload,
     },
     space::Tessellation,
 };
@@ -221,6 +221,21 @@ pub fn build_analytics_snapshot<T: Tessellation>(
                 details.insert(
                     issue.kind().to_string(),
                     HashMap::from([("limit".to_string(), limit.as_str().to_string())]),
+                );
+            }
+            // Same for `SCENARIO_PLACEMENT_SKIPPED`: keyed by its kind string, listing the skipped
+            // components as comma separated `kind:index` pairs.
+            if let Some(ScenarioPlacementSkippedIssue { components, .. }) =
+                issue.as_any().downcast_ref::<ScenarioPlacementSkippedIssue>()
+            {
+                let list = components
+                    .iter()
+                    .map(|(kind, index)| format!("{}:{index}", kind.as_str()))
+                    .collect::<Vec<_>>()
+                    .join(",");
+                details.insert(
+                    issue.kind().to_string(),
+                    HashMap::from([("components".to_string(), list)]),
                 );
             }
             // Invariant: every key in `source_checks` has a matching entry here, no extras — both

@@ -16,7 +16,7 @@ const endpointStrategies = [
 ];
 
 beforeEach(() => {
-  useMazeStore.setState({ availableStrategies });
+  useMazeStore.setState({ autoCompositions: false, availableStrategies });
 });
 
 describe("NewRuleStrategyDialog", () => {

@@ -5,14 +5,17 @@ import { shortestCorridorFaceAcrossFloors, selectNodeLevelResolver, selectFloorS
 import type { TeleportFloorContext } from "../../domain/selectors/mazeSelectors";
 import type { TeleportGroup } from "../../domain/selectors/teleportGroups";
 import type { MarkerLookKind } from "./exportMarkerLookAlike";
+import type { NavigationLabel } from "../../domain/selectors/mazeSelectors/navigationMarkers";
 export { computeTextFitItemsAcrossFloors, TEXT_OVERFLOW_WARNING_ID } from "./exportTextFit";
 export type { TextFitKind } from "./exportTextFit";
 import { type ColorFieldKey } from "../colorFieldKeys";
 import { trackedMemo, inputMemo } from "./trackedMemo";
 import {
-  WarningFloorEnv, TELEPORT_CONNECTORS_GROUP, TEXT_OVERFLOW_GROUP, WALLS_WARNING_GROUPS, CORRIDORS_WARNING_GROUPS,
+  WarningFloorEnv, TELEPORT_CONNECTORS_GROUP, TEXT_OVERFLOW_GROUP, WALLS_WARNING_GROUPS, CORRIDORS_WARNING_GROUPS, computeNavigationDistinct, computeNavigationLabels,
   type AnySettings, type WarningGroup, type WarningMode,
 } from "./exportWarningGroups";
+import { SCENARIO_WARNING_IDS, SCENARIO_CONDITION_WARNING_IDS, type ScenarioWarningInput } from "./exportScenarioWarnings";
+export type { ScenarioWarningInput } from "./exportScenarioWarnings";
 
 /** One export-method-specific warning — a maze can be perfectly valid QC-wise but a particular
  *  render mode still can't depict some case correctly (GitHub issue #298), e.g. a teleport whose
@@ -56,6 +59,53 @@ export type ExportWarningId =
   /** Both vector modes (GitHub issue #744) — a marker-index plate (border included) overlaps the
    *  stop line (wall tick) of a one-way vertical passage marker, so that end may read as two-way. */
   | "marker_index_covers_stop_line"
+  /** Both vector modes (GitHub issue #1137), navigation markers: a label overlaps a marker of its own node; minimal indexing with color or
+   *  symbol marking needs more distinct colors or shapes than exist; label text / symbol too close to its plate / the surface. */
+  | "navigation_overlaps_markers"
+  /** Both vector modes (GitHub issue #1138), edge navigation: a label on a side overlaps an edge alignment mark (a topology warning: the marks come from the glue topology). Highlights the label cells. */
+  | "navigation_overlaps_edge_markers"
+  | "navigation_text_overflow"
+  | "navigation_not_enough_distinct"
+  /** Manual palette (GitHub issue #1139): two picked colors of the color marking are too close (`hasLowContrast`) / two picked shapes of the symbol marking are the same. */
+  | "navigation_manual_colors_low_contrast"
+  | "navigation_manual_shapes_equal"
+  | "navigation_text_low_contrast"
+  | "navigation_symbol_low_contrast"
+  /** "Vector by walls" only (GitHub issue #1157), scenario variable event markers: a variable's event sign shown nowhere; the value and repeat
+   *  labels overlap; events whose markers look the same; a label larger than its marker; the marker, pictogram, label and sign colors too close to what they sit on. */
+  | "scenario_sign_undetermined"
+  | "scenario_labels_overlap"
+  | "scenario_markers_indistinguishable"
+  | "scenario_label_overflow"
+  | "scenario_marker_invisible"
+  | "scenario_callout_no_available_cell"
+  /** "Vector by walls" only (GitHub issue #1173), passage conditions: a variable without an icon (a question mark is drawn); a plate over a one-way indicator, navigation label, teleport or marker. */
+  | "scenario_condition_no_icon"
+  | "scenario_condition_overlap"
+  /** A one-way passage with a condition draws no indicator; with the direction arrows off nothing shows which way it leads. */
+  | "scenario_condition_one_way_unclear"
+  /** Passage conditions, colors: the text on the plate or on the floor, the plate against the floor, the arrows against the floor, the icons' actual colors on the plate or on the floor. */
+  | "scenario_condition_text_low_contrast"
+  | "scenario_condition_text_floor_low_contrast"
+  | "scenario_condition_fill_floor_low_contrast"
+  | "scenario_condition_border_floor_low_contrast"
+  | "scenario_condition_border_fill_low_contrast"
+  | "scenario_condition_arrow_low_contrast"
+  | "scenario_condition_icon_low_contrast"
+  | "scenario_condition_icon_floor_low_contrast"
+  | "scenario_marker_low_contrast"
+  | "scenario_marker_border_low_contrast"
+  | "scenario_border_floor_low_contrast"
+  | "scenario_pictogram_low_contrast"
+  | "scenario_pictogram_floor_low_contrast"
+  | "scenario_value_low_contrast"
+  | "scenario_value_floor_low_contrast"
+  | "scenario_value_marker_low_contrast"
+  | "scenario_value_pictogram_low_contrast"
+  | "scenario_repeat_low_contrast"
+  | "scenario_repeat_floor_low_contrast"
+  | "scenario_repeat_marker_low_contrast"
+  | "scenario_repeat_pictogram_low_contrast"
   | "teleport_badge_text_overflow"
   | "floor_label_text_overflow"
   /** "Vector by corridors" only (GitHub issue #312) — the one-way chevron row's own settings
@@ -66,11 +116,20 @@ export type ExportWarningId =
   /** "Vector by corridors" only — a thick passage plus both sides of a split gap exceeds the
    *  40px safe width used by split cells, so the rendered gap may be reduced. */
   | "split_gap_may_shrink"
+  /** "Vector by walls" only — the floor is hidden while gaps are simulated (painted in the floor color), so they show as colored outlines over what lies below the maze. */
+  | "floor_hidden_gaps_simulated"
+  /** "Vector by walls" only — a backdrop picture is chosen while the floor is shown and its cells fill the maze's whole frame, so the picture is never visible. */
+  | "backdrop_covered_by_floor"
+  /** "Vector by corridors" only (GitHub issue #1171) — random corridor colors are on while gaps are simulated (painted in the background color over the corridors), which the random palette does not survive. */
+  | "random_corridor_color_simulated_gaps"
   /** "Vector by corridors" only (GitHub issue #802) — a marker's corridor-colored widen patch
    *  reaches a corridor segment that does not belong to the marker's own node. */
   | "marker_extension_hits_corridor"
+  /** "Vector by corridors" only, square tessellation (GitHub issue #1154) — a teleport endpoint sits in a cell that
+   *  also holds a one-way passage; the marker covers about half of its chevron row. */
+  | "teleport_marker_overlaps_one_way"
   /** PNG export canvas-fit warnings (not maze-content geometry) — built locally by
-   *  `PngExportSettingsPanel` from `computeDigitalExportFit`/`computePrintExportFit`'s own result,
+   *  `ExportWarningsCardSection` from `computeDigitalExportFit`/`computePrintExportFit`'s own result,
    *  not through `computeVectorByWallsWarnings`. Carry no `nodes`/`edges` (canvas-level, not
    *  per-cell). */
   | "png_content_overflows_canvas"
@@ -304,6 +363,51 @@ function buildFloorContext(nodes: NodeDto[], edges: EdgeDto[], floors: WarningFl
 /** Floors with an export cut line (GitHub issue #859), by id: the argument of the `*AcrossFloors` passes. */
 const NO_CUT_FLOORS: ReadonlySet<string> = new Set();
 
+/** One `WarningFloorEnv` per floor of the project. */
+function floorEnvs(
+  mode: WarningMode,
+  nodes: NodeDto[], edges: EdgeDto[], floors: WarningFloor[], cfg: FieldConfig,
+  start: number | null, finish: number | null, cutFloorIds: ReadonlySet<string>, hasGlues: boolean,
+  corridorFaceLimit?: () => number, scenario?: ScenarioWarningInput,
+): { floor: WarningFloor; env: WarningFloorEnv }[] {
+  const project = { nodes, edges, floors, start, finish };
+  return floors.map((floor) => {
+    const highlightSeamMirrors = !cutFloorIds.has(floor.id);
+    // The scoping depends on the maze alone, so it outlives the envs: a settings change that reruns one group
+    // (a navigation size, GitHub issue #1140) doesn't scope every floor again.
+    const env = new WarningFloorEnv(mode, () => inputMemo(`scoped:${floor.id}`, [nodes, edges, floors, start, finish], () => {
+      const scoped = selectFloorScopedMaze(nodes, edges, floors, floor.id, start, finish);
+      return {
+        nodes: scoped.nodes, edges: scoped.edges, start: scoped.start, finish: scoped.finish, unscopedNodes: nodes,
+        floorContext: buildFloorContext(nodes, edges, floors, floor),
+      };
+    }), { cfg, hasGlues, highlightSeamMirrors, floorTitle: floor.title, corridorFaceLimit, project, scenario });
+    return { floor, env };
+  });
+}
+
+/** How many distinct indices the navigation uses, the most over the floors: the slots a manual palette offers (GitHub issue #1139).
+ *  Uncached; the panel calls it only while the manual palette shows. */
+export function computeNavigationSlots(
+  mode: WarningMode,
+  nodes: NodeDto[], edges: EdgeDto[], floors: WarningFloor[], cfg: FieldConfig,
+  settings: VectorByWallsSettings | VectorByCorridorsSettings, start: number | null, finish: number | null,
+  hasGlues = true,
+): number {
+  return Math.max(0, ...floorEnvs(mode, nodes, edges, floors, cfg, start, finish, NO_CUT_FLOORS, hasGlues).map(({ env }) => computeNavigationDistinct(env, settings)));
+}
+
+/** The navigation labels of every floor, each built by the floor's own pass like the renderer builds them (GitHub issue #1141).
+ *  Uncached: the walkthrough memoizes the result. */
+export function computeNavigationLabelsAcrossFloors(
+  mode: WarningMode,
+  nodes: NodeDto[], edges: EdgeDto[], floors: WarningFloor[], cfg: FieldConfig,
+  settings: VectorByWallsSettings | VectorByCorridorsSettings, start: number | null, finish: number | null,
+  hasGlues = true,
+): NavigationLabel[] {
+  return floorEnvs(mode, nodes, edges, floors, cfg, start, finish, NO_CUT_FLOORS, hasGlues).flatMap(({ env }) => computeNavigationLabels(env, settings));
+}
+
 /** Runs every group on every floor, each (mode, group, floor) cached under its own tracked slot (GitHub issue #928): a
  *  settings change recomputes only the groups whose recorded reads it touched, a maze change (new `nodes`/`edges`/
  *  `floors`/`cfg`) all of them. Warnings are listed group by group, floors in order within a group. */
@@ -311,23 +415,12 @@ function computeGroupsAcrossFloors<S extends AnySettings>(
   mode: WarningMode, groups: readonly WarningGroup<S>[],
   nodes: NodeDto[], edges: EdgeDto[], floors: WarningFloor[], cfg: FieldConfig,
   settings: S, start: number | null, finish: number | null, cutFloorIds: ReadonlySet<string>, hasGlues: boolean,
-  corridorFaceLimit?: () => number,
+  corridorFaceLimit?: () => number, scenario?: ScenarioWarningInput,
 ): ExportWarning[] {
   const mergeSlot = `merge:${mode}:${groups.map((group) => group.name).join(",")}`;
-  const project = { nodes, edges, floors, start, finish };
   // Scoping and teleport context read floor ids and their order only; a floor's title is a hidden input of the groups that show it.
   const floorsKey = floors.map((floor) => floor.id).join("\u0000");
-  const envs = floors.map((floor) => {
-    const highlightSeamMirrors = !cutFloorIds.has(floor.id);
-    const env = new WarningFloorEnv(mode, () => {
-      const scoped = selectFloorScopedMaze(nodes, edges, floors, floor.id, start, finish);
-      return {
-        nodes: scoped.nodes, edges: scoped.edges, start: scoped.start, finish: scoped.finish, unscopedNodes: nodes,
-        floorContext: buildFloorContext(nodes, edges, floors, floor),
-      };
-    }, { cfg, hasGlues, highlightSeamMirrors, floorTitle: floor.title, corridorFaceLimit, project });
-    return { floor, env };
-  });
+  const envs = floorEnvs(mode, nodes, edges, floors, cfg, start, finish, cutFloorIds, hasGlues, corridorFaceLimit, scenario);
   const warningLists: ExportWarning[][] = [];
   for (const group of groups) {
     for (const { floor, env } of envs) {
@@ -353,8 +446,9 @@ export function computeVectorByWallsWarningsAcrossFloors(
   settings: VectorByWallsSettings, start: number | null, finish: number | null,
   cutFloorIds: ReadonlySet<string> = NO_CUT_FLOORS,
   hasGlues = true,
+  scenario?: ScenarioWarningInput,
 ): ExportWarning[] {
-  return computeGroupsAcrossFloors("walls", WALLS_WARNING_GROUPS, nodes, edges, floors, cfg, settings, start, finish, cutFloorIds, hasGlues);
+  return computeGroupsAcrossFloors("walls", WALLS_WARNING_GROUPS, nodes, edges, floors, cfg, settings, start, finish, cutFloorIds, hasGlues, undefined, scenario);
 }
 
 /** Only the teleport connector warnings of "Vector by walls" (GitHub issue #952): the `teleportConnectors` group alone, run
@@ -456,5 +550,8 @@ export function computeVectorByCorridorsWarnings(
 /** Warnings about a one-way passage itself: highlighted by the mode renderer as the passage's shared boundary (not as coordinate targets) (walls) or
  *  its two cells (corridors) rather than as plain cell regions. */
 export const BOUNDARY_WARNING_IDS: ReadonlySet<string> = new Set([
-  "one_way_low_contrast_corridor", "one_way_arrows_overflow_corridor", "teleport_connector_covers_one_way",
+  "one_way_low_contrast_corridor", "one_way_arrows_overflow_corridor", "teleport_connector_covers_one_way", "teleport_marker_overlaps_one_way",
 ]);
+
+/** Warnings whose edges the mode renderer highlights as the passages' sides: the boundary ones, and the scenario ones (a passage event's side; their nodes stay coordinate targets). */
+export const EDGE_HIGHLIGHT_WARNING_IDS: ReadonlySet<string> = new Set([...BOUNDARY_WARNING_IDS, ...SCENARIO_WARNING_IDS, ...SCENARIO_CONDITION_WARNING_IDS]);

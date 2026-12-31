@@ -7,7 +7,7 @@ import { computeInvalidKeys, computeInvalidPresetEndpointKeys, listedInvalidConn
 import { computeIsolatedNodeKeys } from "../../pixi/selectors/presetSelectors";
 import { computePresetInvalidElementCount, computePresetSplitProblemsOf, countPresetSplitProblems, presetWarningCount, type PresetWarningInput } from "../../pixi/selectors/presetWarnings";
 import { presetEndpoint, presetEndpointFromKey, presetEndpointKey, type PresetEndpoint } from "../../domain/presetEndpoint";
-import { resolveFieldAtOf, activeFloorLevel } from "../../store/storeHelpers";
+import { resolveFieldAtOf } from "../../store/storeHelpers";
 import { Button } from "../Button";
 import { ToolIconRow } from "../ToolIconRow";
 import { ui, typography, muted, spacing, indent } from "../../styles/theme";
@@ -19,18 +19,19 @@ import { Stack, Grid } from "../Layout";
 import { CoordinateWarningBubble } from "../CoordinateWarningBubble";
 import { useCoordinateWarningHover } from "../useCoordinateWarningHover";
 import type { CoordinateWarning } from "../../domain/coordinateWarning";
-import { PresetSplitNodesDialog } from "./PresetSplitNodesDialog";
 import { PresetElevatorFloorDialog } from "../dialogs/PresetElevatorFloorDialog";
 import { PresetVerticalDirectionDialog } from "../dialogs/PresetVerticalDirectionDialog";
 import { PresetSplitTargetDialog } from "../dialogs/PresetSplitTargetDialog";
 import { PresetEntityDeleteDialog } from "../dialogs/PresetEntityDeleteDialog";
 import { PresetEntityPickDialog } from "../dialogs/PresetEntityPickDialog";
+import { PresetScenarioPlaceDialog } from "../dialogs/PresetScenarioPlaceDialog";
 import { PresetConnectionSettingsDialog } from "../dialogs/PresetConnectionSettingsDialog";
 import { PresetLockSettingsDialog } from "../dialogs/PresetLockSettingsDialog";
-import { PresetList } from "./PresetList";
 import * as m from "~/paraglide/messages";
-import { useSidePanelOpen } from "../sidePanelStack";
+import { PanelHost } from "../PanelHost";
+import { hasPanelOfKind } from "../../store/sidePanelSelectors";
 import { presetToolShortcut } from "../../pixi/toolShortcuts";
+import { presetStartOf, presetFinishOf } from "../../store/presetMarkers";
 
 function getEdgeTools(): [PresetConnectionTool, string, string?][] {
   return [
@@ -63,6 +64,12 @@ function getStartFinishTools(): [PresetConnectionTool, string][] {
   ];
 }
 
+function getScenarioTools(): [PresetConnectionTool, string, string][] {
+  return [
+    ["place_scenario", m["preset.place_scenario_tool"](), m["preset.place_scenario_tooltip"]()],
+  ];
+}
+
 function getGenerationTools(): [PresetConnectionTool, string][] {
   return [
     ["lock_in", m["preset.lock_in"]()],
@@ -80,8 +87,9 @@ export function PresetConnectionsFeature() {
   const tool = useMazeStore((s) => s.presetConnectionsTool);
   const setTool = useMazeStore((s) => s.setPresetConnectionsTool);
   const presetConnections = useMazeStore((s) => s.presetConnections);
-  const presetStart = useMazeStore((s) => s.presetStart);
-  const presetFinish = useMazeStore((s) => s.presetFinish);
+  const scenarioComponents = useMazeStore((s) => s.scenarioComponents);
+  const presetStart = useMazeStore((s) => presetStartOf(s));
+  const presetFinish = useMazeStore((s) => presetFinishOf(s));
   const presetGenSource = useMazeStore((s) => s.presetGenSource);
   const clearInvalidPresetConnections = useMazeStore((s) => s.clearInvalidPresetConnections);
   const resetPresetConnections = useMazeStore((s) => s.resetPresetConnections);
@@ -104,14 +112,16 @@ export function PresetConnectionsFeature() {
   const presetElevatorPending = useMazeStore((s) => s.presetElevatorPending);
   const cancelPresetElevatorPlacement = useMazeStore((s) => s.cancelPresetElevatorPlacement);
   const presetSplitPoints = useMazeStore((s) => s.presetSplitPoints);
-  const presetFocusedPoint = useMazeStore((s) => s.presetFocusedPoint);
-  const setPresetFocusedPoint = useMazeStore((s) => s.setPresetFocusedPoint);
+  const presetListOpen = useMazeStore((s) => hasPanelOfKind(s, "preset-list", "preset_connections"));
+  const pushPanel = useMazeStore((s) => s.pushPanel);
   const presetSplitTargetPrompt = useMazeStore((s) => s.presetSplitTargetPrompt);
   const cancelPresetSplitTarget = useMazeStore((s) => s.cancelPresetSplitTarget);
   const presetEntityDeletePrompt = useMazeStore((s) => s.presetEntityDeletePrompt);
   const cancelPresetEntityDelete = useMazeStore((s) => s.cancelPresetEntityDelete);
   const presetEntityPickPrompt = useMazeStore((s) => s.presetEntityPickPrompt);
   const cancelPresetEntityPick = useMazeStore((s) => s.cancelPresetEntityPick);
+  const presetScenarioPlacePrompt = useMazeStore((s) => s.presetScenarioPlacePrompt);
+  const cancelPresetScenarioPlacePrompt = useMazeStore((s) => s.cancelPresetScenarioPlacePrompt);
   const presetConnectionSettingsPrompt = useMazeStore((s) => s.presetConnectionSettingsPrompt);
   const cancelPresetConnectionSettings = useMazeStore((s) => s.cancelPresetConnectionSettings);
   const presetLockSettingsPrompt = useMazeStore((s) => s.presetLockSettingsPrompt);
@@ -120,7 +130,6 @@ export function PresetConnectionsFeature() {
   const confirmPresetEdit = useMazeStore((s) => s.confirmPresetEdit);
   const cancelPresetEdit = useMazeStore((s) => s.cancelPresetEdit);
   const floors = useMazeStore((s) => s.floors);
-  const activeFloorId = useMazeStore((s) => s.activeFloorId);
   const floorFields = useMazeStore((s) => s.floorFields);
   const tessellationKind = useMazeStore((s) => s.tessellationKind);
   const tessellationParams = useMazeStore((s) => s.tessellationParams);
@@ -132,7 +141,6 @@ export function PresetConnectionsFeature() {
   const lockToolActive = isPresetLockTool(tool);
 
   const [confirmReset, setConfirmReset] = useState(false);
-  const [presetListOpen, setPresetListOpen] = useSidePanelOpen("preset-list", true);
 
   // Nodes locked both in and out AND with no explicit passage preset are fully isolated. This is a
   // project-wide problem: changing the active floor must not hide the warning or alter its count.
@@ -144,9 +152,9 @@ export function PresetConnectionsFeature() {
   // The preset data every warning below is counted from; the Features panel status counts from the same input.
   const activeSplitNode = useMazeStore((s) => s.presetActiveSplitNode);
   const warningInput = useMemo<PresetWarningInput>(() => ({
-    presetConnections, presetSplitPoints, presetTeleports, presetVerticalPassages, presetElevators, presetStart, presetFinish,
+    presetConnections, presetSplitPoints, presetTeleports, presetVerticalPassages, presetElevators, scenarioComponents,
     presetGenSource, lockedNodes, autoLockedNodes, presetActiveSplitNode: activeSplitNode, floors, floorFields,
-  }), [presetConnections, presetSplitPoints, presetTeleports, presetVerticalPassages, presetElevators, presetStart, presetFinish, presetGenSource, lockedNodes, autoLockedNodes, activeSplitNode, floors, floorFields]);
+  }), [presetConnections, presetSplitPoints, presetTeleports, presetVerticalPassages, presetElevators, scenarioComponents, presetGenSource, lockedNodes, autoLockedNodes, activeSplitNode, floors, floorFields]);
   // Face diagnostics shared with the split edit panel (GitHub issue #1107): a node with only walls
   // or no connections is unreachable. Counted per flagged node.
   const splitProblems = useMemo(() => computePresetSplitProblemsOf(warningInput), [warningInput]);
@@ -293,6 +301,7 @@ export function PresetConnectionsFeature() {
             ["manage_split_nodes", m["post_edit.manage_split_nodes_tool"]()],
             ...(floors.length > 1 ? getVerticalTools() : []),
             ...getGenerationTools(),
+            ...getScenarioTools(),
             ["move", m["tools.move"]()],
             ["settings", m["tools.settings"]()],
             ["clear", m["preset.clear_tool"](), m["preset.clear_tooltip"](), ["shift"]],
@@ -341,6 +350,10 @@ export function PresetConnectionsFeature() {
         <PresetEntityPickDialog onClose={cancelPresetEntityPick} />
       )}
 
+      {presetScenarioPlacePrompt !== null && (
+        <PresetScenarioPlaceDialog onClose={cancelPresetScenarioPlacePrompt} />
+      )}
+
       {presetConnectionSettingsPrompt && (
         <PresetConnectionSettingsDialog onClose={cancelPresetConnectionSettings} />
       )}
@@ -364,7 +377,7 @@ export function PresetConnectionsFeature() {
             variant={presetListOpen ? "toggle-selected" : "toggle"}
             layoutStyle={{ width: "100%" }}
             onClick={() => {
-              setPresetListOpen(true);
+              pushPanel("preset-list", {});
             }}
           >
             {m["preset.list_tool"]()}
@@ -422,15 +435,7 @@ export function PresetConnectionsFeature() {
         />
       )}
 
-      {presetListOpen && <PresetList onClose={() => setPresetListOpen(false)} />}
-
-      {presetFocusedPoint && (
-        <PresetSplitNodesDialog
-          key={`${presetFocusedPoint[0]},${presetFocusedPoint[1]}@${activeFloorLevel({ floors, activeFloorId }) ?? 0}`}
-          point={presetFocusedPoint}
-          onClose={() => setPresetFocusedPoint(null)}
-        />
-      )}
+      <PanelHost feature="preset_connections" />
     </Stack>
   );
 }

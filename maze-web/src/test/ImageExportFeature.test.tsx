@@ -1,14 +1,19 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import { render, screen, fireEvent, waitFor, act } from "@testing-library/react";
-import { openAsChild } from "../components/sidePanelStack";
+import { render, screen, fireEvent, waitFor } from "@testing-library/react";
 import { ImageExportFeature } from "../components/features/ImageExportFeature";
 import { SidePanel } from "../components/SidePanel";
 import { useMazeStore } from "../store/mazeStore";
 import { baseStoreState } from "./storeTestHelpers";
-import { serializeProject, serializeVisualPreset, serializeQualityPreset } from "../store/projectExport";
 import * as m from "~/paraglide/messages";
-import { resetNotifications } from "../notifications/notificationStore";
-import { errorCards, errorDetails } from "./notificationTestHelpers";
+import { DEFAULT_PNG_EXPORT_SETTINGS } from "../store/slices/imageExportSlice";
+import { resetNotifications, useNotificationStore } from "../notifications/notificationStore";
+import { notificationMessage } from "../notifications/notificationRegistry";
+import { downloadPngExport } from "../components/features/pngExport";
+import { IMAGE_EXPORT_CODES } from "../notifications/imageExportNotifications";
+import { openExportMode } from "./panelKit";
+import { selectActiveExportModePanel } from "../store/sidePanelSelectors";
+
+const getErrorCards = () => useNotificationStore.getState().errors;
 
 vi.mock("../wasm/mazeService", async (importActual) => ({
   getFieldPreset: (await importActual<typeof import("../wasm/mazeService")>()).getFieldPreset,
@@ -23,6 +28,7 @@ vi.mock("../wasm/mazeService", async (importActual) => ({
   getAvailableChecks: vi.fn(() => []),
   getAvailableStrategies: vi.fn(() => []),
 }));
+vi.mock("../components/features/pngExport", () => ({ downloadPngExport: vi.fn() }));
 vi.mock("../wasm/wasmLoader", async (importActual) => ({
   ...(await importActual<typeof import("../wasm/wasmLoader")>()),
   initWasm: vi.fn(() => Promise.resolve()),
@@ -30,97 +36,24 @@ vi.mock("../wasm/wasmLoader", async (importActual) => ({
 
 beforeEach(() => {
   resetNotifications();
-  // `openExportFormatSettings` reset alongside the render-mode fields (GitHub issue #629's tests
-  // added a case that sets it and never explicitly clears it — without resetting it here too, a
-  // later test would inherit that leftover "png" and misread its own gear click as a close-toggle
-  // instead of an open).
   useMazeStore.setState({
-    ...baseStoreState(), activeRenderMode: null, openRenderModeSettings: null, openExportFormatSettings: null,
-    // Same leftover-state hazard as `openExportFormatSettings` above (GitHub issue #629 follow-up).
-    exportFormatSettingsCovered: false,
+    ...baseStoreState(), openCard: "image_export", activeRenderMode: null,
+    pngExportSettings: DEFAULT_PNG_EXPORT_SETTINGS,
   });
 });
 
 describe("ImageExportFeature", () => {
-  it("opens the active renderer's settings panel when the feature opens, unless a panel is already open", () => {
-    useMazeStore.setState({ activeRenderMode: "vector_by_walls", openRenderModeSettings: null, openExportFormatSettings: null });
-    const first = render(<ImageExportFeature onExportPng={() => Promise.resolve(null)} />);
-    expect(useMazeStore.getState().openRenderModeSettings).toBe("vector_by_walls");
-    first.unmount();
-    useMazeStore.setState({ openRenderModeSettings: null, openExportFormatSettings: "png" });
-    render(<ImageExportFeature onExportPng={() => Promise.resolve(null)} />);
-    expect(useMazeStore.getState().openRenderModeSettings).toBeNull();
-    useMazeStore.setState({ activeRenderMode: null, openExportFormatSettings: null });
-    render(<ImageExportFeature onExportPng={() => Promise.resolve(null)} />);
-    expect(useMazeStore.getState().openRenderModeSettings).toBeNull();
-  });
-
-  it("first click on an inactive mode both activates it AND opens its settings panel", () => {
-    render(<ImageExportFeature onExportPng={() => Promise.resolve(null)} />);
-    fireEvent.click(screen.getByRole("button", { name: m["image_export.mode.vector_by_walls.label"]() }));
-    expect(useMazeStore.getState().activeRenderMode).toBe("vector_by_walls");
-    expect(useMazeStore.getState().openRenderModeSettings).toBe("vector_by_walls");
-    // Panel content itself renders (Vector by walls's settings panel).
-    expect(screen.getByText(m["image_export.vector_by_walls.section_background"]())).toBeInTheDocument();
-  });
-
-  it("clicking the active mode's switcher item keeps its settings panel open", () => {
-    useMazeStore.setState({ activeRenderMode: "vector_by_walls", openRenderModeSettings: "vector_by_walls" });
-    render(<ImageExportFeature onExportPng={() => Promise.resolve(null)} />);
-    fireEvent.click(screen.getByRole("button", { name: m["image_export.mode.vector_by_walls.label"]() }));
-    expect(useMazeStore.getState().openRenderModeSettings).toBe("vector_by_walls");
-    expect(useMazeStore.getState().activeRenderMode).toBe("vector_by_walls");
-  });
-
-  it("a render-mode button replaces an open format settings panel (GitHub issue #1111)", () => {
-    useMazeStore.setState({ activeRenderMode: "vector_by_walls", openRenderModeSettings: "vector_by_walls", openExportFormatSettings: "png" });
-    render(<ImageExportFeature onExportPng={() => Promise.resolve(null)} />);
-    const wallsBackground = screen.getByText(m["image_export.vector_by_walls.section_background"]());
-    expect(wallsBackground).not.toBeVisible();
-
-    fireEvent.click(screen.getByRole("button", { name: m["image_export.mode.vector_by_walls.label"]() }));
-
-    expect(wallsBackground).toBeVisible();
-    expect(screen.queryByText(m["image_export.format.png.digital.scale"]())).not.toBeInTheDocument();
-    expect(useMazeStore.getState().openExportFormatSettings).toBeNull();
-  });
-
-  it("clicking the active mode's switcher item again reopens its settings panel", () => {
-    useMazeStore.setState({ activeRenderMode: "vector_by_walls", openRenderModeSettings: null });
-    render(<ImageExportFeature onExportPng={() => Promise.resolve(null)} />);
-    fireEvent.click(screen.getByRole("button", { name: m["image_export.mode.vector_by_walls.label"]() }));
-    expect(useMazeStore.getState().openRenderModeSettings).toBe("vector_by_walls");
-  });
-
   it("export format's button is disabled when no render mode is active", () => {
     render(<ImageExportFeature onExportPng={() => Promise.resolve(null)} />);
     const btn = screen.getByRole("button", { name: m["image_export.format.png.label"]() });
     expect(btn).toBeDisabled();
   });
 
-  it("places PNG export settings above the export action", () => {
+  it("places the output mode buttons above the export action", () => {
     render(<ImageExportFeature onExportPng={() => Promise.resolve(null)} />);
-    const settings = screen.getByRole("button", { name: m["image_export.format.settings"]() });
+    const settings = screen.getByRole("button", { name: m["image_export.format.png.mode.print"]() });
     const exportButton = screen.getByRole("button", { name: m["image_export.format.png.label"]() });
     expect(settings.compareDocumentPosition(exportButton) & Node.DOCUMENT_POSITION_FOLLOWING).not.toBe(0);
-  });
-
-  it("uses discoverable icon controls for visual preset actions", () => {
-    render(<ImageExportFeature onExportPng={() => Promise.resolve(null)} />);
-    const save = screen.getByRole("button", { name: m["image_export.visual_preset.save"]() });
-    const load = screen.getByRole("button", { name: m["image_export.visual_preset.load"]() });
-
-    expect(save.querySelector("svg.lucide-save")).toBeInTheDocument();
-    expect(load.querySelector("svg.lucide-folder-open")).toBeInTheDocument();
-    expect(load.parentElement?.parentElement).toBe(save.parentElement?.parentElement);
-  });
-
-  it("offers a timestamped immutable-extension file name before saving a style", () => {
-    render(<ImageExportFeature onExportPng={() => Promise.resolve(null)} />);
-    fireEvent.click(screen.getByRole("button", { name: m["image_export.visual_preset.save"]() }));
-
-    expect((screen.getByRole("textbox", { name: m["file_name.label"]() }) as HTMLInputElement).value).toMatch(/^maze-style-\d{8}$/);
-    expect(screen.getByText(".mazestyle")).toBeInTheDocument();
   });
 
   it("confirms the PNG file name before calling onExportPng with the current settings", async () => {
@@ -134,56 +67,119 @@ describe("ImageExportFeature", () => {
     await waitFor(() => expect(onExportPng).toHaveBeenCalledWith(useMazeStore.getState().pngExportSettings));
   });
 
-  // GitHub issue #629: opening one settings panel no longer clears the other — both may stay open
-  // at once, and `SidePanel`'s own mount-order stack decides which is shown. Closing the top one
-  // (PNG format settings here) must reveal the render-mode panel underneath, not leave it cleared.
-  it("clicking PNG export settings replaces the render-mode panel (GitHub issue #1111)", () => {
-    useMazeStore.setState({ activeRenderMode: "vector_by_walls", openRenderModeSettings: "vector_by_walls" });
-    render(<ImageExportFeature onExportPng={() => Promise.resolve(null)} />);
-    fireEvent.click(screen.getByRole("button", { name: m["image_export.format.settings"]() }));
-    expect(useMazeStore.getState().openExportFormatSettings).toBe("png");
-    expect(useMazeStore.getState().openRenderModeSettings).toBeNull();
-    expect(screen.getByText(m["image_export.format.png.digital.scale"]())).toBeInTheDocument();
+  it("shows the progress dialog before the export starts and keeps it until the export ends (GitHub issue #1131)", async () => {
+    useMazeStore.setState({ activeRenderMode: "vector_by_walls" });
+    let finish!: (blob: Blob | null) => void;
+    const onExportPng = vi.fn(() => new Promise<Blob | null>((resolve) => { finish = resolve; }));
+    render(<ImageExportFeature onExportPng={onExportPng} />);
+    fireEvent.click(screen.getByRole("button", { name: m["image_export.format.png.label"]() }));
+    fireEvent.click(screen.getByRole("button", { name: m["file_name.save"]() }));
+    // Painted already when the export starts.
+    expect(screen.getByRole("dialog", { name: m["image_export.progress_title"]() })).toBeInTheDocument();
+    await waitFor(() => expect(onExportPng).toHaveBeenCalled());
+    expect(screen.getByRole("dialog", { name: m["image_export.progress_title"]() })).toBeInTheDocument();
+    finish(null);
+    await waitFor(() => expect(screen.queryByRole("dialog", { name: m["image_export.progress_title"]() })).not.toBeInTheDocument(), { timeout: 3000 });
   });
 
-  it("clicking a render mode's switcher item closes an open format settings panel (GitHub issue #1111)", () => {
-    useMazeStore.setState({ activeRenderMode: "vector_by_walls", openExportFormatSettings: "png" });
-    render(<ImageExportFeature onExportPng={() => Promise.resolve(null)} />);
-    fireEvent.click(screen.getByRole("button", { name: m["image_export.mode.vector_by_walls.label"]() }));
-    expect(useMazeStore.getState().openExportFormatSettings).toBeNull();
+  it("reports a thrown export as an error toast and dismisses the progress dialog (GitHub issue #1146)", async () => {
+    useMazeStore.setState({ activeRenderMode: "vector_by_walls" });
+    const onExportPng = vi.fn(() => Promise.reject(new Error("texture too large")));
+    render(<ImageExportFeature onExportPng={onExportPng} />);
+    fireEvent.click(screen.getByRole("button", { name: m["image_export.format.png.label"]() }));
+    fireEvent.click(screen.getByRole("button", { name: m["file_name.save"]() }));
+    await waitFor(() => expect(getErrorCards().map((c) => c.code)).toEqual([IMAGE_EXPORT_CODES.failed]), { timeout: 3000 });
+    expect(getErrorCards()[0].occurrences[0].details).toBe("texture too large");
+    await waitFor(() => expect(screen.queryByRole("dialog", { name: m["image_export.progress_title"]() })).not.toBeInTheDocument(), { timeout: 3000 });
   });
 
-  // GitHub issue #629 end-to-end: with both panels mounted, the PNG format settings panel (opened
-  // later) sits on top; closing it via its own header ✕ must reveal the render-mode panel
-  // underneath again, not leave the slot empty. Exercises `SidePanel`'s mount-order stack through
-  // a real DOM close-button click, not just store-state assertions.
-  it("closing a child format panel reveals the render-mode panel underneath", () => {
-    useMazeStore.setState({ activeRenderMode: "vector_by_walls", openRenderModeSettings: "vector_by_walls" });
+  it("reports an export that produced no blob as an error toast (GitHub issue #1146)", async () => {
+    useMazeStore.setState({ activeRenderMode: "vector_by_walls" });
     render(<ImageExportFeature onExportPng={() => Promise.resolve(null)} />);
-
-    act(() => openAsChild(() => useMazeStore.getState().setOpenExportFormatSettings("png")));
-    const wallsBackground = screen.getByText(m["image_export.vector_by_walls.section_background"]());
-    expect(screen.getByText(m["image_export.format.png.digital.scale"]())).toBeVisible();
-    expect(wallsBackground).not.toBeVisible();
-
-    // Close via the PNG panel's own header ✕ button, same as a real user closing the top panel —
-    // not by calling `setOpenExportFormatSettings` directly. Both `SidePanel`s share the same
-    // portal slot and render in mount order, so the PNG panel (opened after the render-mode one)
-    // is the last one in the DOM; its close button is the last accessible "Close" action.
-    const closeButtons = screen.getAllByRole("button", { name: "Close" }).filter((btn) => btn.querySelector("svg.lucide-x"));
-    fireEvent.click(closeButtons[closeButtons.length - 1]);
-
-    expect(screen.queryByText(m["image_export.format.png.digital.scale"]())).not.toBeInTheDocument();
-    expect(wallsBackground).toBeVisible();
+    fireEvent.click(screen.getByRole("button", { name: m["image_export.format.png.label"]() }));
+    fireEvent.click(screen.getByRole("button", { name: m["file_name.save"]() }));
+    await waitFor(() => expect(getErrorCards().map((c) => c.code)).toEqual([IMAGE_EXPORT_CODES.empty]), { timeout: 3000 });
   });
 
-  // GitHub issue #629 follow-up: the PNG format panel's on-canvas frame overlay must know when
-  // it's covered by another SidePanel (e.g. the color picker), not just when it's closed — driven
-  // by `SidePanel.onTopChange` into `exportFormatSettingsCovered`.
-  it("marks exportFormatSettingsCovered while another SidePanel opens on top of the PNG panel", () => {
-    useMazeStore.setState({ activeRenderMode: "vector_by_walls", openExportFormatSettings: "png" });
+  it("raises no toast when the export yields a file (GitHub issue #1146)", async () => {
+    useMazeStore.setState({ activeRenderMode: "vector_by_walls" });
+    const onExportPng = vi.fn(() => Promise.resolve(new Blob(["png"], { type: "image/png" })));
+    render(<ImageExportFeature onExportPng={onExportPng} />);
+    fireEvent.click(screen.getByRole("button", { name: m["image_export.format.png.label"]() }));
+    fireEvent.click(screen.getByRole("button", { name: m["file_name.save"]() }));
+    await waitFor(() => expect(screen.queryByRole("dialog", { name: m["image_export.progress_title"]() })).not.toBeInTheDocument(), { timeout: 3000 });
+    expect(downloadPngExport).toHaveBeenCalled();
+    expect(getErrorCards()).toEqual([]);
+  });
+
+  it("the failure codes resolve to localized text, not the raw code (GitHub issue #1146)", () => {
+    expect(notificationMessage(IMAGE_EXPORT_CODES.failed, {})).toBe(m["image_export.failed"]());
+    expect(notificationMessage(IMAGE_EXPORT_CODES.empty, {})).toBe(m["image_export.empty"]());
+  });
+
+  it("ignores a second confirm while an export runs and raises no toast for it (GitHub issue #1146)", async () => {
+    useMazeStore.setState({ activeRenderMode: "vector_by_walls" });
+    let finish!: (blob: Blob | null) => void;
+    const onExportPng = vi.fn(() => new Promise<Blob | null>((resolve) => { finish = resolve; }));
+    render(<ImageExportFeature onExportPng={onExportPng} />);
+    const confirm = () => {
+      fireEvent.click(screen.getByRole("button", { name: m["image_export.format.png.label"]() }));
+      fireEvent.click(screen.getByRole("button", { name: m["file_name.save"]() }));
+    };
+    confirm();
+    await waitFor(() => expect(onExportPng).toHaveBeenCalledTimes(1));
+    confirm();
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(onExportPng).toHaveBeenCalledTimes(1);
+    expect(getErrorCards()).toEqual([]);
+    finish(null);
+    await waitFor(() => expect(getErrorCards().map((c) => c.code)).toEqual([IMAGE_EXPORT_CODES.empty]), { timeout: 3000 });
+  });
+
+  it("marks the current output mode as selected", () => {
+    render(<ImageExportFeature onExportPng={() => Promise.resolve(null)} />);
+    const digital = screen.getByRole("button", { name: m["image_export.format.png.mode.digital"]() });
+    const print = screen.getByRole("button", { name: m["image_export.format.png.mode.print"]() });
+    expect(useMazeStore.getState().pngExportSettings.outputMode).toBe("digital");
+    fireEvent.click(print);
+    expect(useMazeStore.getState().pngExportSettings.outputMode).toBe("print");
+    expect(digital.className).not.toBe(print.className);
+  });
+
+  it("opens the saved mode's settings panel together with the card", () => {
+    render(<ImageExportFeature onExportPng={() => Promise.resolve(null)} />);
+    expect(openExportMode()).toBe("digital");
+    expect(screen.getByText(m["image_export.format.png.digital.canvas"]())).toBeInTheDocument();
+  });
+
+  it("opens print when the print settings were already tuned", () => {
+    useMazeStore.setState({
+      pngExportSettings: { ...DEFAULT_PNG_EXPORT_SETTINGS, print: { ...DEFAULT_PNG_EXPORT_SETTINGS.print, scale: 3.3 } },
+    });
+    render(<ImageExportFeature onExportPng={() => Promise.resolve(null)} />);
+    expect(useMazeStore.getState().pngExportSettings.outputMode).toBe("print");
+    expect(openExportMode()).toBe("print");
+  });
+
+  it("clicking a mode selects it and opens its settings panel in place of the other one", () => {
+    render(<ImageExportFeature onExportPng={() => Promise.resolve(null)} />);
+    fireEvent.click(screen.getByRole("button", { name: m["image_export.format.png.mode.digital"]() }));
+    expect(openExportMode()).toBe("digital");
+    expect(screen.getByText(m["image_export.format.png.digital.canvas"]())).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: m["image_export.format.png.mode.print"]() }));
+    expect(useMazeStore.getState().pngExportSettings.outputMode).toBe("print");
+    expect(openExportMode()).toBe("print");
+    expect(screen.getByText(m["image_export.format.png.print.density"]())).toBeInTheDocument();
+    expect(screen.queryByText(m["image_export.format.png.digital.canvas"]())).toBeNull();
+  });
+
+  // GitHub issue #629 follow-up: the export mode panel's on-canvas frame overlay must know when it is covered by
+  // another SidePanel (e.g. the color picker), not just when it is closed: `selectActiveExportModePanel` is null then.
+  it("reports the export mode panel as active only while no other SidePanel covers it", () => {
+    useMazeStore.setState({ activeRenderMode: "vector_by_walls", openCard: "image_export" });
     const { rerender } = render(<ImageExportFeature onExportPng={() => Promise.resolve(null)} />);
-    expect(useMazeStore.getState().exportFormatSettingsCovered).toBe(false);
+    expect(selectActiveExportModePanel(useMazeStore.getState())).toBe("digital");
 
     rerender(
       <>
@@ -191,50 +187,10 @@ describe("ImageExportFeature", () => {
         <SidePanel title="Overlay" onClose={() => {}} overlay>overlay content</SidePanel>
       </>,
     );
-    expect(useMazeStore.getState().exportFormatSettingsCovered).toBe(true);
+    expect(selectActiveExportModePanel(useMazeStore.getState())).toBeNull();
 
     rerender(<ImageExportFeature onExportPng={() => Promise.resolve(null)} />);
-    expect(useMazeStore.getState().exportFormatSettingsCovered).toBe(false);
+    expect(selectActiveExportModePanel(useMazeStore.getState())).toBe("digital");
   });
 
-  describe("style preset load (GitHub issue #750)", () => {
-    function pickPresetFile(content: unknown, container: HTMLElement) {
-      const input = container.querySelector('input[name="visual-preset-file"]') as HTMLInputElement;
-      const file = new File([JSON.stringify(content)], "style.mazestyle");
-      fireEvent.change(input, { target: { files: [file] } });
-    }
-
-    it("applies a picked style preset", async () => {
-      const preset = serializeVisualPreset({ ...useMazeStore.getState(), showColorWarnings: false });
-      useMazeStore.setState({ showColorWarnings: true });
-      const { container } = render(<ImageExportFeature onExportPng={() => Promise.resolve(null)} />);
-      pickPresetFile(preset, container);
-      await waitFor(() => expect(useMazeStore.getState().showColorWarnings).toBe(false));
-      expect(errorCards()).toEqual([]);
-    });
-
-    it("raises a dedicated error toast and changes nothing when a project file is picked", async () => {
-      useMazeStore.setState({ showColorWarnings: true });
-      const { container } = render(<ImageExportFeature onExportPng={() => Promise.resolve(null)} />);
-      pickPresetFile(serializeProject({ ...useMazeStore.getState(), showColorWarnings: false }), container);
-      await waitFor(() => expect(errorCards()).toEqual(["visual_preset_load/image_export.visual_preset.load_error_project_file"]));
-      expect(useMazeStore.getState().showColorWarnings).toBe(true);
-    });
-
-    it("raises a dedicated error toast when a quality preset is picked", async () => {
-      const { container } = render(<ImageExportFeature onExportPng={() => Promise.resolve(null)} />);
-      pickPresetFile(serializeQualityPreset(useMazeStore.getState()), container);
-      await waitFor(() => expect(errorCards()).toEqual(["visual_preset_load/image_export.visual_preset.load_error_quality_preset"]));
-    });
-
-    it("raises an error toast with details and changes nothing for a malformed style preset", async () => {
-      const preset = serializeVisualPreset({ ...useMazeStore.getState(), showColorWarnings: false });
-      useMazeStore.setState({ showColorWarnings: true });
-      const { container } = render(<ImageExportFeature onExportPng={() => Promise.resolve(null)} />);
-      pickPresetFile({ ...preset, version: 999 }, container);
-      await waitFor(() => expect(errorCards()).toEqual(["visual_preset_load/image_export.visual_preset.load_error"]));
-      expect(errorDetails("image_export.visual_preset.load_error")).toBeTruthy();
-      expect(useMazeStore.getState().showColorWarnings).toBe(true);
-    });
-  });
 });

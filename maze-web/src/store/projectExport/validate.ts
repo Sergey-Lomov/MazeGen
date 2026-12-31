@@ -29,6 +29,7 @@ import {
 } from "./validateSections";
 import { validateZones } from "./validateZones";
 import { validateCompositions } from "./validateCompositions";
+import { validateScenarioMap } from "./validateScenarioMap";
 import { validateImageExport } from "./validateImageExport";
 import type { BackgroundImageLayerMode } from "../tessellationTypes";
 
@@ -122,7 +123,6 @@ export function parseAndValidate(raw: unknown): ProjectFile {
   const qcExperiment = optBool(genObj, "qcExperiment", false);
   // Optional — absent in project files saved before the settings panel's open state became
   // persistent (GitHub issue #351's follow-up); old files default to closed.
-  const vertexSettingsPanelOpen = optBool(genObj, "vertexSettingsPanelOpen", false);
   // Optional — absent in project files saved before seed history existed (see GitHub issue #114).
   // Elements are filtered to safe integers, not just `typeof === "number"`, to drop NaN/Infinity/
   // fractional garbage from a corrupted file. `seedHistoryIndex` is clamped into range rather than
@@ -143,8 +143,6 @@ export function parseAndValidate(raw: unknown): ProjectFile {
   if (defaultEdgeState !== "undefined" && defaultEdgeState !== "wall" && defaultEdgeState !== "passage")
     throw new Error(`Invalid defaultEdgeState: ${defaultEdgeState}`);
   const autoLock = assertBoolean(presetsObj.autoLock, "presets.autoLock");
-  const presetStart = presetsObj.start == null ? null : validatePresetEndpoint(presetsObj.start, "presets.start");
-  const presetFinish = presetsObj.finish == null ? null : validatePresetEndpoint(presetsObj.finish, "presets.finish");
   const genSource = presetsObj.genSource == null ? null : validatePresetEndpoint(presetsObj.genSource, "presets.genSource");
   // Optional — absent in project files saved before GitHub issue #640. Defaults to "default"
   // (today's centroid-nearest behavior), never "random", so opening an old project never silently
@@ -218,11 +216,13 @@ export function parseAndValidate(raw: unknown): ProjectFile {
 
   // ui (optional section — defaults for old files)
   const uiObj = optSection(migrated, "ui", "ui");
-  const validFeatureIds: FeatureId[] = ["basic_config", "field_setup", "zones", "preset_connections", "quality", "generation", "post_edit", "analytics", "image_export"];
+  const validFeatureIds: FeatureId[] = ["basic_config", "field_setup", "zones", "preset_connections", "quality", "generation", "post_edit", "analytics", "rendering", "compositions", "image_export", "scenario_map"];
   const ui: ProjectFileUi = {
     showPresetOrigin: optBool(uiObj, "showPresetOrigin", false),
     showPresetLocks: optBool(uiObj, "showPresetLocks", true),
     showFieldOrigin: optBool(uiObj, "showFieldOrigin", true),
+    showPaperLayout: optBool(uiObj, "showPaperLayout", false),
+    showCompositionPaperLayout: optBool(uiObj, "showCompositionPaperLayout", true),
     // The "floors" card (removed in GitHub issue #1010) now lives inside the field setup card.
     openCard: uiObj != null && uiObj.openCard === "floors" ? "field_setup"
       : uiObj != null && typeof uiObj.openCard === "string" && validFeatureIds.includes(uiObj.openCard as FeatureId) ? uiObj.openCard as FeatureId : "basic_config",
@@ -296,15 +296,13 @@ export function parseAndValidate(raw: unknown): ProjectFile {
     floorTopology,
     ...(Object.keys(floorCreases).length > 0 ? { floorCreases } : {}),
     ...(zones ? { zones } : {}),
-    generation: { seed, randomSeed, initial, elements, splitGeneration, qcExperiment, vertexSettingsPanelOpen, seedHistory, seedHistoryIndex },
+    generation: { seed, randomSeed, initial, elements, splitGeneration, qcExperiment, seedHistory, seedHistoryIndex },
     quality,
     presets: {
       connections,
       lockedNodes,
       defaultEdgeState: defaultEdgeState as "undefined" | "wall" | "passage",
       autoLock,
-      start: presetStart,
-      finish: presetFinish,
       genSource,
       generationSourceMode,
       teleports,
@@ -325,6 +323,7 @@ export function parseAndValidate(raw: unknown): ProjectFile {
     backgroundImageCropping,
     imageExport: validateImageExport(migrated.imageExport, "imageExport"),
     compositions: validateCompositions(migrated.compositions, "compositions"),
+    ...(migrated.scenarioMap != null ? { scenarioMap: validateScenarioMap(migrated.scenarioMap, "scenarioMap") } : {}),
     floors,
   };
 }

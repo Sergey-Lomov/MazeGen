@@ -6,12 +6,12 @@ use std::hash::Hash;
 use std::sync::Arc;
 
 mod auto_zones;
-mod enclosed_areas;
 pub mod brick;
 pub mod cairo;
 pub mod cell_type;
 pub mod curved_quadrilateral;
 pub mod elongated_triangular;
+mod enclosed_areas;
 mod exact_tiling;
 pub mod field_ops;
 pub mod geometry;
@@ -41,7 +41,6 @@ pub mod voronoi;
 pub mod zone;
 
 pub use auto_zones::{AutoZone, AutoZoneFloor, AutoZoneKey, compute_auto_zones};
-pub use enclosed_areas::{EnclosedArea, enclosed_areas};
 pub use brick::{BrickFace, BrickPoint, BrickTessellation};
 pub use cairo::{CairoFace, CairoPoint, CairoTessellation, CairoTileKind, cairo_rect};
 pub use cell_type::{CellType, CellTypeId, CellTypeTable, cell_type_by_key};
@@ -52,6 +51,7 @@ pub use elongated_triangular::{
     ElongatedTriangularFace, ElongatedTriangularKind, ElongatedTriangularPoint,
     ElongatedTriangularTessellation,
 };
+pub use enclosed_areas::{EnclosedArea, enclosed_areas};
 pub use field_ops::{
     FieldOpError, FieldOperation, FieldOps, PresetDescriptor, PresetParam, PresetParams,
     check_translation_basis, is_connected, validate_preset, with_extent_focus,
@@ -219,7 +219,7 @@ pub trait Tessellation: Send + Sync + 'static {
 
     /// The crease lines preset `key` defines (GitHub issue #899): world-unit segments along the
     /// net edges that join two faces of a folded shape. Empty for a preset without folds, in
-    /// the by-faces layouts (the compact one included) and for cylinders and tori. Same errors as
+    /// the by-faces layouts and for cylinders and tori. Same errors as
     /// `build_preset`.
     fn build_preset_creases(
         &self,

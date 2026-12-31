@@ -1,13 +1,14 @@
 import type { MazeState } from "../store/storeTypes";
 import { buildPresetPointEntities, type PresetPointEntityDescriptor, type PresetPointEntityKind } from "./pointEntities";
 import type { PostEditPointEntityDescriptor, PostEditPointEntityKind } from "./postEditPointEntities";
+import { waypointMarkerOf } from "../scenario/scenarioWaypoints";
 
 /** What the move/settings tools (GitHub issue #748) do with the element picked in a cell. */
 export type EntityToolPurpose = "move" | "settings";
 
 const PRESET_KINDS: Record<EntityToolPurpose, ReadonlySet<PresetPointEntityKind>> = {
-  move: new Set(["start", "finish", "gen_source", "teleport", "vertical_passage", "elevator", "lock"]),
-  settings: new Set(["teleport", "vertical_passage", "elevator", "lock", "split_node"]),
+  move: new Set(["start", "finish", "gen_source", "teleport", "vertical_passage", "elevator", "lock", "scenario_component"]),
+  settings: new Set(["teleport", "vertical_passage", "elevator", "lock", "split_node", "scenario_component"]),
 };
 
 const POST_EDIT_KINDS: Record<EntityToolPurpose, ReadonlySet<PostEditPointEntityKind>> = {
@@ -34,7 +35,7 @@ export function postEditEntitiesForPurpose(
 /** Store fields `presetPurposeEntitiesAt` reads. */
 export type PresetPointEntitySourceState = Pick<
   MazeState,
-  | "floors" | "activeFloorId" | "presetSplitPoints" | "presetStart" | "presetFinish" | "presetGenSource"
+  | "floors" | "activeFloorId" | "presetSplitPoints" | "scenarioComponents" | "presetGenSource"
   | "presetTeleports" | "presetVerticalPassages" | "presetElevators" | "presetConnections"
   | "lockedNodes" | "autoLockedNodes"
 >;
@@ -50,8 +51,8 @@ export function presetPurposeEntitiesAt(
   const activeFloorIndex = Math.max(state.floors.findIndex((f) => f.id === state.activeFloorId), 0);
   const entities = buildPresetPointEntities(point, level, activeFloorIndex, { kind: "point_all" }, {
     presetSplitPoints: state.presetSplitPoints,
-    presetStart: state.presetStart,
-    presetFinish: state.presetFinish,
+    presetStart: waypointMarkerOf(state.scenarioComponents, "start"),
+    presetFinish: waypointMarkerOf(state.scenarioComponents, "finish"),
     presetGenSource: state.presetGenSource,
     presetTeleports: state.presetTeleports,
     presetVerticalPassages: state.presetVerticalPassages,
@@ -59,6 +60,7 @@ export function presetPurposeEntitiesAt(
     presetConnections: state.presetConnections,
     lockedNodes: state.lockedNodes,
     autoLockedNodes: state.autoLockedNodes,
+    scenarioComponents: state.scenarioComponents,
   });
   return presetEntitiesForPurpose(purpose, entities);
 }

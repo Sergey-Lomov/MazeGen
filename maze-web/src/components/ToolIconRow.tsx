@@ -1,7 +1,7 @@
 import type React from "react";
 import { ToolIconButton, type ShortcutKey } from "./ToolIconButton";
 import { ToolGlyph } from "./features/ToolGlyph";
-import type { ToolGlyphKey } from "./features/toolGlyphs";
+import type { ToolGlyphKey } from "../pixi/renderers/toolGlyphs";
 import { spacing } from "../styles/theme";
 
 type ToolDefinition<T extends string> =

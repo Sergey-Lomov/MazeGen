@@ -5,8 +5,7 @@ import { typography, spacing } from "../styles/theme";
 import { colorToHex, colorToHsl, hslToColor, type Hsl } from "./colorFormat";
 import { GradientSlider } from "./GradientSlider";
 import { useChannelInputs } from "./useChannelInputs";
-import { ColorChannelInput } from "./ColorChannelInput";
-import type { NormalizerResult } from "./inputNormalization";
+import { NumberInput } from "./NumberInput";
 import { usePickerDrag } from "./usePickerDrag";
 import { pickerAreaStyles } from "./pickerAreaStyles";
 import * as m from "~/paraglide/messages";
@@ -71,7 +70,7 @@ export function HslModelEditor({ color, onChange }: Props) {
     hslRef.current = seeded;
     setHsl(seeded);
   }, []);
-  const { buffers, markSelfEdit, setBuffer, clearBuffer } = useChannelInputs<Channel>(color, reseed);
+  const { markSelfEdit } = useChannelInputs(color, reseed);
 
   const commit = useCallback(
     (next: Partial<Hsl>) => {
@@ -87,11 +86,6 @@ export function HslModelEditor({ color, onChange }: Props) {
 
   function commitChannel(ch: Channel, value: number) {
     commit({ [ch]: value });
-  }
-
-  function handleInput(ch: Channel, result: NormalizerResult<number | null>) {
-    setBuffer(ch, result.raw);
-    if (result.value !== null) commitChannel(ch, result.value);
   }
 
   // --- 2D area (saturation X, lightness Y — Y inverted so lighter is at the top) ---
@@ -204,17 +198,17 @@ export function HslModelEditor({ color, onChange }: Props) {
             style={styles.slider}
             trackBackground={channelGradient(hsl, key)}
             thumbColor={hex}
-            onChange={(v) => { clearBuffer(key); commitChannel(key, v); }}
+            onChange={(v) => commitChannel(key, v)}
           />
-          <ColorChannelInput
+          <NumberInput
             name={`hsl-${key}`}
+            min={0}
             max={max}
-            step={1}
-            value={buffers[key] ?? String(Math.round(hsl[key]))}
+            integer
+            value={String(Math.round(hsl[key]))}
             ariaLabel={`${label()} value`}
             style={styles.number}
-            onInput={(result) => handleInput(key, result)}
-            onBlur={() => clearBuffer(key)}
+            onChange={(text) => commitChannel(key, Number(text))}
           />
         </div>
       ))}

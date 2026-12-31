@@ -7,7 +7,7 @@ import { ConfirmModal } from "../ConfirmModal";
 import { hasOpenModal } from "../Modal";
 import { isFeatureCardConfirmShortcut } from "../keyboardShortcuts";
 import { blurActiveElement } from "../../pixi/toolShortcuts";
-import { VertexBasedSettingsPanel } from "./VertexBasedSettingsPanel";
+import { PanelHost } from "../PanelHost";
 import { sharedStyles } from "../../styles/shared";
 import { Button } from "../Button";
 import { SettingsIconButton } from "../SettingsIconButton";
@@ -18,6 +18,8 @@ import { Tooltip } from "../Tooltip";
 import { ui, radius, typography, muted, spacing, indent } from "../../styles/theme";
 import { notAllowedCursor } from "../../styles/cursors";
 import { Switch } from "../Switch";
+import { NumberInput } from "../NumberInput";
+import { MIN_SEED, MAX_SEED } from "../../domain/seedRange";
 import { WarningBubble } from "../WarningBubble";
 import { zoneOverrideConflicts, zoneOverrideConflictParams, overrideProblem, emptyParamTargets, zoneOverrideWarningCount } from "../../domain/zoneOverrides";
 import { ZoneIdChips } from "./ZoneProblemChips";
@@ -40,7 +42,6 @@ export function GenerationFeature({ canGenerate }: Props) {
   const registryError = useMazeStore((s) => s.registryError);
   const initialConfig = useMazeStore((s) => s.initialConfig);
   const qcExperiment = useMazeStore((s) => s.qcExperiment);
-  const vertexSettingsPanelOpen = useMazeStore((s) => s.vertexSettingsPanelOpen);
   const presetGenSource = useMazeStore((s) => s.presetGenSource);
   const generationSourceMode = useMazeStore((s) => s.generationSourceMode);
 
@@ -51,7 +52,7 @@ export function GenerationFeature({ canGenerate }: Props) {
   const setDebugMode = useMazeStore((s) => s.setDebugMode);
   const setQcExperiment = useMazeStore((s) => s.setQcExperiment);
   const setGenerationSourceMode = useMazeStore((s) => s.setGenerationSourceMode);
-  const setVertexSettingsPanelOpen = useMazeStore((s) => s.setVertexSettingsPanelOpen);
+  const replacePanels = useMazeStore((s) => s.replacePanels);
   const generateAsync = useMazeStore((s) => s.generateAsync);
   const postEditDirty = useMazeStore(selectPostEditDirty);
   const zoneOverrides = useMazeStore((s) => s.zoneOverrides);
@@ -64,12 +65,9 @@ export function GenerationFeature({ canGenerate }: Props) {
   const conflictParams = zoneOverrideConflictParams(zoneOverrideConflicts(zoneOverrides, zones, zoneGroups));
   const [historyDialogOpen, setHistoryDialogOpen] = useState(false);
   const [pendingAction, setPendingAction] = useState<"generate" | null>(null);
-  const [seedDraft, setSeedDraft] = useState(String(seed));
   const [generationInProgress, setGenerationInProgress] = useState(false);
   const generationToken = useRef(0);
   const generationInProgressRef = useRef(false);
-
-  useEffect(() => { setSeedDraft(String(seed)); }, [seed]);
 
   useEffect(() => () => { generationToken.current += 1; }, []);
 
@@ -178,17 +176,15 @@ export function GenerationFeature({ canGenerate }: Props) {
         <span style={styles.sectionCaption}>{m["generation.seed_section"]()}</span>
         <div style={{ ...styles.row, paddingLeft: indent.tree, gap: spacing.itemGap }}>
           <span style={styles.algorithmLabel}>{m["generation.seed_value"]()}</span>
-          <input
-            type="number"
+          <NumberInput
             name="generation-seed"
             style={{ ...sharedStyles.input, width: 110, minWidth: 0, opacity: randomSeed ? 0.4 : 1 }}
-            value={seedDraft}
+            value={String(seed)}
+            min={MIN_SEED}
+            max={MAX_SEED}
+            integer
             readOnly={randomSeed}
-            onChange={(e) => {
-              setSeedDraft(e.target.value);
-              const parsed = Number(e.target.value);
-              if (Number.isSafeInteger(parsed)) setSeed(parsed);
-            }}
+            onChange={(text) => setSeed(Number(text))}
           />
           <ToolTooltip title={m["generation.seed_history_prev_tooltip"]()} description={seedBackDescription}>
             <FlatIconButton title={m["generation.seed_history_prev_tooltip"]()} withTooltip={false} disabled={!canSeedBack} onClick={seedHistoryBack}>
@@ -220,7 +216,7 @@ export function GenerationFeature({ canGenerate }: Props) {
           <span style={styles.algorithmLabel}>{getAlgorithmLabel(method)}</span>
           {isVertexBased && (
             <SettingsIconButton title={m["generation.vertex_settings"]()} onClick={() => {
-              setVertexSettingsPanelOpen(true);
+              replacePanels("vertex-based-settings", {});
             }} />
           )}
           <EditIconButton title={m["generation.edit"]()} onClick={() => setAlgorithmDialogOpen(true)} />
@@ -231,9 +227,7 @@ export function GenerationFeature({ canGenerate }: Props) {
         <ZoneOverrideConflictModal params={conflictParams} onClose={() => setConflictInfoOpen(false)} />
       )}
 
-      {isVertexBased && vertexSettingsPanelOpen && (
-        <VertexBasedSettingsPanel onClose={() => setVertexSettingsPanelOpen(false)} />
-      )}
+      <PanelHost feature="generation" />
 
       {/* Debug toggle */}
       <div style={styles.divider} />

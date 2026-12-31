@@ -13,6 +13,8 @@ export type Viewport = {
 export type PassageKind = "both" | "forward" | "backward" | "none";
 export type WallStyle = "solid" | "faint" | "background";
 export type RandomWallColorMode = "off" | "per_pass" | "per_segment";
+/** Random corridor palette of Vector by corridors (GitHub issue #1171): one color per cell, or per corridor segment. */
+export type RandomCorridorColorMode = "off" | "per_cell" | "per_segment";
 
 /** Sharp (`"miter"`, plain polygon/mitered corners) vs. round (`"round"`, `Graphics.roundPoly`-
  *  rounded or rounded stroke join) corners — the one corner-style domain used across every

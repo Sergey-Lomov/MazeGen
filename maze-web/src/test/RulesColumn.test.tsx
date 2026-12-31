@@ -10,7 +10,7 @@ import { getTooltipControl, getTooltipControlWithin, getTooltipControls } from "
 // so one stage containing every slot mirrors the pre-#65 flat-list shape these fixtures were
 // originally written against.
 function wrapStage(slots: StrategySlotVM[]): QualityStageVM[] {
-  return [{ stageId: "stage_1", name: "Stage 1", slots, disabled: false, collapsed: false }];
+  return [{ stageId: "stage_1", name: "Stage 1", slots, disabled: false, collapsed: false, scenario: false }];
 }
 
 vi.mock("../components/features/CheckSelectDialog", () => ({
@@ -139,13 +139,13 @@ describe("RulesColumn", () => {
 
   it("hides a stage's rule cards when the stage is collapsed", () => {
     const slots: StrategySlotVM[] = [{ ruleId: "g1", name: "Rule 1", kind: "k1", label: "Kind One", strategy, disabled: false, ruleDisabled: false, producedBy: [checkA], params: {}, nestedStrategies: [], collapsed: false }];
-    const stages: QualityStageVM[] = [{ stageId: "stage_1", name: "Stage 1", slots, disabled: false, collapsed: true }];
+    const stages: QualityStageVM[] = [{ stageId: "stage_1", name: "Stage 1", slots, disabled: false, collapsed: true, scenario: false }];
     render(<RulesColumn stages={stages} selection={null} onSelect={vi.fn()} />);
     expect(screen.queryByText("Rule 1")).not.toBeInTheDocument();
   });
 
   it("keeps the stage title and all stage controls in one header row, with the toggle before the buttons", () => {
-    const stages: QualityStageVM[] = [{ stageId: "stage_1", name: "Stage 1", slots: [], disabled: false, collapsed: false }];
+    const stages: QualityStageVM[] = [{ stageId: "stage_1", name: "Stage 1", slots: [], disabled: false, collapsed: false, scenario: false }];
     render(<RulesColumn stages={stages} selection={null} onSelect={vi.fn()} />);
     const row = screen.getByText("Stage 1").parentElement as HTMLElement;
     const stageSwitch = row.querySelector<HTMLElement>("input[type='checkbox']");
@@ -436,6 +436,7 @@ describe("RulesColumn", () => {
     render(<RulesColumn stages={wrapStage(slots)} selection={null} onSelect={vi.fn()} />);
     const input = screen.getByDisplayValue("1") as HTMLInputElement;
     fireEvent.change(input, { target: { value: "7" } });
+    fireEvent.blur(input);
     act(() => { vi.runAllTimers(); });
     expect(useMazeStore.getState().rules.find((r) => r.id === "g1")?.checks.find((c) => c.localId === 0)?.params.threshold).toBe("7");
     vi.useRealTimers();
@@ -457,6 +458,7 @@ describe("RulesColumn", () => {
     render(<LiveSlots slots={slots} selection={null} onSelect={vi.fn()} />);
     const inputs = screen.getAllByDisplayValue("1") as HTMLInputElement[];
     fireEvent.change(inputs[1], { target: { value: "7" } });
+    fireEvent.blur(inputs[1]);
     // Remove the other check immediately, well inside the 300ms debounce window — each row's
     // debounce/flush is scoped to its own useParamEditor instance, so removing row 0 must not
     // interfere with row 1's still-pending edit.
@@ -476,6 +478,7 @@ describe("RulesColumn", () => {
     render(<RulesColumn stages={wrapStage(slots)} selection={null} onSelect={onSelect} />);
     const input = screen.getByDisplayValue("1") as HTMLInputElement;
     fireEvent.change(input, { target: { value: "7" } });
+    fireEvent.blur(input);
     fireEvent.click(screen.getByText("Check One"));
     expect(useMazeStore.getState().rules.find((r) => r.id === "g1")?.checks.find((c) => c.localId === 0)?.params.threshold).toBe("7");
     vi.useRealTimers();
@@ -490,6 +493,7 @@ describe("RulesColumn", () => {
     render(<RulesColumn stages={wrapStage(slots)} selection={null} onSelect={vi.fn()} />);
     const input = screen.getByDisplayValue("1") as HTMLInputElement;
     fireEvent.change(input, { target: { value: "5" } });
+    fireEvent.blur(input);
     fireEvent.click(getTooltipControl("Edit strategy"));
     expect(useMazeStore.getState().rules[0].strategyParams.weight).toBe("5");
     vi.useRealTimers();
@@ -548,6 +552,7 @@ describe("RulesColumn", () => {
     render(<RulesColumn stages={wrapStage(slots)} selection={null} onSelect={vi.fn()} />);
     const input = screen.getByDisplayValue("1") as HTMLInputElement;
     fireEvent.change(input, { target: { value: "5" } });
+    fireEvent.blur(input);
     act(() => { vi.runAllTimers(); });
     expect(useMazeStore.getState().rules[0].strategyParams.weight).toBe("5");
     vi.useRealTimers();

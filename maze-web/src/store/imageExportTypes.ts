@@ -1,9 +1,12 @@
 import type { WaypointOpeningMode } from "../domain/waypointOpeningMode";
-import type { MarkerShape, OneWayPattern, VerticalArrowStyle, TeleportGroupOverride, CornerStyle, TeleportConnectorStyle, TeleportCurveDirection, TeleportArrowMode, RandomWallColorMode } from "../domain/renderers/types";
+import type { MarkerShape, OneWayPattern, VerticalArrowStyle, TeleportGroupOverride, CornerStyle, TeleportConnectorStyle, TeleportCurveDirection, TeleportArrowMode, RandomWallColorMode, RandomCorridorColorMode } from "../domain/renderers/types";
 import type { MarkerLayoutMode } from "../domain/selectors/mazeSelectors/markerLayout";
+import type { ScenarioPictogram } from "../domain/scenarioPictograms";
+import type { ScenarioSignTarget } from "../domain/scenarioSignTargets";
 import type { IndexLabelStyle } from "../domain/renderers/indexLabel";
 import type { LabelFont } from "../domain/renderers/fontChoice";
 import type { FieldConfig } from "../fieldConfig";
+import type { ImageFitMode } from "../composition/imageData";
 import type { PrintSizeMode } from "../domain/geometry/tessellationUi";
 import type { ParamLink, ParamModifier, ColorModifier } from "./parameterLinks";
 import type { VectorByWallsParamPath, VectorByCorridorsParamPath } from "./parameterLinksRegistry";
@@ -11,6 +14,9 @@ import type { VectorByWallsParamPath, VectorByCorridorsParamPath } from "./param
 /** Registry id of a maze image-export rendering mode (see `Specs/image-export.md` and
  * `imageExportRegistry.ts`) — one entry per switcher item in the Image Export feature card. */
 export type RenderModeId = "vector_by_walls" | "vector_by_corridors";
+
+/** A navigation marker size being dragged in the settings of `mode` (GitHub issue #1140). */
+export interface NavigationSizeDraft { mode: RenderModeId; size: number }
 
 /** Visibility policy for the per-field `LinkStatusIcon` (GitHub issue #652 follow-up) — see
  * `ImageExportState.linkIconVisibility`'s own doc comment. */
@@ -32,13 +38,18 @@ export type PaperOrientation = "portrait" | "landscape";
 export type PrintAnchor = "top_left" | "top_center" | "top_right"
   | "center_left" | "center" | "center_right"
   | "bottom_left" | "bottom_center" | "bottom_right"
-  | "custom";
+  | "origin" | "custom";
+
+/** The digital export's quality choices: output pixels per `TILE_SIZE` world unit (shown as x1, x2, x4, x8). */
+export const DIGITAL_QUALITIES = [1, 2, 4, 8] as const;
+export type DigitalQuality = (typeof DIGITAL_QUALITIES)[number];
 
 export interface DigitalExportSettings {
-  /** Multiplier of `TILE_SIZE` — same world-space unit as `PrintExportSettings.scale`. Kept as a
-   * separate field (not shared) because the two output modes' scale are independent: switching
-   * modes must not silently carry one over into the other. */
-  scale: number;
+  /** The quality (one of `DIGITAL_QUALITIES`): a multiplier of `TILE_SIZE`, the same world-space unit as
+   * `PrintExportSettings.scale`. Kept as a separate field (not shared) because the two output modes' scale
+   * are independent: switching modes must not silently carry one over into the other. In `fixed_size` it only
+   * multiplies the raster (the frame, its content and their placement are the same at every quality). */
+  scale: DigitalQuality;
   canvasMode: PngCanvasMode;
   /** Px (canvasMode=margin_px) or cells (canvasMode=margin_cells) — same field reused for both,
    * since only one of the two modes is ever active at a time. */
@@ -65,6 +76,8 @@ export interface PrintExportSettings {
    * print auto-fit is a one-shot panel action, never a persistent mode. */
   scaleAutoFit: boolean;
   anchor: PrintAnchor;
+  /** The user picked a position (the dropdown or panning under the frame). Until then the position follows the auto compositions switch: centred with it on, the original one with it off. Absent reads as not chosen. */
+  anchorChosen?: boolean;
   /** Content offset in mm from the margin-inset area's top-left corner — only meaningful (and only
    * ever written) when `anchor === "custom"`, set automatically when the user pans/zooms the maze
    * under the on-canvas print frame (see `ExportFrameOverlay`) instead of picking one of the 9
@@ -90,6 +103,9 @@ export interface PrintFieldSizingInput {
   /** The field is sized as the editor shows it with smoothing on, without the cells smoothing
    * removes (GitHub issue #957). */
   smooth?: boolean;
+  /** The faces of a box or a polyhedron will be arranged compactly on the sheet (GitHub issue #1122): the size is the largest whose
+   *  packed faces fit. Ignored for a shape without faces. */
+  autoCompaction?: boolean;
   /** The mode the cell size was entered in, stored as `PrintExportSettings.sizeMode`; absent leaves it unchanged. */
   sizeMode?: PrintSizeMode;
 }
@@ -651,17 +667,19 @@ export interface TextPlateStyle {
 export type FloorLabelBackgroundShape = TextPlateShape;
 export type FloorLabelMode = "index" | "title";
 
-export const FLOOR_LABEL_ANCHORS = [
+/** The nine placements of a box inside a rectangle (floor label inside the floor, event value/repeat labels
+ *  inside their marker). */
+export const ANCHOR_POSITIONS = [
   "top_left", "top_center", "top_right",
   "center_left", "center", "center_right",
   "bottom_left", "bottom_center", "bottom_right",
-] as const satisfies readonly Exclude<PrintAnchor, "custom">[];
+] as const satisfies readonly Exclude<PrintAnchor, "custom" | "origin">[];
 
-export type FloorLabelAnchor = (typeof FLOOR_LABEL_ANCHORS)[number];
+export type AnchorPosition = (typeof ANCHOR_POSITIONS)[number];
 
 /** Per-floor label placement. Missing entries use the backward-compatible centered anchor. */
 export type FloorLabelPosition =
-  | { mode: "anchored"; anchor: FloorLabelAnchor }
+  | { mode: "anchored"; anchor: AnchorPosition }
   | { mode: "cell"; cell: [number, number] }
   | { mode: "free"; x: number; y: number };
 
@@ -796,6 +814,200 @@ export interface MarkerIndexCoverage {
   elevator: boolean;
 }
 
+/** `"none"`: no navigation markers. `"node"`: a label on every node of the navigation graph. `"edge"`: a label on every side of a fork
+ *  (a navigation-graph edge with a fork at an end), so a route can be written down as a sequence of sides. */
+export type NavigationMode = "none" | "node" | "edge";
+/** `"continuous"`: every displayed node has its own index. `"minimal"`: only the neighbors of a node differ, indices repeat elsewhere. */
+export type NavigationIndexing = "continuous" | "minimal";
+/** Which navigation nodes get a label: all of them, or the forks (three or more neighbors) only. */
+export type NavigationCoverage = "all" | "forks";
+/** `"center"`: on the cell center. `"offset"`: shifted up or down toward the side with more free room. `"adaptive"`: the center, the offset where the node hosts a marker. */
+export type NavigationPositioning = "center" | "offset" | "adaptive";
+/** `"decimal"`/`"hex"`/`"alpha"`: a number or letters on a plate. `"color"`/`"symbol"` (minimal indexing only): one shape in different colors / different shapes in one color. */
+export type NavigationMarking = "decimal" | "hex" | "alpha" | "color" | "symbol";
+/** Where the colors of the color marking come from: `"auto"` the fixed automatic sequence, `"manual"` the user's own pick per
+ *  index (`NavigationSettings.manualColors`, GitHub issue #1139). */
+export type NavigationPaletteMode = "auto" | "manual";
+/** Where the shapes of the symbol marking come from: `"auto"` the fixed automatic sequence, `"manual"` the user's own pick per
+ *  index (`NavigationSettings.manualShapes`, GitHub issue #1139). A parameter of its own, not a second name of the palette. */
+export type NavigationShapeLayout = "auto" | "manual";
+
+/** "Navigation" settings (GitHub issue #1137) — labels on the nodes of the navigation graph, drawn only in the two vector
+ *  export modes. See `Specs/navigation-markers.md`. Geometric fields are px, like `MarkerIndexSettings`.
+ *
+ *  Text markings (`decimal`/`hex`/`alpha`) draw `textFont`/`textSize`/`textMargin`/`textColor` on the `TextPlateStyle` plate
+ *  (shape, size, gap ring, border, fill; the gap ring draws above the markers). Color marking draws `shape` in a palette color
+ *  without a border; symbol marking draws a different shape per index in `symbolColor`, bordered with `borderWidth`/`borderColor`;
+ *  both are `size` px wide and keep the plate's `gap`. */
+export interface NavigationSettings extends TextStyleFields, TextPlateStyle {
+  /** `"none"` by default. */
+  mode: NavigationMode;
+  indexing: NavigationIndexing;
+  coverage: NavigationCoverage;
+  positioning: NavigationPositioning;
+  marking: NavigationMarking;
+  /** Node mode: vertical shift (px, positive down, may be negative; the slider offers -20..20) of the label from the node's center for
+   *  `offset`/`adaptive` positioning. The only shift: nothing is derived from the markers. */
+  nodeOffset: number;
+  /** Edge mode: shift (px, may be negative; the slider offers -20..20) of a label along the cell edge its side crosses (down for a horizontal
+   *  edge, right for a vertical one) for `offset`/`adaptive` positioning. */
+  edgeOffset: number;
+  /** Edge mode: leave the hops of a marker that is the only one in its cell unlabelled (a single teleport, elevator or vertical passage needs no navigation). On by default; a node hosting several markers is always labelled. */
+  ignoreUniqueMarkers: boolean;
+  /** Shape of the color marking (it has no border: every shape carries its own color). */
+  shape: MarkerShape;
+  /** Width of a color or symbol marking. */
+  size: number;
+  /** Color of the symbol marking. */
+  symbolColor: number;
+  /** Color and symbol marking: how the corners of the shapes look (`"round"` rounds every corner of a polygon; a circle has none). "Shared style"-linked. */
+  cornerStyle: CornerStyle;
+  /** Color marking: `"auto"` takes the colors from the fixed sequence, `"manual"` from `manualColors` (GitHub issue #1139). */
+  paletteMode: NavigationPaletteMode;
+  /** Symbol marking: `"auto"` takes the shapes from the fixed sequence, `"manual"` from `manualShapes` (GitHub issue #1139). */
+  shapeLayout: NavigationShapeLayout;
+  /** Manual color marking: the color of index `i`. An index past the end (or a project saved before the setting) keeps its automatic color. */
+  manualColors: number[];
+  /** Manual symbol marking: the shape of index `i`. An index past the end keeps its automatic shape. */
+  manualShapes: MarkerShape[];
+}
+
+/** The look of one scenario variable's event marker (GitHub issue #1157): the shared `MarkerAppearance` plus a pictogram
+ *  drawn inside. `fillColor`, `borderColor` and `pictogramColor` are ignored while `ScenarioValueSettings.signColored` names them. */
+export interface ScenarioMarkerStyle extends MarkerAppearance, SizeAdaptationField {
+  /** Off: the marker body (fill, border, gap ring) is not drawn; the pictogram and the labels still are, positioned as if it were. */
+  showBody: boolean;
+  /** `"none"` (the default) draws no pictogram. */
+  pictogram: ScenarioPictogram;
+  /** The pictogram is filled with `pictogramColor` as well as stroked in it. */
+  pictogramFilled: boolean;
+  /** Line width of the stroked pictogram, in the icon's own 24-unit grid (so it scales with `pictogramSize`); used while the pictogram is not filled. */
+  pictogramStrokeWidth: number;
+  pictogramColor: number;
+  /** Pictogram width in px. */
+  pictogramSize: number;
+}
+
+/** The value-change label of an event marker: the delta. The sign of a change is shown in the text (`signInText`) and/or as the color of
+ *  the elements in `signColored`. Common to every variable. */
+export interface ScenarioValueSettings extends TextStyleFields, TextPlateStyle {
+  /** Draw the value label (the colors the sign takes over are separate). */
+  enabled: boolean;
+  /** The plate is as wide as the shown text needs (never narrower than it is high) instead of `width`. */
+  autoWidth: boolean;
+  /** Where the label sits inside the marker. */
+  position: AnchorPosition;
+  /** "Sign in text": the value text starts with "+" or "-". */
+  signInText: boolean;
+  /** The colors that are the sign's instead of their own: `positiveColor` for a positive change, `negativeColor` for a negative one. A list of targets,
+   *  deliberately not linkable (opt-out confirmed by the user, GitHub issue #1157; see `NOT_LINKABLE` in the link schema test): which elements the sign
+   *  colors is a per-project choice, and the rows it hides follow it. Unaffected by `hidePlus`. */
+  signColored: ScenarioSignTarget[];
+  positiveColor: number;
+  negativeColor: number;
+  /** Write no "+" in the text: a positive change shows its value alone, a negative one keeps its "-". */
+  hidePlus: boolean;
+  /** Write no value of an event that changes the variable by 1 (the sign aside). */
+  hideOne: boolean;
+}
+
+/** The repeatability label of an event marker: the infinity symbol, drawn for an event applied on every visit. Common to every variable. */
+export interface ScenarioRepeatSettings extends TextStyleFields, TextPlateStyle {
+  enabled: boolean;
+  /** The plate is as wide as the symbol needs (never narrower than it is high) instead of `width`. */
+  autoWidth: boolean;
+  position: AnchorPosition;
+}
+
+/** How the side length shrinks an event drawn on a passage side: not at all, the marker alone (its text and plates keep their size), or every element. */
+export const SCENARIO_PASSAGE_SCALINGS = ["none", "marker", "all"] as const;
+export type ScenarioPassageScaling = (typeof SCENARIO_PASSAGE_SCALINGS)[number];
+/** When an event on a passage is moved off the side into a nearby free cell with a pointer line (a callout). */
+export const SCENARIO_CALLOUT_MODES = ["always", "when_needed", "never"] as const;
+export type ScenarioCalloutMode = (typeof SCENARIO_CALLOUT_MODES)[number];
+/** The callout line takes the color of the marker (adaptive) or always its own. */
+export const SCENARIO_CALLOUT_COLOR_MODES = ["adaptive", "constant"] as const;
+export type ScenarioCalloutColorMode = (typeof SCENARIO_CALLOUT_COLOR_MODES)[number];
+
+/** "Scenario" > "Events" > "On passages" (GitHub issue #1159): how the events of a passage adapt to a side. See `Specs/scenario-passage-events.md`. */
+export interface ScenarioPassageEventSettings {
+  scaling: ScenarioPassageScaling;
+  calloutMode: ScenarioCalloutMode;
+  /** The farthest ring of neighbor cells (1 = a cell next to the passage's cells) a callout marker may sit in. */
+  maxCalloutLength: number;
+  lineWidth: number;
+  /** The end of the line at the side: `round` or `miter` (pointed). Follows the common corner style until set. */
+  cornerStyle: CornerStyle;
+  colorMode: ScenarioCalloutColorMode;
+  /** The line color of the constant mode, and the fallback of the adaptive one. */
+  lineColor: number;
+}
+
+/** A `patchVectorByWallsScenarioNodeEvents` patch: any marker-group field, any field of the value / repeatability labels, and the whole
+ *  `variableOverrides` record (replaced, not merged). */
+export type ScenarioNodeEventsPatch = Partial<ScenarioMarkerStyle> & {
+  value?: Partial<ScenarioValueSettings>;
+  repeat?: Partial<ScenarioRepeatSettings>;
+  passage?: Partial<ScenarioPassageEventSettings>;
+  variableOverrides?: ScenarioNodeEventSettings["variableOverrides"];
+};
+
+/** The look of a label (value or repeatability) a variable can override (GitHub issue #1157): its position, text style and backplate. What decides whether and what
+ *  the label says (`enabled`, the sign in the text, the single sign/value hiding, the sign colors) is common to every variable. */
+export type ScenarioLabelStyle = Omit<TextStyleFields, "textAlignment"> & TextPlateStyle & {
+  autoWidth: boolean;
+  position: AnchorPosition;
+};
+
+/** What one variable overrides of the common settings (GitHub issue #1157): any field of the marker group but `gapWidth` (the gap ring is common to all
+ *  variables) and of the look of the two labels. A field is overridden while it is present: a row of the variable's "Overrides" block. `signColored` decides per
+ *  color whether the sign colors it for this variable: `true` by the sign, `false` the variable's own color (even where the common list has it by sign); an
+ *  absent key follows `ScenarioValueSettings.signColored`. */
+export type ScenarioVariableOverride = Partial<Omit<ScenarioMarkerStyle, "gapWidth">> & {
+  value?: Partial<ScenarioLabelStyle>;
+  repeat?: Partial<ScenarioLabelStyle>;
+  signColored?: Partial<Record<ScenarioSignTarget, boolean>>;
+};
+
+/** "Scenario" > "Events" (GitHub issue #1157): markers of the events the maze's nodes apply to the scenario variables,
+ *  drawn only by Vector by walls. The marker group (`ScenarioMarkerStyle`) is the common one; `variableOverrides` holds the
+ *  per-variable overrides of its fields, keyed by variable id, an unset field following the common group. See `Specs/scenario-node-events.md`. */
+export interface ScenarioNodeEventSettings extends ScenarioMarkerStyle {
+  value: ScenarioValueSettings;
+  repeat: ScenarioRepeatSettings;
+  passage: ScenarioPassageEventSettings;
+  variableOverrides: Record<string, ScenarioVariableOverride>;
+}
+
+/** How the icon of a variable in a passage condition is colored: its own pictogram color (the per-variable override included) or the text color. */
+/** "constant": everything in the text color; "icons": each comparison in its variable's icon color (AND / OR in the text color); "combined": the text in the text color, each icon in its own. */
+export const SCENARIO_CONDITION_COLOR_MODES = ["constant", "icons", "combined"] as const;
+export type ScenarioConditionColorMode = (typeof SCENARIO_CONDITION_COLOR_MODES)[number];
+
+/** "Scenario" > "Passage conditions" (GitHub issue #1173): the plate drawn across a wall that stands for a passage's condition, drawn only by Vector
+ *  by walls. Global only. See `Specs/scenario-passage-conditions.md`. */
+export type ScenarioConditionSettings = Omit<TextStyleFields, "textAlignment"> & TextPlateStyle & {
+  /** The plate is as wide as the condition needs (never narrower than it is high) instead of `width`. */
+  autoWidth: boolean;
+  colorMode: ScenarioConditionColorMode;
+  /** A complex condition wraps: each part of the top-level AND / OR goes on its own line. Off: one line. */
+  wrap: boolean;
+  /** Write "AND" / "OR" in upper case (else "and" / "or"). */
+  upperCase: boolean;
+  /** "Doors": a condition that checks one variable to be above 0 is drawn as a door in the variable's color instead of text. */
+  doors: boolean;
+  /** "Abbreviation > 1": a condition that is one "above 0" check reads as its icon alone. Off: the full form with the operator and the value. */
+  abbreviate: boolean;
+  /** Small triangles beside the plate that point along the passage: both ways of a two-way passage, the direction of a one-way one. */
+  arrows: boolean;
+  /** Follows the plate's border color through a default parameter link. */
+  arrowColor: number;
+  /** The triangle's size along the passage and across it, and the gap between it and the plate. */
+  arrowLength: number;
+  arrowWidth: number;
+  arrowOffset: number;
+};
+
 /** "Vector by walls" mode's own settings (GitHub issue #289, floor color added in #290) —
  * background appearance and floor appearance ("general settings" and "floor" sections of #288's
  * panel). Defaults match the editor's normal grid/floor appearance (`canvas.stage.background`,
@@ -838,6 +1050,17 @@ export interface VectorByWallsSettings extends CutLineStyleFields, CreaseStyleFi
   showInnerGrid: boolean;
   innerGridColor: number;
   floorColor: number;
+  /** Draws the floor fill of the maze cells. Off, the cells are transparent, so a picture behind the maze shows through them
+   *  and through the gaps cut around markers and one-way indicators. Read by the renderer and the composition only. */
+  showFloor: boolean;
+  /** Gaps (the separation rings around markers, indicators and connectors) are painted in the floor color. Off, they are real
+   *  cut-outs of the maze's ink, so a picture behind the maze shows through them; that costs a render pass, so it is for when
+   *  a backdrop is used. Read by the renderer and the composition only. */
+  simulateGaps: boolean;
+  /** The backdrop picture under the maze (shows through the cells when the floor is hidden), scaled to the maze's frame by
+   *  `backdropFit`. The picture is kept as a URL; a file picked from the device is embedded as a `data:` URL. */
+  backdropUrl: string;
+  backdropFit: ImageFitMode;
   /** Applied to every "wall"-colored stroke (solid walls, split-junction wall faces, closed-cells
    *  fill) via `WallStyleOverride` — never the `faint`/`background` `WallStyle` variants or a split
    *  passage's own node-identity color. See GitHub issue #291. */
@@ -845,6 +1068,10 @@ export interface VectorByWallsSettings extends CutLineStyleFields, CreaseStyleFi
   /** Optional diagnostic palette for solid wall strokes; omitted by old project files and treated as
    *  `"off"`. Colors are deterministic and contrast-controlled against floor/background. */
   randomWallColorMode: RandomWallColorMode;
+  /** Random wall colors take the saturation and lightness of this color, and a hue between `randomHueMin` and `randomHueMax` (degrees). */
+  randomColorPrototype: number;
+  randomHueMin: number;
+  randomHueMax: number;
   /** Drives both the pixi stroke `join` and the derived `cap` together (`round`->`round` cap,
    *  `miter`->`square` cap) when built into a `WallStyleOverride` in `VectorByWallsRenderer`. */
   wallJoin: CornerStyle;
@@ -895,6 +1122,12 @@ export interface VectorByWallsSettings extends CutLineStyleFields, CreaseStyleFi
   /** "Marker indices" (GitHub issue #471) — see `MarkerIndexSettings`'s own doc comment.
    *  Independent layer, not part of "Shared style". */
   markerIndex: MarkerIndexSettings;
+  /** "Navigation" (GitHub issue #1137) — see `NavigationSettings`. */
+  navigation: NavigationSettings;
+  /** "Scenario" > "Events" (GitHub issue #1157) — see `ScenarioNodeEventSettings`. */
+  scenarioNodeEvents: ScenarioNodeEventSettings;
+  /** "Scenario" > "Passage conditions" (GitHub issue #1173) — see `ScenarioConditionSettings`. */
+  scenarioConditions: ScenarioConditionSettings;
 }
 
 /** One-way passage indicator settings (GitHub issue #312) — a row of chevrons ("`>`" shapes with
@@ -945,7 +1178,21 @@ export interface VectorByCorridorsSettings extends CutLineStyleFields, CreaseSty
   background: number;
   showGrid: boolean;
   gridColor: number;
+  /** Gaps are painted in the background color. Off, they are real cut-outs of the maze's ink, so a backdrop picture shows through
+   *  them (same as `VectorByWallsSettings.simulateGaps`). */
+  simulateGaps: boolean;
+  /** The backdrop picture over the background, under the corridors (same fields as `VectorByWallsSettings`). */
+  backdropUrl: string;
+  backdropFit: ImageFitMode;
   color: number;
+  /** Random palette replacing `color` for the corridor network (GitHub issue #1171): `per_cell` gives each cell's corridor tile one
+   *  color, `per_segment` each corridor segment. Colors are deterministic and contrast-controlled against the background.
+   *  Not compatible with `simulateGaps`. */
+  randomCorridorColorMode: RandomCorridorColorMode;
+  /** Same as the walls' `randomColorPrototype` and hue range, for the random corridor colors. */
+  randomColorPrototype: number;
+  randomHueMin: number;
+  randomHueMax: number;
   thickness: number;
   /** Corner radius (world px) where corridors meet inside a cell; read only by the round-join
    *  `"contour"` render style, which shrinks it at each corner where it would not fit. */
@@ -1020,6 +1267,8 @@ export interface VectorByCorridorsSettings extends CutLineStyleFields, CreaseSty
   /** "Marker indices" (GitHub issue #471) — see `MarkerIndexSettings`'s own doc comment.
    *  Independent layer, not part of "Shared style". */
   markerIndex: MarkerIndexSettings;
+  /** "Navigation" (GitHub issue #1137) — see `NavigationSettings`. */
+  navigation: NavigationSettings;
 }
 
 /** See `VectorByCorridorsSettings.markerWidenShape`'s own doc comment. */
@@ -1038,12 +1287,9 @@ export interface ImageExportState {
     /** Manual connector currently under the canvas pointer, if any (GitHub issue #1005). */
     hoveredKey: string | null;
   } | null;
-  /** Which mode's settings panel is open as a `SidePanel` beside the canvas, or `null` if none —
-   * set by clicking the active switcher item (clicking an inactive item switches the active mode
-   * instead, per the issue's interaction spec). Independent of `openCard`: closing the Image
-   * Export card does not by itself clear this, but the panel only renders while the card is open
-   * (see `ImageExportFeature.tsx`). */
-  openRenderModeSettings: RenderModeId | null;
+  /** A connector control point is being dragged (GitHub issue #1149): the settings subscribers hold their last value until the drag ends.
+   *  Kept apart from `teleportConnectorEdit` so toggling it doesn't re-render that object's subscribers. */
+  teleportConnectorDragging: boolean;
   /** Expanded/collapsed state per "Vector by walls" settings section, keyed by section id —
    * mirrors `AnalyticsOverlayState.analyticsSectionsExpanded`. */
   vectorByWallsSectionsExpanded: Record<string, boolean>;
@@ -1085,21 +1331,10 @@ export interface ImageExportState {
    *  edges/nodes directly, since the highlighted geometry is recomputed from
    *  `computeVectorByWallsWarnings`'s own result rather than duplicated into the store. */
   hoveredExportWarningKey: string | null;
-  /** Which export format's settings panel is open as a `SidePanel`, or `null` if none — mirrors
-   * `openRenderModeSettings`'s role for the render-mode switcher, but for the format list below
-   * it. Independent state: opening one closes the other, since both share the same `SidePanel`
-   * portal slot (`ImageExportFeature.tsx`). */
-  openExportFormatSettings: ExportFormatId | null;
-  /** True while `openExportFormatSettings`'s `SidePanel` is covered by another `SidePanel` stacked
-   * on top of it (GitHub issue #629 follow-up) — the format settings panel is still logically open
-   * (`openExportFormatSettings` unchanged), just not the visible panel. Driven by
-   * `ImageExportFeature`'s `SidePanel.onTopChange`. `ExportFrameOverlay`'s on-canvas print-frame
-   * overlay reads this alongside `openExportFormatSettings === "png"` — it would otherwise keep
-   * drawing the frame/dimming for a panel the user can no longer see or act on. */
-  exportFormatSettingsCovered: boolean;
-  /** The export topology panel (GitHub issue #859) is open: the canvas shows the active floor's glues
-   * and cut lines and lets the manual cut lines be dragged. */
-  exportTopologyOpen: boolean;
+  /** Navigation marker size while its slider is dragged (GitHub issue #1140): the renderers of that mode redraw only the navigation
+   *  layer with it, nothing else reads it, so a drag does not re-render the settings or the rest of the picture. The committed
+   *  `navigation.size` follows once the drag settles; `null` when no drag is previewed. */
+  navigationSizeDraft: NavigationSizeDraft | null;
   pngExportSettings: PngExportSettings;
 }
 
@@ -1117,17 +1352,14 @@ export interface ImageExportActions {
   finishFloorLabelDrag: () => void;
   cancelFloorLabelDrag: () => void;
   startTeleportConnectorEdit: (renderMode: RenderModeId) => void;
+  setTeleportConnectorEditDragging: (dragging: boolean) => void;
   finishTeleportConnectorEdit: () => void;
   setTeleportConnectorEditSelection: (selected: { key: string; index: number } | null) => void;
   setTeleportConnectorEditHoveredKey: (key: string | null) => void;
   /** Writes the renderer-independent paths to both display modes in one transaction. */
   setManualTeleportConnectorPaths: (paths: Record<string, import("../domain/renderers/teleportConnectorManual").ManualTeleportConnectorPath>) => void;
-  setOpenRenderModeSettings: (mode: RenderModeId | null) => void;
-  setOpenExportFormatSettings: (format: ExportFormatId | null) => void;
-  setExportFormatSettingsCovered: (covered: boolean) => void;
-  setExportTopologyOpen: (open: boolean) => void;
   setPngOutputMode: (mode: PngExportOutputMode) => void;
-  setDigitalScale: (scale: number) => void;
+  setDigitalScale: (scale: DigitalQuality) => void;
   setDigitalCanvasMode: (mode: PngCanvasMode) => void;
   setDigitalMarginValue: (v: number) => void;
   setDigitalFixedSize: (width: number, height: number) => void;
@@ -1158,6 +1390,9 @@ export interface ImageExportActions {
   setVectorByCorridorsBackground: (color: number) => void;
   setVectorByCorridorsShowGrid: (v: boolean) => void;
   setVectorByCorridorsGridColor: (color: number) => void;
+  setVectorByCorridorsSimulateGaps: (v: boolean) => void;
+  setVectorByCorridorsBackdropUrl: (url: string) => void;
+  setVectorByCorridorsBackdropFit: (fit: ImageFitMode) => void;
   setVectorByCorridorsCreases: (patch: Partial<CreaseExportStyle>) => void;
   setVectorByCorridorsGlueTabs: (patch: Partial<GlueTabStyle>) => void;
   setVectorByCorridorsEdgeMarkers: (patch: Partial<Omit<EdgeMarkerStyle, "overrides">>) => void;
@@ -1173,6 +1408,9 @@ export interface ImageExportActions {
   setVectorByCorridorsJunctionRadius: (v: number) => void;
   setVectorByCorridorsJoin: (join: CornerStyle) => void;
   setVectorByCorridorsRenderStyle: (v: "contour" | "legacy_line") => void;
+  setVectorByCorridorsRandomCorridorColorMode: (mode: RandomCorridorColorMode) => void;
+  setVectorByCorridorsRandomColorPrototype: (color: number) => void;
+  setVectorByCorridorsRandomHueRange: (min: number, max: number) => void;
   /** Writes marker fields through the parameter-links engine (detaching each written field's incoming link); `text` is a plain, unlinked write. */
   patchVectorByCorridorsMarker: (kind: VectorMarkerKind, patch: Partial<MarkerSettings>) => void;
   setVectorByCorridorsMarkerWidenPadding: (v: number) => void;
@@ -1218,6 +1456,7 @@ export interface ImageExportActions {
   /** Patches "Marker indices" settings (GitHub issue #471) — single-patch-call convention, no
    *  "Shared style" override to track. */
   patchVectorByCorridorsMarkerIndexSettings: (patch: Partial<MarkerIndexSettings>) => void;
+  patchVectorByCorridorsNavigationSettings: (patch: Partial<NavigationSettings>) => void;
   patchVectorByCorridorsFloorLabelSettings: (patch: Partial<FloorLabelSettings>) => void;
   /** Sets the shared corner style and re-applies it to every non-overridden dependent field
    *  (`join`, `oneWayJoin`, `startMarker`/`finishMarker.cornerStyle`, `teleportMarker.cornerStyle`). */
@@ -1237,7 +1476,7 @@ export interface ImageExportActions {
   /** "Synchronize" — clears every override across every group, re-applying all four shared values
    *  to every dependent field. */
   forceVectorByCorridorsSharedStyle: () => void;
-  /** "Reset all settings" — restores the whole `vectorByCorridorsSettings` object (shared style
+  /** "Reset all parameters" — restores the whole `vectorByCorridorsSettings` object (shared style
    *  included, overrides cleared) to its defaults. */
   resetVectorByCorridorsSettings: () => void;
   /** Enables/disables the link (if any) targeting `target`, without touching the field's own value
@@ -1266,10 +1505,16 @@ export interface ImageExportActions {
   setVectorByWallsCutLinesGlueColor: (v: boolean) => void;
   setVectorByWallsCutLinesColor: (color: number) => void;
   setVectorByWallsShowInnerGrid: (v: boolean) => void;
+  setVectorByWallsShowFloor: (v: boolean) => void;
+  setVectorByWallsSimulateGaps: (v: boolean) => void;
+  setVectorByWallsBackdropUrl: (url: string) => void;
+  setVectorByWallsBackdropFit: (fit: ImageFitMode) => void;
   setVectorByWallsInnerGridColor: (color: number) => void;
   setVectorByWallsFloorColor: (color: number) => void;
   setVectorByWallsWallColor: (color: number) => void;
   setVectorByWallsRandomWallColorMode: (mode: RandomWallColorMode) => void;
+  setVectorByWallsRandomColorPrototype: (color: number) => void;
+  setVectorByWallsRandomHueRange: (min: number, max: number) => void;
   setVectorByWallsMarkerLayout: (mode: MarkerLayoutMode) => void;
   setVectorByWallsMarkerScale: (v: number) => void;
   setVectorByWallsWallJoin: (join: CornerStyle) => void;
@@ -1325,6 +1570,11 @@ export interface ImageExportActions {
   /** Patches "Marker indices" settings (GitHub issue #471) — single-patch-call convention, no
    *  "Shared style" override to track. */
   patchVectorByWallsMarkerIndexSettings: (patch: Partial<MarkerIndexSettings>) => void;
+  patchVectorByWallsNavigationSettings: (patch: Partial<NavigationSettings>) => void;
+  /** Patches "Scenario" > "Events" (GitHub issue #1157) — single-patch-call convention: detaches the incoming link of every field the patch changes. */
+  patchVectorByWallsScenarioNodeEvents: (patch: ScenarioNodeEventsPatch) => void;
+  /** Patches "Scenario" > "Passage conditions" (GitHub issue #1173). */
+  patchVectorByWallsScenarioConditions: (patch: Partial<ScenarioConditionSettings>) => void;
   patchVectorByWallsFloorLabelSettings: (patch: Partial<FloorLabelSettings>) => void;
   patchVectorByWallsTeleportSettings: (patch: Partial<TeleportSettingsFields>) => void;
   setVectorByWallsTeleportGroupOverride: (groupKey: string, patch: TeleportGroupOverride | null) => void;
@@ -1349,7 +1599,7 @@ export interface ImageExportActions {
   /** "Synchronize" — clears every override across every group, re-applying all four shared values
    *  to every dependent field. */
   forceVectorByWallsSharedStyle: () => void;
-  /** "Reset all settings" — restores the whole `vectorByWallsSettings` object (shared style
+  /** "Reset all parameters" — restores the whole `vectorByWallsSettings` object (shared style
    *  included, overrides cleared) to its defaults. */
   resetVectorByWallsSettings: () => void;
   /** Same role as `setVectorByCorridorsLinkEnabled`, over `VectorByWallsParamPath`. */
@@ -1359,4 +1609,5 @@ export interface ImageExportActions {
   /** Same role as `removeVectorByCorridorsLink`, over `VectorByWallsParamPath`. */
   removeVectorByWallsLink: (target: VectorByWallsParamPath) => void;
   setHoveredExportWarningKey: (key: string | null) => void;
+  setNavigationSizeDraft: (draft: NavigationSizeDraft | null) => void;
 }

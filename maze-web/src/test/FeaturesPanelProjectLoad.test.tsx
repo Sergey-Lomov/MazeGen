@@ -47,6 +47,41 @@ describe("FeaturesPanel project load", () => {
     expect(errorCards()).toEqual([]);
   });
 
+  // GitHub issue #1143: the loading dialog is raised before the blocking synchronous part of `loadProject`.
+  it("raises the loading dialog flag before loadProject runs and clears it once it settles", async () => {
+    let finish: () => void = () => {};
+    loadProject.mockReturnValue(new Promise<void>((resolve) => { finish = resolve; }));
+    useMazeStore.setState({ generationStatus: "done" });
+    const { container } = renderPanel();
+    pickProjectFile(JSON.stringify(serializeProject(useMazeStore.getState())), container);
+
+    await waitFor(() => expect(useMazeStore.getState().projectLoadInProgress).toBe(true));
+    expect(useMazeStore.getState().generationStatus).toBe("idle");
+    await waitFor(() => expect(loadProject).toHaveBeenCalledTimes(1));
+    expect(useMazeStore.getState().projectLoadInProgress).toBe(true);
+
+    finish();
+    await waitFor(() => expect(useMazeStore.getState().projectLoadInProgress).toBe(false));
+  });
+
+  it("keeps the loading dialog up while a newer file is still loading", async () => {
+    const finishers: (() => void)[] = [];
+    loadProject.mockImplementation(() => new Promise<void>((resolve) => { finishers.push(resolve); }));
+    const { container } = renderPanel();
+    const content = JSON.stringify(serializeProject(useMazeStore.getState()));
+    pickProjectFile(content, container);
+    await waitFor(() => expect(loadProject).toHaveBeenCalledTimes(1));
+    pickProjectFile(content, container);
+    await waitFor(() => expect(loadProject).toHaveBeenCalledTimes(2));
+
+    finishers[0]();
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(useMazeStore.getState().projectLoadInProgress).toBe(true);
+    finishers[1]();
+    await waitFor(() => expect(useMazeStore.getState().projectLoadInProgress).toBe(false));
+  });
+
   it("raises a dedicated error toast for a quality preset", async () => {
     const { container } = renderPanel();
     pickProjectFile(JSON.stringify(serializeQualityPreset(useMazeStore.getState())), container);
@@ -67,6 +102,7 @@ describe("FeaturesPanel project load", () => {
     await waitFor(() => expect(errorCards()).toEqual(["project_load/project.load_error"]));
     expect(errorDetails("project.load_error")).toBeTruthy();
     expect(loadProject).not.toHaveBeenCalled();
+    expect(useMazeStore.getState().projectLoadInProgress).toBe(false);
   });
 
   it("rejects an unknown tessellation kind with an error toast", async () => {

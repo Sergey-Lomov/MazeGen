@@ -87,6 +87,19 @@ describe("QualityFeature quality preset load (GitHub issue #751)", () => {
     );
   });
 
+  it("commits the time budget once the field is left, clamped to its minimum", () => {
+    useMazeStore.setState({ repairTimeBudgetSecs: 5 });
+    const { container } = render(<QualityFeature />);
+    const input = container.querySelector('input[name="repair-time-budget-seconds"]') as HTMLInputElement;
+    fireEvent.change(input, { target: { value: "8.5" } });
+    expect(useMazeStore.getState().repairTimeBudgetSecs).toBe(5);
+    fireEvent.blur(input);
+    expect(useMazeStore.getState().repairTimeBudgetSecs).toBe(8.5);
+    fireEvent.change(input, { target: { value: "0.01" } });
+    fireEvent.blur(input);
+    expect(useMazeStore.getState().repairTimeBudgetSecs).toBe(0.1);
+  });
+
   it("applies a picked preset and warns about skipped unknown ids", async () => {
     const { container } = render(<QualityFeature />);
     pickPresetFile(preset, container);

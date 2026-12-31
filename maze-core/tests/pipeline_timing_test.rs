@@ -64,6 +64,7 @@ fn timing_qc_tree_has_one_node_per_dispatched_stage_with_rule_and_leaf_children(
         RepairLimits::default(),
         None,
         None,
+        Default::default(),
         None,
         None,
     );
@@ -149,6 +150,7 @@ fn timing_qc_tree_reports_partial_iterations_when_repair_limit_cuts_a_stage_shor
         limits,
         None,
         None,
+        Default::default(),
         None,
         None,
     );

@@ -5,8 +5,10 @@ import {
   defaultLineData, shapeBox, validatePolygonData, validateRectangleData, validateRegularPolygonData,
   type LineData, type PolygonData, type RectangleData, type ShapeData,
 } from "../composition/shapeData";
+import { TEXT_TYPE_ID, defaultTextData, textFrameCorners, type TextData } from "../composition/textData";
+import { MAZE_AREA_TYPE_ID, type MazeAreaData } from "../composition/mazeAreaData";
 import {
-  handleAligned, insertShapePoint, moveShapeHandle, removeShapePoint, shapeGuide, shapeHandleGuides, shapeHandles, shapeHit, translateShape,
+  draggedHandleId, handleAligned, insertShapePoint, moveShapeHandle, removeShapePoint, shapeGuide, shapeHandleGuides, shapeHandles, shapeHit, translateShape,
 } from "../composition/shapeEdit";
 import { pathInMode } from "../domain/renderers/connectorPathEdit";
 import { useMazeStore } from "../store/mazeStore";
@@ -14,8 +16,8 @@ import { useMazeStore } from "../store/mazeStore";
 const { CompositionShapeController, selectedEditableShape } = await import("../pixi/imageExport/CompositionShapeController");
 const { elementFrame } = await import("../pixi/imageExport/compositionBounds");
 
-beforeEach(() => useMazeStore.setState({ compositionListOnTop: true } as never));
-afterEach(() => useMazeStore.setState({ compositionListOnTop: false } as never));
+beforeEach(() => useMazeStore.setState({ openCard: "compositions", compositionTool: null, autoCompositions: false } as never));
+afterEach(() => useMazeStore.setState({ openCard: "generation" } as never));
 
 /** A test builder: the line data in `mode`, a curve with smooth controls made by the shared path helper. */
 function setLineMode(d: LineData, mode: LineData["mode"]): LineData {
@@ -32,7 +34,7 @@ describe("shape canvas editing (GitHub issue #1102)", () => {
     expect(ids(LINE_TYPE_ID)).toEqual(["p0", "p1"]);
     expect(ids(CIRCLE_TYPE_ID)).toEqual(["center", "rim"]);
     expect(ids(RECTANGLE_TYPE_ID)).toEqual(["corner0", "corner1", "corner2", "corner3"]);
-    expect(ids(REGULAR_POLYGON_TYPE_ID)).toEqual(["center", "vertex"]);
+    expect(ids(REGULAR_POLYGON_TYPE_ID)).toEqual(["vertex"]);
     expect(ids(POLYGON_TYPE_ID)).toEqual(["vertex0", "vertex1", "vertex2"]);
   });
 
@@ -45,7 +47,7 @@ describe("shape canvas editing (GitHub issue #1102)", () => {
   });
 
   it("has no frame for a shape", () => {
-    const element = { id: "e", type: RECTANGLE_TYPE_ID, name: "R", visible: true, locked: false, data: rect() };
+    const element = { id: "e", type: RECTANGLE_TYPE_ID, name: "R", visible: true, locked: false, rotation: 0, data: rect() };
     expect(elementFrame(element, {} as never, () => ({}) as never)).toBeNull();
   });
 
@@ -59,17 +61,15 @@ describe("shape canvas editing (GitHub issue #1102)", () => {
     expect(tiny.height).toBe(1);
   });
 
-  it("sets a circle's radius and a regular polygon's radius and turn from the dragged point", () => {
+  it("sets a circle's radius and a regular polygon's radius from the dragged point, leaving the turn to the element", () => {
     const circle = { ...(resolveElementType(CIRCLE_TYPE_ID)!.createData(1) as object), cx: 0, cy: 0, radius: 5 } as ShapeData;
     expect((moveShapeHandle(CIRCLE_TYPE_ID, circle, "rim", { x: 0, y: 7 }) as { radius: number }).radius).toBeCloseTo(7);
-    const regular = { ...validateRegularPolygonData({}, "d"), cx: 0, cy: 0, radius: 5, rotation: 0 };
-    const up = moveShapeHandle(REGULAR_POLYGON_TYPE_ID, regular, "vertex", { x: 0, y: -9 }) as { radius: number; rotation: number };
+    const regular = { ...validateRegularPolygonData({}, "d"), cx: 0, cy: 0, radius: 5 };
+    const up = moveShapeHandle(REGULAR_POLYGON_TYPE_ID, regular, "vertex", { x: 0, y: -9 }) as { radius: number };
     expect(up.radius).toBeCloseTo(9);
-    expect(up.rotation).toBeCloseTo(0);
-    const right = moveShapeHandle(REGULAR_POLYGON_TYPE_ID, regular, "vertex", { x: 4, y: 0 }) as { radius: number; rotation: number };
-    expect(right.rotation).toBeCloseTo(90);
-    const moved = moveShapeHandle(REGULAR_POLYGON_TYPE_ID, regular, "center", { x: 3, y: 4 }) as { cx: number; cy: number };
-    expect([moved.cx, moved.cy]).toEqual([3, 4]);
+    const right = moveShapeHandle(REGULAR_POLYGON_TYPE_ID, regular, "vertex", { x: 4, y: 0 }) as { radius: number };
+    expect(right.radius).toBeCloseTo(4);
+    expect(right).not.toHaveProperty("rotation");
   });
 
   it("translates every shape type whole", () => {
@@ -185,8 +185,8 @@ describe("CompositionShapeController", () => {
   const pan = { start: () => {}, move: () => {}, end: () => {} };
   const setup = (type: string, data: unknown, patch: { locked?: boolean } = {}) => {
     useMazeStore.setState({
-      openCard: "image_export",
-      compositions: [{ id: "c", name: "C", elements: [{ id: "e", type, name: "S", visible: true, locked: patch.locked ?? false, data }] }],
+      openCard: "compositions",
+      compositions: [{ id: "c", name: "C", elements: [{ id: "e", type, name: "S", visible: true, locked: patch.locked ?? false, rotation: 0, data }] }],
       activeCompositionId: "c",
       selectedCompositionElementId: "e",
     } as never);
@@ -206,6 +206,29 @@ describe("CompositionShapeController", () => {
     controller.onPointerMove(85, 45);
     controller.onPointerUp();
     expect([dataOf().x, dataOf().y]).toEqual([10, 0]);
+  });
+
+  it("resizes a text by its corners in its own frame and swaps the held corner through the opposite side (GitHub issue #1104)", () => {
+    const text = { ...defaultTextData(1, "T"), x: 0, y: 0, width: 100, height: 40 };
+    expect(shapeHandles(TEXT_TYPE_ID, text).map((h) => [h.x, h.y])).toEqual([[0, 0], [100, 0], [100, 40], [0, 40]]);
+    const resized = moveShapeHandle(TEXT_TYPE_ID, text, "corner0", { x: -50, y: 0 }) as TextData;
+    expect(resized.width).toBeCloseTo(150);
+    expect(resized.height).toBeCloseTo(40);
+    // The opposite corner stays where it was.
+    expect(textFrameCorners(resized)[2].x).toBeCloseTo(100);
+    expect(textFrameCorners(resized)[2].y).toBeCloseTo(40);
+    expect(draggedHandleId(TEXT_TYPE_ID, text, "corner0", { x: 120, y: 60 })).toBe("corner2");
+    expect(shapeHit(TEXT_TYPE_ID, text, { x: 50, y: 20 }, 1)).toBe(true);
+    expect(shapeHit(TEXT_TYPE_ID, text, { x: 195, y: 20 }, 1)).toBe(false);
+    expect((translateShape(TEXT_TYPE_ID, text, 5, 7) as TextData).x).toBe(5);
+  });
+
+  it("moves a maze area by its offset with a press inside its box and has no key points", () => {
+    const data = { floorId: "f", area: null, offset: { x: 0, y: 0 } };
+    expect(shapeHandles(MAZE_AREA_TYPE_ID, data)).toEqual([]);
+    expect((translateShape(MAZE_AREA_TYPE_ID, data, 3, 4) as MazeAreaData).offset).toEqual({ x: 3, y: 4 });
+    setup(MAZE_AREA_TYPE_ID, data);
+    expect(selectedEditableShape(useMazeStore.getState())).not.toBeNull();
   });
 
   it("pans on a press that misses the shape; a locked or unselected shape is not edited", () => {

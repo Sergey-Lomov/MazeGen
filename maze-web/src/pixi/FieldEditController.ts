@@ -21,7 +21,6 @@ import { getCartesian } from "../domain/cartesianCache";
 import { fieldOperationAvailable, isFieldOpError } from "../domain/fieldOps";
 import { translateFieldCells, type WorldPoint } from "../wasm/mazeService";
 import { canActivateFieldPrimitive, fieldPrimitiveForShortcut, ZONE_COMBINE_CODE } from "./fieldPrimitiveShortcuts";
-import { blurActiveElement } from "./toolShortcuts";
 import { EMPTY_FIELD_SIZE_READOUT, measureCells, measureShape, mergeFieldSizeReadout, type FieldSizeReadout } from "./fieldSizeReadout";
 import { dragRun, floorTopologyInfo } from "../store/topologyInfo";
 import { nearestContourFace } from "./topologyGeometry";
@@ -30,6 +29,7 @@ import type { TopologyPickTarget } from "../store/topologyTypes";
 import { isTypingTarget } from "./domUtils";
 import { fieldClipboardSupported, registerFieldClipboardHost } from "./fieldClipboard";
 import { claimEscape, escapePriority } from "../keyboard/escapeResponder";
+import { claimHotkeys } from "../keyboard/hotkeyClaims";
 
 /** How close (screen pixels) a click must be to a boundary face to pick it for a fold. */
 const TOPOLOGY_PICK_RADIUS_PX = 14;
@@ -127,35 +127,31 @@ export class FieldEditController {
 
   private canvas: HTMLCanvasElement;
   private releaseEscape: () => void = () => {};
+  private releaseHotkeys: () => void = () => {};
   private getProjection: () => TessellationProjection | null;
   private getViewport: () => Container;
   private panCallbacks: PanCallbacks;
   private primitiveCallbacks: PrimitiveCallbacks;
 
-  private onKeyDown = (e: KeyboardEvent) => {
-    // Space-to-pan is a canvas-only gesture — must not swallow a literal space typed into a
-    // text input/textarea elsewhere on the page (e.g. renaming a rule/stage), which this
-    // listener would otherwise do globally via `window`, regardless of focus.
-    if (isTypingTarget(e.target)) return;
+  /** Claimed in the capture phase (see `claimHotkeys`): returns `true` for a key the editor consumed, so it never reaches a focused
+   *  control. Typing targets are never offered. Space-to-pan is a canvas-only gesture, so a literal space typed into a text field
+   *  stays untouched. */
+  private onKeyDown = (e: KeyboardEvent): boolean => {
     const state = useMazeStore.getState();
     const field = editFieldOf(state);
-    if (state.backgroundAutoFillPreview !== null) return;
+    if (state.backgroundAutoFillPreview !== null) return false;
     if ((e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey && (e.code === "KeyC" || e.code === "KeyV")
       && fieldToolsActive(state)) {
-      e.preventDefault();
-      blurActiveElement();
       if (!fieldClipboardSupported(field.fieldConfig.tessellation)) notifyClipboardUnavailable();
       else if (e.code === "KeyC") this.copySelection();
       else this.paste();
-      return;
+      return true;
     }
     // Smoothing remains a hold gesture while Ctrl/Cmd constrains a shape. Handle it before the
     // no-modifier shortcuts so Ctrl/Cmd+S cannot reach the browser's Save Page command.
     if (fieldToolsActive(state) && !e.altKey && e.code === "KeyS") {
-      e.preventDefault();
-      blurActiveElement();
       this.setSmoothInverted(true);
-      return;
+      return true;
     }
     if (fieldToolsActive(state) && !e.ctrlKey && !e.metaKey && !e.altKey) {
       const operation = e.key === "+" || e.code === "Equal" || e.code === "NumpadAdd"
@@ -166,16 +162,12 @@ export class FieldEditController {
             ? "select"
             : null;
       if (operation) {
-        e.preventDefault();
-        blurActiveElement();
         state.setFieldOperation(operation);
-        return;
+        return true;
       }
       if (e.code === ZONE_COMBINE_CODE && zoneEditActive(state)) {
-        e.preventDefault();
-        blurActiveElement();
         state.toggleZoneCombine();
-        return;
+        return true;
       }
       const primitive = fieldPrimitiveForShortcut(e.code);
       if (primitive && canActivateFieldPrimitive(
@@ -184,18 +176,19 @@ export class FieldEditController {
         state.backgroundAutoFillPreview !== null,
         fieldOperationAvailable(field.fieldConfig.tessellation, "reflect"),
       )) {
-        e.preventDefault();
-        blurActiveElement();
         state.setFieldPrimitive(primitive);
-        return;
+        return true;
       }
     }
     if (e.code === "Space" && this.selectionPreviewVisible) {
-      e.preventDefault();
       this.commitSelectionMove();
-      return;
+      return true;
     }
-    if (e.code === "Space") { e.preventDefault(); this.spaceHeld = true; }
+    if (e.code === "Space") {
+      this.spaceHeld = true;
+      return true;
+    }
+    // Modifiers only change the cursor previews; the key itself stays with the page.
     if (e.key === "Shift") {
       this.shiftHeld = true;
       this.refreshCursorPreviews();
@@ -205,21 +198,17 @@ export class FieldEditController {
       this.refreshCursorPreviews();
     }
     if (e.code === "Backspace" || e.code === "Delete") {
-      const state = useMazeStore.getState();
-      const field = editFieldOf(state);
       if (field.fieldOperation === "select" && this.selectionPreviewVisible) {
-        e.preventDefault();
         this.deleteSelection();
-        return;
+        return true;
       }
     }
     if (e.code === "Enter") {
-      const state = useMazeStore.getState();
-      const field = editFieldOf(state);
       if (field.fieldOperation === "select" && this.selectionPreviewVisible) {
-        e.preventDefault();
         this.commitSelectionMove();
-      } else if (field.fieldPrimitive === "mirror") {
+        return true;
+      }
+      if (field.fieldPrimitive === "mirror") {
         const status = mirrorStatus({
           axisPoints: state.mirrorAxisPoints,
           scope: state.mirrorScope,
@@ -238,6 +227,12 @@ export class FieldEditController {
         this.commitPolygon();
       }
     }
+    return false;
+  };
+  /** Release of a key this editor consumed (the capture-phase claim swallows it, so `onKeyUp` never sees it). */
+  private onClaimedKeyUp = (code: string) => {
+    if (code === "Space") this.spaceHeld = false;
+    if (code === "KeyS") this.setSmoothInverted(false);
   };
   private onKeyUp = (e: KeyboardEvent) => {
     if (e.code === "Space") this.spaceHeld = false;
@@ -296,7 +291,7 @@ export class FieldEditController {
     canvas.addEventListener("pointerenter", this.onPointerEnter);
     canvas.addEventListener("pointerleave", this.onPointerLeave);
     registerFieldClipboardHost(this);
-    window.addEventListener("keydown", this.onKeyDown);
+    this.releaseHotkeys = claimHotkeys({ onDown: this.onKeyDown, onUp: this.onClaimedKeyUp });
     this.releaseEscape = claimEscape(this.onEscape, escapePriority.transient);
     window.addEventListener("keyup", this.onKeyUp);
     window.addEventListener("blur", this.onWindowBlur);
@@ -1655,7 +1650,7 @@ export class FieldEditController {
     this.canvas.removeEventListener("pointerleave", this.onPointerLeave);
     registerFieldClipboardHost(null);
     useMazeStore.getState().setFieldHasSelection(false);
-    window.removeEventListener("keydown", this.onKeyDown);
+    this.releaseHotkeys();
     this.releaseEscape();
     window.removeEventListener("keyup", this.onKeyUp);
     window.removeEventListener("blur", this.onWindowBlur);

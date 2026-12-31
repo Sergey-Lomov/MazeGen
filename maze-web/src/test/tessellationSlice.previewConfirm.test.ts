@@ -6,6 +6,8 @@ import { fieldOf } from "./fieldConfigFixtures";
 import { fakeTessellationShapes } from "./tessellationShapesFake";
 import { selectTessellationWouldLoseData } from "../store/tessellationLoss";
 import { presetParams } from "../domain/fieldOps";
+import { presetStartOf } from "../store/presetMarkers";
+import { markersPatch } from "./presetMarkerHelpers";
 
 vi.mock("../wasm/mazeService", async (importActual) => ({
   getFieldPreset: (await importActual<typeof import("../wasm/mazeService")>()).getFieldPreset,
@@ -304,24 +306,24 @@ describe("mazeStore preview/confirm flow", () => {
       previewHexOrientation: "pointy_top",
       presetsDirty: true,
       mazeDirty: true,
-      presetStart: { point: [0, 0] },
+      ...markersPatch({ start: { point: [0, 0] } }),
     });
     expect(selectTessellationWouldLoseData(useMazeStore.getState())).toBe(true);
     useMazeStore.getState().confirmTessellation();
     const s = useMazeStore.getState();
-    expect(s.presetStart).toBeNull();
+    expect(presetStartOf(s)).toBeNull();
     expect(s.mazeDirty).toBe(false);
   });
 
   it("a params change reports data loss and clears the maze and presets", () => {
     useMazeStore.getState().setPreviewKind("radial");
     useMazeStore.getState().confirmTessellation();
-    useMazeStore.setState({ presetsDirty: true, mazeDirty: true, presetStart: { point: [0, 0] } });
+    useMazeStore.setState({ presetsDirty: true, mazeDirty: true, ...markersPatch({ start: { point: [0, 0] } })});
     useMazeStore.getState().setPreviewParams({ first_ring_cells: 15, ring_layout: "classic", max_cells: 3000 });
     expect(selectTessellationWouldLoseData(useMazeStore.getState())).toBe(true);
     useMazeStore.getState().confirmTessellation();
     const s = useMazeStore.getState();
-    expect(s.presetStart).toBeNull();
+    expect(presetStartOf(s)).toBeNull();
     expect(s.mazeDirty).toBe(false);
   });
 

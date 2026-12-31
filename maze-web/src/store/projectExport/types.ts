@@ -3,6 +3,7 @@ import type { NodeLockKind, InitialGenerationConfig, ElementsConfig, SplitPatter
 import type { Crease } from "../creases";
 import type { Zone } from "../../wasm/mazeService";
 import type { Composition } from "../../composition/compositionModel";
+import type { ScenarioMap } from "../../scenario/scenarioModel";
 import type { ExportZoneOverride, ZoneGroup, ZoneOverride } from "../zonesTypes";
 import type { PresetConnectionEntry, PresetTeleportEntry, PresetVerticalPassageEntry, PresetElevatorEntry } from "../../domain/fieldEditUtils";
 import type { PresetEndpoint } from "../../domain/presetEndpoint";
@@ -71,16 +72,18 @@ export interface ProjectFileUi {
   showPresetOrigin: boolean;
   showPresetLocks: boolean;
   showFieldOrigin: boolean;
+  /** The paper layout guide is shown; its paper and margins are the print settings in `pngExportSettings`. */
+  showPaperLayout: boolean;
+  /** The paper layout guide on the Compositions card (on by default). */
+  showCompositionPaperLayout: boolean;
   openCard: FeatureId;
   postEditAutoConfirm: boolean;
 }
 
-/** Image Export feature's persisted state (GitHub issue #295) — `activeRenderMode`/
- * `openRenderModeSettings` degrade to `null` on load if they name an unknown/future
- * `RenderModeId` (same "never throw" convention `resolveRenderMode` itself uses). */
+/** Image Export feature's persisted state (GitHub issue #295) — `activeRenderMode`
+ * degrades to `null` on load if it names an unknown/future `RenderModeId` (same "never throw" convention `resolveRenderMode` itself uses). */
 export interface ProjectFileImageExport {
   activeRenderMode: RenderModeId | null;
-  openRenderModeSettings: RenderModeId | null;
   vectorByWallsSettings: VectorByWallsSettings;
   /** Expanded/collapsed state per "Vector by walls" settings section, keyed by section id —
    * mirrors `analytics.sectionsExpanded`. */
@@ -192,6 +195,8 @@ export interface ProjectFileStage {
   /** Mirrors `RepairStageState.collapsed` — UI-only stage section collapse state (GitHub issue
    * #320). */
   collapsed: boolean;
+  /** Mirrors `RepairStageState.scenario` (GitHub issue #1164); absent for an ordinary stage. */
+  scenario?: boolean;
 }
 
 /** Quality control settings — the project file's `quality` section, also the whole payload of a
@@ -210,7 +215,12 @@ export interface ProjectFileCompositions {
   activeCompositionId: string;
   nextCompositionNumber: number;
   nextElementNumber: number;
+  /** Auto compositions (GitHub issue #1106). Optional: a file without it is read as on when its compositions are already the floors' ones, else off. */
+  autoCompositions?: boolean;
 }
+
+/** Persisted scenario map (GitHub issue #1158, `Specs/scenario-map.md`): components with their card positions, route constraints and id counters. */
+export type ProjectFileScenarioMap = ScenarioMap;
 
 /** Persisted zones state (`Specs/zones.md`). The counters keep ids of deleted zones and groups from being reused. */
 export interface ProjectFileZones {
@@ -260,9 +270,6 @@ export interface ProjectFile {
       patterns: SplitPattern[];
     };
     qcExperiment: boolean;
-    /** Whether the CustomVertexBased settings side panel was open when saved (GitHub issue #351's
-     * follow-up) — restored on load so the panel reappears in the same state. */
-    vertexSettingsPanelOpen: boolean;
     seedHistory: number[];
     seedHistoryIndex: number;
   };
@@ -272,8 +279,6 @@ export interface ProjectFile {
     lockedNodes: [string, NodeLockKind][];
     defaultEdgeState: "undefined" | "wall" | "passage";
     autoLock: boolean;
-    start: PresetEndpoint | null;
-    finish: PresetEndpoint | null;
     genSource: PresetEndpoint | null;
     /** Geometric fallback mode for the generation start point when `genSource` is unset (GitHub
      * issue #640) — absent in a project file saved before this issue, defaulting to `"default"`
@@ -305,8 +310,10 @@ export interface ProjectFile {
   /** Shared underlay source-image crop mode (GitHub issue #680). */
   backgroundImageCropping?: boolean;
   imageExport: ProjectFileImageExport;
-  /** Export compositions (GitHub issue #1099); required since version 7, older files are not loaded. */
+  /** Export compositions (GitHub issue #1099); required since version 7 (elements carry `rotation` since 8), older files are not loaded. */
   compositions: ProjectFileCompositions;
+  /** Scenario map (GitHub issue #1158). Optional: a file saved before it loads with the default map. */
+  scenarioMap?: ProjectFileScenarioMap;
   floors: ProjectFileFloors;
 }
 
@@ -314,7 +321,8 @@ export interface ProjectFile {
 // and the `suppressPair(s)` fields removed; generation-baked vertical passages/elevators are now
 // full baseline draft entries. Breaking, no migration — same policy as v3 -> v4.
 // v6 -> v7 (GitHub issue #1099): required `compositions` section. Breaking, no migration.
-export const CURRENT_VERSION = 7;
+// v7 -> v8 (GitHub issue #1127): `rotation` on every composition element, moved out of the text's and the regular polygon's data. Breaking, no migration.
+export const CURRENT_VERSION = 8;
 
 /** Project files are plain JSON saved under a dedicated extension, so the load dialog shows only
  *  project files (not debug configs or other JSON). */
@@ -345,7 +353,7 @@ export const VISUAL_PRESET_FILE_EXTENSION = ".mazestyle";
 /** `ProjectFileImageExport` minus the per-section expanded/collapsed UI state. The renderer
  *  settings omit maze-bound data (`floorLabel.positionsByFloorId`, `teleportGroupOverrides`) when
  *  saved; loading keeps the target project's values for those. */
-export type VisualPresetImageExport = Omit<ProjectFileImageExport, "openRenderModeSettings" | "vectorByWallsSectionsExpanded" | "vectorByCorridorsSectionsExpanded">;
+export type VisualPresetImageExport = Omit<ProjectFileImageExport, "vectorByWallsSectionsExpanded" | "vectorByCorridorsSectionsExpanded">;
 
 export interface VisualPresetFile {
   kind: typeof VISUAL_PRESET_KIND;

@@ -148,7 +148,7 @@ pub use issue_kinds::{
     MissingElevatorsIssue, MissingEndpointsIssue, MissingLoopsIssue, MissingOneWaysIssue,
     MissingRegionsIssue, MissingSplitTilesIssue, MissingTeleportsIssue,
     MissingVerticalPassagesIssue, OneWayGroupKind, RegionNeedsExpansionIssue,
-    RegionNeedsShrinkIssue, RepairLimitKind, RepairLimitReachedIssue, ShapeLimitViolation,
+    RegionNeedsShrinkIssue, RepairLimitKind, RepairLimitReachedIssue, ScenarioPlacementSkippedIssue, ShapeLimitViolation,
     SharedCycle, SplitGroupKind, SplitNodeConnectionGroupKind, SplitNodeGroupKind, SplitRouteEdge,
     SplitTileNodes, TeleportGroupKind, UnreachableFinishIssue, VerticalPassageGroupKind,
     ViolatedNodeShapeLimitsIssue,

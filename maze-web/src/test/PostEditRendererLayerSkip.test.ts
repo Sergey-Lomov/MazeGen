@@ -144,6 +144,7 @@ describe("PostEditRenderer layer skipping (GitHub issue #739)", () => {
   it("draws the split editor target as an external violet frame above the maze grid", () => {
     const fills = vi.spyOn(CellFillRenderer.prototype, "render");
 
+    useMazeStore.setState({ postEditTool: "manage_split_nodes", postEditDraftEdges: {} });
     useMazeStore.getState().setPostEditFocusedPoint([2, 0]);
 
     expect(fills).toHaveBeenCalledWith(expect.objectContaining({

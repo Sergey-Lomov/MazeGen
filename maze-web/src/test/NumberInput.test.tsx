@@ -26,26 +26,45 @@ function Stateful({ initial, min, max, integer, onCommit }: {
   );
 }
 
+// Like `Stateful`, for a test that supplies its own `NumberInput` props: the owner keeps what it is told.
+function Owned({ initial, onChange, ...rest }: { initial: string; onChange: (v: string) => void; min?: number; max?: number; integer?: boolean; allowEmpty?: boolean }) {
+  const [value, setValue] = useState(initial);
+  return <NumberInput {...rest} value={value} onChange={(v) => { setValue(v); onChange(v); }} />;
+}
+
 describe("NumberInput", () => {
   it("renders the initial value", () => {
     render(<NumberInput value="7" onChange={vi.fn()} />);
     expect((screen.getByRole("spinbutton") as HTMLInputElement).value).toBe("7");
   });
 
-  it("commits every keystroke while the value is valid", () => {
+  it("commits a valid value when the field is left, not while it is typed", () => {
     const onCommit = vi.fn();
     render(<Stateful initial="7" onCommit={onCommit} />);
-    fireEvent.change(screen.getByRole("spinbutton"), { target: { value: "12" } });
+    const input = screen.getByRole("spinbutton");
+    fireEvent.change(input, { target: { value: "12" } });
+    expect(onCommit).not.toHaveBeenCalled();
+    fireEvent.blur(input);
     expect(onCommit).toHaveBeenCalledWith("12");
   });
 
+  it("reports every draft keystroke through onDraftChange without committing it", () => {
+    const onDraftChange = vi.fn();
+    const onChange = vi.fn();
+    render(<NumberInput value="7" onChange={onChange} onDraftChange={onDraftChange} />);
+    fireEvent.change(screen.getByRole("spinbutton"), { target: { value: "1" } });
+    fireEvent.change(screen.getByRole("spinbutton"), { target: { value: "15" } });
+    expect(onDraftChange).toHaveBeenNthCalledWith(1, "1");
+    expect(onDraftChange).toHaveBeenNthCalledWith(2, "15");
+    expect(onChange).not.toHaveBeenCalled();
+  });
+
   describe("empty field (GitHub issue #452)", () => {
-    it("commits the last valid value, not the empty string, while the field is empty", () => {
+    it("commits nothing while the field is empty", () => {
       const onCommit = vi.fn();
       render(<Stateful initial="42" onCommit={onCommit} />);
       fireEvent.change(screen.getByRole("spinbutton"), { target: { value: "" } });
-      expect(onCommit).toHaveBeenLastCalledWith("42");
-      expect(onCommit).not.toHaveBeenCalledWith("");
+      expect(onCommit).not.toHaveBeenCalled();
     });
 
     it("keeps the field visually empty while the user is mid-edit", () => {
@@ -62,27 +81,31 @@ describe("NumberInput", () => {
       fireEvent.change(input, { target: { value: "" } });
       fireEvent.blur(input);
       expect(input.value).toBe("42");
-      expect(onCommit).toHaveBeenLastCalledWith("42");
+      expect(onCommit).not.toHaveBeenCalled();
     });
 
-    it("tracks the most recent valid value, not just the initial one", () => {
+    it("restores the most recent valid draft, not just the initial value, when emptied after it", () => {
       const onCommit = vi.fn();
       render(<Stateful initial="42" onCommit={onCommit} />);
-      const input = screen.getByRole("spinbutton");
+      const input = screen.getByRole("spinbutton") as HTMLInputElement;
       fireEvent.change(input, { target: { value: "9" } });
       fireEvent.change(input, { target: { value: "" } });
+      fireEvent.blur(input);
+      expect(input.value).toBe("9");
+      expect(onCommit).toHaveBeenCalledTimes(1);
       expect(onCommit).toHaveBeenLastCalledWith("9");
     });
 
-    it("commits the last valid value (not the raw junk) for a non-empty unparseable keystroke", () => {
+    it("never commits the raw junk of a non-empty unparseable keystroke", () => {
       const onCommit = vi.fn();
       render(<Stateful initial="42" onCommit={onCommit} />);
       const input = screen.getByRole("spinbutton") as HTMLInputElement;
       // A number field lets "-" and "1e" sit in it mid-edit. Downstream must never see them --
       // core would parse them as the (large) default and fire a false analytics error (#452).
       fireEvent.change(input, { target: { value: "-" } });
-      expect(onCommit).toHaveBeenLastCalledWith("42");
+      fireEvent.blur(input);
       expect(onCommit).not.toHaveBeenCalledWith("-");
+      expect(input.value).toBe("42");
     });
 
     it("restores the last valid value on blur when an unparseable string is still in the field", () => {
@@ -92,7 +115,7 @@ describe("NumberInput", () => {
       fireEvent.change(input, { target: { value: "1e" } });
       fireEvent.blur(input);
       expect(input.value).toBe("42");
-      expect(onCommit).toHaveBeenLastCalledWith("42");
+      expect(onCommit).not.toHaveBeenCalled();
     });
   });
 
@@ -240,6 +263,18 @@ describe("NumberInput", () => {
       fireEvent.blur(input);
       expect(onBlurCommit).toHaveBeenCalledWith("42");
     });
+
+    it("works without onChange: the owner takes the value from onBlurCommit alone", () => {
+      const onBlurCommit = vi.fn();
+      render(<NumberInput value="5" min={1} onBlurCommit={onBlurCommit} />);
+      const input = screen.getByRole("spinbutton");
+      fireEvent.change(input, { target: { value: "9" } });
+      fireEvent.blur(input);
+      expect(onBlurCommit).toHaveBeenCalledWith("9");
+      fireEvent.change(input, { target: { value: "" } });
+      fireEvent.blur(input);
+      expect(onBlurCommit).toHaveBeenLastCalledWith("9");
+    });
   });
 
   it("blurs and normalizes the field on Enter", () => {
@@ -269,15 +304,85 @@ describe("NumberInput", () => {
 });
 
 describe("NumberInput allowEmpty", () => {
-  it("commits an emptied field as an empty string and keeps it empty on blur", () => {
+  it("commits an emptied field as an empty string once on blur and keeps it empty", () => {
     const onChange = vi.fn();
-    render(<NumberInput value="5" onChange={onChange} allowEmpty integer min={0} />);
+    render(<Owned initial="5" onChange={onChange} allowEmpty integer min={0} />);
     const input = screen.getByRole("spinbutton") as HTMLInputElement;
     fireEvent.focus(input);
     fireEvent.change(input, { target: { value: "" } });
-    expect(onChange).toHaveBeenLastCalledWith("");
+    expect(onChange).not.toHaveBeenCalled();
     fireEvent.blur(input);
+    expect(onChange).toHaveBeenCalledTimes(1);
     expect(onChange).toHaveBeenLastCalledWith("");
     expect(input.value).toBe("");
+  });
+});
+
+describe("NumberInput commit timing", () => {
+  const renderBlur = (onChange: (v: string) => void, props: { value?: string; min?: number; max?: number; allowEmpty?: boolean } = {}) =>
+    render(<Owned initial={props.value ?? "5"} onChange={onChange} min={props.min} max={props.max} allowEmpty={props.allowEmpty} />);
+
+  it("reports nothing while typing and the normalized value once on Enter, then not again on the blur it causes", () => {
+    const onChange = vi.fn();
+    renderBlur(onChange, { max: 20 });
+    const input = screen.getByRole("spinbutton") as HTMLInputElement;
+    fireEvent.focus(input);
+    fireEvent.change(input, { target: { value: "1" } });
+    fireEvent.change(input, { target: { value: "12" } });
+    fireEvent.change(input, { target: { value: "" } });
+    fireEvent.change(input, { target: { value: "99" } });
+    expect(onChange).not.toHaveBeenCalled();
+    fireEvent.keyDown(input, { key: "Enter" });
+    fireEvent.blur(input);
+    expect(onChange).toHaveBeenCalledTimes(1);
+    expect(onChange).toHaveBeenCalledWith("20");
+    expect(input.value).toBe("20");
+  });
+
+  it("does not report a value that equals the one the owner already has", () => {
+    const onChange = vi.fn();
+    renderBlur(onChange, { value: "5", max: 5 });
+    const input = screen.getByRole("spinbutton") as HTMLInputElement;
+    fireEvent.focus(input);
+    fireEvent.change(input, { target: { value: "5.0" } });
+    fireEvent.blur(input);
+    fireEvent.focus(input);
+    fireEvent.change(input, { target: { value: "50" } });
+    fireEvent.blur(input);
+    expect(onChange).not.toHaveBeenCalled();
+    expect(input.value).toBe("5");
+  });
+
+  it("restores an emptied field without reporting, or reports an empty value when empty is allowed", () => {
+    const onChange = vi.fn();
+    const { unmount } = renderBlur(onChange);
+    let input = screen.getByRole("spinbutton") as HTMLInputElement;
+    fireEvent.focus(input);
+    fireEvent.change(input, { target: { value: "" } });
+    fireEvent.blur(input);
+    expect(onChange).not.toHaveBeenCalled();
+    expect(input.value).toBe("5");
+    unmount();
+
+    renderBlur(onChange, { allowEmpty: true });
+    input = screen.getByRole("spinbutton") as HTMLInputElement;
+    fireEvent.focus(input);
+    fireEvent.change(input, { target: { value: "" } });
+    expect(onChange).not.toHaveBeenCalled();
+    fireEvent.blur(input);
+    expect(onChange).toHaveBeenCalledTimes(1);
+    expect(onChange).toHaveBeenCalledWith("");
+  });
+});
+
+describe("NumberInput readOnly", () => {
+  it("shows the value but does not take edits", () => {
+    const onChange = vi.fn();
+    render(<NumberInput value="7" onChange={onChange} readOnly />);
+    const input = screen.getByRole("spinbutton") as HTMLInputElement;
+    expect(input.readOnly).toBe(true);
+    expect(input.value).toBe("7");
+    fireEvent.blur(input);
+    expect(onChange).not.toHaveBeenCalled();
   });
 });

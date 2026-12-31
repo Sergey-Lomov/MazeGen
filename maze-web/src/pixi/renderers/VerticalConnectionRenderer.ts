@@ -223,9 +223,10 @@ function drawStairsArrow(g: Graphics, cx: number, cy: number, r: number, size: n
  *  (the shared marker convention, GitHub issue #701 — the badge now has its own border) — still no
  *  inter-badge *avoidance* (two gap rings can still overlap each other), only a fixed draw order so
  *  a gap never wins over a fill. */
-function drawElevatorBadgeGap(container: Container, pos: { x: number; y: number }, radius: number, shape: MarkerShape, rounded: boolean, borderWidth: number, gapWidth: number, gapColor: number): void {
+function drawElevatorBadgeGap(container: Container, pos: { x: number; y: number }, radius: number, shape: MarkerShape, rounded: boolean, borderWidth: number, gapWidth: number, gapColor: number, erase = false): void {
   if (gapWidth <= 0) return;
   const gapGraphics = new Graphics();
+  if (erase) gapGraphics.blendMode = "erase";
   drawMarkerUnderlay(gapGraphics, shape, pos.x, pos.y, radius, rounded, borderWidth + gapWidth, gapColor, borderWidth);
   container.addChild(gapGraphics);
 }
@@ -412,9 +413,17 @@ function circularEndsAreNeighbors(positions: readonly { x: number; y: number }[]
 
 /** Draws the merged badge body. Unlike the old background-only treatment, this is the badge body:
  * individual circles and their gap rings are omitted by the caller. */
-function drawElevatorBadgeBacking(container: Container, positions: readonly { x: number; y: number }[], cx: number, cy: number, fillRadius: number, settings: ElevatorBadgeSettings, gapColor: number): void {
+function drawElevatorBadgeBacking(container: Container, positions: readonly { x: number; y: number }[], cx: number, cy: number, fillRadius: number, settings: ElevatorBadgeSettings, gapColor: number, erase = false): void {
   if ((settings.backing ?? "individual") === "individual" || positions.length === 0) return;
   const g = new Graphics();
+  // With `erase` the shared frame is cut out of what lies below instead of painted in the floor colour; it
+  // goes on its own layer under the backing so the backing still covers its inner band.
+  let gapG = g;
+  if (erase && settings.gapWidth > 0) {
+    gapG = new Graphics();
+    gapG.blendMode = "erase";
+    container.addChild(gapG);
+  }
   if (settings.placement === "full_circle") {
     const groups = contiguousCircleGroups(positions, cx, cy);
     const blockedGap = circleHasBlockedGap(positions, cx, cy);
@@ -423,14 +432,14 @@ function drawElevatorBadgeBacking(container: Container, positions: readonly { x:
     const close = !blockedGap && (settings.evenDistribution || circularEndsAreNeighbors(positions, cx, cy));
     for (const group of groups) {
       // A merged backing has one external gap/frame, not one gap ring per former badge slot.
-      if (settings.gapWidth > 0) drawElevatorBadgeArc(g, group, cx, cy, fillRadius + settings.borderWidth + settings.gapWidth, 0, gapColor, gapColor, close);
+      if (settings.gapWidth > 0) drawElevatorBadgeArc(gapG, group, cx, cy, fillRadius + settings.borderWidth + settings.gapWidth, 0, gapColor, gapColor, close);
       drawElevatorBadgeArc(g, group, cx, cy, fillRadius, settings.borderWidth, settings.fillColor, settings.borderColor, close);
     }
   } else {
     for (const group of contiguousLineGroups(positions, settings.placement, fillRadius + settings.borderWidth, settings.gap, cx, cy)) {
       // Draw the shared frame first so the backing covers its inner band, exactly like an ordinary
       // badge's gap ring, but following the combined silhouette rather than individual slots.
-      if (settings.gapWidth > 0) drawElevatorBadgeBand(g, group, fillRadius + settings.borderWidth + settings.gapWidth, 0, gapColor, gapColor);
+      if (settings.gapWidth > 0) drawElevatorBadgeBand(gapG, group, fillRadius + settings.borderWidth + settings.gapWidth, 0, gapColor, gapColor);
       drawElevatorBadgeBand(g, group, fillRadius, settings.borderWidth, settings.fillColor, settings.borderColor);
     }
   }
@@ -489,6 +498,7 @@ function drawElevatorBadges(
   hitLayer?: Container,
   navigable?: boolean,
   obstacles?: readonly ElevatorBadgeObstacle[],
+  erase = false,
 ): void {
   if (!settings.enabled || marker.kind !== "elevator" || !marker.targetFloorIndices || marker.targetFloorIndices.length === 0) return;
   // `settings.size` is the badge diameter in px (GitHub issue #701, like every `MarkerAppearance`);
@@ -501,11 +511,11 @@ function drawElevatorBadges(
   const labels = targetFloorIndices.map((floorIndex) => formatElevatorBadgeLabel(floorIndex, settings.labelType));
   const merged = (settings.backing ?? "individual") !== "individual";
   if (merged) {
-    drawElevatorBadgeBacking(container, positions, cx, cy, fillRadius, settings, gapColor);
+    drawElevatorBadgeBacking(container, positions, cx, cy, fillRadius, settings, gapColor, erase);
     for (const [i, label] of labels.entries()) drawElevatorBadgeLabel(container, positions[i], label, settings.textColor, settings.textSize, settings.textFont);
   } else {
     for (const pos of positions) {
-      drawElevatorBadgeGap(container, pos, fillRadius, settings.shape, rounded, settings.borderWidth, settings.gapWidth, gapColor);
+      drawElevatorBadgeGap(container, pos, fillRadius, settings.shape, rounded, settings.borderWidth, settings.gapWidth, gapColor, erase);
     }
     for (const [i, label] of labels.entries()) {
       drawElevatorBadgeBody(container, positions[i], fillRadius, settings.shape, rounded, label, settings.fillColor, settings.borderColor, settings.borderWidth, settings.textColor, settings.textSize, settings.textFont);
@@ -526,6 +536,27 @@ function drawElevatorBadges(
       hitLayer.addChild(hit);
     }
   }
+}
+
+/** A corner badge's radius and its centre's offset from the marker's centre (both along each axis), as shares of the marker radius. */
+const CORNER_BADGE_RADIUS = 0.8;
+const CORNER_BADGE_OFFSET = 0.85;
+
+/** One floor badge standing at the bottom right corner of an elevator marker, sized to the marker (`markerRadius`) instead of the
+ *  configured badge size, in the look of `settings` (shape, colors, text, backing aside). For a place where the ring of badges
+ *  has no room, such as a symbol of the solution walkthrough (GitHub issue #1103). Draws nothing while the badges are off. */
+export function drawElevatorCornerBadge(
+  container: Container, cx: number, cy: number, markerRadius: number, floorIndex: number, settings: ElevatorBadgeSettings, gapColor: number,
+): void {
+  if (!settings.enabled) return;
+  const scaled = scaleElevatorBadges(settings, (markerRadius * CORNER_BADGE_RADIUS) / (settings.size / 2));
+  const pos = { x: cx + markerRadius * CORNER_BADGE_OFFSET, y: cy + markerRadius * CORNER_BADGE_OFFSET };
+  const rounded = scaled.cornerStyle === "round";
+  drawElevatorBadgeGap(container, pos, scaled.size / 2, scaled.shape, rounded, scaled.borderWidth, scaled.gapWidth, gapColor);
+  drawElevatorBadgeBody(
+    container, pos, scaled.size / 2, scaled.shape, rounded, formatElevatorBadgeLabel(floorIndex, scaled.labelType),
+    scaled.fillColor, scaled.borderColor, scaled.borderWidth, scaled.textColor, scaled.textSize, scaled.textFont,
+  );
 }
 
 /** `settings` with every pixel dimension multiplied by `factor` — elevator badges follow the size
@@ -574,7 +605,20 @@ export class VerticalConnectionRenderer {
   private readonly badgeLayer: Container;
   private readonly hitLayer: Container;
 
-  constructor(container: Container) {
+  /** With `eraseGaps`: every marker's gap ring is cut out of what lies below (a layer under `g`, so no ring cuts a
+   *  neighbouring marker's fill) instead of being painted in the gap colour. The parent must be an isolated group. */
+  private readonly gapG: Graphics | null;
+  private readonly eraseGaps: boolean;
+
+  constructor(container: Container, eraseGaps = false) {
+    this.eraseGaps = eraseGaps;
+    if (eraseGaps) {
+      this.gapG = new Graphics();
+      this.gapG.blendMode = "erase";
+      container.addChild(this.gapG);
+    } else {
+      this.gapG = null;
+    }
     this.g = new Graphics();
     container.addChild(this.g);
     this.badgeLayer = new Container();
@@ -610,6 +654,7 @@ export class VerticalConnectionRenderer {
   }): void {
     const scaler = data.scaler ?? NO_MARKER_SCALING;
     this.g.clear();
+    this.gapG?.clear();
     this.g.removeChildren().forEach((c) => c.destroy());
     this.badgeLayer.removeChildren().forEach((c) => c.destroy());
     this.hitLayer.removeChildren().forEach((c) => c.destroy());
@@ -653,7 +698,7 @@ export class VerticalConnectionRenderer {
       // border below covers the ring's inner `borderWidth`-wide band, leaving only the outer
       // `gapWidth`-wide band visible.
       if (gapWidth > 0) {
-        drawMarkerUnderlay(this.g, settings.shape, cx, cy, radius, rounded, borderWidth + gapWidth, settings.gapColor, borderWidth);
+        drawMarkerUnderlay(this.gapG ?? this.g, settings.shape, cx, cy, radius, rounded, borderWidth + gapWidth, settings.gapColor, borderWidth);
       }
       drawMarkerWithBorder(this.g, settings.shape, cx, cy, radius, rounded, fillColor, borderColor, borderWidth);
 
@@ -740,7 +785,7 @@ export class VerticalConnectionRenderer {
       }
 
       this.wireInteractivity(marker, data.interactive, cx, cy, radius + borderWidth + gapWidth);
-      drawElevatorBadges(this.badgeLayer, marker, cx, cy, radius, scaleElevatorBadges(data.style.elevatorBadges, factor), data.style.elevatorMarker.gapColor, this.hitLayer, resolveMarkerInteractive(data.interactive, marker), data.badgeObstacles);
+      drawElevatorBadges(this.badgeLayer, marker, cx, cy, radius, scaleElevatorBadges(data.style.elevatorBadges, factor), data.style.elevatorMarker.gapColor, this.hitLayer, resolveMarkerInteractive(data.interactive, marker), data.badgeObstacles, this.eraseGaps);
     }
   }
 
@@ -794,7 +839,7 @@ export class VerticalConnectionRenderer {
     if (marker.kind === "elevator") {
       drawElevatorIcon(this.g, cx, cy, radius, lineWidth, lineStyle.lineColor);
       this.wireInteractivity(marker, interactive, cx, cy, radius);
-      drawElevatorBadges(this.badgeLayer, marker, cx, cy, radius, scaleElevatorBadges(style.elevatorBadges, factor), style.elevatorMarker.gapColor, this.hitLayer, resolveMarkerInteractive(interactive, marker), badgeObstacles);
+      drawElevatorBadges(this.badgeLayer, marker, cx, cy, radius, scaleElevatorBadges(style.elevatorBadges, factor), style.elevatorMarker.gapColor, this.hitLayer, resolveMarkerInteractive(interactive, marker), badgeObstacles, this.eraseGaps);
       return;
     }
 
@@ -819,6 +864,7 @@ export class VerticalConnectionRenderer {
   }
 
   destroy(): void {
+    this.gapG?.destroy();
     this.g.destroy();
     this.badgeLayer.destroy({ children: true });
     this.hitLayer.destroy({ children: true });
@@ -835,4 +881,11 @@ export function verticalMarkerFootprint(style: VerticalConnectionStyle, m: Verti
   }
   const ms = m.kind === "elevator" ? style.elevatorMarker : m.filled ? style.twoWayPassageMarker : style.oneWayPassageMarker;
   return ms.size / 2 + (ms.borderWidth ?? 0) + (ms.gapWidth ?? 0);
+}
+
+/** The gap ring part of `verticalMarkerFootprint` (a decorative pictogram has none). */
+export function verticalMarkerGap(style: VerticalConnectionStyle, m: VerticalConnectionMarker): number {
+  if (style.style === "decorative") return 0;
+  const ms = m.kind === "elevator" ? style.elevatorMarker : m.filled ? style.twoWayPassageMarker : style.oneWayPassageMarker;
+  return ms.gapWidth ?? 0;
 }

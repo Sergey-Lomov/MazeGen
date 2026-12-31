@@ -1,26 +1,19 @@
 import { Container, Graphics } from "pixi.js";
 import { useMazeStore } from "../../store/mazeStore";
-import { createFloorNodesSelector } from "../../domain/selectors/mazeSelectors";
 import { computePrintExportFit, computeSheetScreenLayout, computePrintPlacementFromViewport, computeViewportFromPrintPlacement, DPI_BY_DENSITY, mmToPx } from "../../domain/imageExport/printFit";
 import { computeDigitalExportFit } from "../../domain/imageExport/exportFit";
-import { resolveBackgroundColor, resolveContentBoundsBasis } from "../../domain/imageExport/exportMargins";
-import { NO_MARGIN, resolveCutPlan, resolveExportContent } from "./exportContent";
-import { compositionBounds } from "./compositionBounds";
+import { resolveBackgroundColor } from "../../domain/imageExport/exportMargins";
+import { activeFloorNodes, printSheetWorldBox, resolveExportContentOf } from "./printSheetBox";
 import { contrastGray } from "../../domain/colorTokens";
 import type { ViewportListener } from "../sceneTypes";
 import type { PrintExportSettings } from "../../store/storeTypes";
 import type { ImageExportRenderer } from "./ImageExportRenderer";
 import { drawPaperLayoutDim, drawPaperLayoutFrame, drawPaperLayoutMargins } from "./paperLayoutGraphics";
+import { selectActiveExportModePanel } from "../../store/sidePanelSelectors";
 
 
 type ScreenRect = { x: number; y: number; w: number; h: number };
 type PrintFrameLayout = ScreenRect & { sheetWidthPx: number; sheetHeightPx: number };
-
-/** Active floor's nodes only — the export image draws one floor, so fit/placement must ignore the rest (GitHub issue #790). */
-const selectActiveFloorNodes = createFloorNodesSelector();
-function activeFloorNodes(state: ReturnType<typeof useMazeStore.getState>) {
-  return selectActiveFloorNodes(state.nodes, state.floors, state.activeFloorId);
-}
 
 /** Draws the export canvas boundary as an overlay on the editor canvas — a solid frame, a dimmed
  * region outside it, and (print mode only) dashed lines marking the page margins. Print mode's
@@ -174,11 +167,9 @@ export class ExportFrameOverlay implements ViewportListener {
 
   private isExportPanelOpen(state: ReturnType<typeof useMazeStore.getState>): boolean {
     return state.openCard === "image_export"
-      && state.openExportFormatSettings === "png"
-      // Hidden while another `SidePanel` covers the PNG settings panel (GitHub issue #629
-      // follow-up) — the frame/dimming would otherwise keep showing for a panel the user can no
-      // longer see or act on.
-      && !state.exportFormatSettingsCovered
+      // Only while the export mode's settings panel is the one shown: another `SidePanel` covering it hides the
+      // frame (GitHub issue #629 follow-up), which would otherwise keep showing for a panel the user can no longer see or act on.
+      && selectActiveExportModePanel(state) === state.pngExportSettings.outputMode
       && state.activeRenderMode !== null
       && state.nodes.length > 0;
   }
@@ -193,22 +184,8 @@ export class ExportFrameOverlay implements ViewportListener {
       ?? { left: 0, right: 0, top: 0, bottom: 0 };
   }
 
-  /** The margin and bounds basis of the fit math: the active mode's own, or the cut sheet's region
-   * when a glue has a cut line (GitHub issue #859). */
   private resolveContent(state: ReturnType<typeof useMazeStore.getState>) {
-    const modeMargin = this.resolveMargin(state);
-    // A composition replaces the floor's picture: the frame surrounds all its elements (their bounds already hold the margin).
-    const box = compositionBounds(state, () => modeMargin);
-    if (box) return { margin: NO_MARGIN, basis: { box } };
-    const plan = resolveCutPlan({
-      cfg: state.activeFieldConfig,
-      floorId: state.activeFloorId,
-      topology: state.floorTopology[state.activeFloorId],
-      cuts: state.pngExportSettings.cuts,
-      floorNodes: activeFloorNodes(state),
-      margin: () => modeMargin,
-    });
-    return resolveExportContent(plan, modeMargin, resolveContentBoundsBasis(state.activeRenderMode!));
+    return resolveExportContentOf(state, this.resolveMargin(state));
   }
 
   private basePrintFrameLayout(state: ReturnType<typeof useMazeStore.getState>): PrintFrameLayout | null {
@@ -235,6 +212,22 @@ export class ExportFrameOverlay implements ViewportListener {
     };
   }
 
+
+  /** The export sheet's box in world units for the active mode and output mode, whether or not its frame is shown; `null` with no
+   *  active mode or nothing to export. Digital: the canvas rect of `computeDigitalExportFit`; print: the sheet whose pixels map to
+   *  the world by `px = world * fit.scale + fit.x` (the same mapping `computeViewportFromPrintPlacement` inverts). */
+  getSheetWorldBox(): { minX: number; minY: number; maxX: number; maxY: number } | null {
+    const state = useMazeStore.getState();
+    if (state.activeRenderMode === null || state.nodes.length === 0) return null;
+    const settings = state.pngExportSettings;
+    if (settings.outputMode === "digital") {
+      const { margin, basis } = this.resolveContent(state);
+      const fit = computeDigitalExportFit(state.activeFieldConfig, activeFloorNodes(state), margin, settings.digital, basis);
+      if (fit.width <= 0 || fit.height <= 0) return null;
+      return { minX: fit.worldX, minY: fit.worldY, maxX: fit.worldX + fit.width / fit.scale, maxY: fit.worldY + fit.height / fit.scale };
+    }
+    return printSheetWorldBox(state, this.resolveMargin(state));
+  }
 
   /** Digital canvas's world-space rect (`computeDigitalExportFit`'s `worldX`/`worldY` + size)
    * converted to screen space through the live viewport transform — recomputed fresh every call,

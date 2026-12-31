@@ -51,6 +51,7 @@ fn teleport_config(zone_scopes: Option<Vec<ZoneScopeDto>>) -> GenerateConfig {
             params: HashMap::new(),
             zone_scopes,
         }],
+        scenario: false,
     }];
     config
 }

@@ -15,7 +15,7 @@ const availableChecks = [
 ];
 
 beforeEach(() => {
-  useMazeStore.setState({ availableChecks });
+  useMazeStore.setState({ autoCompositions: false, availableChecks });
 });
 
 describe("IssueSelectDialog", () => {

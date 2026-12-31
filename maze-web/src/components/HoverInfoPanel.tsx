@@ -1,3 +1,4 @@
+import { scenarioMazeShown } from "../store/scenarioMazeView";
 import React, { useEffect, useState } from "react";
 import { Search } from "lucide-react";
 import type { MazeScene } from "../pixi/MazeScene";
@@ -9,6 +10,8 @@ import type { FieldPrimitive } from "../store/tessellationTypes";
 import { Tooltip } from "./Tooltip";
 import * as m from "~/paraglide/messages";
 import { EMPTY_FIELD_SIZE_READOUT, formatCellsSize, type FieldSizeReadout } from "../pixi/fieldSizeReadout";
+import { selectActiveExportModePanel } from "../store/sidePanelSelectors";
+import { presetStartOf, presetFinishOf } from "../store/presetMarkers";
 
 interface HoverInfoPanelProps {
   scene: MazeScene | null;
@@ -22,9 +25,7 @@ export function HoverInfoPanel({ scene }: HoverInfoPanelProps) {
   // while the sheet layout is on screen.
   const isPrintSheetShown = useMazeStore((s) =>
     s.openCard === "image_export"
-    && s.openExportFormatSettings === "png"
-    && !s.exportFormatSettingsCovered
-    && s.pngExportSettings.outputMode === "print");
+    && selectActiveExportModePanel(s) === "print");
 
   useEffect(() => {
     if (!scene) { setHover(null); return; }
@@ -69,8 +70,8 @@ export function HoverInfoPanel({ scene }: HoverInfoPanelProps) {
   useMazeStore((s) => s.presetConnections);
   useMazeStore((s) => s.activeFieldConfig);
   useMazeStore((s) => s.floorFields);
-  useMazeStore((s) => s.presetStart);
-  useMazeStore((s) => s.presetFinish);
+  useMazeStore((s) => presetStartOf(s));
+  useMazeStore((s) => presetFinishOf(s));
   useMazeStore((s) => s.presetGenSource);
   useMazeStore((s) => s.presetTeleports);
   useMazeStore((s) => s.presetVerticalPassages);
@@ -89,13 +90,18 @@ export function HoverInfoPanel({ scene }: HoverInfoPanelProps) {
   useMazeStore((s) => s.postEditMeta);
   useMazeStore((s) => s.postEditDraftVerticalPassages);
   useMazeStore((s) => s.postEditDraftElevators);
-  const hoverText = hover ? resolveCellInspection(useMazeStore.getState(), hover.x, hover.y) : "";
+  // The Scenario map card has no maze scene: the bar shows the zoom of the scenario canvas and nothing of the maze (unless it shows the maze, GitHub issue #1166).
+  const scenarioOpen = useMazeStore((s) => s.openCard === "scenario_map" && !scenarioMazeShown(s));
+  const scenarioZoom = useMazeStore((s) => s.scenarioView.zoom);
+  const requestScenarioZoomReset = useMazeStore((s) => s.requestScenarioZoomReset);
+  const hoverText = scenarioOpen ? "" : hover ? resolveCellInspection(useMazeStore.getState(), hover.x, hover.y) : "";
 
-  const resetZoom = () => scene?.resetZoomToOne();
+  const shownScale = scenarioOpen ? scenarioZoom : scale;
+  const resetZoom = () => (scenarioOpen ? requestScenarioZoomReset() : scene?.resetZoomToOne());
 
   return (
     <div style={styles.bar}>
-      {scene && !isPrintSheetShown && (
+      {(scenarioOpen || (scene && !isPrintSheetShown)) && (
         <Tooltip content="Reset zoom to 100% (Shift+1)"><span
           role="button"
           tabIndex={0}
@@ -110,14 +116,14 @@ export function HoverInfoPanel({ scene }: HoverInfoPanelProps) {
           style={styles.scaleButton}
         >
           <Search size={13} />
-          {Math.round(scale * 100)}%
+          {Math.round(shownScale * 100)}%
         </span></Tooltip>
       )}
       {hoverText && <span style={styles.label}>{hoverText}</span>}
-      {sizes.selection && (
+      {!scenarioOpen && sizes.selection && (
         <span style={styles.label}>{m["status.field_selection_size"]({ size: formatCellsSize(sizes.selection) })}</span>
       )}
-      {sizes.shape && (
+      {!scenarioOpen && sizes.shape && (
         <span style={styles.label}>{m["status.field_shape_size"]({ shape: shapeLabel(sizes.shape.primitive), size: formatCellsSize(sizes.shape) })}</span>
       )}
     </div>

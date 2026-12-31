@@ -168,6 +168,18 @@ describe("recomputation", () => {
     expect(trackedMemoMisses() - before).toBe(0);
   });
 
+  it("a navigation label size edit recomputes the navigation group only and matches a cold run (GitHub issue #1140)", () => {
+    const colored = (size: number) => wallsSettings({ navigation: { ...wallsBase.navigation, mode: "node", marking: "color", indexing: "minimal", coverage: "all", size } });
+    walls(colored(7));
+    const before = [...getTrackedMemoStats()].map(([slot, entry]) => [slot, entry.misses] as const);
+    const warm = walls(colored(30));
+    const recomputed = before.filter(([slot, count]) => misses(slot) > count).map(([slot]) => slot);
+    expect(recomputed.length).toBeGreaterThan(0);
+    expect(recomputed.every((slot) => slot.startsWith("walls:navigation:"))).toBe(true);
+    resetTrackedMemo();
+    expect(byKey(walls(colored(30)))).toEqual(byKey(warm));
+  });
+
   it("a connector control point drag recomputes the teleport connector group only", () => {
     walls(richWalls);
     const before = new Map([...getTrackedMemoStats()].map(([slot, entry]) => [slot, entry.misses]));

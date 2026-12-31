@@ -11,6 +11,7 @@ import { cutLineColors, cutLineStyleOf } from "./cutLineStyle";
 import { clipSpans, cutLineSides, lineInside, type Vec2 } from "./cutLines";
 import { drawnSideSpans } from "./cutLineSpans";
 import { liveView, type StateView } from "../floorView";
+import { exportPictureCard } from "./modeRendererCard";
 
 const LINE_PX = 2;
 const HOVER_LINE_PX = 4;
@@ -65,17 +66,18 @@ export class CutLinesOverlay implements ViewportListener {
     const mode = st.activeRenderMode;
     const style = mode ? cutLineStyleOf(st, mode) : null;
     // Out of the topology panel the lines are part of the picture, as the style of the render mode draws them.
-    const onImage = !editing && style !== null && style.showCutLines && st.openCard === "image_export" && st.nodes.length > 0;
+    const onImage = !editing && style !== null && style.showCutLines && exportPictureCard(st.openCard) && st.nodes.length > 0;
     if (!editing && !onImage) return;
-    const imageColor = onImage ? cutLineColors(style, st.activeFieldConfig, st.floorTopology[st.activeFloorId]) : null;
+    // Nothing to draw without a line: the seam arrows and glue colours of a field are costly to work out the first time.
+    const handles = activeCutLines(st);
+    if (handles.length === 0) return;
     const arrows = selectActiveSeamArrows(st);
     // The glue in focus, from the panel or from the pointer over its arrow.
     const focus = selectSeamArrowData(st).focus;
     const focusedGroup = focus ? arrows[focus.arrow]?.group ?? null : null;
     const visible = this.visibleRect();
     const scale = Math.max(this.view.scale, 1e-9);
-
-    const handles = activeCutLines(st);
+    const imageColor = onImage ? cutLineColors(style, st.activeFieldConfig, st.floorTopology[st.activeFloorId]) : null;
     for (const handle of handles) {
       const { group, line } = handle;
       const index = arrows.findIndex((arrow) => arrow.group === group);

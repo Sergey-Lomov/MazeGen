@@ -133,6 +133,7 @@ mod tests {
         maze.meta = MazeMeta {
             start: Some(nodes[0]),
             finish: None,
+            ..MazeMeta::empty()
         };
         (maze, nodes)
     }
@@ -234,6 +235,7 @@ mod tests {
         maze.meta = MazeMeta {
             start: Some(start),
             finish: None,
+            ..MazeMeta::empty()
         };
 
         let check = TeleportWaypointDistanceCheck {
@@ -279,6 +281,7 @@ mod tests {
         maze.meta = MazeMeta {
             start: Some(start),
             finish: Some(finish),
+            ..MazeMeta::empty()
         };
 
         let check = TeleportWaypointDistanceCheck {
@@ -410,6 +413,7 @@ mod tests {
         maze.meta = MazeMeta {
             start: Some(start),
             finish: None,
+            ..MazeMeta::empty()
         };
 
         let check = TeleportWaypointDistanceCheck {

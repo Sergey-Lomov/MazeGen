@@ -106,6 +106,7 @@ fn apply_downgrades_a_route_protected_passage_keeping_the_routes_own_direction()
     maze.meta = MazeMeta {
         start: Some(n0),
         finish: Some(n2),
+        ..MazeMeta::empty()
     };
 
     let issue = missing_issue(2);
@@ -160,6 +161,7 @@ fn apply_skips_a_route_hop_when_the_forced_direction_is_preset_protected() {
     maze.meta = MazeMeta {
         start: Some(n0),
         finish: Some(n1),
+        ..MazeMeta::empty()
     };
     let _ = n2;
 
@@ -205,6 +207,7 @@ fn apply_downgrades_a_route_protected_passage_when_protect_route_is_disabled() {
     maze.meta = MazeMeta {
         start: Some(n0),
         finish: Some(n2),
+        ..MazeMeta::empty()
     };
 
     let mut overrides = HashMap::new();

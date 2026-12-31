@@ -4,12 +4,12 @@ import type { OneWayPattern, VerticalArrowStyle, RandomWallColorMode } from "../
 import { indent, inset, spacing, typography, ui } from "../../styles/theme";
 import { SectionHeader } from "../SectionHeader";
 import { LinkedColorRow, LinkedSelectRow, LinkedSliderRow, LinkedToggleRow } from "./LinkedRows";
+import { RandomColorSettingsRows } from "./RandomColorSettingsRows";
 import { LinkContextProvider, type LinkContextValue } from "./LinkContext";
 import { TextFitContextProvider } from "./TextFitContext";
 import { splitSlotColor } from "../../domain/colorUtils";
 import { canvas } from "../../domain/colorTokens";
 import { computeVectorByWallsWarningsAcrossFloors } from "../../pixi/selectors/exportWarnings";
-import { ExportWarningsSection } from "./ExportWarningsSection";
 import { ExportZoneContextBar, useEffectiveWallsSettings, useOtherContextOverrides, useZoneRowContext } from "./ExportZoneOverrides";
 import { SizeAdaptationRow } from "./SizeAdaptationRow";
 import { MarkerSettingsGroup, markerShapeSelectOptions } from "./MarkerSettingsGroup";
@@ -19,16 +19,25 @@ import { DecorativeLineStyleGroup } from "./DecorativeLineStyleGroup";
 import { ElevatorBadgesSubsection } from "./ElevatorBadgesSubsection";
 import { CollapsibleSubGroup } from "./CollapsibleSubGroup";
 import { MarkerIndexSection } from "./MarkerIndexSection";
+import { NavigationSection } from "./NavigationSection";
+import { ScenarioNodeEventsSection } from "./ScenarioNodeEventsSection";
+import { ScenarioConditionsSection } from "./ScenarioConditionsSection";
+import { resolveScenarioVariable } from "../../store/scenarioNodeEventStyle";
+import { listScenarioEvents } from "../../domain/selectors/mazeSelectors/scenarioNodeEvents";
 import { FloorLabelSection } from "./FloorLabelSection";
 import { TeleportSettingsSection } from "./TeleportSettingsSection";
-import { useExportPanelModel, useZoneWallsWarnings } from "./useExportPanelModel";
-import { SharedStyleSection, SettingsSection } from "./SharedStyleSection";
+import { useExportPanelModel, useNavigationSlots } from "./useExportPanelModel";
+import { useMazeStoreHeldWhileConnectorDrag } from "./useHeldWhileConnectorDrag";
+import { manualSlotsShown } from "../../domain/navigationOptions";
+import { SharedStyleSection, RendererSettingsDialog } from "./SharedStyleSection";
+import type { RenderModeSettingsPanelProps } from "./imageExportRegistry";
 import { TopologySettingsSection } from "./TopologySettingsSection";
 import { DEFAULT_VECTOR_BY_WALLS_SETTINGS as D } from "../../store/slices/imageExportDefaults";
 import { TILE_SIZE } from "../../domain/constants";
 import { VECTOR_BY_WALLS_PARAM_REGISTRY } from "../../store/parameterLinksRegistry";
 import { ColorVisibilityProvider, LayoutGate } from "../ColorVisibilityContext";
 import { PC } from "../../pixi/selectors/projectColorsSelector";
+import { BackdropSubsection } from "./BackdropSubsection";
 import * as m from "~/paraglide/messages";
 
 /** "Background", "Tiles", "Markers" and "One-ways" sections of the "Vector by walls" render mode's
@@ -55,13 +64,12 @@ import * as m from "~/paraglide/messages";
  * match the editor's normal grid/floor/wall/marker appearance exactly (except the one-way color,
  * which uses a brighter standalone default — GitHub issue #292). Section layout (row gap, divider
  * between sections) mirrors `AnalyticsFeature`'s collapsible sections. */
-export function VectorByWallsSettingsPanel() {
+export function VectorByWallsSettingsPanel({ settingsOpen = false, onSettingsClose = () => {} }: RenderModeSettingsPanelProps) {
   const settings = useEffectiveWallsSettings();
+  // The Settings dialog edits the global links, whichever context the panel shows.
+  const globalSettings = useMazeStoreHeldWhileConnectorDrag((s) => s.vectorByWallsSettings);
   const zone = useZoneRowContext("walls", settings.links);
   const otherOverrides = useOtherContextOverrides("walls");
-  const showColorWarnings = useMazeStore((s) => s.showColorWarnings);
-  const zoneWarnings = useZoneWallsWarnings();
-  const setShowColorWarnings = useMazeStore((s) => s.setShowColorWarnings);
   const setBackground = useMazeStore((s) => s.setVectorByWallsBackground);
   const setShowGrid = useMazeStore((s) => s.setVectorByWallsShowGrid);
   const setGridColor = useMazeStore((s) => s.setVectorByWallsGridColor);
@@ -77,8 +85,14 @@ export function VectorByWallsSettingsPanel() {
   const setShowInnerGrid = useMazeStore((s) => s.setVectorByWallsShowInnerGrid);
   const setInnerGridColor = useMazeStore((s) => s.setVectorByWallsInnerGridColor);
   const setFloorColor = useMazeStore((s) => s.setVectorByWallsFloorColor);
+  const setShowFloor = useMazeStore((s) => s.setVectorByWallsShowFloor);
+  const setSimulateGaps = useMazeStore((s) => s.setVectorByWallsSimulateGaps);
+  const setBackdropUrl = useMazeStore((s) => s.setVectorByWallsBackdropUrl);
+  const setBackdropFit = useMazeStore((s) => s.setVectorByWallsBackdropFit);
   const setWallColor = useMazeStore((s) => s.setVectorByWallsWallColor);
   const setRandomWallColorMode = useMazeStore((s) => s.setVectorByWallsRandomWallColorMode);
+  const setRandomColorPrototype = useMazeStore((s) => s.setVectorByWallsRandomColorPrototype);
+  const setRandomHueRange = useMazeStore((s) => s.setVectorByWallsRandomHueRange);
   const setMarkerLayout = useMazeStore((s) => s.setVectorByWallsMarkerLayout);
   const setMarkerScale = useMazeStore((s) => s.setVectorByWallsMarkerScale);
   const setWallJoin = useMazeStore((s) => s.setVectorByWallsWallJoin);
@@ -95,6 +109,13 @@ export function VectorByWallsSettingsPanel() {
   const patchDecorativeLineStyle = useMazeStore((s) => s.patchVectorByWallsDecorativeLineStyle);
   const patchElevatorBadges = useMazeStore((s) => s.patchVectorByWallsElevatorBadges);
   const patchMarkerIndex = useMazeStore((s) => s.patchVectorByWallsMarkerIndexSettings);
+  const patchNavigation = useMazeStore((s) => s.patchVectorByWallsNavigationSettings);
+  const patchScenarioNodeEvents = useMazeStore((s) => s.patchVectorByWallsScenarioNodeEvents);
+  const patchScenarioConditions = useMazeStore((s) => s.patchVectorByWallsScenarioConditions);
+  const scenario = useMazeStore((s) => s.scenario);
+  const scenarioEventList = React.useMemo(() => listScenarioEvents(scenario), [scenario]);
+  const scenarioVariableIds = React.useMemo(() => (scenario?.variables ?? []).map((v) => v.id), [scenario]);
+  const setNavigationSizeDraft = useMazeStore((s) => s.setNavigationSizeDraft);
   const patchFloorLabel = useMazeStore((s) => s.patchVectorByWallsFloorLabelSettings);
   const setElevatorBadgesCornerStyle = useMazeStore((s) => s.setVectorByWallsElevatorBadgesCornerStyle);
   const patchTeleportSettings = useMazeStore((s) => s.patchVectorByWallsTeleportSettings);
@@ -109,9 +130,10 @@ export function VectorByWallsSettingsPanel() {
   const removeLink = useMazeStore((s) => s.removeVectorByWallsLink);
 
   const {
-    floors, activeFloorId, exportWarnings, textFit, teleportGroups, teleportCollisionKeys, maxSplit,
-    colorVisibility, gate, activePaths,
-  } = useExportPanelModel(settings, VECTOR_BY_WALLS_PARAM_REGISTRY, "walls", computeVectorByWallsWarningsAcrossFloors);
+    floors, activeFloorId, textFit, teleportGroups, teleportCollisionKeys, maxSplit,
+    colorVisibility, gate, activePaths, globalActivePaths,
+  } = useExportPanelModel(settings, VECTOR_BY_WALLS_PARAM_REGISTRY, "walls", computeVectorByWallsWarningsAcrossFloors, globalSettings);
+  const navigationSlots = useNavigationSlots("walls", settings, manualSlotsShown(settings.navigation));
 
   const sectionsExpanded = useMazeStore((s) => s.vectorByWallsSectionsExpanded);
   const setSectionExpanded = useMazeStore((s) => s.setVectorByWallsSectionExpanded);
@@ -176,34 +198,20 @@ export function VectorByWallsSettingsPanel() {
     <TextFitContextProvider value={textFit}>
     <div style={styles.root}>
       <ExportZoneContextBar mode="walls" />
-      <ExportWarningsSection
-        warnings={exportWarnings}
-        zoneWarnings={zoneWarnings}
-        expanded={isExpanded("warnings")}
-        onToggle={() => toggleSection("warnings")}
-        showColorWarnings={showColorWarnings}
-        onShowColorWarningsChange={setShowColorWarnings}
-      />
 
-      <SectionHeader
-        label={m["image_export.vector_by_walls.section_settings"]()}
-        expanded={isExpanded("settings")}
-        onToggle={() => toggleSection("settings")}
-      />
-      {isExpanded("settings") && !zone && (
-        <SettingsSection
+      {settingsOpen && (
+        <RendererSettingsDialog
+          onClose={onSettingsClose}
           onResetAll={resetAllSettings}
-          settings={settings}
-          links={settings.links}
+          settings={globalSettings}
+          links={globalSettings.links}
           registry={VECTOR_BY_WALLS_PARAM_REGISTRY}
           onSetLinkEnabled={setLinkEnabled}
           onAddLink={addLink}
           onRemoveLink={removeLink}
-          activePaths={activePaths}
+          activePaths={globalActivePaths}
         />
       )}
-
-      <div style={styles.divider} />
 
       <SectionHeader
         label={m["image_export.vector_by_walls.section_shared_style"]()}
@@ -218,6 +226,7 @@ export function VectorByWallsSettingsPanel() {
           onScaleChange={setMarkerScale}
           isExpanded={isExpanded}
           onToggle={toggleSection}
+          simulateGaps={{ checked: settings.simulateGaps, onChange: setSimulateGaps }}
           priorityColors={{ fillColor: [PC.sharedMarkerBorder.at(settings.markerBorderColor), floor, background], borderColor: [PC.sharedMarkerFill.at(settings.markerFillColor), floor, background] }}
         />
       )}
@@ -260,6 +269,14 @@ export function VectorByWallsSettingsPanel() {
             priorityColors={[floor, wall, background, PC.bgGrid.at(settings.gridColor)]}
             linkTarget="innerGridColor"
           />
+          <BackdropSubsection
+            settings={settings}
+            simulateGaps={settings.simulateGaps}
+            setUrl={setBackdropUrl}
+            setFit={setBackdropFit}
+            expanded={isExpanded("background_backdrop")}
+            onToggle={() => toggleSection("background_backdrop")}
+          />
         </div>
       )}
 
@@ -281,6 +298,7 @@ export function VectorByWallsSettingsPanel() {
             priorityColors={[wall]}
             linkTarget="floorColor"
           />
+          <LinkedToggleRow label={m["image_export.vector_by_walls.show_floor"]()} checked={settings.showFloor} onChange={setShowFloor} linkTarget="showFloor" />
           <LinkedToggleRow
             label={m["image_export.vector_by_walls.random_wall_colors"]()}
             checked={settings.randomWallColorMode !== "off"}
@@ -300,6 +318,7 @@ export function VectorByWallsSettingsPanel() {
               linkTarget="wallColor"
             />
           ) : (
+            <>
             <LinkedSelectRow
               label={m["image_export.vector_by_walls.random_wall_color_mode"]()}
               value={settings.randomWallColorMode}
@@ -311,6 +330,16 @@ export function VectorByWallsSettingsPanel() {
               linkTarget={null}
               zonePath="randomWallColorMode"
             />
+            <RandomColorSettingsRows
+              prototype={settings.randomColorPrototype}
+              hueMin={settings.randomHueMin}
+              hueMax={settings.randomHueMax}
+              defaultPrototype={D.randomColorPrototype}
+              backgrounds={[settings.floorColor, settings.background]}
+              onPrototype={setRandomColorPrototype}
+              onHueRange={setRandomHueRange}
+            />
+            </>
           )}
           <LinkedSelectRow
             label={m["image_export.vector_by_walls.wall_join"]()}
@@ -1362,6 +1391,96 @@ export function VectorByWallsSettingsPanel() {
               textColorField={PC.markerIndexText}
               borderColorField={PC.markerIndexBorder}
             />
+          )}
+        </>
+      )}
+
+      <div style={styles.divider} />
+
+      <SectionHeader
+        label={m["image_export.navigation.section"]()}
+        expanded={isExpanded("navigation")}
+        onToggle={() => toggleSection("navigation")}
+      />
+      {isExpanded("navigation") && (
+        <NavigationSection
+          onSizeDraft={(size) => setNavigationSizeDraft(size === null ? null : { mode: "vector_by_walls", size })}
+          settings={settings.navigation}
+          slots={navigationSlots}
+          onChange={patchNavigation}
+          linkTargets={{
+                mode: null,
+                paletteMode: null,
+                shapeLayout: null,
+                cornerStyle: "navigation.cornerStyle",
+                indexing: null,
+                coverage: null,
+                positioning: null,
+                marking: null,
+                nodeOffset: "navigation.nodeOffset",
+                edgeOffset: "navigation.edgeOffset",
+                ignoreUniqueMarkers: null,
+                backgroundShape: "navigation.backgroundShape",
+                skew: "navigation.skew",
+                width: "navigation.width",
+                height: "navigation.height",
+                cornerRadius: "navigation.cornerRadius",
+                gap: "navigation.gap",
+                borderWidth: "navigation.borderWidth",
+                fillColor: "navigation.fillColor",
+                borderColor: "navigation.borderColor",
+                shape: "navigation.shape",
+                size: "navigation.size",
+                symbolColor: "navigation.symbolColor",
+                textColor: "navigation.textColor",
+                textFont: "navigation.textFont",
+                textSize: "navigation.textSize",
+                textMargin: "navigation.textMargin",
+          }}
+          fillColorPriority={[PC.navigationText.at(settings.navigation.textColor), PC.navigationBorder.at(settings.navigation.borderColor), floor, background]}
+          textColorPriority={[PC.navigationFill.at(settings.navigation.fillColor), PC.navigationBorder.at(settings.navigation.borderColor), floor, background]}
+          borderColorPriority={[PC.navigationFill.at(settings.navigation.fillColor), PC.navigationText.at(settings.navigation.textColor), floor, background]}
+          symbolColorPriority={[PC.navigationSymbolBorder.at(settings.navigation.borderColor), floor, background]}
+          symbolBorderColorPriority={[PC.navigationSymbol.at(settings.navigation.symbolColor), floor, background]}
+          fillColorDefault={D.navigation.fillColor}
+          textColorDefault={D.navigation.textColor}
+          borderColorDefault={D.navigation.borderColor}
+          symbolColorDefault={D.navigation.symbolColor}
+          fillColorField={PC.navigationFill}
+          textColorField={PC.navigationText}
+          borderColorField={PC.navigationBorder}
+          symbolColorField={PC.navigationSymbol}
+          symbolBorderColorField={PC.navigationSymbolBorder}
+        />
+      )}
+
+      {gate("scenarioVariables") && (
+        <>
+          <div style={styles.divider} />
+
+          <SectionHeader
+            label={m["image_export.scenario.section"]()}
+            expanded={isExpanded("progress")}
+            onToggle={() => toggleSection("progress")}
+          />
+          {isExpanded("progress") && (
+            <div style={styles.block}>
+              <CollapsibleSubGroup id="scenario_node_events" label={m["image_export.scenario.events"]()} isExpanded={isExpanded} onToggle={toggleSection}>
+                <ScenarioNodeEventsSection
+                  settings={settings.scenarioNodeEvents}
+                  variableIds={scenarioVariableIds}
+                  events={scenarioEventList}
+                  resolveLook={(variable) => resolveScenarioVariable(settings, variable)}
+                  onChange={patchScenarioNodeEvents}
+                  baseColors={[background, floor]}
+                  isExpanded={isExpanded}
+                  onToggle={toggleSection}
+                />
+              </CollapsibleSubGroup>
+              <CollapsibleSubGroup id="scenario_conditions" label={m["image_export.scenario.conditions"]()} isExpanded={isExpanded} onToggle={toggleSection}>
+                <ScenarioConditionsSection settings={settings.scenarioConditions} onChange={patchScenarioConditions} baseColors={[background, floor]} isExpanded={isExpanded} onToggle={toggleSection} />
+              </CollapsibleSubGroup>
+            </div>
           )}
         </>
       )}

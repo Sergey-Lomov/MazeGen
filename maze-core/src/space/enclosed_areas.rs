@@ -60,10 +60,7 @@ pub fn enclosed_areas<T: Tessellation>(field: &Field<T>) -> Vec<EnclosedArea<T::
         });
         if enclosed && part.len() < cells.len() {
             part.sort();
-            areas.push(EnclosedArea {
-                index,
-                cells: part,
-            });
+            areas.push(EnclosedArea { index, cells: part });
         }
         index += 1;
     }
@@ -156,9 +153,7 @@ mod tests {
     #[test]
     fn a_part_with_a_free_face_is_not_enclosed_and_the_whole_field_is_not_listed() {
         // One 3x3 block, east and west glued: the top and bottom faces stay free.
-        let cells: Vec<SquarePoint> = (0..3)
-            .flat_map(|y| (0..3).map(move |x| p(x, y)))
-            .collect();
+        let cells: Vec<SquarePoint> = (0..3).flat_map(|y| (0..3).map(move |x| p(x, y))).collect();
         let folds = (0..3)
             .map(|y| Fold {
                 a: FoldEnd {

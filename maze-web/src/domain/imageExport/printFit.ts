@@ -170,7 +170,10 @@ export function computePrintExportFit(
   // "custom" bypasses placeInBox's 9-way anchor math — the user positioned the content directly
   // (panning/zooming under the on-canvas frame, see ExportFrameOverlay), and offsetXMm/offsetYMm
   // already are the margin-relative position, only needing an mm→px conversion.
-  const { x: contentX, y: contentY } = settings.anchor === "custom"
+  // "origin" puts the world origin at the sheet's centre, whatever the content is: the sheet built around the zero point.
+  const { x: contentX, y: contentY } = settings.anchor === "origin"
+    ? { x: sheetWidthPx / 2 + minXWorld * settings.scale, y: sheetHeightPx / 2 + minYWorld * settings.scale }
+    : settings.anchor === "custom"
     ? { x: marginHPx + mmToPx(settings.offsetXMm, dpi), y: marginVPx + mmToPx(settings.offsetYMm, dpi) }
     : placeInBox(contentWidth, contentHeight, availableWidth, availableHeight, marginHPx, marginVPx, settings.anchor);
 
@@ -289,7 +292,7 @@ export function computeViewportFromPrintPlacement(
 
 /** Computes the scale that makes the maze content (at `scale=1`) exactly fill the available
  * (margin-inset) area on the limiting axis. A pure, one-shot calculation — it doesn't read or
- * write `print.scaleAutoFit` itself. `PngExportSettingsPanel` applies its result only when the
+ * write `print.scaleAutoFit` itself. `PrintExportSettingsPanel` applies its result only when the
  * user presses the one-shot auto-fit action. */
 export function computeAutoFitPrintScale(
   cfg: FieldConfig,

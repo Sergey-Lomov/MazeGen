@@ -12,6 +12,7 @@ pub enum IssueKind {
     MissingLoops,
     CycleAnalysisOverflowed,
     RepairLimitReached,
+    ScenarioPlacementSkipped,
     ExcessiveSccCount,
     RegionNeedsExpansion,
     RegionNeedsShrink,
@@ -82,6 +83,11 @@ pub const CYCLE_ANALYSIS_OVERFLOWED: IssueKind = IssueKind::CycleAnalysisOverflo
 /// analytics issue so the user can tell "still broken because the cap cut repair short" apart
 /// from "still broken because no strategy could fix it".
 pub const REPAIR_LIMIT_REACHED: IssueKind = IssueKind::RepairLimitReached;
+/// Not a toggleable QC check — pushed directly by `QualityControlEngine::run_full` for every scenario
+/// component the scenario stage could not place (nothing suitable to put it on, GitHub issue #1169).
+/// Carries `ScenarioPlacementSkippedIssue { component, index }`; the analytics view lists it next to the
+/// check issues, next to the scenario card's own warning.
+pub const SCENARIO_PLACEMENT_SKIPPED: IssueKind = IssueKind::ScenarioPlacementSkipped;
 /// The graph is split into more strongly-connected components than a check's configured limit
 /// allows (currently only `SccCountCheck`) — often signals a poorly-connected or fragmented
 /// maze even when other checks pass. Reuses `build_scc` (`graph::scc`) rather than

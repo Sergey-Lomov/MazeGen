@@ -118,6 +118,9 @@ export function Modal({ title, size = "info", layoutStyle, rawBody, onClose, onC
     <div style={styles.overlay} onClick={onClose}>
       <div
         ref={modalRef}
+        role="dialog"
+        aria-modal="true"
+        aria-label={title}
         tabIndex={-1}
         style={{
           ...styles.modal,

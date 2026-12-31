@@ -21,7 +21,7 @@ vi.mock("pixi.js", () => {
   return { Container: FakeContainer, Graphics: FakeGraphics };
 });
 
-const { WallRenderer, randomContrastingWallColor } = await import("../pixi/renderers/WallRenderer");
+const { WallRenderer } = await import("../pixi/renderers/WallRenderer");
 const { Container, Graphics } = await import("pixi.js");
 import type { WallEdge, OneWayStyleOverride } from "../domain/renderers/types";
 import { fieldOf } from "./fieldConfigFixtures";
@@ -139,7 +139,7 @@ describe("WallRenderer.render", () => {
       { a: [0, 0], b: [1, 1], kind: "none", style: "solid" },
     ];
     renderer.render({ edges }, cfg, { width: 5, join: "round", cap: "round" }, undefined, undefined, undefined, mode,
-      { floorColor: 0xffffff, backgroundColor: 0xffffff });
+      { prototype: 0xef8080, hueMin: 0, hueMax: 360 });
     const { calls } = (renderer as unknown as { g: { calls: { fn: string; args: unknown[] }[] } }).g;
     expect(calls.filter(c => c.fn === "lineTo").length).toBeGreaterThan(2);
     const colors = calls.filter(c => c.fn === "stroke").map(c => (c.args[0] as { color: number }).color);
@@ -150,7 +150,7 @@ describe("WallRenderer.render", () => {
   it("restores the square cap only at the uncut end in the face color", () => {
     const renderer = new WallRenderer(new Container());
     const path = [[{ x: 0, y: 0 }, { x: 5, y: 5 }, { x: 10, y: 5 }]];
-    renderer.render({ edges: [] }, squareCfg, { color: 0x123456, width: 5, join: "miter", cap: "square" }, undefined, path, [{ x: 0, y: 0 }], "per_segment", { floorColor: 0xffffff, backgroundColor: 0xffffff });
+    renderer.render({ edges: [] }, squareCfg, { color: 0x123456, width: 5, join: "miter", cap: "square" }, undefined, path, [{ x: 0, y: 0 }], "per_segment", { prototype: 0xef8080, hueMin: 0, hueMax: 360 });
     const g = (renderer as unknown as { g: InstanceType<typeof Graphics> & { calls: { fn: string; args: unknown[] }[] } }).g;
     const strokes = g.calls.filter(c => c.fn === "stroke");
     expect(strokes).toHaveLength(1);
@@ -160,10 +160,25 @@ describe("WallRenderer.render", () => {
     expect(g.calls.some(c => c.fn === "lineTo" && Number(c.args[0]) > 10)).toBe(true);
   });
 
-  it("generates deterministic colors that vary by wall index", () => {
-    const first = randomContrastingWallColor(0, 0xffffff, 0xffffff);
-    expect(randomContrastingWallColor(0, 0xffffff, 0xffffff)).toBe(first);
-    expect(randomContrastingWallColor(1, 0xffffff, 0xffffff)).not.toBe(first);
+  it("gives the faces of a random-colored wall different colors where they meet (GitHub issue #1171)", () => {
+    const renderer = new WallRenderer(new Container());
+    const path = [[{ x: 0, y: 0 }, { x: 10, y: 0 }], [{ x: 10, y: 0 }, { x: 10, y: 10 }]];
+    renderer.render({ edges: [] }, squareCfg, { color: 0x123456, width: 5, join: "miter", cap: "square" }, undefined, path, undefined, "per_segment", { prototype: 0xef8080, hueMin: 0, hueMax: 360 });
+    const g = (renderer as unknown as { g: InstanceType<typeof Graphics> & { calls: { fn: string; args: unknown[] }[] } }).g;
+    const colors = g.calls.filter((c) => c.fn === "stroke").map((c) => (c.args[0] as { color: number }).color);
+    expect(colors).toHaveLength(2);
+    expect(colors[0]).not.toBe(colors[1]);
+  });
+
+  it("gives the passes of a random-colored wall different colors where they meet (GitHub issue #1171)", () => {
+    const renderer = new WallRenderer(new Container());
+    // Three walls meet at one vertex, so they stay three passes.
+    const paths = [[{ x: 0, y: 0 }, { x: 10, y: 10 }], [{ x: 20, y: 0 }, { x: 10, y: 10 }], [{ x: 10, y: 30 }, { x: 10, y: 10 }]];
+    renderer.render({ edges: [] }, squareCfg, { color: 0x123456, width: 5, join: "round", cap: "round" }, undefined, paths, undefined, "per_pass", { prototype: 0xef8080, hueMin: 0, hueMax: 360 });
+    const g = (renderer as unknown as { g: InstanceType<typeof Graphics> & { calls: { fn: string; args: unknown[] }[] } }).g;
+    const colors = g.calls.filter((c) => c.fn === "stroke").map((c) => (c.args[0] as { color: number }).color);
+    expect(colors).toHaveLength(3);
+    expect(new Set(colors).size).toBe(3);
   });
 
   it("draws a one-way indicator (roundPoly triangle, bordered) for an edge with oneWayDir, even without a style override", () => {

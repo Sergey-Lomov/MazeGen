@@ -52,7 +52,7 @@ Feature card `zones` (`FeatureId`), placed after Field and before Presets.
   over them each zone passing the toggles as a region (`RegionHighlightRenderer`). Zones are first
   cut to the field (`filterZonesToField`), so no cell outside it is drawn. A zone's colour comes from
   its position in the full zone list (`zoneColors`), so toggling never recolours. The scheme is the
-  glues' one (`distributeHueGroups`) but starts from its own base colour, `ZONE_HUE_BASE_COLOR` (`#2b965b`, green).
+  glues' one (`distributeHueGroups`, hues interleaved: wheel slots 1, 3, 5, 7, 2, 4, 6, 8) but starts from its own base colour, `ZONE_HUE_BASE_COLOR` (`#2b965b`, green).
 - Hover: the cell inspector text (`resolveCellInspection`) lists every zone holding the cell, in zone
   order, regardless of the toggles (`x:1, y:2 | Zone A, Zone B`; an unnamed zone shows as `#id`). A
   cell outside the field shows bare coordinates.
@@ -60,7 +60,7 @@ Feature card `zones` (`FeatureId`), placed after Field and before Presets.
 
 ## Zones list (GitHub issue #1030)
 
-A "Zones list" button on the zones card opens the `ZonesPanel` side panel (`zonesPanelOpen`).
+A "Zones list" button on the zones card opens the `ZonesPanel` side panel (a `zones` entry of the zones stack, `replacePanels`).
 
 - Top switch, as "Gluings" / "Folds" in the topology panel (`zonesListMode`): "Auto zones (n)" and
   "Manual zones (n)", `n` the number of zones of that kind. The "Add zone" button is on the feature card and
@@ -94,8 +94,7 @@ A "Zones list" button on the zones card opens the `ZonesPanel` side panel (`zone
 
 Editing a manual zone (the edit button of its card, or "Add zone" on the zones feature card, which opens
 the manual list and a new zone's editor together) opens `ZoneEditPanel` (the zone being edited is the draft `zoneEditDraft`; there is no separate edit id) over the list ("Done"
-closes it, the list stays). Closing the list, deleting the zone or
-leaving the zones card (`ZonesFeature` unmounting drops the unconfirmed zone and group drafts) ends editing. The panel offers every shape tool of the custom field editor, through the
+closes it, the list stays). Closing the list or deleting the zone ends editing. Leaving the zones card does not: the editors stay in the card's panel stack with their drafts, and the canvas shape tools work only while the card is open. The panel offers every shape tool of the custom field editor, through the
 same components (`FieldToolsSection`, `SmoothingToggleRow`): Add / Remove / Select modes, point, shapes, polygon,
 parallelogram, connected area, mirror, copy and paste, smoothing, with the same hotkeys and gestures. The tools
 are not duplicated: `FieldEditController`, `FieldEditorOverlay`, the mirror panel and the scene read the edit
@@ -202,7 +201,7 @@ A group is a named set of zones (`ZoneGroup { id, name, zoneIds }`, `zonesTypes.
   (`zoneChipColors`: border and text the zone's region border colour, background its region fill over the floor),
   spaced by `spacing.elementsGap`. Clicking a bubble goes to the zone's first floor when it has no cell on the
   active one.
-  "Add group" at the bottom (`startNewGroup`, `zoneEditorActions.ts`) opens an empty group as a draft: it joins the list on "Done". While a new group is still being edited it adds nothing, but raises its editor over the list again. The button is inside the list panel, so the editor opens as a child (`openAsChild`); opening the list from the zones card is a `replace` that closes an editor left over it (`Specs/side-panel.md`, "Opening modes").
+  "Add group" at the bottom (`startNewGroup`, `zoneEditorActions.ts`) opens an empty group as a draft: it joins the list on "Done". While a new group is still being edited it adds nothing, but raises its editor over the list again. The button is inside the list panel, so the editor opens as a child (`pushPanel`); opening the list from the zones card is a `replace` that closes an editor left over it (`Specs/side-panel.md`, "Opening modes").
 - Hover: a group card, and its zone bubbles, highlight nothing on the canvas (GitHub issue #1036).
 - The pencil opens `ZoneGroupEditPanel` over the list. Top: the name input. Then two collapsible sections with the
   count in brackets, built of `ZoneCell` (the zones list's cell, exported from `ZonesPanel`):
@@ -298,7 +297,8 @@ Web (`store/autoZones.ts`, `store/autoZoneSync.ts`):
   recolours manual ones. The auto zones are all known at once, so their palette is fitted to their number
   (`autoColorAmong`): up to three rounds of eight it is the plain glue palette; beyond that the rounds' lightness step
   shrinks (the farthest round stays within 30 lightness points of the base, so no zone turns white or black) and their
-  hue shift shrinks (no two rounds share hues). Manual zones keep the plain palette.
+  hue shift shrinks (no two rounds share hues). Within a round the hues are handed out interleaved (wheel slots
+  1, 3, 5, 7, 2, 4, 6, 8), so the first zones are not neighbours on the wheel. Manual zones keep the plain palette.
 - The list's grouping is kept per section (`zonesGrouping: { auto, manual }`), so the two sections group independently.
   Auto zones offer none / by floors / by types, manual zones none / by floors; both start at none.
 - Performance: the cells cross the wasm boundary as flat `Int32Array`s (marshalling small arrays cost more than the

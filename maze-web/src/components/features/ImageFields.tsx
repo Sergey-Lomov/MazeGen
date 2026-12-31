@@ -9,7 +9,7 @@ import { typography } from "../../styles/theme";
 import type { CSSProperties } from "react";
 import { IMAGE_FIT_MODES, type ImageData } from "../../composition/imageData";
 import { imageProblemMessage } from "../../composition/elementProblems";
-import { imageNaturalSize, isLocalImageUrl, imageStatusVersion, retryImage, subscribeImageStatus } from "../../composition/imageSource";
+import { imageNaturalSize, isDataImageUrl, isLocalImageUrl, imageStatusVersion, retryImage, subscribeImageStatus } from "../../composition/imageSource";
 import { ImageSourceDialog } from "./ImageSourceDialog";
 import * as m from "~/paraglide/messages";
 
@@ -21,7 +21,7 @@ export function ImageFields({ data, onChange }: { data: ImageData; onChange: (da
       <Inline gap="groupGap">
         <span style={styles.urlLabel}>{m["composition.image.url"]()}</span>
         <div style={styles.urlColumn}>
-          <span style={styles.url} title={data.url}>{data.url}</span>
+          <span style={styles.url} title={isDataImageUrl(data.url) ? undefined : data.url}>{data.url}</span>
           <CopyButton text={data.url} />
         </div>
       </Inline>

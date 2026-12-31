@@ -90,14 +90,19 @@ describe("flat vector setters write their settings path", () => {
     ["Background", "background", 0x111111],
     ["ShowGrid", "showGrid", false],
     ["GridColor", "gridColor", 0x222222],
+    ["SimulateGaps", "simulateGaps", false],
+    ["BackdropUrl", "backdropUrl", "data:image/png;base64,AA=="],
+    ["BackdropFit", "backdropFit", "fill"],
   ];
   const walls: [string, string, unknown][] = [
     ...common,
     ["ShowInnerGrid", "showInnerGrid", true],
     ["InnerGridColor", "innerGridColor", 0x333333],
     ["FloorColor", "floorColor", 0x444444],
+    ["ShowFloor", "showFloor", false],
     ["WallColor", "wallColor", 0x555555],
     ["RandomWallColorMode", "randomWallColorMode", "per_wall"],
+    ["RandomColorPrototype", "randomColorPrototype", 0x123456],
     ["WallJoin", "wallJoin", "miter"],
     ["WallThickness", "wallThickness", 5],
     ["OneWayPattern", "oneWayPattern", "chevron"],
@@ -114,6 +119,7 @@ describe("flat vector setters write their settings path", () => {
     ["JunctionRadius", "junctionRadius", 7.5],
     ["Join", "join", "miter"],
     ["RenderStyle", "renderStyle", "segments"],
+    ["RandomColorPrototype", "randomColorPrototype", 0x123456],
     ["MarkerLayout", "markerLayout", "radial"],
     ["MarkerWidenPadding", "markerWidenPadding", 3],
     ["MarkerWidenShape", "markerWidenShape", "round"],
@@ -132,6 +138,14 @@ describe("flat vector setters write their settings path", () => {
     expect(fn, suffix).toBeTypeOf("function");
     fn(value);
     expect(readPath(useMazeStore.getState().vectorByCorridorsSettings, path)).toBe(value);
+  });
+});
+
+describe("random hue range (GitHub issue #1171)", () => {
+  it.each(MODES)("%s: sets both ends of the hue range at once", (mode) => {
+    actions()[`setVectorBy${mode}RandomHueRange`](120, 240);
+    const settings = useMazeStore.getState()[settingsKey(mode)];
+    expect([settings.randomHueMin, settings.randomHueMax]).toEqual([120, 240]);
   });
 });
 
@@ -231,7 +245,7 @@ describe("png export setters", () => {
   it("writes each digital / print field", () => {
     const st = actions();
     st.setPngOutputMode("print");
-    st.setDigitalScale(3);
+    st.setDigitalScale(2);
     st.setDigitalCanvasMode("fixed");
     st.setDigitalMarginValue(12);
     st.setDigitalFixedSize(800, 600);
@@ -244,7 +258,7 @@ describe("png export setters", () => {
     st.setPrintAnchor("top_left");
     const p = useMazeStore.getState().pngExportSettings;
     expect(p.outputMode).toBe("print");
-    expect(p.digital).toMatchObject({ scale: 3, canvasMode: "fixed", marginValue: 12, fixedWidth: 800, fixedHeight: 600 });
+    expect(p.digital).toMatchObject({ scale: 2, canvasMode: "fixed", marginValue: 12, fixedWidth: 800, fixedHeight: 600 });
     expect(p.print).toMatchObject({ paperSize: "a3", customWidthMm: 100, customHeightMm: 200, orientation: "landscape", marginHMm: 5, marginVMm: 6, scale: 2, scaleAutoFit: false, anchor: "top_left" });
   });
 
@@ -279,12 +293,6 @@ describe("misc UI state setters", () => {
   it("covers panel / section / warning toggles", () => {
     const st = actions();
     st.setActiveRenderMode("vector_by_walls");
-    st.setOpenRenderModeSettings("vector_by_walls");
-    st.setOpenExportFormatSettings("png");
-    st.setExportFormatSettingsCovered(true);
-    expect(useMazeStore.getState().exportFormatSettingsCovered).toBe(true);
-    st.setOpenExportFormatSettings(null);
-    expect(useMazeStore.getState().exportFormatSettingsCovered).toBe(false);
     st.setVectorByWallsSectionExpanded("a", true);
     st.setVectorByCorridorsSectionExpanded("b", true);
     st.setLinkIconVisibility("all");

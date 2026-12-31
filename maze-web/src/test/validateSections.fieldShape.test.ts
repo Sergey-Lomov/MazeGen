@@ -5,20 +5,16 @@ const box = { shape: "box", width: 3, height: 4, depth: 5 };
 
 describe("validateFieldShape — box", () => {
   it("round-trips a full box shape", () => {
-    const shape = { ...box, net: 1, mode: 1, aspect: 150 };
+    const shape = { ...box, net: 1, mode: 1 };
     expect(validateFieldShape(JSON.parse(JSON.stringify(shape)), "s")).toEqual(shape);
   });
 
-  it("defaults net, mode and aspect for older project files", () => {
-    expect(validateFieldShape(box, "s")).toEqual({ ...box, net: 0, mode: 0, aspect: 100 });
-  });
-
-  it("forces by-faces mode for the compact net", () => {
-    expect(validateFieldShape({ ...box, net: 2, mode: 0 }, "s")).toMatchObject({ net: 2, mode: 1 });
+  it("defaults net and mode for older project files", () => {
+    expect(validateFieldShape(box, "s")).toEqual({ ...box, net: 0, mode: 0 });
   });
 
   it.each([
-    { net: 3 },
+    { net: 2 },
     { net: -1 },
     { net: 0, mode: 2 },
     { net: 0.5 },
@@ -35,20 +31,16 @@ describe("validateFieldShape — polyhedra", () => {
   const nets = { tetrahedron: 2, octahedron: 2, icosahedron: 1 };
 
   it.each(Object.keys(nets))("round-trips a full %s shape", (shape) => {
-    const full = { shape, side: 5, net: 0, mode: 1, aspect: 150 };
+    const full = { shape, side: 5, net: 0, mode: 1 };
     expect(validateFieldShape(JSON.parse(JSON.stringify(full)), "s")).toEqual(full);
   });
 
-  it("defaults net, mode and aspect for older project files", () => {
-    expect(validateFieldShape({ shape: "octahedron", side: 3 }, "s")).toEqual({ shape: "octahedron", side: 3, net: 0, mode: 0, aspect: 100 });
+  it("defaults net and mode for older project files", () => {
+    expect(validateFieldShape({ shape: "octahedron", side: 3 }, "s")).toEqual({ shape: "octahedron", side: 3, net: 0, mode: 0 });
   });
 
-  it.each(Object.entries(nets))("forces by-faces mode for the compact net of %s", (shape, compact) => {
-    expect(validateFieldShape({ shape, side: 3, net: compact, mode: 0 }, "s")).toMatchObject({ net: compact, mode: 1 });
-  });
-
-  it.each(Object.entries(nets))("rejects a net past the compact one for %s", (shape, compact) => {
-    expect(() => validateFieldShape({ shape, side: 3, net: compact + 1 }, "s")).toThrow();
+  it.each(Object.entries(nets))("rejects a net past the last one for %s", (shape, count) => {
+    expect(() => validateFieldShape({ shape, side: 3, net: count }, "s")).toThrow();
     expect(() => validateFieldShape({ shape, side: 3, mode: 2 }, "s")).toThrow();
   });
 

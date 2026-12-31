@@ -4,6 +4,7 @@ import { Inline } from "./Layout";
 import { FontButton } from "./FontButton";
 import type { LabelFont } from "../domain/renderers/fontChoice";
 import type { TextFitKind } from "../pixi/selectors/exportWarnings";
+import { RowLabelText, useInlineLabelStyle } from "./InlineRowLabels";
 
 /** Shared labeled font-picker row: label + `FontButton`, mirrors `ColorRow` / `SelectRow` so a font
  *  param lines up with the other params in a settings list. */
@@ -23,9 +24,10 @@ export function FontRow({ label, font, onChange, disabled, resetButton, onPrevie
   /** Forwarded to `FontButton`. */
   warningKinds?: TextFitKind[];
 }) {
+  const inlineLabel = useInlineLabelStyle();
   return (
     <Inline gap="groupGap">
-      <span style={{ ...styles.label, ...(disabled ? { opacity: 0.4 } : {}) }}>{label}</span>
+      <span style={{ ...styles.label, ...inlineLabel, ...(disabled ? { opacity: 0.4 } : {}) }} title={inlineLabel ? label : undefined}><RowLabelText>{label}</RowLabelText></span>
       <FontButton font={font} title={label} onChange={onChange} disabled={disabled} onPreview={onPreview} onOpen={onOpen} onCancel={onCancel} warningKinds={warningKinds} />
       {resetButton}
     </Inline>

@@ -136,6 +136,7 @@ mod tests {
         maze.meta = MazeMeta {
             start: Some(start),
             finish: None,
+            ..MazeMeta::empty()
         };
         (maze, SplitTileNodes::new(vec![slot0, extra]))
     }
@@ -209,6 +210,7 @@ mod tests {
         maze.meta = MazeMeta {
             start: Some(start),
             finish: None,
+            ..MazeMeta::empty()
         };
 
         let check = SplitDistanceFromWaypointCheck {
@@ -250,6 +252,7 @@ mod tests {
         maze.meta = MazeMeta {
             start: Some(start),
             finish: Some(finish),
+            ..MazeMeta::empty()
         };
 
         let check = SplitDistanceFromWaypointCheck {
@@ -294,6 +297,7 @@ mod tests {
         maze.meta = MazeMeta {
             start: Some(start),
             finish: Some(finish),
+            ..MazeMeta::empty()
         };
 
         let check = SplitDistanceFromWaypointCheck {

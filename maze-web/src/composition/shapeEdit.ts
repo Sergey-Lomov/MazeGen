@@ -1,5 +1,5 @@
 import { CUBIC_SAMPLE_STEPS, editableCurvePoints, type ManualTeleportConnectorPath } from "../domain/renderers/teleportConnectorManual";
-import { isCurvePairAligned, moveCurvePoint, pairsOf, pathFromPoints, pathWithoutNode, splitCurveSegment } from "../domain/renderers/connectorPathEdit";
+import { dragCurvePoint, pairsOf, pathFromPoints, pathWithoutNode, splitCurveSegment, stickyAlignment } from "../domain/renderers/connectorPathEdit";
 import {
   CIRCLE_TYPE_ID,
   CURVE_TYPE_ID,
@@ -19,9 +19,30 @@ import {
   type PolygonData,
   type RectangleData,
   type RegularPolygonData,
-  type CanvasEditedData as ShapeData,
+  type CanvasEditedData,
 } from "./shapeData";
 import { IMAGE_TYPE_ID } from "./imageData";
+import { WALKTHROUGH_TYPE_ID } from "./walkthroughData";
+import { TEXT_TYPE_ID } from "./textData";
+import { resizeCorner } from "./cornerResize";
+import { MAZE_AREA_TYPE_ID, type MazeAreaData } from "./mazeAreaData";
+
+/** What the canvas edits: the shapes, images, walkthroughs and texts (key points and body), and a maze area (body only). */
+type ShapeData = CanvasEditedData | MazeAreaData;
+
+/** The corner that stays and the point the dragged corner lands on for a box-shaped element, the held keys applied (`resizeCorner`:
+ *  Shift grows about the centre, Ctrl keeps the proportions; a rectangle's are a square's). Both are in the element's own frame
+ *  (before its rotation), whose axes are the canvas's. */
+function cornerDrag(typeId: string, data: CanvasEditedData, handleId: string, to: Point, modifiers: DragModifiers): { fixed: Point; to: Point; u: Point; v: Point } {
+  const corners = closedOutline(typeId, data)!;
+  const fixed = corners[(Number(handleId.slice("corner".length)) + 2) % 4];
+  const axes = { u: { x: 1, y: 0 }, v: { x: 0, y: 1 } };
+  const centre = { x: (corners[0].x + corners[2].x) / 2, y: (corners[0].y + corners[2].y) / 2 };
+  const width = Math.hypot(corners[1].x - corners[0].x, corners[1].y - corners[0].y);
+  const height = Math.hypot(corners[3].x - corners[0].x, corners[3].y - corners[0].y);
+  const ratio = typeId === RECTANGLE_TYPE_ID ? 1 : width / Math.max(height, 1e-9);
+  return { ...resizeCorner(fixed, centre, to, axes, ratio, modifiers), ...axes };
+}
 
 /** A key point of a shape that the canvas lets the user drag (GitHub issue #1102). `id` names it within its shape. */
 export interface ShapeHandle extends Point {
@@ -37,6 +58,8 @@ export interface DragModifiers {
   symmetric?: boolean;
   breakAlignment?: boolean;
   alignmentLocked?: boolean;
+  /** Ctrl or Cmd: a dragged corner keeps the box's proportions (a rectangle becomes a square), see `resizeCorner`. */
+  proportional?: boolean;
 }
 
 /** Smallest radius or side the canvas editing leaves a shape with. */
@@ -54,7 +77,7 @@ function withPath(d: LineData, path: ManualTeleportConnectorPath): LineData {
 }
 
 /** The key points of a shape: the nodes of a line (a curve's controls too), the centre and a rim point of a circle, the corners
- *  of a rectangle, the centre and first vertex of a regular polygon (which sets its radius and turn), the vertices of a polygon. */
+ *  of a rectangle, the first vertex of a regular polygon (which sets its radius and turn; its body moves it), the vertices of a polygon. */
 export function shapeHandles(typeId: string, data: ShapeData): ShapeHandle[] {
   switch (typeId) {
     case LINE_TYPE_ID:
@@ -68,10 +91,12 @@ export function shapeHandles(typeId: string, data: ShapeData): ShapeHandle[] {
     }
     case RECTANGLE_TYPE_ID:
     case IMAGE_TYPE_ID:
-      return (closedOutline(typeId, data) ?? []).map((p, i) => ({ id: `corner${i}`, ...p }));
+    case WALKTHROUGH_TYPE_ID:
+    case TEXT_TYPE_ID:
+      return (closedOutline(typeId, data as CanvasEditedData) ?? []).map((p, i) => ({ id: `corner${i}`, ...p }));
     case REGULAR_POLYGON_TYPE_ID: {
       const d = data as RegularPolygonData;
-      return [{ id: "center", x: d.cx, y: d.cy }, { id: "vertex", ...regularPolygonPoints(d)[0] }];
+      return [{ id: "vertex", ...regularPolygonPoints(d)[0] }];
     }
     case POLYGON_TYPE_ID:
       return (data as PolygonData).points.map((p, i) => ({ id: `vertex${i}`, ...p }));
@@ -95,10 +120,20 @@ export function shapeGuide(typeId: string, data: ShapeData): { path: Point[]; cl
 }
 
 /** Whether dragging the handle would keep a smooth pair aligned: true for a curve's control whose pair across the anchor lies
- *  on one line with it. Taken when the drag begins. */
-export function handleAligned(typeId: string, data: ShapeData, handleId: string): boolean {
+ *  on one line with it. Taken when the drag begins, and again after each move with `alignmentLocked` as the drag had it (`stickyAlignment`,
+ *  the rule the connector editor follows too). */
+export function handleAligned(typeId: string, data: ShapeData, handleId: string, alignmentLocked = false, breakAlignment = false): boolean {
   if (!isPathType(typeId) || (data as LineData).mode !== "curve") return false;
-  return isCurvePairAligned(lineEditablePoints(data as LineData), Number(handleId.slice(1)));
+  return stickyAlignment(alignmentLocked, lineEditablePoints(data as LineData), Number(handleId.slice(1)), breakAlignment);
+}
+
+/** One step of a handle drag: the shape with the handle moved (`moveShapeHandle`), the id the drag continues with
+ *  (`draggedHandleId`) and whether a smooth pair stays aligned for the next step (`handleAligned`). */
+export function dragShapeHandle(typeId: string, data: ShapeData, handleId: string, to: Point, modifiers: DragModifiers, alignmentLocked: boolean): { data: ShapeData; id: string; aligned: boolean } {
+  const withLock = { ...modifiers, alignmentLocked };
+  const moved = moveShapeHandle(typeId, data, handleId, to, withLock);
+  const id = draggedHandleId(typeId, data, handleId, to, withLock);
+  return { data: moved, id, aligned: handleAligned(typeId, moved, id, alignmentLocked, !!modifiers.breakAlignment) };
 }
 
 /** The shape with one key point moved to `to`. A rectangle's opposite corner stays where it is; a circle's rim point sets the
@@ -111,7 +146,7 @@ export function moveShapeHandle(typeId: string, data: ShapeData, handleId: strin
       const d = data as LineData;
       const points = lineEditablePoints(d);
       const index = Number(handleId.slice(1));
-      if (d.mode === "curve") moveCurvePoint(points, index, [to.x, to.y], !!modifiers.symmetric, !!modifiers.breakAlignment, !!modifiers.alignmentLocked);
+      if (d.mode === "curve") dragCurvePoint(points, index, [to.x, to.y], { symmetric: !!modifiers.symmetric, breakAlignment: !!modifiers.breakAlignment }, !!modifiers.alignmentLocked);
       else {
         points[index * 2] = to.x;
         points[index * 2 + 1] = to.y;
@@ -124,28 +159,26 @@ export function moveShapeHandle(typeId: string, data: ShapeData, handleId: strin
       return { ...d, radius: Math.max(MIN_SHAPE_SIZE, Math.hypot(to.x - d.cx, to.y - d.cy)) };
     }
     case RECTANGLE_TYPE_ID:
-    case IMAGE_TYPE_ID: {
+    case IMAGE_TYPE_ID:
+    case WALKTHROUGH_TYPE_ID:
+    case TEXT_TYPE_ID: {
       const d = data as RectangleData;
-      const index = Number(handleId.slice("corner".length));
-      const corners = closedOutline(typeId, d)!;
-      const fixed = corners[(index + 2) % 4];
+      const { fixed, to: landed } = cornerDrag(typeId, d, handleId, to, modifiers);
       return {
         ...d,
-        x: Math.min(fixed.x, to.x),
-        y: Math.min(fixed.y, to.y),
-        width: Math.max(MIN_SHAPE_SIZE, Math.abs(to.x - fixed.x)),
-        height: Math.max(MIN_SHAPE_SIZE, Math.abs(to.y - fixed.y)),
+        x: Math.min(fixed.x, landed.x),
+        y: Math.min(fixed.y, landed.y),
+        width: Math.max(MIN_SHAPE_SIZE, Math.abs(landed.x - fixed.x)),
+        height: Math.max(MIN_SHAPE_SIZE, Math.abs(landed.y - fixed.y)),
       };
     }
     case REGULAR_POLYGON_TYPE_ID: {
       const d = data as RegularPolygonData;
-      if (handleId === "center") return { ...d, cx: to.x, cy: to.y };
       const dx = to.x - d.cx;
       const dy = to.y - d.cy;
       if (Math.hypot(dx, dy) < 1e-9) return d;
-      // The first vertex is straight up at rotation 0.
-      const rotation = ((((Math.atan2(dy, dx) * 180) / Math.PI + 90) % 360) + 360) % 360;
-      return { ...d, radius: Math.max(MIN_SHAPE_SIZE, Math.hypot(dx, dy)), rotation };
+      // The vertex is straight up from the centre: the turn is the element's own rotation, set apart.
+      return { ...d, radius: Math.max(MIN_SHAPE_SIZE, Math.hypot(dx, dy)) };
     }
     case POLYGON_TYPE_ID: {
       const d = data as PolygonData;
@@ -160,12 +193,11 @@ export function moveShapeHandle(typeId: string, data: ShapeData, handleId: strin
 /** The handle a drag holds after the pointer moved to `to`, given the shape before the move. A rectangle's dragged corner swaps with
  *  its neighbours when the pointer crosses the fixed corner's row or column, so the rectangle grows the other way instead of
  *  collapsing; every other handle keeps its id. */
-export function draggedHandleId(typeId: string, data: ShapeData, handleId: string, to: Point): string {
-  if (typeId !== RECTANGLE_TYPE_ID && typeId !== IMAGE_TYPE_ID) return handleId;
-  const corners = closedOutline(typeId, data)!;
-  const fixed = corners[(Number(handleId.slice("corner".length)) + 2) % 4];
-  const right = to.x >= fixed.x;
-  const below = to.y >= fixed.y;
+export function draggedHandleId(typeId: string, data: ShapeData, handleId: string, to: Point, modifiers: DragModifiers = {}): string {
+  if (typeId !== RECTANGLE_TYPE_ID && typeId !== IMAGE_TYPE_ID && typeId !== WALKTHROUGH_TYPE_ID && typeId !== TEXT_TYPE_ID) return handleId;
+  const { u, v, fixed, to: landed } = cornerDrag(typeId, data as CanvasEditedData, handleId, to, modifiers);
+  const right = (landed.x - fixed.x) * u.x + (landed.y - fixed.y) * u.y >= 0;
+  const below = (landed.x - fixed.x) * v.x + (landed.y - fixed.y) * v.y >= 0;
   return `corner${below ? (right ? 2 : 3) : right ? 1 : 0}`;
 }
 
@@ -184,9 +216,15 @@ export function translateShape(typeId: string, data: ShapeData, dx: number, dy: 
       return { ...d, cx: d.cx + dx, cy: d.cy + dy };
     }
     case RECTANGLE_TYPE_ID:
-    case IMAGE_TYPE_ID: {
+    case IMAGE_TYPE_ID:
+    case WALKTHROUGH_TYPE_ID:
+    case TEXT_TYPE_ID: {
       const d = data as RectangleData;
       return { ...d, x: d.x + dx, y: d.y + dy };
+    }
+    case MAZE_AREA_TYPE_ID: {
+      const d = data as MazeAreaData;
+      return { ...d, offset: { x: d.offset.x + dx, y: d.offset.y + dy } };
     }
     case POLYGON_TYPE_ID: {
       const d = data as PolygonData;
@@ -195,6 +233,15 @@ export function translateShape(typeId: string, data: ShapeData, dx: number, dy: 
     default:
       return data;
   }
+}
+
+/** The box of a shape's own frame, before the element's rotation: its guide line's box (no stroke). `null` for a type with no guide. */
+export function shapeFrameBox(typeId: string, data: ShapeData): { minX: number; minY: number; maxX: number; maxY: number } | null {
+  const path = shapeGuide(typeId, data)?.path;
+  if (!path || path.length === 0) return null;
+  const xs = path.map((p) => p.x);
+  const ys = path.map((p) => p.y);
+  return { minX: Math.min(...xs), minY: Math.min(...ys), maxX: Math.max(...xs), maxY: Math.max(...ys) };
 }
 
 /** The distance from `p` to the segment `a`-`b`, the nearest point on it and its parameter along it. */

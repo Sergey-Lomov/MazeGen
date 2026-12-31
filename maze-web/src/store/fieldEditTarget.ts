@@ -33,7 +33,7 @@ export function smoothingOf(state: Pick<MazeState, "openCard" | "zoneEditDraft" 
 
 /** Whether the shape tools are live: the custom field editor or the zone editor. */
 export function fieldToolsActive(state: Pick<MazeState, "openCard" | "zoneEditDraft" | "floorFields" | "activeFloorId">): boolean {
-  if (state.openCard === "field_setup") return state.floorFields[state.activeFloorId].fieldEditMode === "custom";
+  if (state.openCard === "field_setup") return state.floorFields[state.activeFloorId]?.fieldEditMode === "custom";
   return zoneEditActive(state);
 }
 

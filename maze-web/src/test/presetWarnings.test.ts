@@ -3,6 +3,7 @@ import {
   computePresetInvalidElementCount, computePresetSplitProblemsOf, computePresetWarningCount, countPresetSplitProblems, presetWarningCount,
   type PresetWarningInput,
 } from "../pixi/selectors/presetWarnings";
+import { markersPatch } from "./presetMarkerHelpers";
 
 const emptyInput = (): PresetWarningInput => ({
   presetConnections: new Map(),
@@ -10,8 +11,7 @@ const emptyInput = (): PresetWarningInput => ({
   presetTeleports: [],
   presetVerticalPassages: [],
   presetElevators: [],
-  presetStart: null,
-  presetFinish: null,
+  ...markersPatch({ start: null, finish: null }),
   presetGenSource: null,
   lockedNodes: new Map(),
   autoLockedNodes: new Set(),

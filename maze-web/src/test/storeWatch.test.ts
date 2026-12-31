@@ -27,4 +27,13 @@ describe("watchStoreInputs", () => {
     await Promise.resolve();
     expect(redraw).toHaveBeenCalledTimes(2);
   });
+
+  it("drops a redraw queued before the unsubscribe, so a destroyed owner is never drawn into", async () => {
+    const redraw = vi.fn();
+    const unwatch = watchStoreInputs((st) => [st.activeFloorId], redraw);
+    useMazeStore.setState({ activeFloorId: useMazeStore.getState().activeFloorId + 1 } as never);
+    unwatch();
+    await Promise.resolve();
+    expect(redraw).toHaveBeenCalledTimes(1);
+  });
 });

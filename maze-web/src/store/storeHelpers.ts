@@ -1,5 +1,5 @@
 import type { RenderModeId } from "./imageExportTypes";
-import type { NodeDto, EdgeDto, NavNodeDto, NavEdgeDto, MazeStatisticsDto, RouteInfoDto, IssueDto, RuleParamDescriptor } from "../wasm/types";
+import type { NodeDto, EdgeDto, NavNodeDto, NavEdgeDto, MazeStatisticsDto, RouteInfoDto, IssueDto, RuleParamDescriptor, ScenarioConfig } from "../wasm/types";
 import type { DisplayOrientation, FieldConfig, FieldShape, PresetFieldShape, PresetFieldShapeName, TessellationConfig } from "../fieldConfig";
 import { hexOrientationOf, tessellationConfigOf, triOrientationOf } from "../fieldConfig";
 import { encodePoint, decodePoint } from "../domain/tessellationProjection";
@@ -15,6 +15,8 @@ import type {
   MazeState, TessellationKind, HexOrientation, TriOrientation, DebugArenaHandle, FloorFieldConfig,
 } from "./storeTypes";
 import { withPresetCreases, withPresetTopology } from "./presetTopology";
+import { presetStartOf, presetFinishOf } from "./presetMarkers";
+import { withWaypointMarkers } from "../scenario/scenarioWaypoints";
 
 /** The active floor's own field-shape state — the per-floor scoping point every field-editing
  * helper below reads/writes through (GitHub issue #338). */
@@ -59,8 +61,7 @@ export function activeFloorLevel(state: { floors: MazeState["floors"]; activeFlo
  * traded places. */
 export function remapPresetLevelsOnFloorSwap(state: MazeState, swap: [number, number]): {
   presetConnections: Map<string, PresetConnectionEntry>;
-  presetStart: PresetEndpoint | null;
-  presetFinish: PresetEndpoint | null;
+  scenarioComponents: MazeState["scenarioComponents"];
   presetGenSource: PresetEndpoint | null;
   lockedNodes: Map<string, import("../wasm/types").NodeLockKind>;
   presetTeleports: PresetTeleportEntry[];
@@ -94,8 +95,10 @@ export function remapPresetLevelsOnFloorSwap(state: MazeState, swap: [number, nu
 
   return {
     presetConnections,
-    presetStart: remapEpOrNull(state.presetStart),
-    presetFinish: remapEpOrNull(state.presetFinish),
+    scenarioComponents: withWaypointMarkers(state.scenarioComponents, {
+      start: remapEpOrNull(presetStartOf(state)),
+      finish: remapEpOrNull(presetFinishOf(state)),
+    }),
     presetGenSource: remapEpOrNull(state.presetGenSource),
     lockedNodes,
     presetTeleports,
@@ -113,8 +116,7 @@ export function remapPresetLevelsOnFloorSwap(state: MazeState, swap: [number, nu
  * deletes the removed id's own `floorFields` entry. */
 export function dropPresetLevelOnFloorRemove(state: MazeState, removedLevel: number): {
   presetConnections: Map<string, PresetConnectionEntry>;
-  presetStart: PresetEndpoint | null;
-  presetFinish: PresetEndpoint | null;
+  scenarioComponents: MazeState["scenarioComponents"];
   presetGenSource: PresetEndpoint | null;
   lockedNodes: Map<string, import("../wasm/types").NodeLockKind>;
   presetTeleports: PresetTeleportEntry[];
@@ -187,8 +189,10 @@ export function dropPresetLevelOnFloorRemove(state: MazeState, removedLevel: num
 
   return {
     presetConnections,
-    presetStart: shiftEpOrNull(state.presetStart),
-    presetFinish: shiftEpOrNull(state.presetFinish),
+    scenarioComponents: withWaypointMarkers(state.scenarioComponents, {
+      start: shiftEpOrNull(presetStartOf(state)),
+      finish: shiftEpOrNull(presetFinishOf(state)),
+    }),
     presetGenSource: shiftEpOrNull(state.presetGenSource),
     lockedNodes,
     presetTeleports,
@@ -241,7 +245,7 @@ const DEFAULT_PRESET_SHAPES: Record<TessellationKind, Partial<Record<PresetField
     torus: { shape: "torus", cols: 11, rows: 11 },
     circle: { shape: "circle", radius: 10 },
     triangle: { shape: "triangle", side: 20 },
-    box: { shape: "box", width: 10, height: 10, depth: 10, net: 0, mode: 0, aspect: 100 },
+    box: { shape: "box", width: 10, height: 10, depth: 10, net: 0, mode: 0 },
   },
   hex: {
     rect: { shape: "rect", cols: 10, rows: 10 },
@@ -259,9 +263,9 @@ const DEFAULT_PRESET_SHAPES: Record<TessellationKind, Partial<Record<PresetField
     triangle: { shape: "triangle", side: 12 },
     hexagon: { shape: "hexagon", radius: 10 },
     circle: { shape: "circle", radius: 10 },
-    tetrahedron: { shape: "tetrahedron", side: 8, net: 0, mode: 0, aspect: 100 },
-    octahedron: { shape: "octahedron", side: 6, net: 0, mode: 0, aspect: 100 },
-    icosahedron: { shape: "icosahedron", side: 4, net: 0, mode: 0, aspect: 100 },
+    tetrahedron: { shape: "tetrahedron", side: 8, net: 0, mode: 0 },
+    octahedron: { shape: "octahedron", side: 6, net: 0, mode: 0 },
+    icosahedron: { shape: "icosahedron", side: 4, net: 0, mode: 0 },
   },
   cairo: {
     rect: { shape: "rect", cols: 10, rows: 10 },
@@ -629,6 +633,7 @@ export function buildResetMazeState() {
     edges: [] as EdgeDto[],
     start: null as number | null,
     finish: null as number | null,
+    scenario: null as ScenarioConfig | null,
     navNodes: [] as NavNodeDto[],
     navEdges: [] as NavEdgeDto[],
     statistics: null as MazeStatisticsDto | null,
@@ -654,14 +659,14 @@ export function buildResetDownstreamState() {
     postEditDraftEdges: null, postEditDraftTeleports: [], postEditTeleportPendingFrom: null,
     _nextPostEditTeleportId: 1, postEditDraftMeta: null, postEditEdges: null,
     postEditTeleportEdges: [], postEditMeta: null, postEditAnalytics: null, postEditRefreshError: null,
-    postEditDirty: false, mazeDirty: false, activeRenderMode: "vector_by_walls" as RenderModeId | null, floorLabelDrag: null, openRenderModeSettings: null,
+    postEditDirty: false, mazeDirty: false, activeRenderMode: "vector_by_walls" as RenderModeId | null, floorLabelDrag: null,
     postEditDraftSplitPoints: {},
     postEditDraftVerticalPassages: [], postEditVerticalPassagePending: null,
     _nextPostEditVerticalPassageId: 1, postEditDraftElevators: [], postEditElevatorPending: null,
     _nextPostEditElevatorId: 1, postEditSplitTargetPrompt: null, _nextSplitSlotId: {},
     postEditActiveSplitNode: {}, postEditDraftSplitPointIds: {}, _nextPostEditSplitPointId: 1,
-    postEditFocusedPoint: null, postEditHoveredEntity: null, postEditEntityDeletePrompt: null,
-    postEditResetPrompt: null, postEditChangesOpen: false, postEditChangesEntityFilter: null,
+    postEditHoveredEntity: null, postEditEntityDeletePrompt: null,
+    postEditResetPrompt: null, postEditChangesEntityFilter: null,
     postEditDragOverride: null,
     postEditEntityPickPrompt: null, postEditMoveRequest: null, postEditConnectionSettingsPrompt: null,
   };
@@ -737,8 +742,6 @@ export function makeOrientationSetter(axisKind: "hex" | "tri", field: "hexOrient
       // that no longer mean what its tile diagram was drawn for. Closing it is the same
       // "point/config just changed under it" rule `confirmTessellation`'s kind-change path
       // already applies to both focused-point fields.
-      presetFocusedPoint: null,
-      postEditFocusedPoint: null,
       presetSplitTargetPrompt: null,
       presetEntityPickPrompt: null,
       presetMoveRequest: null,

@@ -17,13 +17,13 @@ land (more color models, practicality checks, presets).
 | `ColorRow` (`components/ColorRow.tsx`) | Labeled row: `label` + `ColorSwatch` + optional trailing `resetButton` (the issue #322 per-field Shared-Style reset). Unchanged by #499. #503 adds an optional `priorityColors?: ProjectColorEntry[]` threaded straight through to `ColorSwatch` → `ColorPickerPanel` (the call site's own "these sibling colors matter for this decision" list). `onOpen?` / `onCancel?` (#666) forward straight through to `ColorSwatch`. |
 | `projectColorsSelector.ts` (`pixi/selectors/projectColorsSelector.ts`) | #503. `ProjectColorEntry = { key: string; name: string; color: number }` (`key` = the stable `ColorField.key`, GitHub issue #717). `selectActiveProfileColors(state): ProjectColorEntry[]` — every color field of the export profile the picker was opened from (`state.openRenderModeSettings`: `vector_by_walls` / `vector_by_corridors`, `[]` when null), including subsections and indexed / dynamic fields (split-node slots via `maxSplitNodeCount`, `teleportGroupOverrides` fill/border, `edgeMarkers.overrides` colours of every floor as "Topology: Alignment mark N (L1)"). Each row's `name` is `Section: Role` (colon-joined, `Section: Sub: Role`) — the word "color" is left out. Names come from the `PC` registry (`PC.<key>.name()` / `PC.<key>.at(color)`, `PC.splitNode(i)` for slots); call sites build matching `priorityColors` / `field` from the same `PC` keys, never a hand-written string. One color used by N fields is N rows. |
 | `ColorPickerPanel` (`components/ColorPickerPanel.tsx`) | The picker itself. Rendered only while open (`ColorSwatch` holds the `pickerOpen` flag). Streams the working color to `onPreview` live (#513), throttled to one call per animation frame; restores the open-time color (captured via `useRef`) through it on Cancel / close / Escape, then calls `onCancel?.()` (#666) before `onClose()`. |
-| `colorFormat.ts` (`components/colorFormat.ts`) | `colorToHex` / `hexToColor` / `HEX_COLOR_RE` — the number ↔ `#rrggbb` conversions shared by `ColorSwatch` and `ColorPickerPanel`. Also `colorToRgb` / `rgbToColor` — packed number ↔ `{ r, g, b }` (0-255, clamped + rounded on pack) for the RGB model. Also `colorToHsl` / `hslToColor` — packed number ↔ `{ h, s, l }` (h 0-360, s/l 0-100) for the HSL model; exact sRGB HSL ⇄ RGB, hue wraps mod 360, s/l clamp, achromatic colors report `h = 0`. Also `colorToOklch` / `oklchToColor` — packed number ↔ `{ l, c, h }` (l 0-100, c 0-`OKLCH_MAX_CHROMA` (0.4), h 0-360) for the OKLCH model (#502); conversion is OKLCH ↔ OKLab ↔ linear sRGB ↔ sRGB per CSS Color 4 / Bjorn Ottosson. `oklchToColor` is gamut-clamped (linear channels clamped to [0,1], then to sRGB 0-255), `l` clamps, `c` floors at 0, `h` wraps mod 360, achromatic colors report `h = 0`. `oklchInSrgb(oklch)` — whether the color is inside the sRGB gamut. `oklchMaxChroma(l, h)` — largest in-gamut chroma for an L/H pair (bisection), used to mark the C slider's out-of-gamut region. `oklchToSrgbSample(oklch)` — gamut-clamped sRGB bytes for one OKLCH triple, feeds the 2D area's per-pixel paint. `distributeHueGroups(base, count, lightnessOffset?)` (`domain/colorMath.ts`, GitHub issue #903) — the same distribution for more than 8 colours: the fewest equal groups of at most 8, each group's lightness shifted by 20 L per group step and its hues by half a hue step, both centred on the base (used by the glue colours and the edge markers' "Auto colours" button). `distributeOklchHues(base, count)` (`domain/colorMath.ts`, GitHub issue #728) — `count` colors sharing the base's OKLCH lightness/chroma with hue spread evenly over 360° from the base's own hue (first = base); chroma capped per color at `oklchMaxChroma` so out-of-gamut hues keep exact lightness/hue, used by the teleport group "Auto fills"/"Auto borders" buttons. |
+| `colorFormat.ts` (`components/colorFormat.ts`) | `colorToHex` / `hexToColor` / `HEX_COLOR_RE` — the number ↔ `#rrggbb` conversions shared by `ColorSwatch` and `ColorPickerPanel`. Also `colorToRgb` / `rgbToColor` — packed number ↔ `{ r, g, b }` (0-255, clamped + rounded on pack) for the RGB model. Also `colorToHsl` / `hslToColor` — packed number ↔ `{ h, s, l }` (h 0-360, s/l 0-100) for the HSL model; exact sRGB HSL ⇄ RGB, hue wraps mod 360, s/l clamp, achromatic colors report `h = 0`. Also `colorToOklch` / `oklchToColor` — packed number ↔ `{ l, c, h }` (l 0-100, c 0-`OKLCH_MAX_CHROMA` (0.4), h 0-360) for the OKLCH model (#502); conversion is OKLCH ↔ OKLab ↔ linear sRGB ↔ sRGB per CSS Color 4 / Bjorn Ottosson. `oklchToColor` is gamut-clamped (linear channels clamped to [0,1], then to sRGB 0-255), `l` clamps, `c` floors at 0, `h` wraps mod 360, achromatic colors report `h = 0`. `oklchInSrgb(oklch)` — whether the color is inside the sRGB gamut. `oklchMaxChroma(l, h)` — largest in-gamut chroma for an L/H pair (bisection), used to mark the C slider's out-of-gamut region. `oklchToSrgbSample(oklch)` — gamut-clamped sRGB bytes for one OKLCH triple, feeds the 2D area's per-pixel paint. `distributeHueGroups(base, count, lightnessOffset?)` (`domain/colorMath.ts`, GitHub issue #903) — the same distribution for more than 8 colours (within a group the hues are handed out interleaved, wheel slots 0, 2, 4, ..., 1, 3, 5, ..., e.g. 1, 3, 5, 7, 2, 4, 6, 8 for eight, so the first few colours are spread across the wheel, GitHub issue #1123): the fewest equal groups of at most 8, each group's lightness shifted by 20 L per group step and its hues by half a hue step, both centred on the base (used by the glue colours and the edge markers' "Auto colours" button). `distributeOklchHues(base, count)` (`domain/colorMath.ts`, GitHub issue #728) — `count` colors sharing the base's OKLCH lightness/chroma with hue spread evenly over 360° from the base's own hue (first = base); chroma capped per color at `oklchMaxChroma` so out-of-gamut hues keep exact lightness/hue, used by the teleport group "Auto fills"/"Auto borders" buttons. |
 | `RgbModelEditor.tsx` (`components/RgbModelEditor.tsx`) | The RGB editing model (#500): three channel sliders (0-255) with per-channel gradient tracks + paired numeric inputs. Reads the working color, calls `onChange` with the new packed color on every edit. |
 | `HslModelEditor.tsx` (`components/HslModelEditor.tsx`) | The HSL editing model (#501): a 2D saturation/lightness area with a draggable crosshair, a vertical hue strip with a draggable marker, three `GradientSlider`s (H 0-360, S 0-100, L 0-100), and three numeric inputs. Reads the working color (HSL reconstructed from the stored RGB), calls `onChange` with the new packed color on every edit. Drag plumbing and area geometry are shared with `OklchModelEditor` via `usePickerDrag` / `pickerAreaStyles`. |
 | `OklchModelEditor.tsx` (`components/OklchModelEditor.tsx`) | The OKLCH editing model (#502): a 2D chroma/lightness area (X = C, Y = L inverted) with a draggable crosshair, painted per-pixel from a small `<canvas>` bitmap (every cell its gamut-clamped sRGB color, area not marked; repainted on hue change), a vertical hue strip with a draggable marker, three `GradientSlider`s (L 0-100%, C 0-`OKLCH_MAX_CHROMA`, H 0-360°) with per-channel gradient tracks + paired numeric inputs (C shown to 4 decimals). The C track hatches/dims the region past the sRGB gamut for the current L and H; a centered badge below the sliders is always mounted and swaps between "Converts to sRGB precisely" and "Converts to sRGB imprecisely" (no show/hide reflow) depending on whether the current OKLCH is inside the gamut. OKLCH is held in local state as the source of truth (re-seeded from `color` only on an outside change via `useChannelInputs`); the committed value is always the gamut-clamped sRGB color, so reopening reconstructs OKLCH from the stored RGB and channels may shift slightly after a clamp. Drag plumbing and area geometry are shared with `HslModelEditor` via `usePickerDrag` / `pickerAreaStyles`. |
 | `usePickerDrag.ts` (`components/usePickerDrag.ts`) | Shared pointer-drag plumbing for the `HslModelEditor` / `OklchModelEditor` 2D area + vertical hue strip. `usePickerDrag(onMove)` returns a `ref` to attach and an `onPointerDown` handler that captures the pointer, reports the initial position, and tracks the drag on `window` so it continues outside the element and ends on pointer-up anywhere. `onMove` receives the clamped 0-1 `{ x, y }` fraction along each axis; the editor maps that to its own channel ranges. Keyboard nudging stays per-editor (step sizes differ per model). |
 | `pickerAreaStyles.ts` (`components/pickerAreaStyles.ts`) | Shared geometry (`pickerAreaStyles`, `PICKER_AREA_HEIGHT`) for the two 2D-area editors: the `pickers` row, the `area` box, the `crosshair` disc, the `hueStrip`, the `hueMarker`. Each editor spreads it into its own `styles` and supplies the area / track backgrounds inline (`OklchModelEditor` also adds `overflow: hidden` on `area` to clip its canvas). |
-| `useChannelInputs.ts` (`components/useChannelInputs.ts`) | Shared hook behind every model editor's numeric inputs: per-channel text buffers (`buffers` / `setBuffer` / `clearBuffer`) so an emptied / in-progress field isn't forced back to a number, plus `markSelfEdit(color)` + an optional `onExternalChange(color)` — a `color` prop change the editor didn't cause clears the buffers and runs `onExternalChange` (e.g. HSL re-seeds its derived state). `parseChannelInput(raw, max)` returns the structured `{ raw, value, reason }` normalization result; empty/non-numeric drafts have `value: null`, while range clamps carry their boundary reason. `ColorChannelInput` shows that reason as a field hint on blur (GitHub issue #770). |
+| `useChannelInputs.ts` (`components/useChannelInputs.ts`) | Shared hook behind every model editor: `markSelfEdit(color)` + an optional `onExternalChange(color)` — a `color` prop change the editor didn't cause runs `onExternalChange` (e.g. HSL re-seeds its derived state). The number inputs themselves are `NumberInput`, which shows the range-clamp hint on blur (GitHub issue #770). |
 | `GradientSlider.tsx` (`components/GradientSlider.tsx`) | Reusable `<input type="range">` with a gradient track (`trackBackground`) and a disc thumb whose centre fill is `thumbColor`. Geometry lives in `.gradient-slider` (`global.css`): 8px track / 4px radius; 18px thumb = 10px coloured centre + 2px white ring + 2px panel-colored (`#1b1b1b`) outer edge (a `box-shadow`, since an element has only one `border`). No hover / focus / drag styling — the thumb looks identical in every state; only `:disabled` dims the whole control. `thumbColor` is passed to CSS as the `--thumb-color` custom property. Used for the RGB channel sliders; reusable for any gradient-along-an-axis control. |
 
 `ColorSwatch` / `ColorRow` do **not** know whether `onChange` writes a plain store value or a
@@ -128,13 +128,20 @@ any slider, number input, or the shared hex field updates the working color and 
 other control. Values written through a number input are clamped to 0-255; `rgbToColor` clamps and
 rounds again on pack.
 
-Each number input keeps a local text buffer so an emptied field isn't immediately forced back to a
-number while the user is retyping. The buffer is dropped when the field blurs, and when the color
-changes from outside this editor (the hex field, or another channel) — the shared `useChannelInputs`
-hook tells the editor's own commits (`markSelfEdit`) apart from outside changes so an in-progress
-value isn't wiped. Applying commits the working color exactly as in #499.
+Each number input is a `NumberInput`: typing recolors nothing, the value is committed (clamped, rounded) once the field is
+left, and an emptied field goes back to the shown value. The shared `useChannelInputs` hook tells the editor's own commits
+(`markSelfEdit`) apart from changes of the color from outside this editor (the hex field, or another channel). Applying
+commits the working color exactly as in #499.
 
 Other models each add their own button and editor in their own #498 sub-issue.
+
+## Opacity row (#1125)
+
+A color can carry an opacity (0 to 1), optional per call site: `ColorSwatch`, `ColorRow` and `ColorPickerPanel` take an `alpha` prop, and only a call site that passes it gets the row. Today those are the composition elements' colors (`Specs/composition.md`, "Color opacity"); every renderer parameter's picker is unchanged and has no opacity.
+
+With `alpha` set the panel shows `AlphaEditor` under the model editor: a `GradientSlider` (0 to 100, the track a ramp of the working color from transparent to opaque over a checkerboard) and a percent input (`NumberInput`, committed on blur like the channel inputs). Every swatch of a translucent color (the swatch, the preview, recent colors, tools, project colors) is drawn by `colorWithAlphaBackground`: split along the diagonal, the top-left half the color without opacity, the bottom-right half the color as it looks, over a checkerboard; an opaque color is plain. Its tooltip adds the opacity in percent (`colorWithAlphaLabel`). The opacity is independent of the color model and of the hex field, which stays `#RRGGBB`.
+
+Callbacks: with `alpha`, `onApply` and `onPreview` get the opacity as a second argument and `ColorSwatch.onChange` follows; Cancel previews the opening color and opacity again. Without `alpha` they are called with the color alone, as before. The project-colors list (opaque colors) and the eyedropper set the color only and keep the working opacity; a recent color or a tool swatch sets its own opacity too (see below); project color warnings ignore it.
 
 ## HSL model (#501)
 
@@ -155,8 +162,7 @@ Selected via its own toggle button next to **RGB**. `HslModelEditor` renders, to
   is achromatic; the S track (0-100) sweeps grey → fully saturated; the L track (0-100) is a
   three-stop black → working color → white.
 - **Three numeric inputs** — H 0-360, S 0-100, L 0-100, paired with the sliders. Same
-  `useChannelInputs` text-buffer behavior as the RGB inputs (emptied field not forced back mid-edit;
-  buffer dropped on blur and on an outside color change). Values are clamped to range; a typed
+  `NumberInput` behavior as the RGB inputs (committed on blur, an emptied field restored). Values are clamped to range; a typed
   range clamp gets a field-anchored hint on blur. Slider and gamut clamps do not show hints.
 
 HSL is held in `HslModelEditor`'s own state as the source of truth — packing to RGB and reading it
@@ -257,12 +263,12 @@ when a mapped field's `visible` differs from the schema's `active`.
 (a floor switch never changes the answer) plus the settings that gate rows. Predicates cover: mode
 (`tilesFloor`/`tilesWall`/`innerGrid`/decorative fields exist only in Vector by walls, `corridorFill`
 only in Vector by corridors); grid color when `showGrid` off; `Ячейки: Стена` when
-`randomWallColorMode !== "off"`; glue-tab fill (`glueTabFill`) while the tabs are off, the outline (`glueTabLine`) also at zero outline thickness; one-way indicator color with no directional edge; every teleport
+`randomWallColorMode !== "off"`; `Коридор` (`corridorFill`) when `randomCorridorColorMode !== "off"` (GitHub issue #1171); glue-tab fill (`glueTabFill`) while the tabs are off, the outline (`glueTabLine`) also at zero outline thickness; one-way indicator color with no directional edge; every teleport
 color when no `teleport` edge; connector color when `teleportConnectorStyle === "none"`; floor-badge
 colors without a cross-floor teleport; split slot `i` when `i >= slotCount`; per-group teleport
 overrides unless `teleportGroupCustomization`; vertical colors per two-way/one-way/elevator presence
 and `verticalStyle`; start/finish text when `textEnabled === false`; elevator floor-badge colors
-unless `elevatorBadges.enabled`; the marker-index section when the maze has no teleport / vertical passage / elevator edge (`markerIndexAvailable`, GitHub issue #730 — independent of coverage) or the layer is off, its border when
+unless `elevatorBadges.enabled`; the navigation colors (`navigationFill`/`navigationText`/`navigationBorder` for text marking, `navigationSymbol` for symbol marking, GitHub issue #1137; none while `navigation.mode` is `none`); the scenario variable effect colors (`scenarioFill`/`scenarioBorder`/`scenarioPictogram`, `scenarioValueText/Fill/Border`, `scenarioPositive`/`scenarioNegative` only while a drawn element is colored by the sign (a color the sign has taken over is not listed itself), `scenarioRepeatText/Fill/Border`, GitHub issue #1157; none while the maze has no scenario variable, plate colors only while their plate shape is not `none`; per-variable override colors are not listed); the marker-index section when the maze has no teleport / vertical passage / elevator edge (`markerIndexAvailable`, GitHub issue #730 — independent of coverage) or the layer is off, its border when
 `borderColorFromMarker` is on.
 
 **Every consumer goes through the registry, and bypassing it does not compile:**
@@ -299,7 +305,7 @@ unless `elevatorBadges.enabled`; the marker-index section when the maze has no t
 entry whose field `key` is not in the bottom group's active-key set — one filter covers all call
 sites, so a call site may pass a sibling color that turns out inactive without leaking it.
 
-**Progressive disclosure.** Initially only the top group shows, plus a `Показать все` /
+**Scenarioive disclosure.** Initially only the top group shows, plus a `Показать все` /
 `Show all` secondary button (standard `Button` style, like Analytics' "Подробный отчёт"). Click
 reveals the divider + bottom group + a `Скрыть не связанные цвета` / `Hide unrelated colors`
 button at the end that collapses it again. Button absent when the bottom group is empty.
@@ -411,10 +417,10 @@ section remains visible with `N = 0`, uses the warning attention color when `N >
 and indents its bubbles like other section content. When `showColorWarnings` is disabled, the whole
 section is hidden.
 
-If the active profile has no color fields (`openRenderModeSettings` null, or an empty list) and
+If the active profile has no color fields (no open render-mode settings panel, or an empty list) and
 `priorityColors` is empty, the section is omitted.
 
-`ColorPickerPanel` selects the raw store inputs (`openRenderModeSettings`,
+`ColorPickerPanel` selects the raw store inputs (the open render mode from `selectOpenRenderModeSettings`,
 `vectorByWallsSettings`, `vectorByCorridorsSettings`, `nodes`, `edges`, `floors`) individually and
 rebuilds the list in a `useMemo` — `selectActiveProfileColors` allocates fresh objects each call,
 so subscribing to it directly would break `useSyncExternalStore`'s identity check (infinite render
@@ -450,8 +456,10 @@ browser tabs.
 Stored in `localStorage` under `colorPicker.recentColors`, **global to the app, not per project**
 — it's a session convenience, not project data, so the project file is untouched.
 
+Each entry is a color with its opacity (`RecentColor`, `{ color, alpha }`; `pushRecentColor(color, alpha = 1)`), and the swatch is drawn split along the diagonal when translucent (#1125, see "Opacity row"). Entries are de-duplicated by color and opacity together. A picker without an opacity row records `1`; an entry stored by an older version as a bare number reads as opaque.
+
 Clicking a swatch sets the picker's working color only (same path as a project-color row or a
-Tools swatch) — it does not commit; Apply still commits as in #499.
+Tools swatch) — it does not commit; Apply still commits as in #499. In a picker with an opacity row it sets the entry's opacity too; in one without, only the color.
 
 ## Tools block (#504, #505)
 
@@ -482,8 +490,8 @@ swatches from the base color's OKLCH triple (`colorToOklch`):
   first, `data-testid="color-picker-tools-swatches"`.
 - **Divergence** ("Divergence (OKLCH)" / "Расхождение (OKLCH)") — generalizes the old Analogous
   (Hue) and Monochromatic (Lightness) tools, adding Chroma as a third case. A `SelectRow` picks the
-  **scale** (Hue / Lightness / Chroma — `color_picker.tools.scale.*`), the other two OKLCH channels
-  stay fixed at the base's own values. Two independent rows, labeled "+" / "-", each with its own
+  **scale** (Hue / Lightness / Chroma — `color_picker.tools.scale.*`, plus Transparency in a picker with an opacity row, #1125), the other two OKLCH channels
+  stay fixed at the base's own values (and so does the opacity, except on the Transparency scale, where the swatches keep the base color and step its opacity, 0-100%). Two independent rows, labeled "+" / "-", each with its own
   shared `count` (1-10) and `step` slider (range and format depend on the scale: 1-180° for Hue,
   0-100 for Lightness, `0..OKLCH_MAX_CHROMA` to 3 decimals for Chroma). Row *N* holds `count`
   swatches at `step, 2*step, … count*step` off the base on that row's side of the chosen scale
@@ -497,7 +505,7 @@ swatches from the base color's OKLCH triple (`colorToOklch`):
   and, for Lightness/Chroma, **min/max sliders** (each with a `RotateCcw`-icon reset-to-auto
   button, `color_picker.tools.reset_auto`) set the split range — defaulting to an auto range per
   scale (`RANGE_SPLIT_AUTO_MIN`/`MAX`: L 15-95, C 0-`OKLCH_MAX_CHROMA`). Lightness min/max are
-  bounded to 0-100%; Chroma min/max are bounded to 0-`OKLCH_MAX_CHROMA`. Hue has no min/max
+  bounded to 0-100%; Chroma min/max are bounded to 0-`OKLCH_MAX_CHROMA`. Transparency (a picker with an opacity row only, #1125) works like Lightness on the base color's opacity: min/max 0-100%, auto range 0-100%, the swatches keep the base color. Hue has no min/max
   sliders — its range is always the full 0-360° circle starting at the base hue (wrapping), so the
   base's own hue is implicitly one endpoint. `count` swatches are spaced evenly across
   `[min, max]` inclusive (`rangeSteps`) — the base's own value isn't necessarily one of them.

@@ -73,6 +73,7 @@ function scanConditions(): string[] {
 }
 
 const ALLOWED_CONDITIONS: Record<string, string> = {
+  "ScenarioConditionsSection.tsx: settings.arrows": "the arrow rows apply only while the arrows are shown (plain, unlinked rows)",
   "TextSettingsRows.tsx: show": "a plain row is hidden by the plate shape; a linked row ignores it, the link schema decides",
   "EdgeMarkerSettingsSubsection.tsx: hasCollision": "warning icon of a marker cell that looks like another one",
   "EdgeMarkerSettingsSubsection.tsx: keys.length > 0": "the per-edge override list is shown only for floors that have edge markers",
@@ -93,9 +94,10 @@ const ALLOWED_CONDITIONS: Record<string, string> = {
   "TeleportSettingsSection.tsx: hasCollision": "warning icon of a group that looks like another one",
   "TeleportSettingsSection.tsx: teleportGroups.length > 0": "the group list is shown only when there are groups",
   "TextSettingsRows.tsx: details": "the caller says whether the plate is on: the floor label passes its schema gate, the text element its shape",
+  "SharedStyleSection.tsx: simulateGaps": "the caller opts into the row (only 'Vector by walls' can cut real gaps)",
   "TopologySettingsSection.tsx: onTrimWallsAtFaceBoundaries": "the caller opts into the row (only 'Vector by walls' trims walls)",
   "VectorByWallsSettingsPanel.tsx: PC.tilesWall.isVisible(colorVisibility)": "the colour-visibility registry decides whether the tile wall colour is drawn",
-  "VectorByWallsSettingsPanel.tsx: !zone": "the global-only Settings section is hidden inside a zone context",
+  "VectorByCorridorsSettingsPanel.tsx: PC.corridorFill.isVisible(colorVisibility)": "the colour-visibility registry decides whether the corridor colour is drawn",
   "LinkedRows.tsx: canEdit": "a parameter the zone context cannot override is disabled",
   "LinkedRows.tsx: zone.overridden.has(path)": "the row shows whether the zone sets the parameter itself",
   "LinkedRows.tsx: zoneRow?.disabled": "inside a zone context a global-only parameter is disabled",

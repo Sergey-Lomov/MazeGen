@@ -8,49 +8,13 @@ import { drawOneWayTriangle, drawOneWayChevron, drawOneWayArrow, computeSquareCa
 import { WALL_THICKNESS } from "../../domain/renderConstants";
 import { canvas } from "../../domain/colorTokens";
 import { DEFAULT_MAZE_RENDER_STYLE } from "../../domain/defaultMazeRenderStyle";
+import { randomColorAt, separatedHueFractions, type RandomColorPalette } from "../../domain/renderers/randomColor";
 
 const WALL_STYLES = {
   solid:      { color: DEFAULT_MAZE_RENDER_STYLE.wall.color, cap: DEFAULT_MAZE_RENDER_STYLE.wall.cap, join: DEFAULT_MAZE_RENDER_STYLE.wall.join },
   faint:      { color: canvas.wall.undecided,   cap: "round" as const, join: "round" as const },
   background: { color: canvas.stage.background, cap: "round" as const, join: "round" as const },
 };
-
-function channel(color: number, shift: number): number {
-  return (color >> shift) & 0xff;
-}
-
-function relativeLuminance(color: number): number {
-  const linear = (value: number) => {
-    const s = value / 255;
-    return s <= 0.03928 ? s / 12.92 : ((s + 0.055) / 1.055) ** 2.4;
-  };
-  return 0.2126 * linear(channel(color, 16)) + 0.7152 * linear(channel(color, 8)) + 0.0722 * linear(channel(color, 0));
-}
-
-function contrastRatio(a: number, b: number): number {
-  const light = Math.max(relativeLuminance(a), relativeLuminance(b));
-  const dark = Math.min(relativeLuminance(a), relativeLuminance(b));
-  return (light + 0.05) / (dark + 0.05);
-}
-
-function hslToColor(hue: number, saturation: number, lightness: number): number {
-  const c = (1 - Math.abs(2 * lightness - 1)) * saturation;
-  const x = c * (1 - Math.abs((hue / 60) % 2 - 1));
-  const m = lightness - c / 2;
-  const [r, g, b] = hue < 60 ? [c, x, 0] : hue < 120 ? [x, c, 0] : hue < 180 ? [0, c, x] :
-    hue < 240 ? [0, x, c] : hue < 300 ? [x, 0, c] : [c, 0, x];
-  return (Math.round((r + m) * 255) << 16) | (Math.round((g + m) * 255) << 8) | Math.round((b + m) * 255);
-}
-
-export function randomContrastingWallColor(index: number, floorColor: number, backgroundColor: number): number {
-  const hue = (index * 137.508) % 360;
-  const candidates = [0.28, 0.4, 0.6, 0.72].map((lightness) => hslToColor(hue, 0.78, lightness));
-  return candidates.reduce((best, color) => {
-    const score = Math.min(contrastRatio(color, floorColor), contrastRatio(color, backgroundColor));
-    const bestScore = Math.min(contrastRatio(best, floorColor), contrastRatio(best, backgroundColor));
-    return score > bestScore ? color : best;
-  });
-}
 
 type Point = { x: number; y: number };
 type Segment = { v0: Point; v1: Point };
@@ -146,13 +110,24 @@ function vertexDegrees(paths: Point[][]): Map<string, number> {
 
 export class WallRenderer {
   private readonly g: Graphics;
+  /** With `eraseGaps`, the one-way gap rings are cut out of the walls below them (a real mask) instead of painted in the gap
+   *  colour, and the indicators are drawn on a layer above the cut. Needs an isolated parent group. */
+  private readonly gapG: Graphics | null;
+  private readonly indicatorG: Graphics | null;
 
   /// `batchStrokes` merges the default-style solid walls into a single stroke instruction: same
   /// look, far fewer draw instructions on big mazes. Off by default so callers (and tests) that
   /// inspect per-edge strokes keep seeing one instruction per wall.
-  constructor(container: Container, private readonly batchStrokes = false) {
+  constructor(container: Container, private readonly batchStrokes = false, eraseGaps = false) {
     this.g = new Graphics();
     container.addChild(this.g);
+    this.gapG = eraseGaps ? new Graphics() : null;
+    this.indicatorG = eraseGaps ? new Graphics() : null;
+    if (this.gapG && this.indicatorG) {
+      this.gapG.blendMode = "erase";
+      container.addChild(this.gapG);
+      container.addChild(this.indicatorG);
+    }
   }
 
   render(
@@ -163,10 +138,12 @@ export class WallRenderer {
     extraWalls?: Point[][],
     extraWallsNoCap?: Point[],
     randomColorMode: RandomWallColorMode = "off",
-    randomColorContext?: { floorColor: number; backgroundColor: number },
+    randomPalette?: RandomColorPalette,
     zoneWallStyle?: (edge: WallEdge) => WallStyleOverride | undefined,
   ): void {
     this.g.clear();
+    this.gapG?.clear();
+    this.indicatorG?.clear();
     if (!cfg) return;
 
     // Edges on a field border name a cell outside the field; load them in one batch.
@@ -238,9 +215,9 @@ export class WallRenderer {
         }
       }
     } else {
-      this.strokeSolidWalls(solidSegs, solidStyleOverride, extraWalls, extraWallsNoCap, randomColorMode, randomColorContext);
+      this.strokeSolidWalls(solidSegs, solidStyleOverride, extraWalls, extraWallsNoCap, randomColorMode, randomPalette);
       for (const { style, segs } of zoneSolidSegs.values()) {
-        this.strokeSolidWalls(segs, style, undefined, undefined, randomColorMode, randomColorContext);
+        this.strokeSolidWalls(segs, style, undefined, undefined, randomColorMode, randomPalette);
       }
     }
 
@@ -256,7 +233,7 @@ export class WallRenderer {
     extraWalls: Point[][] | undefined,
     extraWallsNoCap: Point[] | undefined,
     randomColorMode: RandomWallColorMode,
-    randomColorContext: { floorColor: number; backgroundColor: number } | undefined,
+    randomPalette: RandomColorPalette | undefined,
   ): void {
     const width = solidStyleOverride?.width ?? WALL_THICKNESS;
     const color = solidStyleOverride?.color ?? WALL_STYLES.solid.color;
@@ -265,8 +242,12 @@ export class WallRenderer {
     const allPaths = [...solidSegs.map((s) => s.polyline.map(([x, y]) => ({ x, y }))), ...(extraWalls ?? [])];
     const noCapKeys = new Set((extraWallsNoCap ?? []).map(pointKeyOf));
     // Each face is one path, including every straight piece of an approximated arc.
-    const perFace = randomColorMode === "per_segment" && randomColorContext !== undefined;
-    const paths = perFace ? allPaths : chainPathsAtSharedVertices(allPaths);
+    const perFace = randomColorMode === "per_segment" && randomPalette !== undefined;
+    const paths = perFace ? allPaths.filter(path => path.length >= 2) : chainPathsAtSharedVertices(allPaths);
+    // Faces or passes that meet at a vertex get hues far apart.
+    const pathHues = randomColorMode !== "off" && randomPalette
+      ? separatedHueFractions(paths.map((path) => [pointKeyOf(path[0]), pointKeyOf(path[path.length - 1])]))
+      : [];
     // A chained path's own two outer ends land either on a genuine free end (degree 1 — nothing
     // else meets it there) or a T-/triple-junction (degree >= 3 — other unrelated paths converge
     // at an angle). For the miter/square style, a protruding cap has no shared join with those
@@ -295,8 +276,8 @@ export class WallRenderer {
 
       this.g.moveTo(path[0].x, path[0].y);
       for (let i = 1; i < path.length; i++) this.g.lineTo(path[i].x, path[i].y);
-      const strokeColor = randomColorMode !== "off" && randomColorContext
-        ? randomContrastingWallColor(pathIndex, randomColorContext.floorColor, randomColorContext.backgroundColor)
+      const strokeColor = randomColorMode !== "off" && randomPalette
+        ? randomColorAt(randomPalette, pathHues[pathIndex])
         : color;
       this.g.stroke({ width, color: strokeColor, join, cap: strokeCap });
 
@@ -331,15 +312,24 @@ export class WallRenderer {
       join: effective.join,
       cap: effective.cap,
     };
-    switch (effective.pattern) {
-      case "chevron":
-        drawOneWayChevron(this.g, cx, cy, dx, dy, style);
-        break;
-      case "arrow":
-        drawOneWayArrow(this.g, cx, cy, dx, dy, style);
-        break;
-      default:
-        drawOneWayTriangle(this.g, cx, cy, dx, dy, style);
+    const draw = (g: Graphics, layer?: "gap" | "main") => {
+      const layered = layer ? { ...style, layer } : style;
+      switch (effective.pattern) {
+        case "chevron":
+          drawOneWayChevron(g, cx, cy, dx, dy, layered);
+          break;
+        case "arrow":
+          drawOneWayArrow(g, cx, cy, dx, dy, layered);
+          break;
+        default:
+          drawOneWayTriangle(g, cx, cy, dx, dy, layered);
+      }
+    };
+    if (this.gapG && this.indicatorG) {
+      draw(this.gapG, "gap");
+      draw(this.indicatorG, "main");
+    } else {
+      draw(this.g);
     }
   }
 
@@ -348,6 +338,8 @@ export class WallRenderer {
   }
 
   destroy(): void {
+    this.gapG?.destroy();
+    this.indicatorG?.destroy();
     this.g.destroy();
   }
 }

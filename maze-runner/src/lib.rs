@@ -1,4 +1,6 @@
 pub mod canonical;
+pub mod scenario_components;
+pub mod scenario_dto;
 pub mod config;
 mod config_dto;
 pub mod runner;

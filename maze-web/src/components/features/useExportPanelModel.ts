@@ -7,7 +7,8 @@ import type { ParamDescriptor } from "../../store/parameterLinks";
 import { isGateOpen, type GateName } from "../../store/parameterLinkRules";
 import type { LinkMode } from "../../store/parameterLinkSchema";
 import { computeActivePaths, type ParamActivityContext } from "../../store/parameterLinksActivity";
-import { computeVectorByCorridorsWarningsAcrossFloors, computeVectorByWallsWarningsAcrossFloors, type ExportWarning } from "../../pixi/selectors/exportWarnings";
+import { computeNavigationSlots, computeVectorByCorridorsWarningsAcrossFloors, computeVectorByWallsWarningsAcrossFloors, type ExportWarning, type ScenarioWarningInput } from "../../pixi/selectors/exportWarnings";
+import type { VectorByCorridorsSettings, VectorByWallsSettings } from "../../store/storeTypes";
 import { resolveEffectiveEndpoints } from "../../pixi/imageExport/exportStyleBuilders";
 import { requiredTextPlateDimensions } from "../../pixi/textFit";
 import { computeTextFitGroups, fitAcrossGroups } from "./textFitScopes";
@@ -17,22 +18,23 @@ import { hasCellAreaSpread } from "../../domain/markerScale";
 import { maxSplitNodeCount } from "../../domain/selectors/mazeSelectors";
 import { exportModeSupportsZones, settingsWithOverride } from "../../store/exportZoneOverrides";
 import type { ExportOverrideMode, ExportZoneOverride } from "../../store/zonesTypes";
-import { computeTopologyWarnings } from "../../pixi/selectors/topologyWarnings";
+import { computeTopologyWarnings, type TopologyWarningCard } from "../../pixi/selectors/topologyWarnings";
 import { hasAnyGlue, type ExportSettings } from "../../pixi/selectors/colorFieldRegistry";
 import { buildColorVisibility } from "../../pixi/selectors/projectColorsSelector";
 import type { TextFitContextValue } from "./TextFitContext";
 import { useTeleportGroupsAndCollisions } from "./TeleportSettingsSection";
 import { useTextMetricsKey } from "./useTextMetricsKey";
+import { useMazeStoreHeldWhileConnectorDrag } from "./useHeldWhileConnectorDrag";
 
 type FloorEntry = ReturnType<typeof useMazeStore.getState>["floors"][number];
 
 type ComputeWarnings<S extends ExportSettings> = (
   nodes: NodeDto[], edges: EdgeDto[], floors: FloorEntry[], cfg: FieldConfig,
-  settings: S, start: number | null, finish: number | null, cutFloorIds: ReadonlySet<string>, hasGlues: boolean,
+  settings: S, start: number | null, finish: number | null, cutFloorIds: ReadonlySet<string>, hasGlues: boolean, scenario?: ScenarioWarningInput,
 ) => ExportWarning[];
 
 /** The project data every mode warning pass is judged with. */
-function useWarningInputs() {
+export function useWarningInputs() {
   const rawNodes = useMazeStore((s) => s.nodes);
   const rawEdges = useMazeStore((s) => s.edges);
   const rawStart = useMazeStore((s) => s.start);
@@ -59,54 +61,88 @@ function useWarningInputs() {
   const hasGlues = useMemo(() => hasAnyGlue(floorTopology), [floorTopology]);
   // Text overflow is judged against the loaded fonts: a font that lands after the first measurement re-runs the warnings.
   const metricsKey = useTextMetricsKey();
-  return { rawNodes, rawEdges, floors, cfg, rawEffectiveEndpoints, cutFloorIds, hasGlues, metricsKey };
+  // The scenario variables the effect marker warnings are judged with (GitHub issue #1157).
+  const scenario = useMazeStore((s) => s.scenario);
+  const scenarioInput = useMemo(() => ({ scenario, splitPoints: postEditDraftSplitPoints }), [scenario, postEditDraftSplitPoints]);
+  return { rawNodes, rawEdges, floors, cfg, rawEffectiveEndpoints, cutFloorIds, hasGlues, metricsKey, scenarioInput };
 }
 
 /** The mode's own warnings of the whole project (`computeWarnings`) and the effective endpoints they were judged with.
  *  Split out so a panel that needs a narrower set (the teleport connector editor, GitHub issue #952) doesn't derive the topology
  *  warnings, text fit, teleport groups and color visibility too. */
 export function useModeWarnings<S extends ExportSettings>(settings: S, computeWarnings: ComputeWarnings<S>) {
-  const { rawNodes, rawEdges, floors, cfg, rawEffectiveEndpoints, cutFloorIds, hasGlues, metricsKey } = useWarningInputs();
+  const { rawNodes, rawEdges, floors, cfg, rawEffectiveEndpoints, cutFloorIds, hasGlues, metricsKey, scenarioInput } = useWarningInputs();
   const modeWarnings = useMemo(
-    () => computeWarnings(rawNodes, rawEdges, floors, cfg, settings, rawEffectiveEndpoints.start, rawEffectiveEndpoints.finish, cutFloorIds, hasGlues),
+    () => computeWarnings(rawNodes, rawEdges, floors, cfg, settings, rawEffectiveEndpoints.start, rawEffectiveEndpoints.finish, cutFloorIds, hasGlues, scenarioInput),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [rawNodes, rawEdges, floors, cfg, settings, rawEffectiveEndpoints, cutFloorIds, hasGlues, metricsKey],
+    [rawNodes, rawEdges, floors, cfg, settings, rawEffectiveEndpoints, cutFloorIds, hasGlues, metricsKey, scenarioInput],
   );
   return { modeWarnings, rawEffectiveEndpoints };
 }
 
-/** `useZoneModeWarnings` of "Vector by walls" with its global settings and the "show zone problems" switch. */
-export function useZoneWallsWarnings() {
-  const settings = useMazeStore((s) => s.vectorByWallsSettings);
-  const enabled = useMazeStore((s) => s.showZoneProblems);
-  return useZoneModeWarnings("walls", settings, computeVectorByWallsWarningsAcrossFloors, enabled);
-}
-
-/** `useZoneModeWarnings` of "Vector by corridors" with its global settings and the "show zone problems" switch. */
-export function useZoneCorridorsWarnings() {
-  const settings = useMazeStore((s) => s.vectorByCorridorsSettings);
-  const enabled = useMazeStore((s) => s.showZoneProblems);
-  return useZoneModeWarnings("corridors", settings, computeVectorByCorridorsWarningsAcrossFloors, enabled);
+/** How many distinct indices the navigation uses (GitHub issue #1139): the slots of the manual palette. Computed only while `enabled`
+ *  (the manual palette is shown), 0 otherwise. */
+export function useNavigationSlots(mode: "walls" | "corridors", settings: ExportSettings, enabled: boolean): number {
+  const { rawNodes, rawEdges, floors, cfg, rawEffectiveEndpoints, hasGlues } = useWarningInputs();
+  return useMemo(
+    () => (enabled ? computeNavigationSlots(mode, rawNodes, rawEdges, floors, cfg, settings as VectorByWallsSettings | VectorByCorridorsSettings, rawEffectiveEndpoints.start, rawEffectiveEndpoints.finish, hasGlues) : 0),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [enabled, mode, settings, rawNodes, rawEdges, floors, cfg, rawEffectiveEndpoints, hasGlues],
+  );
 }
 
 /** The mode warnings of every zone override of `mode` (GitHub issue #1040): the whole project judged with the global
  *  `settings` plus that override's parameters. Empty while `enabled` is off, and for a mode without a zone context. */
 export function useZoneModeWarnings<S extends ExportSettings>(mode: ExportOverrideMode, settings: S, computeWarnings: ComputeWarnings<S>, enabled: boolean) {
-  const { rawNodes, rawEdges, floors, cfg, rawEffectiveEndpoints, cutFloorIds, hasGlues, metricsKey } = useWarningInputs();
+  const { rawNodes, rawEdges, floors, cfg, rawEffectiveEndpoints, cutFloorIds, hasGlues, metricsKey, scenarioInput } = useWarningInputs();
   const overrides = useMazeStore((s) => s.exportZoneOverrides);
   return useMemo<{ override: ExportZoneOverride; warnings: ExportWarning[] }[]>(
     () => (!enabled || !exportModeSupportsZones(mode) ? [] : overrides.filter((o) => o.mode === mode).map((override) => ({
       override,
-      warnings: computeWarnings(rawNodes, rawEdges, floors, cfg, settingsWithOverride(mode, settings, override), rawEffectiveEndpoints.start, rawEffectiveEndpoints.finish, cutFloorIds, hasGlues),
+      warnings: computeWarnings(rawNodes, rawEdges, floors, cfg, settingsWithOverride(mode, settings, override), rawEffectiveEndpoints.start, rawEffectiveEndpoints.finish, cutFloorIds, hasGlues, scenarioInput),
     }))),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [enabled, mode, overrides, rawNodes, rawEdges, floors, cfg, settings, rawEffectiveEndpoints, cutFloorIds, hasGlues, metricsKey],
+    [enabled, mode, overrides, rawNodes, rawEdges, floors, cfg, settings, rawEffectiveEndpoints, cutFloorIds, hasGlues, metricsKey, scenarioInput],
   );
 }
 
-/** `useModeWarnings` plus the topology warnings: every export warning of the project. */
-export function useExportWarnings<S extends ExportSettings>(settings: S, computeWarnings: ComputeWarnings<S>) {
-  const { modeWarnings, rawEffectiveEndpoints } = useModeWarnings(settings, computeWarnings);
+/** The mode settings and warning rule of the active render mode, for the cards that follow it (null with no mode). */
+function useActiveModeRules() {
+  const mode = useMazeStore((s) => s.activeRenderMode);
+  const walls = useMazeStoreHeldWhileConnectorDrag((s) => (s.activeRenderMode === "vector_by_walls" ? s.vectorByWallsSettings : null));
+  const corridors = useMazeStoreHeldWhileConnectorDrag((s) => (s.activeRenderMode === "vector_by_corridors" ? s.vectorByCorridorsSettings : null));
+  if (mode === "vector_by_walls" && walls) return { mode: "walls" as const, settings: walls as ExportSettings, compute: computeVectorByWallsWarningsAcrossFloors as ComputeWarnings<ExportSettings> };
+  if (mode === "vector_by_corridors" && corridors) return { mode: "corridors" as const, settings: corridors as ExportSettings, compute: computeVectorByCorridorsWarningsAcrossFloors as ComputeWarnings<ExportSettings> };
+  return null;
+}
+
+/** The warnings of the active render mode's own parameters, every floor (GitHub issue #1121): the Rendering card's list.
+ *  Empty with no mode. The topology warnings are listed apart (`useActiveModeTopologyWarnings`). */
+export function useActiveModeWarnings(): ExportWarning[] {
+  const rules = useActiveModeRules();
+  const { rawNodes, rawEdges, floors, cfg, rawEffectiveEndpoints, cutFloorIds, hasGlues, metricsKey, scenarioInput } = useWarningInputs();
+  return useMemo(
+    () => (rules ? rules.compute(rawNodes, rawEdges, floors, cfg, rules.settings, rawEffectiveEndpoints.start, rawEffectiveEndpoints.finish, cutFloorIds, hasGlues, scenarioInput) : []),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [rules?.mode, rules?.settings, rawNodes, rawEdges, floors, cfg, rawEffectiveEndpoints, cutFloorIds, hasGlues, metricsKey, scenarioInput],
+  );
+}
+
+/** The warnings of every zone override of the active render mode (GitHub issue #1121), or undefined for a mode without a zone context. */
+export function useActiveModeZoneWarnings() {
+  const rules = useActiveModeRules();
+  const enabled = useMazeStore((s) => s.showZoneProblems);
+  const walls = useZoneModeWarnings("walls", rules?.settings as ExportSettings, computeVectorByWallsWarningsAcrossFloors as ComputeWarnings<ExportSettings>, enabled && rules?.mode === "walls");
+  const corridors = useZoneModeWarnings("corridors", rules?.settings as ExportSettings, computeVectorByCorridorsWarningsAcrossFloors as ComputeWarnings<ExportSettings>, enabled && rules?.mode === "corridors");
+  if (rules === null) return undefined;
+  return rules.mode === "walls" ? walls : corridors;
+}
+
+/** The topology warnings of the active floor under the active render mode's settings that `card` lists (GitHub issue #1121): the glue
+ *  tabs and cuts are the Export card's, the edge alignment marks the Rendering card's. Empty with no mode. */
+export function useActiveModeTopologyWarnings(card: TopologyWarningCard): ExportWarning[] {
+  const rules = useActiveModeRules();
+  const { rawEffectiveEndpoints } = useWarningInputs();
   const rawNodes = useMazeStore((s) => s.nodes);
   const rawEdges = useMazeStore((s) => s.edges);
   const cfg = useMazeStore((s) => s.activeFieldConfig);
@@ -117,20 +153,20 @@ export function useExportWarnings<S extends ExportSettings>(settings: S, compute
   // Warnings about the glue tabs (GitHub issue #913) and edge alignment marks (GitHub issue #902) need the tabs and marks themselves,
   // so they are computed apart from the mode's list.
   const floorCreases = useMazeStore((s) => s.floorCreases);
-  const topologyWarnings = useMemo(
-    () => computeTopologyWarnings(
-      { activeFloorId, activeFieldConfig: cfg, floorTopology, floorCreases, pngExportSettings, nodes: rawNodes, edges: rawEdges, floors },
-      settings, rawEffectiveEndpoints,
-    ),
+  return useMemo(
+    () => (rules
+      ? computeTopologyWarnings(
+        { activeFloorId, activeFieldConfig: cfg, floorTopology, floorCreases, pngExportSettings, nodes: rawNodes, edges: rawEdges, floors },
+        rules.settings, rawEffectiveEndpoints, card,
+      )
+      : []),
     // The settings are a dependency as a whole: `computeTopologyWarnings` caches each group on the fields it reads (GitHub issue #928).
-    [activeFloorId, cfg, floorTopology, floorCreases, pngExportSettings, rawNodes, rawEdges, floors, settings, rawEffectiveEndpoints],
+    [card, rules?.settings, activeFloorId, cfg, floorTopology, floorCreases, pngExportSettings, rawNodes, rawEdges, floors, rawEffectiveEndpoints],
   );
-  const exportWarnings = useMemo(() => [...modeWarnings, ...topologyWarnings], [modeWarnings, topologyWarnings]);
-  return { exportWarnings, rawEffectiveEndpoints };
 }
 
 /** Store reads and derived data shared by the "Vector by walls" and "Vector by corridors" settings
- *  panels: effective endpoints, export warnings, text fit, color visibility, section gates and the
+ *  panels: effective endpoints, text fit, color visibility, section gates and the
  *  active parameter-link paths. Every derivation reads the unscoped project nodes/edges, so a floor
  *  switch never changes which sections are shown. */
 export function useExportPanelModel<S extends ExportSettings, P extends string>(
@@ -138,6 +174,8 @@ export function useExportPanelModel<S extends ExportSettings, P extends string>(
   registry: Record<P, ParamDescriptor>,
   mode: LinkMode,
   computeWarnings: ComputeWarnings<S>,
+  /** The global settings, whichever context `settings` shows: the Settings dialog marks its active paths from them. */
+  globalSettings: S = settings,
 ) {
   const rawNodes = useMazeStore((s) => s.nodes);
   const rawEdges = useMazeStore((s) => s.edges);
@@ -145,7 +183,7 @@ export function useExportPanelModel<S extends ExportSettings, P extends string>(
   const floors = useMazeStore((s) => s.floors);
   const activeFloorId = useMazeStore((s) => s.activeFloorId);
 
-  const { exportWarnings, rawEffectiveEndpoints } = useExportWarnings(settings, computeWarnings);
+  const { rawEffectiveEndpoints } = useModeWarnings(settings, computeWarnings);
   const floorTopology = useMazeStore((s) => s.floorTopology);
   // Glue tabs (GitHub issue #901) only exist where some floor has a glue.
   const hasGlues = useMemo(() => hasAnyGlue(floorTopology), [floorTopology]);
@@ -187,9 +225,10 @@ export function useExportPanelModel<S extends ExportSettings, P extends string>(
 
   // One visibility context for the whole panel (GitHub issue #717): section gates, priority color
   // lists and the "Project colors" list all derive from it, so they cannot drift.
+  const scenarioVariableCount = useMazeStore((s) => s.scenario?.variables?.length ?? 0);
   const colorVisibility = useMemo(
-    () => buildColorVisibility({ nodes: rawNodes, edges: rawEdges, floors, hasGlues }, settings),
-    [rawNodes, rawEdges, floors, settings, hasGlues],
+    () => buildColorVisibility({ nodes: rawNodes, edges: rawEdges, floors, hasGlues, scenarioVariableCount }, settings),
+    [rawNodes, rawEdges, floors, settings, hasGlues, scenarioVariableCount],
   );
   const { activity } = colorVisibility;
   const hasOneWays = activity.hasOneWays;
@@ -216,13 +255,19 @@ export function useExportPanelModel<S extends ExportSettings, P extends string>(
     hasOneWays, hasTeleports, hasCrossFloorTeleports, hasTwoWayPassages, hasOneWayPassages, hasElevators,
     hasVerticalSection, hasMarkerIndexSource, hasAreaSpread, hasSeams, hasMultipleFloors,
     hasSplits, hasGlues: hasActiveFloorGlues, hasCreases: hasActiveFloorCreases,
-  }), [hasOneWays, hasTeleports, hasCrossFloorTeleports, hasTwoWayPassages, hasOneWayPassages, hasElevators, hasVerticalSection, hasMarkerIndexSource, hasAreaSpread, hasSeams, hasMultipleFloors, hasSplits, hasActiveFloorGlues, hasActiveFloorCreases]);
+    hasScenarioVariables: activity.hasScenarioVariables, hasSeveralScenarioVariables: activity.hasSeveralScenarioVariables,
+  }), [hasOneWays, hasTeleports, hasCrossFloorTeleports, hasTwoWayPassages, hasOneWayPassages, hasElevators, hasVerticalSection, hasMarkerIndexSource, hasAreaSpread, hasSeams, hasMultipleFloors, hasSplits, hasActiveFloorGlues, hasActiveFloorCreases, activity]);
 
   // Which registry paths the panel currently shows (GitHub issue #670), so the parameter links
   // dialog can tell an inactive parameter apart from an active one.
   const activePaths = useMemo(
     () => computeActivePaths(registry, mode, activityContext, settings),
     [registry, mode, activityContext, settings],
+  );
+
+  const globalActivePaths = useMemo(
+    () => (globalSettings === settings ? activePaths : computeActivePaths(registry, mode, activityContext, globalSettings)),
+    [registry, mode, activityContext, settings, globalSettings, activePaths],
   );
 
   // The panel asks its section/row conditions by schema name instead of reading the flags itself.
@@ -232,7 +277,7 @@ export function useExportPanelModel<S extends ExportSettings, P extends string>(
   );
 
   return {
-    floors, activeFloorId, exportWarnings, textFit, teleportGroups, teleportCollisionKeys, maxSplit,
-    colorVisibility, gate, activePaths,
+    floors, activeFloorId, textFit, teleportGroups, teleportCollisionKeys, maxSplit,
+    colorVisibility, gate, activePaths, globalActivePaths,
   };
 }

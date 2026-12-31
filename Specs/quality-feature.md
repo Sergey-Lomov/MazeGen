@@ -477,10 +477,14 @@ of an `interval` param, and an `add_split_config` param's node-count field (but 
 ```ts
 NumberInput(props: {
   value: string                      // committed value, same string encoding as the rest of the param pipeline
-  onChange: (value: string) => void  // fired on every edit with the value to commit
+  onChange?: (value: string) => void // optional; fired once when the field is left (Enter leaves it) with the normalized value, only if it differs from `value`; never while typing
+  onDraftChange?: (text: string) => void // every keystroke, raw text, for a preview that follows typing without committing
   min?: number
   max?: number
   integer?: boolean                  // block the decimal separator + round on blur
+  allowEmpty?: boolean               // an empty field is a committed "" instead of being restored
+  readOnly?: boolean                 // shows and selects the value, takes no edits
+  externalReason?: ...               // owner-supplied adjustment shown as the field hint (e.g. SizeParam)
   disabled?: boolean
   style?: React.CSSProperties
   onClick?: (e) => void
@@ -496,28 +500,33 @@ Behavior:
   focused.
 - **Last-valid tracking (GitHub issue #452).** The component remembers the most recent value that
   parsed as a finite number (seeded from the initial `value`, updated on every valid keystroke
-  and every valid incoming `value`). While the field holds an empty or otherwise unparseable
-  string (`""`, `"-"`, `"1e"`), `onChange` is still called every keystroke but with that **last
-  valid value**, never the raw unparseable string — so a check's numeric param never briefly
-  commits a value core would parse as its (often large) default, which would fire a false
-  analytics error.
-- **Blur normalization.** On blur: an empty/unparseable field is restored to the last valid value
-  (re-committing it only if the field was still showing something else); a parseable value is
-  clamped to `[min, max]` and, for an `integer` field, rounded — the normalized result is
-  committed and written back into the field.
+  and every valid incoming `value`). Nothing is reported while the user types, so an empty or
+  otherwise unparseable string (`""`, `"-"`, `"1e"`) never reaches the owner: a check's numeric
+  param never briefly commits a value core would parse as its (often large) default, which would
+  fire a false analytics error.
+- **Commit on blur or Enter.** `onChange` fires once, when the field is left (Enter blurs it):
+  an empty/unparseable field is restored to the last valid value; a parseable value is clamped to
+  `[min, max]` and, for an `integer` field, rounded; the normalized result is written back into
+  the field and reported only if it differs from the `value` the owner already has. An
+  `allowEmpty` field commits `""` instead of restoring.
+- **`onDraftChange`.** Called on every keystroke with the raw text, for an owner that follows
+  typing without committing it (for example a preview that waits for a pause). Never a
+  substitute for `onChange`.
 - **Decimal-separator guard (GitHub issue #387).** An `integer` field blocks `.`/`,` on both
   keystroke and paste, so a fractional value is never even transiently present.
-- **`onBlurCommit`.** Called on blur with the fully normalized value, for a caller that needs a
-  further cross-field adjustment `NumberInput` can't know about. Used by `ParamFields` for an
-  `interval` param: after each half is normalized on its own, an inverted range (min > max)
-  collapses to a single point at the other endpoint. Deferred to blur (not `onChange`) so both
-  ends can be edited in sequence through a temporarily-inverted state.
+- **`onBlurCommit`.** Called on every blur with the fully normalized value (also when it equals
+  `value`). `onChange` is optional, so an owner that takes the value from `onBlurCommit` alone
+  (the paper and print-size dialogs, the nested strategy's max size) omits it. A pending draft is
+  lost when the field unmounts without a blur.
 
 `ParamFields` no longer carries its own `blockDecimalPoint`/`blockDecimalPaste`/`handleIntegerBlur`
 helpers — that logic lives entirely in `NumberInput` now. The `interval` param's per-half
-`onChange` still assembles the `"lo,hi"` string, and its `onBlurCommit` handlers still own the
-min/max inversion clamp (the only interval-specific piece), but the emptied-half fallback is now
-`NumberInput`'s last-valid restore rather than a fall-back to the param's `min`/`max` bound.
+`onChange` assembles the `"lo,hi"` string and owns the min/max inversion clamp (the only
+interval-specific piece): a min raised above the max, or a max lowered below the min, collapses
+the range to a single point at the other endpoint. Because `onChange` fires only on blur, both
+ends can still be edited in sequence through a temporarily-inverted state. The emptied-half
+fallback is `NumberInput`'s last-valid restore rather than a fall-back to the param's `min`/`max`
+bound.
 
 ## Conditional entity visibility (GitHub issue #349)
 
@@ -882,7 +891,7 @@ Both default to `false` (expanded) for a freshly created rule/stage (`newRule`/`
 
 ### renameRule(ruleId, name) / removeRule(ruleId)
 
-- `renameRule`: stores the entered text as a custom `name`; when it exactly matches the current-locale default label for the rule's `kind`, stores `null` instead so an un-renamed rule continues to follow locale changes.
+- `renameRule`: ignores a blank name; otherwise stores the trimmed text as a custom `name`; when it exactly matches the current-locale default label for the rule's `kind`, stores `null` instead so an un-renamed rule continues to follow locale changes.
 - `removeRule`: deletes the rule and all its member check instances — there is no separate flat "active checks" list for them to also be removed from (see "What a rule is" above). Also scrubs `ruleId` from whichever stage's `ruleIds` currently holds it (see "What a stage is" above) — a stage never keeps a stale reference to a deleted rule. Triggered via a `ConfirmModal` in `RulesColumn`, since it's destructive to more than just the rule card.
 
 ### moveRule(ruleId, direction)
@@ -923,14 +932,14 @@ UI behavior while a **rule** is dragged:
 Each stage section in `RulesColumn` has a single header row: drag handle, collapse chevron, stage name (or rename input), then the stage toolbar right-aligned in the same row. The toolbar holds the disabled-toggle switch first, followed by five buttons: add-rule, move up, move down, rename, remove. Stage rule cards below the header are indented and marked by a vertical line on the left.
 
 - `addStage`: appends a new empty stage. Default name `"Stage N"` where N = the stage count at creation time + 1 — not renumbered later if stages are added/removed/reordered afterward (same pattern as a rule's default name); the very first stage ever created instead defaults to `"Waypoints"` (`quality.default_stage_name`).
-- `renameStage`: sets the stage's `name`.
+- `renameStage`: ignores a blank name; otherwise sets the stage's trimmed `name`. The rule and stage rename fields are the shared inline rename (`useInlineRename`, see `side-panel.md`): an empty name is reverted with the hint `quality.empty_rule_name_hint` / `quality.empty_stage_name_hint`.
 - `removeStage`: **cascading delete** — removes the stage and every rule it holds (their `CheckInstance`s go with them, same as `removeRule`). No "non-empty" or "last remaining stage" restriction (see "What a stage is" above) — `RulesColumn` gates this behind a `ConfirmModal`, whose message calls out "and all its rules" specifically when the stage isn't empty (`quality.confirm_remove_stage_with_rules` vs. the plain `quality.confirm_remove_stage`). If the removed stage held the currently-selected rule (detail-panel `selection`), the selection is cleared.
 - `moveStage`: swaps the stage with its neighbor in `state.stages` order (`"up"` = earlier, `"down"` = later) — a plain adjacent swap of the whole stage, `ruleIds` untouched. No-op only at the global boundary (first/last stage); no other restriction — an empty stage, or the sole stage (naturally a no-op, no neighbor to swap with), moves the same way any other stage does.
 - `toggleStageDisabled`: flips the stage's `disabled`. See "What a stage is" above and "Generate pipeline" below for the effect on `buildGenerateConfig`.
 
 ## Default State
 
-On first `loadRegistry`, checks without params are auto-selected: `missing_endpoints` and `unreachable_finish`, each given its own singleton rule with a default strategy for its kind (if any) — preserves the old "auto-pick a strategy" behavior for checks without params. The default is `scored_endpoints` when it handles the kind (currently true only for `missing_endpoints`/start-finish placement, since it produces better-scored placements than the first-listed random/farthest strategies); otherwise the first strategy handling the kind. `NewRuleStrategyDialog`'s own initial selection (step 3 of "Add new rule") uses the same `scored_endpoints`-first preference. Checks with params (`min_loops_count`, `min_loop_length`, `max_loop_length`) are not auto-selected. These default rules' ids are placed into `state.stages`' sole (initial-state) stage — see "What a stage is" above.
+On first `loadRegistry`, checks without params are auto-selected except teleport ones and `missing_endpoints` (start and finish are placed by the scenario stage, GitHub issue #1164), i.e. `unreachable_finish`, each given its own singleton rule with a default strategy for its kind (if any) — preserves the old "auto-pick a strategy" behavior for checks without params. The default is `scored_endpoints` when it handles the kind (currently true only for `missing_endpoints`/start-finish placement, since it produces better-scored placements than the first-listed random/farthest strategies); otherwise the first strategy handling the kind. `NewRuleStrategyDialog`'s own initial selection (step 3 of "Add new rule") uses the same `scored_endpoints`-first preference. Checks with params (`min_loops_count`, `min_loop_length`, `max_loop_length`) are not auto-selected. These default rules' ids are placed into `state.stages`' sole (initial-state) stage — see "What a stage is" above.
 
 If `loadRegistry` is called again, `rules` are preserved (each rule's `checks` is filtered to
 still-known `typeId`s; a rule left empty by that filter is dropped — this is the registry-reload
@@ -1004,3 +1013,7 @@ See `quality_control.md`'s "StageConfig"/"QcRuleConfig" sections for the wasm-si
 Two highlight *shapes* exist, chosen per payload kind by what best reads as "these are the problem": thin directed edges (loop cycles, teleport pairs, one-way edges) are drawn as **lines** via `setHoveredIssueLoopEdges`; node-set issues (regions, split tiles) are drawn as filled **region contours** via the shared coordinate warning layer (`setHoveredCoordinateWarning`). `invalid_vertical_passage` (`payload.kind === "invalid_vertical_passage"`, `payload.groups: Record<string, IssueEdgeGroupPayload[]>`, GitHub issue #395) uses the region-square shape despite carrying edges, not a node list — a vertical passage connects two floors at the same x-y point, so a line between its endpoints reads as a stray diagonal rather than "these cells have a problem". `IssuesBlock.tsx` flattens each visible group's edge endpoints into **one deduplicated node set** (not one region-group per edge) before calling `setHoveredIssueRegionGroups` — `RegionHighlightRenderer` fills/strokes each group in `regionGroups` independently, so a node shared by two flagged pairs (e.g. two proximity checks through the same passage) would otherwise be filled/stroked twice. The debug-tree narrator (`algorithmRegistry.ts`'s `issueHighlightTarget`) still renders `InvalidVerticalPassage` with the line/"cycle" shape, unchanged from teleport/one-way — only the Analytics `IssuesBlock` panel uses the region-square treatment.
 
 Adding a new check that should render a specific message (not just the generic kind label) requires: the check attaching detail(s) via `Issue::with_detail` (core), and a `DETAIL_LABELS[check_id]` entry plus matching paraglide message key(s) here (web) — there is no automatic wiring between the two.
+
+## Scenario stage (GitHub issue #1164)
+
+`RepairStageState.scenario` marks a stage that holds no rules and runs the scenario generation (`quality_control.md`, "Scenario stage"). The initial `stages` are the scenario stage followed by the default rule stage (the default rules go there, so the waypoint validation runs after the scenario stage) (named "Scenario implementation" in the UI, drawn on a translucent accent tint; its add button is secondary and shares a row with "Add stage") (`newScenarioStage`, named "Scenario", then "Scenario N"). The stage is moved, renamed, disabled and removed like any stage; RulesColumn hides its "Add rule" button and shows a hint instead, and has an "Add scenario stage" button (`addScenarioStage`). `buildGenerateConfig` sends `scenario: true` with `rules: []`. A project saved before the stage existed loads without one (no silent migration), so it gets no start and finish from generation. `validateQcStage` keeps `scenario: true`.

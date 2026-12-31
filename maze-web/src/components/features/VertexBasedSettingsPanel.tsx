@@ -9,8 +9,9 @@ import { LabelWithInfo } from "../LabelWithInfo";
 import { SplitSettingsDialog } from "../dialogs/SplitSettingsDialog";
 import { ZoneOverrideControls, ZoneOverridesSection } from "../ZoneOverridesSection";
 import type { ZoneOverridePickRequest } from "../ZoneOverridesSection";
-import { ZoneTargetPanel } from "./ZoneTargetPanel";
 import type { ZoneOverrideParamKey, ZoneOverrideTarget } from "../../store/zonesTypes";
+import { ZoneTargetPanel } from "./ZoneTargetPanel";
+import { usePanelEntry } from "../panelContext";
 import { ElementPlacementSettingsDialog } from "../dialogs/ElementPlacementSettingsDialog";
 import { ToggleRow } from "../ToggleRow";
 import { ElevatorSpanRow } from "../ElevatorSpanRow";
@@ -23,10 +24,6 @@ import * as m from "~/paraglide/messages";
 
 type Category = "growth" | "one_way" | "teleport" | "split" | "vertical";
 
-interface Props {
-  onClose: () => void;
-}
-
 /** UI-only percentage adapter: custom vertex-based settings remain stored as 0..1 probabilities. */
 function ChanceSliderRow(props: React.ComponentProps<typeof SliderRow>) {
   return <SliderRow {...props} percent />;
@@ -36,7 +33,7 @@ function ChanceSliderRow(props: React.ComponentProps<typeof SliderRow>) {
  *  `GenerationFeature` feature card into a `SidePanel` (same shape as post-edit/preset/image-export
  *  settings panels), opened via the gear icon next to the algorithm row. Grouped into five
  *  categories, each with its own info modal listing every parameter's full description. */
-export function VertexBasedSettingsPanel({ onClose }: Props) {
+export function VertexBasedSettingsPanel() {
   const initialConfig = useMazeStore((s) => s.initialConfig);
   const elementsConfig = useMazeStore((s) => s.elementsConfig);
   const multiFloor = useMazeStore((s) => s.floors.length > 1);
@@ -50,9 +47,8 @@ export function VertexBasedSettingsPanel({ onClose }: Props) {
   const [openInfoCategory, setOpenInfoCategory] = useState<Category | null>(null);
   const [splitSettingsDialogOpen, setSplitSettingsDialogOpen] = useState(false);
   const [elementPlacementDialogOpen, setElementPlacementDialogOpen] = useState(false);
-  const [pickRequest, setPickRequest] = useState<ZoneOverridePickRequest | null>(null);
-  const addZoneOverride = useMazeStore((s) => s.addZoneOverride);
-  const setZoneOverrideTarget = useMazeStore((s) => s.setZoneOverrideTarget);
+  const pushPanel = useMazeStore((s) => s.pushPanel);
+  const setPickRequest = (request: ZoneOverridePickRequest) => pushPanel("zone-override-target", { params: request.params, overrideId: request.overrideId ?? null });
 
   // Cell-type keys are supplied by the active core tessellation, not inferred from web geometry.
   // This also lets new tessellations expose placement controls without a UI-side key registry.
@@ -75,14 +71,9 @@ export function VertexBasedSettingsPanel({ onClose }: Props) {
   const toggleOverrides = (key: string) => setExpandedOverrides((prev) => { const next = new Set(prev); if (!next.delete(key)) next.add(key); return next; });
   const addButton = (key: ZoneOverrideParamKey, value: number) => <ZoneOverrideControls paramKeys={[key]} globalValues={[value]} expanded={expandedOverrides.has(key)} onToggle={() => toggleOverrides(key)} onRequest={setPickRequest} />;
   const overrides = (key: ZoneOverrideParamKey) => <ZoneOverridesSection paramKeys={[key]} expanded={expandedOverrides.has(key)} onRequest={setPickRequest} />;
-  const pickTarget = (target: ZoneOverrideTarget) => {
-    if (pickRequest?.overrideId !== undefined) setZoneOverrideTarget(pickRequest.overrideId, target);
-    else if (pickRequest) addZoneOverride(pickRequest.params, target);
-    setPickRequest(null);
-  };
 
   return (
-    <SidePanel title={m["generation.vertex_settings_title"]()} stackKey="vertex-based-settings" onClose={onClose}>
+    <SidePanel title={m["generation.vertex_settings_title"]()}>
     <div style={styles.panelBody}>
       {cellTypes.length > 1 && (
         <Inline gap="groupGap" style={styles.placementRow}>
@@ -182,7 +173,6 @@ export function VertexBasedSettingsPanel({ onClose }: Props) {
         </div>
       )}
 
-      {pickRequest && <ZoneTargetPanel title={m["generation.zone_override_pick_title"]()} stackKey="zone-override-target" onPick={pickTarget} onClose={() => setPickRequest(null)} />}
       {splitSettingsDialogOpen && (
         <SplitSettingsDialog onClose={() => setSplitSettingsDialogOpen(false)} />
       )}
@@ -297,3 +287,17 @@ const styles: Record<string, React.CSSProperties> = {
     flexShrink: 0,
   },
 };
+
+/** The panel view of a `zone-override-target` entry: picking a zone or group gives the override its target. */
+export function ZoneOverrideTargetView() {
+  const entry = usePanelEntry("zone-override-target");
+  const addZoneOverride = useMazeStore((s) => s.addZoneOverride);
+  const setZoneOverrideTarget = useMazeStore((s) => s.setZoneOverrideTarget);
+  const closePanel = useMazeStore((s) => s.closePanel);
+  const pick = (target: ZoneOverrideTarget) => {
+    if (entry.params.overrideId !== null) setZoneOverrideTarget(entry.params.overrideId, target);
+    else addZoneOverride(entry.params.params, target);
+    closePanel(entry.uid, "done");
+  };
+  return <ZoneTargetPanel title={m["generation.zone_override_pick_title"]()} onPick={pick} />;
+}

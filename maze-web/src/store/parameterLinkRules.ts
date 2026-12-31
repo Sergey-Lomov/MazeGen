@@ -1,5 +1,7 @@
 import type { ParamActivityContext, ParamActivitySettings } from "./parameterLinksActivity";
 import type { LinkMode } from "./parameterLinkSchema";
+import { isMinimalIndexing } from "../domain/navigationOptions";
+import { SCENARIO_SIGN_TARGETS, type ScenarioSignTarget } from "../domain/scenarioSignTargets";
 
 /** The activity rules of the linkable parameters (GitHub issue #927): when a field's control is shown in
  *  the settings panel, given the maze-derived flags and the panel's toggle/enum settings (GitHub issue
@@ -19,6 +21,40 @@ const oneWayPatternIs = (pattern: string): ActivityRule => (_, s) => (s.oneWayPa
 /** The start/finish external passage draws a pointer of `pattern`. */
 const openingPatternIs = (kind: "startOpening" | "finishOpening", pattern: string): ActivityRule => (_, s) =>
   (s[kind]?.mode === "pointer" || s[kind]?.mode === "both") && (s[kind]?.pattern ?? "triangle") === pattern;
+
+/** The navigation markers (GitHub issue #1137) draw a color or symbol marking instead of a caption (needs minimal indexing). */
+const navigationShapeMarking = (n: ParamActivitySettings["navigation"]): boolean =>
+  n !== undefined && isMinimalIndexing(n) && (n.marking === "color" || n.marking === "symbol");
+/** The text marking's plate is drawn (`backgroundShape` is not `none`). */
+const navigationPlate = (n: ParamActivitySettings["navigation"]): boolean => navigationOn(n) && !navigationShapeMarking(n) && n?.backgroundShape !== "none";
+const navigationOn = (n: ParamActivitySettings["navigation"]): boolean => n !== undefined && n.mode !== "none";
+
+type ScenarioLabel = { enabled?: boolean; autoWidth?: boolean; backgroundShape: string; borderWidth: number };
+/** A scenario event label (GitHub issue #1157) is shown: its own switch is on (the label's text, position and plate parameters exist only then). */
+const scenarioLabelShown = (c: ParamActivityContext, label: ScenarioLabel | undefined): boolean => c.hasScenarioVariables && label !== undefined && label.enabled !== false;
+/** A shown scenario event label draws a plate (`backgroundShape` is not `none`), and the plate's own optional parts. */
+const scenarioPlate = (c: ParamActivityContext, label: ScenarioLabel | undefined): boolean => scenarioLabelShown(c, label) && label!.backgroundShape !== "none";
+
+/** The color of `target` is the sign's (GitHub issue #1157): its own color has no meaning then. */
+const scenarioBySign = (s: ParamActivitySettings, target: ScenarioSignTarget): boolean => s.scenarioNodeEvents?.value?.signColored?.includes(target) === true;
+/** The element a sign-colorable color belongs to is shown, so its color row and its "by sign" switch are: the marker (fill, border), the icon, the value text, a label's plate and its border. */
+const scenarioSignTargetExists: Record<ScenarioSignTarget, ActivityRule> = {
+  markerFill: (c) => c.hasScenarioVariables,
+  markerBorder: (c) => c.hasScenarioVariables,
+  pictogram: (c, s) => c.hasScenarioVariables && (s.scenarioNodeEvents?.pictogram ?? "none") !== "none",
+  valueText: (c, s) => scenarioLabelShown(c, s.scenarioNodeEvents?.value),
+  valuePlateFill: (c, s) => scenarioPlate(c, s.scenarioNodeEvents?.value),
+  valuePlateBorder: (c, s) => scenarioPlate(c, s.scenarioNodeEvents?.value) && (s.scenarioNodeEvents?.value.borderWidth ?? 0) > 0,
+  repeatPlateFill: (c, s) => scenarioPlate(c, s.scenarioNodeEvents?.repeat),
+  repeatPlateBorder: (c, s) => scenarioPlate(c, s.scenarioNodeEvents?.repeat) && (s.scenarioNodeEvents?.repeat.borderWidth ?? 0) > 0,
+};
+/** Some variable colors one of its marker elements by the sign on its own (GitHub issue #1157), which needs the two sign colors whatever the common group says. */
+const scenarioVariableBySign = (c: ParamActivityContext, s: ParamActivitySettings): boolean =>
+  c.hasScenarioVariables && Object.values(s.scenarioNodeEvents?.variableOverrides ?? {}).some((o) => Object.values(o.signColored ?? {}).some(Boolean));
+/** The marker body is drawn (`showBody`): the rows of its group other than the switch exist only then. */
+const scenarioBodyShown = (c: ParamActivityContext, s: ParamActivitySettings): boolean => c.hasScenarioVariables && s.scenarioNodeEvents?.showBody !== false;
+/** A sign-colorable color row: its element is shown and its color is not the sign's. */
+const scenarioOwnColor = (target: ScenarioSignTarget): ActivityRule => (c, s, mode) => scenarioSignTargetExists[target](c, s, mode) && !scenarioBySign(s, target);
 
 export const R = {
   /** Size adaptation is offered only on fields whose cells differ in area (GitHub issue #819). */
@@ -71,6 +107,79 @@ export const R = {
   elevatorBadgesOn: (_, s) => s.elevatorBadges?.enabled !== false,
   markerIndexSource: (c) => c.hasMarkerIndexSource,
   markerIndexOn: (_, s) => s.markerIndex?.enabled !== false,
+  /** Navigation markers (GitHub issue #1137): the mode switch gates the whole section. */
+  navigationOn: (_, s) => navigationOn(s.navigation),
+  navigationPlate: (_, s) => navigationPlate(s.navigation),
+  navigationPlateRounded: (_, s) => navigationPlate(s.navigation) && s.navigation?.backgroundShape !== "capsule",
+  navigationPlateSlanted: (_, s) => navigationPlate(s.navigation) && s.navigation?.backgroundShape === "parallelogram",
+  /** The gap ring frames a plate and every shape. */
+  navigationGap: (_, s) => navigationPlate(s.navigation) || (navigationOn(s.navigation) && navigationShapeMarking(s.navigation)),
+  /** The border frames a plate and a symbol; a color marking has none, every shape carries its own color. */
+  navigationBorder: (_, s) => navigationPlate(s.navigation) || (navigationOn(s.navigation) && navigationShapeMarking(s.navigation) && s.navigation?.marking === "symbol"),
+  navigationText: (_, s) => navigationOn(s.navigation) && !navigationShapeMarking(s.navigation),
+  navigationNodeOffset: (_, s) => s.navigation?.mode === "node" && s.navigation.positioning !== "center",
+  navigationEdgeOffset: (_, s) => s.navigation?.mode === "edge" && s.navigation.positioning !== "center",
+  /** Node mode only: coverage and indexing are node settings. */
+  navigationNode: (_, s) => s.navigation?.mode === "node",
+  /** Edge mode only: the unique-markers switch. */
+  navigationEdge: (_, s) => s.navigation?.mode === "edge",
+  navigationShapeMarking: (_, s) => navigationOn(s.navigation) && navigationShapeMarking(s.navigation),
+  navigationColorMarking: (_, s) => navigationOn(s.navigation) && navigationShapeMarking(s.navigation) && s.navigation?.marking === "color",
+  navigationSymbolMarking: (_, s) => navigationOn(s.navigation) && navigationShapeMarking(s.navigation) && s.navigation?.marking === "symbol",
+  /** The manual palette (GitHub issue #1139) shows a slot per color / shape; the base color row is shown unless the manual colors replace it. */
+  navigationManualColors: (_, s) => navigationOn(s.navigation) && navigationShapeMarking(s.navigation) && s.navigation?.marking === "color" && s.navigation?.paletteMode === "manual",
+  navigationManualShapes: (_, s) => navigationOn(s.navigation) && navigationShapeMarking(s.navigation) && s.navigation?.marking === "symbol" && s.navigation?.shapeLayout === "manual",
+  navigationBaseColor: (_, s) => navigationOn(s.navigation) && navigationShapeMarking(s.navigation) && !(s.navigation?.marking === "color" && s.navigation?.paletteMode === "manual"),
+  /** Scenario variable event markers (GitHub issue #1157): the whole section exists only when the maze has a variable. */
+  scenarioVariables: (c) => c.hasScenarioVariables,
+  /** Passage conditions (GitHub issue #1173): they exist with the variables; the plate colors need a plate, the arrow color the arrows. */
+  scenarioConditionsShown: (c) => c.hasScenarioVariables,
+  scenarioConditionPlate: (c, s) => c.hasScenarioVariables && s.scenarioConditions?.backgroundShape !== "none",
+  scenarioConditionPlateWidth: (c, s) => c.hasScenarioVariables && s.scenarioConditions?.backgroundShape !== "none" && s.scenarioConditions?.autoWidth !== true,
+  scenarioConditionPlateRounded: (c, s) => c.hasScenarioVariables && s.scenarioConditions?.backgroundShape !== "none" && s.scenarioConditions?.backgroundShape !== "capsule",
+  scenarioConditionPlateSlanted: (c, s) => c.hasScenarioVariables && s.scenarioConditions?.backgroundShape === "parallelogram",
+  scenarioConditionArrows: (c, s) => c.hasScenarioVariables && s.scenarioConditions?.arrows !== false,
+  /** Per-variable marker sections: a single variable has nothing to be told apart from. */
+  scenarioSeveralVariables: (c) => c.hasScenarioVariables && c.hasSeveralScenarioVariables,
+  /** The pictogram's color and size matter only while a pictogram is chosen. */
+  scenarioBodyShown,
+  scenarioPictogram: scenarioSignTargetExists.pictogram,
+  /** The icon's line width matters only while the icon is stroked, not filled. */
+  scenarioPictogramStroke: (c, s) => c.hasScenarioVariables && (s.scenarioNodeEvents?.pictogram ?? "none") !== "none" && s.scenarioNodeEvents?.pictogramFilled !== true,
+  /** The marker's fill, its border and the icon each have a color of their own unless the sign takes it over; so do the value text and the plates' fill and border. */
+  scenarioFillColor: (c, s, mode) => scenarioBodyShown(c, s) && scenarioOwnColor("markerFill")(c, s, mode),
+  scenarioBorderColor: (c, s, mode) => scenarioBodyShown(c, s) && scenarioOwnColor("markerBorder")(c, s, mode),
+  scenarioPictogramColor: scenarioOwnColor("pictogram"),
+  scenarioValueTextColor: scenarioOwnColor("valueText"),
+  scenarioValuePlateFill: scenarioOwnColor("valuePlateFill"),
+  scenarioValuePlateBorderColor: scenarioOwnColor("valuePlateBorder"),
+  scenarioRepeatPlateFill: scenarioOwnColor("repeatPlateFill"),
+  scenarioRepeatPlateBorderColor: scenarioOwnColor("repeatPlateBorder"),
+  /** The sign takes over the color of an element (the "by sign" switches of the color rows). */
+  scenarioBySignMarkerFill: (_, s) => scenarioBySign(s, "markerFill"),
+  scenarioBySignMarkerBorder: (_, s) => scenarioBySign(s, "markerBorder"),
+  scenarioBySignPictogram: (_, s) => scenarioBySign(s, "pictogram"),
+  scenarioBySignValueText: (_, s) => scenarioBySign(s, "valueText"),
+  scenarioBySignValuePlateFill: (_, s) => scenarioBySign(s, "valuePlateFill"),
+  scenarioBySignValuePlateBorder: (_, s) => scenarioBySign(s, "valuePlateBorder"),
+  scenarioBySignRepeatPlateFill: (_, s) => scenarioBySign(s, "repeatPlateFill"),
+  scenarioBySignRepeatPlateBorder: (_, s) => scenarioBySign(s, "repeatPlateBorder"),
+  /** The positive and negative colors exist while the sign colors a shown element. */
+  scenarioSignColors: (c, s, mode) => SCENARIO_SIGN_TARGETS.some((target) => scenarioBySign(s, target) && scenarioSignTargetExists[target](c, s, mode)) || scenarioVariableBySign(c, s),
+  /** "Hide +" means something while the sign is written in the value text. */
+  scenarioHidePlus: (c, s) => scenarioLabelShown(c, s.scenarioNodeEvents?.value) && s.scenarioNodeEvents?.value?.signInText !== false,
+  scenarioValueShown: (c, s) => scenarioLabelShown(c, s.scenarioNodeEvents?.value),
+  scenarioRepeatShown: (c, s) => scenarioLabelShown(c, s.scenarioNodeEvents?.repeat),
+  scenarioValuePlate: scenarioSignTargetExists.valuePlateFill,
+  scenarioValuePlateRounded: (c, s) => scenarioPlate(c, s.scenarioNodeEvents?.value) && s.scenarioNodeEvents?.value.backgroundShape !== "capsule",
+  scenarioValuePlateSlanted: (c, s) => scenarioPlate(c, s.scenarioNodeEvents?.value) && s.scenarioNodeEvents?.value.backgroundShape === "parallelogram",
+  scenarioValuePlateBorder: scenarioSignTargetExists.valuePlateBorder,
+  scenarioValuePlateWidth: (c, s) => scenarioPlate(c, s.scenarioNodeEvents?.value) && s.scenarioNodeEvents?.value.autoWidth !== true,
+  scenarioRepeatPlate: scenarioSignTargetExists.repeatPlateFill,
+  scenarioRepeatPlateWidth: (c, s) => scenarioPlate(c, s.scenarioNodeEvents?.repeat) && s.scenarioNodeEvents?.repeat.autoWidth !== true,
+  scenarioRepeatPlateRounded: (c, s) => scenarioPlate(c, s.scenarioNodeEvents?.repeat) && s.scenarioNodeEvents?.repeat.backgroundShape !== "capsule",
+  scenarioRepeatPlateSlanted: (c, s) => scenarioPlate(c, s.scenarioNodeEvents?.repeat) && s.scenarioNodeEvents?.repeat.backgroundShape === "parallelogram",
+  scenarioRepeatPlateBorder: scenarioSignTargetExists.repeatPlateBorder,
   multipleFloors: (c) => c.hasMultipleFloors,
   floorLabelOn: (_, s) => s.floorLabel?.enabled !== false,
   floorLabelIndexMode: (_, s) => s.floorLabel?.labelMode === "index",
@@ -82,6 +191,8 @@ export const R = {
   floorLabelBorder: (_, s) => s.floorLabel?.backgroundShape !== "none" && (s.floorLabel?.borderWidth ?? 1) > 0,
   /** The random wall color palette replaces the single wall color (GitHub issue #965). */
   singleWallColor: (_, s) => s.randomWallColorMode === undefined || s.randomWallColorMode === "off",
+  /** The random corridor palette replaces the single corridor color (GitHub issue #1171). */
+  singleCorridorColor: (_, s) => s.randomCorridorColorMode === undefined || s.randomCorridorColorMode === "off",
   startMarkerOn: (_, s) => s.startMarker?.markerEnabled !== false,
   finishMarkerOn: (_, s) => s.finishMarker?.markerEnabled !== false,
   startTextOn: (_, s) => s.startMarker?.textEnabled !== false,

@@ -5,6 +5,7 @@ Helper scripts for local development. Run them from any directory: each one reso
 | Task | macOS / Linux | Windows (PowerShell) |
 |------|---------------|----------------------|
 | Start the web dev server | `scripts/dev.sh` | `scripts/windows/dev.ps1` |
+| Build the web app and serve the production build (release mode) | `scripts/release.sh` | `scripts/windows/release.ps1` |
 | Run all Rust tests and web tests | `scripts/test.sh` | `scripts/windows/test.ps1` |
 | Rebuild WASM and copy it to `maze-web/src/wasm/pkg` | `scripts/wasm-rebuild.sh` | `scripts/windows/wasm-rebuild.ps1` |
 | Remove stale Cargo artifacts from `target/` | `scripts/clean-stale.sh` | `scripts/windows/clean-stale.ps1` |

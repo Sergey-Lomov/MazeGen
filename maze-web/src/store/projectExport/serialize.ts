@@ -2,6 +2,7 @@ import type { MazeState } from "../mazeStore";
 import { CURRENT_VERSION, PROJECT_FILE_EXTENSION, type ProjectFile, type ProjectFilePostEdit, type ProjectFileFloorField, type ProjectFileImageExport, type ProjectFileQuality } from "./types";
 import { decodePoint } from "../../domain/tessellationProjection";
 import { isAutoGroupId } from "../../domain/autoZones";
+import { scenarioMapOf } from "../slices/scenarioSlice";
 import { linksMatchDefaults } from "../slices/parameterLinksEngine";
 import { DEFAULT_VECTOR_BY_WALLS_LINKS, DEFAULT_VECTOR_BY_CORRIDORS_LINKS } from "../slices/parameterLinksDefaults";
 
@@ -81,7 +82,6 @@ export function serializeProject(state: MazeState): ProjectFile {
         patterns: state.splitPatterns,
       },
       qcExperiment: state.qcExperiment,
-      vertexSettingsPanelOpen: state.vertexSettingsPanelOpen,
       seedHistory: state.seedHistory,
       seedHistoryIndex: state.seedHistoryIndex,
     },
@@ -91,8 +91,6 @@ export function serializeProject(state: MazeState): ProjectFile {
       lockedNodes: Array.from(state.lockedNodes.entries()),
       defaultEdgeState: state.defaultEdgeState,
       autoLock: state.autoLock,
-      start: state.presetStart,
-      finish: state.presetFinish,
       genSource: state.presetGenSource,
       generationSourceMode: state.generationSourceMode,
       teleports: state.presetTeleports,
@@ -129,6 +127,8 @@ export function serializeProject(state: MazeState): ProjectFile {
       showPresetOrigin: state.showPresetOrigin,
       showPresetLocks: state.showPresetLocks ?? true,
       showFieldOrigin: state.showFieldOrigin,
+      showPaperLayout: state.showPaperLayout,
+      showCompositionPaperLayout: state.showCompositionPaperLayout,
       openCard: state.openCard,
       postEditAutoConfirm: state.postEditAutoConfirm,
     },
@@ -152,7 +152,9 @@ export function serializeProject(state: MazeState): ProjectFile {
       activeCompositionId: state.activeCompositionId,
       nextCompositionNumber: state.nextCompositionNumber,
       nextElementNumber: state.nextElementNumber,
+      autoCompositions: state.autoCompositions,
     },
+    scenarioMap: scenarioMapOf(state),
     floors: {
       floors: state.floors,
       nextFloorNumber: state.nextFloorNumber,
@@ -175,7 +177,6 @@ export function serializeQuality(state: MazeState): ProjectFileQuality {
 export function serializeImageExport(state: MazeState): ProjectFileImageExport {
   return {
     activeRenderMode: state.activeRenderMode,
-    openRenderModeSettings: state.openRenderModeSettings,
     vectorByWallsSettings: state.vectorByWallsSettings,
     vectorByWallsSectionsExpanded: state.vectorByWallsSectionsExpanded,
     showColorWarnings: state.showColorWarnings,

@@ -54,9 +54,9 @@ Clicking the one-way tool on an undecided or non-one-way edge sets `one_way_forw
 
 ## Markers
 
-`presetStart`, `presetFinish`, and `presetGenSource` each store a single `PresetEndpoint | null` (point + optional slot — see "Split nodes" below; a plain marker with no slot addresses the point's original node). These are independent of the edge connection map. All three markers count toward the preset subtitle total and status logic.
+`presetGenSource` stores a single `PresetEndpoint | null` (point + optional slot — see "Split nodes" below; a plain marker with no slot addresses the point's original node). These are independent of the edge connection map. The start and finish markers are not store state (GitHub issue #1172): they are the cells of the start and finish scenario components (`presetStartOf` / `presetFinishOf`, `Specs/scenario-map.md`, "Start and finish are ordinary components"), a `PresetEndpoint` view of the same data, written back through `withWaypointMarkers`. They are not rows of the preset list. Everything below that says `presetStart` / `presetFinish` means that derived marker; setting one places the component, clearing one makes it unplaced (the component is never deleted from here).
 
-`presetGenSource` sets where the generation algorithm starts (`preset_gen_source` field). `presetStart` sets the maze start endpoint shown after generation (`preset_start` field). The two are independent: if both are set, generation seeds from `presetGenSource` and the start marker is placed at `presetStart`.
+`presetGenSource` sets where the generation algorithm starts (`preset_gen_source` field). the start component cell (`presetStartOf`) sets the maze start endpoint shown after generation (`preset_start` field). The two are independent: if both are set, generation seeds from `presetGenSource` and the start marker is placed at that cell.
 
 If `presetGenSource` is not set, the geometric fallback start point is governed by `generationSourceMode` (GitHub issue #640), persisted per project alongside the other preset state:
 
@@ -133,7 +133,7 @@ A press that doesn't move to a different cell is resolved as a click on `pointer
 
 ### Validity
 
-`presetStart`/`presetFinish` are **invalid** if their cell is outside the current field (`computeInvalidMarkers`, same field-resolution logic as `computeInvalidKeys`). Invalid markers:
+The start/finish component cells are **invalid** if the cell is outside the current field (`computeInvalidMarkers`, same field-resolution logic as `computeInvalidKeys`). Invalid markers:
 - count toward the combined invalid total shown in the UI (`invalidKeys.size + invalidTeleportIds.size + invalidMarkerCount`)
 - are excluded from `generate()` (`preset_start`/`preset_finish` omitted from the payload)
 - are cleared (set to `null`) by "Clear invalid" alongside invalid edge presets and teleports
@@ -300,6 +300,24 @@ Every node touched by either loop is added to `preset_connected`/`preset_edges` 
 
 A preset edit invalidates the generated maze and the post-edit state built on it. While `mazeDirty` or `postEditDirty` is set, every action that commits preset data (edges, markers, locks, teleports, vertical passages, elevators, split nodes, default edge state, auto-lock, bulk entity delete) is parked in `presetEditConfirmation` instead of running, and `PresetConnectionsFeature` shows a `ConfirmModal` ("Changing presets resets the current generation and post-edit results"). Confirming (`confirmPresetEdit`) runs `buildResetDownstreamState()` and then replays the parked call; cancelling (`cancelPresetEdit`) drops it. Edits arriving while a confirmation is open are ignored. Selection, hover, tool choice, prompts, placement-in-progress actions and generation settings (`setGenerationSourceMode`, edited outside this card) are not guarded. The guard fires on the call, not on an actual change, so a call that would turn out to be a no-op still asks. The guard is applied in one place, `guardPresetEdits` (`presetEditGuard.ts`), which wraps the listed actions of the composed store.
 
+## Scenario on preset edges (GitHub issue #1156)
+
+`GenerateConfig.scenario` (`maze-meta.md`, "Wire") names directed passages by their endpoints (`PresetEndpointDto`) and kind. Until the scenario is integrated into generation, a conditioned passage in a config must be a preset edge: only those are guaranteed to exist in the graph when the config is resolved, otherwise the run fails with `MissingEdge`. A condition does not change an edge's protection: a preset edge stays protected from repair, and any edge repair does remove takes its conditions with it.
+
+## Scenario components in the presets (GitHub issue #1176)
+
+A placed node event, passage event or restriction (not `unplaced`, with its cell or its two ends) is an element of its cells beside the markers: `PresetPointEntityDescriptor` of kind `scenario_component` (`id` is the component id, `title` its name, a passage shows both ends as bubbles; `placedScenarioComponents`, `domain/pointEntities.ts`). A passage is an element of both its cells. Start and finish stay the `start` / `finish` kinds. Every selection dialog built from `buildPresetPointEntities` lists them (delete, move and settings pickers).
+
+- **Cell or side.** Every tool picks a node event, and a teleport, vertical passage or elevator event or restriction, by its cell; a basic passage event or restriction by its side (`passageComponentOnSide`). The cell lists (`buildPresetPointEntities`: the move, settings and delete dialogs) never list a basic passage component; the move, settings and clear tools act on it through the side under the pointer.
+- **Remove** (clear tool, RMB picker, the entity delete dialog, "reset point") takes only the placement away (`unplaceScenarioComponent`: `unplaced`, no zone, the cell or ends stay as settings): the component stays in the scenario and its position becomes undefined. Resetting a point unplaces the components on it; Reset all unplaces every component.
+- **Move** drags the component like every other element and stays the move tool: a press and drag shows it at the position under the pointer live (`presetDragOverride` kind `scenarioComponent`, drawn by `PresetConnectionsRenderer`), the release writes it (`movePresetScenarioComponent`); a click that does not move it carries it until the next click, and a right click, Escape or another tool puts it back. A node event is picked by its cell (like the other elements), a passage event or restriction by its side (`movableSideAt`; the tool lights such a side). A user one-way edge is movable the same way (`moveOneWayEdge`, live preview `presetDragOverride` kind `oneWayEdge`, written on release by `movePresetOneWayEdge`): the old face goes back to the default and the new one is one-way with the same travel direction (by the cell offsets). A side that holds several of these (events, restrictions, a one-way edge; `presetSideEntities`) opens the same pick dialog as a cell (`presetEntityPickPrompt.side`, `requestPresetSidePick`), and the choice is carried. The settings tool asks the same way on such a side (a lone one-way edge is reversed, a component opens its panel). The position under the pointer is what the scenario map's own pick resolves (`resolveScenarioPosition`: a cell for a node event, else the passage of its link type). Start and finish are dragged as before.
+- **Clear** on a side holding passage events or restrictions takes the placement of all of them away (`clearSide`, also while dragging over sides); any other side is reset as before.
+- **Settings** opens the component's settings panel of the scenario map (`openScenarioComponentPanel`, same panel and the same revert by the cross); it is not an extra dialog. A node event is picked by its cell; a passage event or restriction on a side (`isSidePassageComponent`) by that side: the tool lights the side and a click on it opens the panel (`passageComponentOnSide`), and the cells around offer nothing for it.
+- A new component made by the placing dialog gets a card on the scenario map in 0,0 when no card stands there, else 20,20, else 40,40, and so on down the diagonal to the first free spot (`freeCardPosition`).
+- **One-way sides.** The one-way indicators of the floor are obstacles of the event placement (`wallEdges` of `placePresetScenarioEvents`), so an event on a one-way side gets a callout. At generation the scenario never overrides the preset (see "Scenario components vs the user's sides" in `Specs/scenario-map.md`): a one-way side keeps its direction and takes the event or restriction, a wall side is not opened and the component is reported unplaced.
+- **Unconfigured events** show as a "?" (an event with no variable chosen, `markUndefinedVariables`). Restrictions are drawn as plates once a condition is chosen (GitHub issue #1173, `presetScenarioConditionsOf`).
+- Placing and removing go through `patchScenarioComponentSettings`, so they are guarded by the preset edit confirmation like the other preset edits.
+
 ## Default edge state
 
 `defaultEdgeState: "undefined" | "wall" | "passage"` controls the implicit state of all edges not explicitly set by the user. It is one maze-wide toggle, not per-floor — toggling it while any floor is active applies to every floor's edges (GitHub issue #434).
@@ -356,9 +374,7 @@ Used by `computeInvalidKeys`. Renderer and Controller skip this at render time b
 | `presetConnections` | `Map<string, PresetConnectionEntry>` | Edge key → entry |
 | `presetConnectionsTool` | `PresetConnectionTool` | Active tool |
 | `defaultEdgeState` | `"undefined" \| "wall" \| "passage"` | Implicit state for unset edges |
-| `presetStart` | `PresetEndpoint \| null` | Start marker point (+ optional slot) |
-| `presetFinish` | `PresetEndpoint \| null` | Finish marker point (+ optional slot) |
-| `presetGenSource` | `PresetEndpoint \| null` | Generator start point (+ optional slot; overrides `presetStart` in WASM config) |
+| `presetGenSource` | `PresetEndpoint \| null` | Generator start point (+ optional slot; overrides the start cell in WASM config) |
 | `lockedNodes` | `Map<string, NodeLockKind>` | Manually locked nodes, keyed by `PresetEndpointKey`: `"x,y"` for the original node, `"x,y:slot"` for a split slot, with optional `@level` |
 | `autoLock` | `boolean` | Whether auto-lock is enabled |
 | `autoLockedNodes` | `Set<string>` | Nodes auto-locked because all their interior edges are preset |
@@ -375,7 +391,7 @@ Used by `computeInvalidKeys`. Renderer and Controller skip this at render time b
 | `_nextPresetElevatorId` | `number` | Next id to assign to a newly created elevator entry |
 | `presetSplitPoints` | `Record<string, number[]>` | Declared split-node slotIds per point — see "Split nodes" |
 | `presetActiveSplitNode` | `Record<string, PresetEndpoint>` | Which node of a point new preset entries currently target — see "Split nodes" |
-| `presetFocusedPoint` | `[number, number] \| null` | Point currently selected for "Manage split nodes" |
+| (derived) `selectPresetFocusedPoint` | `[number, number] \| null` | Point of the top `preset-split-nodes` entry of the preset stack (GitHub issue #1116) |
 | `presetSplitTargetPrompt` | `{ point; level?; slotIds: number[]; action; queue?; picks? } \| null` | Deferred vertex-tool placement awaiting a split-node pick — see "Split-target prompt"; `queue`/`picks` only for the target-floor/drag actions (GitHub issue #594) |
 
 `presetConnections`, markers, locks, and `defaultEdgeState` reset when tessellation changes with a different kind (`confirmTessellation` with `clearMaze = true`) or when `resetPresetConnections()` is called.
@@ -394,15 +410,16 @@ All tools live in one **Tools** section of the feature card, rendered as a wrapp
 | `passage` | Sets edge to `passage` |
 | `reset` | Clears the edge's user override, re-materializing it as the current default (`{ state: "undefined" }`/deleted if `defaultEdgeState` is `"undefined"`) |
 | `one_way` | Cycles one-way direction |
-| `set_start` | Sets `presetStart` to clicked cell (when no vertex element is under the cursor). See "Shared vertex editing mode" above for drag/right-click, which apply to all vertex elements regardless of active vertex tool. |
+| `set_start` | Places the start component at the clicked cell (when no vertex element is under the cursor). See "Shared vertex editing mode" above for drag/right-click, which apply to all vertex elements regardless of active vertex tool. |
 | `set_finish` | Sets `presetFinish` to clicked cell (when no vertex element is under the cursor). See "Shared vertex editing mode" above for drag/right-click, which apply to all vertex elements regardless of active vertex tool. |
 | `teleport_one_way` | Two-click placement of a one-way teleport — see "Preset teleports" |
 | `teleport_two_way` | Two-click placement of a two-way teleport — see "Preset teleports" |
 | `vertical_passage_one_way` | Two-click placement of a one-way vertical passage — see "Preset vertical passages and elevators" |
 | `vertical_passage_two_way` | Two-click placement of a two-way vertical passage — see "Preset vertical passages and elevators" |
 | `elevator` | Click a point, then pick reachable floors in a dialog — see "Preset vertical passages and elevators" |
+| `place_scenario` | "Place scenario element" (GitHub issue #1176): its own glyph (a script page with an event sign), last of the placement tools, just before `move`, no hotkey. The tool lights the cell and the side under the pointer (no cell near a vertex). A click opens `PresetScenarioPlaceDialog` (title "Choose a component", no other text) for what was clicked (`presetScenarioPlacePrompt`: the picked position): a cell lists the node events with no position and a row to create a new node event; a side lists the passage events and restrictions with no position and rows to create a new one of each, as primary buttons with centered text (`unplacedComponentsFor`, `newKindsFor`; start and finish have their own tools). A choice puts the component at the clicked position (`choosePresetScenarioComponent`, a guarded preset edit; the side's link type becomes `basic`). The move tool is a different flow (see "Move" above); `movePresetScenarioComponent` patches the component (`placementPatch`: exact position, no zone, no `unplaced`) and is a guarded preset edit. |
 | `move` | Moves any element of a cell, including split nodes' elements — see `Specs/element-tools.md` |
-| `settings` | Reverses a one-way edge, or opens the settings of a cell's teleport, vertical passage, elevator, lock, or split tile — see `Specs/element-tools.md` |
+| `settings` | Reverses a one-way edge, opens the settings of a scenario passage event or restriction by a click on its side, or opens the settings of a cell's teleport, vertical passage, elevator, lock, split tile, or placed scenario component (the scenario map's own `scenario-component` panel; its crosshair pick is hidden here, the maze is already shown) — see `Specs/element-tools.md` |
 | `lock_in` | Locks node to block incoming edges (lock tools set their kind and never toggle it off; press-dragging an existing lock moves it — see `Specs/element-tools.md`) |
 | `lock_out` | Locks node to block outgoing edges |
 | `full_lock` | Locks node both in and out (`"both"`) |
@@ -445,7 +462,7 @@ Both sets are merged when rendering (`buildLocks`) and when checking for isolate
 | `set` | Field ready, no invalids, `presetConnections.size + markerCount > 0` |
 | `set-default` | Field ready, no invalids, nothing set |
 
-`markerCount = (presetStart ? 1 : 0) + (presetFinish ? 1 : 0)`. `presetGenSource` is not counted here.
+`markerCount = (start component has a fixed cell ? 1 : 0) + (finish component has a fixed cell ? 1 : 0)`. `presetGenSource` is not counted here.
 
 Subtitle: `"N preset(s)"` where `N = presetConnections.size + markerCount + presetTeleports.length + presetVerticalPassages.length + presetElevators.length`. Invalid presets are reported in the Problems subsection and remain reflected in the feature-card warning status; they are not repeated in the subtitle. "Clear invalid" removes all invalid edge presets, teleports, vertical passages/elevators, markers, locks, and split points together.
 
@@ -557,13 +574,13 @@ Both remaps rebuild `presetConnections`' map keys (via `presetEdgeKey`) and ever
 
 ### Declaring split points
 
-The `manage_split_nodes` panel is visible only while `manage_split_nodes` is the active preset tool. Selecting any other preset tool clears `presetFocusedPoint` and unmounts the panel (GitHub issue #699).
+The `manage_split_nodes` panel is visible only while `manage_split_nodes` is the active preset tool. Selecting any other preset tool closes the `preset-split-nodes` entry and unmounts the panel (GitHub issue #699).
 
 `presetSplitPoints: Record<string, number[]>` (keyed `"x,y"`, values are that point's declared slotIds) mirrors post-edit's `postEditDraftSplitPoints` exactly — same slot-minting rule (`max(existing)+1`, or `0` if none yet), same per-point-only uniqueness. `presetActiveSplitNode: Record<string, PresetEndpoint>` mirrors `postEditActiveSplitNode` — which node of a point new preset entries on that point's faces currently target; absence means the original node.
 
 The shared, endpoint-type-agnostic slot-list bookkeeping (`addSlot`/`removeSlot`/`cycleActive`/`setActive`) lives in `domain/splitPointsCore.ts`, used by both this feature and post-edit's own split-node actions — see that module's doc comment and `Specs/post-edit.md`.
 
-**`manage_split_nodes` tool** (`PresetConnectionTool`): left-click on any in-field point opens the "Manage split nodes" panel for that point (`presetFocusedPoint`), reusing the same `SidePanel`-docked shape as post-edit's — see `Specs/post-edit.md`'s "Split Points" section for the UI description (add/remove/set-active affordances, one card per node, fixed footer, diagnostics warnings strip). The preset-stage adapter (`PresetSplitNodesDialog`) has no `NodeId`/confirmed-snapshot concept to resolve against (presets run before generation) — a card's "links" are built directly from `presetConnections`/`presetTeleports`, comparing endpoints structurally (`presetEndpointsEqual`), not resolved ids.
+**`manage_split_nodes` tool** (`PresetConnectionTool`): left-click on any in-field point opens the "Manage split nodes" panel for that point (a `preset-split-nodes` entry), reusing the same `SidePanel`-docked shape as post-edit's — see `Specs/post-edit.md`'s "Split Points" section for the UI description (add/remove/set-active affordances, one card per node, fixed footer, diagnostics warnings strip). The preset-stage adapter (`PresetSplitNodesDialog`) has no `NodeId`/confirmed-snapshot concept to resolve against (presets run before generation) — a card's "links" are built directly from `presetConnections`/`presetTeleports`, comparing endpoints structurally (`presetEndpointsEqual`), not resolved ids.
 
 If its target panel is already open beneath another `SidePanel`, the same tool brings the existing
 panel to the front instead of closing or remounting it.
@@ -740,7 +757,7 @@ Every `PresetEndpoint` resolves to exactly one `NodeId`: `slotId: None` → the 
 
 ```ts
 preset_connections: Array<{ from: PresetEndpointDto, to: PresetEndpointDto, state: PresetConnectionState }>
-preset_start?: PresetEndpointDto       // explicit start endpoint (presetStart)
+preset_start?: PresetEndpointDto       // legacy fallback: the web sends the start as scenario_components.start (GitHub issue #1172)
 preset_finish?: PresetEndpointDto
 preset_gen_source?: PresetEndpointDto  // generation algorithm seed (presetGenSource)
 locked_nodes: Array<{ point: PresetEndpointDto, kind: NodeLockKind }>
@@ -778,7 +795,7 @@ Each maze-bearing card's inspector reads the graph that card actually draws:
 - **Analytics / image export** — the confirmed `state.nodes`/`state.edges` (these cards show the confirmed graph, not the draft), but start/finish resolved through `postEditMeta` via `resolveConfirmedEndpoints` (`postEditMeta`'s endpoints once post-edit has confirmed at least once, else `state.start`/`state.finish`) — `confirmPostEdit` never writes `state.start`/`state.finish` back, and both cards' renderers already draw start/finish this way (GitHub issue #303).
 
 Marker lines shown per node (exact `PresetEndpoint` match via `presetEndpointsEqual`):
-- `Start` / `Finish` / `Gen source` — `presetStart`/`presetFinish`/`presetGenSource`
+- `Gen source` — `presetGenSource` (the start and finish are scenario components now, GitHub issue #1172)
 - `Teleport <arrow> (target)` — from `presetTeleports`, direction arrow (`<->`/`->`/`<-`) same convention as post-generation; cross-floor target shows the floor label (`L{n}`), same-floor shows coordinates
 - `Vertical passage <arrow> (L{n})` — from `presetVerticalPassages`, always floor-label target
 - `Elevator (L{a}, L{b}, ...)` — from `presetElevators`, no arrow (always bidirectional), sorted/deduped floor list

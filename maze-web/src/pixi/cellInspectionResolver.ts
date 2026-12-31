@@ -1,3 +1,4 @@
+import { presetViewShown } from "../store/scenarioMazeView";
 import { useMazeStore } from "../store/mazeStore";
 import { selectDebugMazeView } from "../store/debugSelectors";
 import { buildCellInspection, postEditEdgesToDto } from "../domain/selectors/mazeSelectors";
@@ -15,6 +16,7 @@ import { buildSplitNodeResolver, resolveEndpoint } from "../domain/postEditEndpo
 import { buildMultiFloorPointNodeMap } from "../store/slices/postEditBaselineBuilders";
 import type { NodeDto, EdgeDto } from "../wasm/types";
 import type { FeatureId } from "../store/tessellationTypes";
+import { presetStartOf, presetFinishOf } from "../store/presetMarkers";
 
 type MazeState = ReturnType<typeof useMazeStore.getState>;
 
@@ -110,14 +112,14 @@ function resolveMazeSource(st: MazeState): MazeSource {
   if (st.openCard === "post_edit") {
     return buildPostEditMazeSource(st);
   }
-  if (st.openCard === "analytics" || st.openCard === "image_export") {
+  if (st.openCard === "analytics" || st.openCard === "rendering" || st.openCard === "compositions" || st.openCard === "image_export") {
     const { start, finish } = resolveConfirmedEndpoints(st);
     return { nodeById: new Map(st.nodes.map((n) => [n.id, n])), edges: st.edges, start, finish };
   }
   return null;
 }
 
-const CARDS_WITH_MAZE: ReadonlySet<FeatureId> = new Set(["generation", "post_edit", "analytics", "image_export"]);
+const CARDS_WITH_MAZE: ReadonlySet<FeatureId> = new Set(["generation", "post_edit", "analytics", "rendering", "compositions", "image_export"]);
 
 /** Builds the cell-inspector status-bar text for grid cell `(x, y)` under the current hover,
  *  reading whichever node/edge set `resolveMazeSource` says represents the open card's own maze.
@@ -135,7 +137,7 @@ export function resolveCellInspection(st: MazeState, x: number, y: number): stri
     return buildZonesCellInspection(st.zones, st.floors, activeFloorIndex, x, y);
   }
 
-  if (st.openCard === "preset_connections") {
+  if (presetViewShown(st)) {
     const field = st.floorFields[st.activeFloorId];
     const cfg = field.fieldConfig;
     const level = activeFloorIndex === 0 ? undefined : activeFloorIndex;
@@ -158,7 +160,7 @@ export function resolveCellInspection(st: MazeState, x: number, y: number): stri
     };
     return buildPresetCellInspection(
       x, y, activeFloorIndex,
-      st.presetSplitPoints, st.presetStart, st.presetFinish, st.presetGenSource,
+      st.presetSplitPoints, presetStartOf(st), presetFinishOf(st), st.presetGenSource,
       st.presetTeleports, st.presetVerticalPassages, st.presetElevators,
       st.lockedNodes, st.autoLockedNodes,
       cfg, inFieldCells, presetConnections, splitCtx,

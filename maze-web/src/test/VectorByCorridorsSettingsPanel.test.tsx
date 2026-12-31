@@ -7,6 +7,7 @@ import { pickColorForLabel, swatchForLabel } from "./colorTestHelpers";
 import { DEFAULT_VECTOR_BY_CORRIDORS_SETTINGS } from "../store/slices/imageExportSlice";
 import { PC } from "../pixi/selectors/projectColorsSelector";
 import * as m from "~/paraglide/messages";
+import { renderModePanelStacks } from "./panelKit";
 
 vi.mock("../wasm/mazeService", async (importActual) => ({
   getFieldPreset: (await importActual<typeof import("../wasm/mazeService")>()).getFieldPreset,
@@ -134,6 +135,31 @@ describe("VectorByCorridorsSettingsPanel", () => {
     // is unique.
     expect(screen.getAllByText(m["image_export.vector_by_corridors.join"]()).length).toBeGreaterThan(0);
     expect(screen.getByText(m["image_export.vector_by_corridors.thickness"]())).toBeInTheDocument();
+  });
+
+  it("toggles random corridor colors, swapping the color row for the mode select (GitHub issue #1171)", () => {
+    render(<VectorByCorridorsSettingsPanel />);
+    const toggle = screen.getByText(m["image_export.vector_by_corridors.random_corridor_colors"]());
+    fireEvent.click(toggle.parentElement!.parentElement!.querySelector('input[type="checkbox"]')!);
+    expect(screen.queryByText(m["image_export.vector_by_corridors.color"]())).not.toBeInTheDocument();
+    expect(screen.getByText(m["image_export.vector_by_corridors.random_corridor_color_mode"]())).toBeInTheDocument();
+    expect(useMazeStore.getState().vectorByCorridorsSettings.randomCorridorColorMode).toBe("per_segment");
+
+    const modeSelect = screen.getByDisplayValue(m["image_export.vector_by_corridors.random_corridor_colors_per_segment"]());
+    fireEvent.change(modeSelect, { target: { value: "per_cell" } });
+    expect(useMazeStore.getState().vectorByCorridorsSettings.randomCorridorColorMode).toBe("per_cell");
+  });
+
+  it("edits the prototype color's hue range while random corridor colors are on (GitHub issue #1171)", () => {
+    useMazeStore.setState((state) => ({ vectorByCorridorsSettings: { ...state.vectorByCorridorsSettings, randomCorridorColorMode: "per_cell" } }));
+    render(<VectorByCorridorsSettingsPanel />);
+    expect(screen.getByText(m["image_export.random_colors.prototype"]())).toBeInTheDocument();
+    expect(screen.getByText(m["image_export.random_colors.hue_range"]())).toBeInTheDocument();
+    const max = document.querySelector('input[name="range-max"]') as HTMLInputElement;
+    fireEvent.change(max, { target: { value: "200" } });
+    fireEvent.blur(max);
+    expect(useMazeStore.getState().vectorByCorridorsSettings.randomHueMax).toBe(200);
+    expect(useMazeStore.getState().vectorByCorridorsSettings.randomHueMin).toBe(0);
   });
 
   it("changing the join select updates the store", () => {
@@ -278,7 +304,7 @@ describe("VectorByCorridorsSettingsPanel", () => {
         markers_start_text: true,
         markers_finish_text: true,
       },
-      openRenderModeSettings: "vector_by_corridors",
+      panelStacks: renderModePanelStacks("vector_by_corridors"),
     }));
     render(<VectorByCorridorsSettingsPanel />);
 
@@ -297,7 +323,7 @@ describe("VectorByCorridorsSettingsPanel", () => {
       nodes: [{ id: 0, x: 0, y: 0, i: 0, level: 0 }, { id: 1, x: 1, y: 0, i: 0, level: 1 }],
       edges: [{ from: 0, to: 1, kind: "teleport" }],
       vectorByCorridorsSectionsExpanded: { teleports: true },
-      openRenderModeSettings: "vector_by_corridors",
+      panelStacks: renderModePanelStacks("vector_by_corridors"),
     });
     render(<VectorByCorridorsSettingsPanel />);
     expandTeleportSubsections();

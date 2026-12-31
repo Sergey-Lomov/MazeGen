@@ -35,7 +35,7 @@ export class MarkerIndexRenderer {
 
   /** @param gapContainer  a layer the caller places *below* the connection markers.
    *  @param bodyContainer a layer the caller places *above* the connection markers. */
-  constructor(gapContainer: Container, bodyContainer: Container) {
+  constructor(gapContainer: Container, bodyContainer: Container, private readonly eraseGaps = false) {
     this.gapLayer = new Container();
     gapContainer.addChild(this.gapLayer);
     this.bodyLayer = new Container();
@@ -68,6 +68,8 @@ export class MarkerIndexRenderer {
       for (const b of boxes) {
         const outset = gap * b.scale + b.borderWidth;
         const g = new Graphics();
+        // Cut out of what lies below (the parent is an isolated group) instead of painted in the floor color.
+        if (this.eraseGaps) g.blendMode = "erase";
         drawRoundedRect(g, b.x - outset, b.y - outset, b.w + 2 * outset, b.h + 2 * outset, b.cornerRadius + outset);
         g.fill(floorColor);
         this.gapLayer.addChild(g);

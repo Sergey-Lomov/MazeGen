@@ -5,7 +5,7 @@ import type { RenderModeId } from "../../store/imageExportTypes";
 import { hasAnyGlue } from "./colorFieldRegistry";
 import {
   computeTextOverflowWarningsAcrossFloors, computeVectorByCorridorsWarningsAcrossFloors, computeVectorByWallsWarningsAcrossFloors,
-  type ExportWarning, type WarningFloor,
+  type ExportWarning, type ScenarioWarningInput, type WarningFloor,
 } from "./exportWarnings";
 
 /** The project inputs the export warnings read, as the store holds them. */
@@ -17,16 +17,18 @@ export interface ActiveModeWarningProject {
   cfg: FieldConfig;
   start: number | null;
   finish: number | null;
+  /** The maze's scenario variables (GitHub issue #1157), for the event marker warnings of Vector by walls. */
+  scenario?: ScenarioWarningInput;
 }
 
 /** Warnings of the render mode whose settings panel is open (every floor), for `settings`. A picker
  *  passes its own working copy of the settings, so the warnings follow an edit before it is committed.
  *  Anything but "Vector by walls" is computed by the corridors rules, like the picker panels do. */
 export function computeActiveModeWarnings(mode: RenderModeId, settings: VectorByWallsSettings | VectorByCorridorsSettings, project: ActiveModeWarningProject): ExportWarning[] {
-  const { nodes, edges, floors, floorTopology, cfg, start, finish } = project;
+  const { nodes, edges, floors, floorTopology, cfg, start, finish, scenario } = project;
   const hasGlues = hasAnyGlue(floorTopology);
   return mode === "vector_by_walls"
-    ? computeVectorByWallsWarningsAcrossFloors(nodes, edges, floors, cfg, settings as VectorByWallsSettings, start, finish, undefined, hasGlues)
+    ? computeVectorByWallsWarningsAcrossFloors(nodes, edges, floors, cfg, settings as VectorByWallsSettings, start, finish, undefined, hasGlues, scenario)
     : computeVectorByCorridorsWarningsAcrossFloors(nodes, edges, floors, cfg, settings as VectorByCorridorsSettings, start, finish, undefined, hasGlues);
 }
 

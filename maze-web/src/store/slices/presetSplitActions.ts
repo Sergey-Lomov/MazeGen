@@ -13,6 +13,8 @@ import type { NodeLockKind } from "../../wasm/types";
 import { withRecomputedAutoLock, activeFloorField, activeFloorLevel } from "../storeHelpers";
 import { notify } from "../../notifications/notificationStore";
 import { notifyEditRefusal, SPLIT_ROTATION_OUTSIDE_FIELD } from "../../notifications/editRefusalNotifications";
+import { presetStartOf, presetFinishOf } from "../presetMarkers";
+import { withWaypointMarkers } from "../../scenario/scenarioWaypoints";
 
 type Creator = StateCreator<MazeStore, [], [], PresetConnectionsState & PresetConnectionsActions>;
 type CreatorSet = Parameters<Creator>[0];
@@ -42,7 +44,7 @@ export const createPresetSplitActions = (set: CreatorSet, get: CreatorGet): Pick
     const state = get();
     const target: SplitRef = { point, slotId };
 
-    const meta = { start: state.presetStart, finish: state.presetFinish, genSource: state.presetGenSource };
+    const meta = { start: presetStartOf(state), finish: presetFinishOf(state), genSource: state.presetGenSource };
     if ((meta.start && presetEndpointIsSplit(meta.start, target))
       || (meta.finish && presetEndpointIsSplit(meta.finish, target))
       || (meta.genSource && presetEndpointIsSplit(meta.genSource, target))) {
@@ -160,6 +162,8 @@ export const createPresetSplitActions = (set: CreatorSet, get: CreatorGet): Pick
     delete presetActiveSplitNode[key];
     const removedLockOrderKeys = new Set(slotIds.map((slotId) => `lock:${presetEndpointKey(presetEndpoint(point, slotId, level))}`));
 
+    const startMarker = presetStartOf(state);
+    const finishMarker = presetFinishOf(state);
     return withRecomputedAutoLock(state, {
       presetConnections, presetTeleports, presetVerticalPassages, presetElevators, lockedNodes,
       presetSplitPoints, presetActiveSplitNode,
@@ -169,8 +173,10 @@ export const createPresetSplitActions = (set: CreatorSet, get: CreatorGet): Pick
         presetConnections,
         state.presetEntityOrder,
       ).filter((entityKey) => entityKey !== splitEntityKey(key) && !removedLockOrderKeys.has(entityKey)),
-      presetStart: state.presetStart && isRemovedNode(state.presetStart) ? retarget(state.presetStart) : state.presetStart,
-      presetFinish: state.presetFinish && isRemovedNode(state.presetFinish) ? retarget(state.presetFinish) : state.presetFinish,
+      scenarioComponents: withWaypointMarkers(state.scenarioComponents, {
+        start: startMarker && isRemovedNode(startMarker) ? retarget(startMarker) : undefined,
+        finish: finishMarker && isRemovedNode(finishMarker) ? retarget(finishMarker) : undefined,
+      }),
       presetGenSource: state.presetGenSource && isRemovedNode(state.presetGenSource) ? retarget(state.presetGenSource) : state.presetGenSource,
       presetsDirty: true,
     });
@@ -191,7 +197,11 @@ export const createPresetSplitActions = (set: CreatorSet, get: CreatorGet): Pick
     presetActiveSplitNode: setActive(state.presetActiveSplitNode, point, endpoint, (e) => e.slotId === undefined, activeFloorLevel(state)),
   })),
 
-  setPresetFocusedPoint: (point) => set({ presetFocusedPoint: point }),
+  // The panel entry is the focused point: another point retargets the open panel, none closes it.
+  setPresetFocusedPoint: (point) => {
+    if (point === null) get().closePanelsOfKind("preset-split-nodes");
+    else get().pushOrRetargetPanel("preset-split-nodes", { point });
+  },
   setPresetHoveredLink: (link) => set({ presetHoveredLink: link }),
   setPresetHoveredEntity: (endpoints, mode = "inset") => set({ presetHoveredEntity: endpoints, presetHoveredEntityMode: mode }),
 
@@ -250,8 +260,12 @@ export const createPresetSplitActions = (set: CreatorSet, get: CreatorGet): Pick
       const presetElevators = state.presetElevators.map((e) => ({
         ...e, floors: e.floors.map(targetForExistingEndpoint),
       }));
-      const presetStart = state.presetStart ? targetForExistingEndpoint(state.presetStart) : null;
-      const presetFinish = state.presetFinish ? targetForExistingEndpoint(state.presetFinish) : null;
+      const startMarker = presetStartOf(state);
+      const finishMarker = presetFinishOf(state);
+      const scenarioComponents = withWaypointMarkers(state.scenarioComponents, {
+        start: startMarker ? targetForExistingEndpoint(startMarker) : undefined,
+        finish: finishMarker ? targetForExistingEndpoint(finishMarker) : undefined,
+      });
       const presetGenSource = state.presetGenSource ? targetForExistingEndpoint(state.presetGenSource) : null;
 
       const lockedNodes = new Map(state.lockedNodes);
@@ -342,7 +356,7 @@ export const createPresetSplitActions = (set: CreatorSet, get: CreatorGet): Pick
 
       return withRecomputedAutoLock(state, {
         presetConnections, presetTeleports, presetVerticalPassages, presetElevators,
-        presetStart, presetFinish, presetGenSource, lockedNodes,
+        scenarioComponents, presetGenSource, lockedNodes,
         presetSplitPoints: nextSplitPoints, presetActiveSplitNode,
         presetSplitPointIds,
         _nextPresetSplitPointId: createsSplit ? state._nextPresetSplitPointId + 1 : state._nextPresetSplitPointId,

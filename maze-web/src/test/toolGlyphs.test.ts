@@ -10,7 +10,7 @@ vi.mock("pixi.js", () => ({
   Container: vi.fn(() => ({ addChild: vi.fn(), destroy: vi.fn() })),
 }));
 
-const { GLYPHS } = await import("../components/features/toolGlyphs");
+const { GLYPHS } = await import("../pixi/renderers/toolGlyphs");
 
 // Every tool value, spelled out so tsc's `Record` exhaustiveness check breaks this file the moment
 // a new tool is added to the union — forcing a decision here (glyph, or explicit exemption below)
@@ -40,6 +40,7 @@ const ALL_PRESET_TOOLS: Record<PresetConnectionTool, true> = {
   one_way: true,
   set_start: true,
   set_finish: true,
+  place_scenario: true,
   lock_in: true,
   lock_out: true,
   full_lock: true,

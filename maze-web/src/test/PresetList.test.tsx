@@ -16,8 +16,6 @@ beforeEach(() => {
   useMazeStore.setState({
     ...baseStoreState(),
     presetConnections: new Map(),
-    presetStart: null,
-    presetFinish: null,
     presetGenSource: null,
     presetTeleports: [],
     presetVerticalPassages: [],
@@ -32,15 +30,15 @@ describe("PresetList filters", () => {
   it("toggles one filter independently and supports bulk enable/disable", () => {
     render(<PresetList onClose={() => {}} />);
 
-    expect(screen.getByText(m["preset.list_filters"]({ active: 9, total: 12 }))).toBeInTheDocument();
+    expect(screen.getByText(m["preset.list_filters"]({ active: 7, total: 10 }))).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: m["preset.wall"]() }));
-    expect(screen.getByText(m["preset.list_filters"]({ active: 10, total: 12 }))).toBeInTheDocument();
+    expect(screen.getByText(m["preset.list_filters"]({ active: 8, total: 10 }))).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole("button", { name: m["preset.list_filter_disable_all"]() }));
-    expect(screen.getByText(m["preset.list_filters"]({ active: 0, total: 12 }))).toBeInTheDocument();
+    expect(screen.getByText(m["preset.list_filters"]({ active: 0, total: 10 }))).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole("button", { name: m["preset.list_filter_enable_all"]() }));
-    expect(screen.getByText(m["preset.list_filters"]({ active: 12, total: 12 }))).toBeInTheDocument();
+    expect(screen.getByText(m["preset.list_filters"]({ active: 10, total: 10 }))).toBeInTheDocument();
   });
 
   it("hides floor controls in a single-floor maze and exposes them for multiple floors", () => {
@@ -57,7 +55,7 @@ describe("PresetList filters", () => {
     });
 
     const { unmount } = render(<PresetList onClose={() => {}} />);
-    expect(screen.getByText(m["preset.list_filters"]({ active: 12, total: 15 }))).toBeInTheDocument();
+    expect(screen.getByText(m["preset.list_filters"]({ active: 10, total: 13 }))).toBeInTheDocument();
     expect(screen.getByRole("button", { name: m["preset.elevator"]() })).toBeInTheDocument();
     const floorSelect = screen.getByRole("combobox");
     const enableAll = screen.getByRole("button", { name: m["preset.list_filter_enable_all"]() });
@@ -76,7 +74,7 @@ describe("PresetList filters", () => {
 
   it("collapses the filter section without losing the preset-list divider", () => {
     render(<PresetList onClose={() => {}} />);
-    fireEvent.click(screen.getByText(m["preset.list_filters"]({ active: 9, total: 12 })));
+    fireEvent.click(screen.getByText(m["preset.list_filters"]({ active: 7, total: 10 })));
 
     expect(screen.queryByRole("button", { name: m["preset.wall"]() })).not.toBeInTheDocument();
     expect(document.querySelector('[style*="border-top"]')).toBeInTheDocument();

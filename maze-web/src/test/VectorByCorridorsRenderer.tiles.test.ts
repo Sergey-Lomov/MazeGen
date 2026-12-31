@@ -131,6 +131,79 @@ describe("VectorByCorridorsRenderer tiles", () => {
     expect(tileAt(renderer, b).graphics.tint).toBe(settingsA.color);
   });
 
+  it("random corridor color 'per_cell' tints every cell's tile with its own color (GitHub issue #1171)", () => {
+    turn({ x: 0, y: 20 }, { x: 60, y: 20 }, { x: 60, y: 80 });
+    mockStore.current = baseState({ vectorByCorridorsSettings: { ...settingsA, randomCorridorColorMode: "per_cell" } });
+    const tints = tilesOf(makeRenderer()).map((tile) => tile.graphics.tint);
+    expect(tints).toHaveLength(3);
+    // Neighbouring cells get different colors.
+    expect(tints[0]).not.toBe(tints[1]);
+    expect(tints[1]).not.toBe(tints[2]);
+    expect(tints).not.toContain(settingsA.color);
+  });
+
+  it("random corridor color 'per_segment' keeps the contour tiles and gives the cells of one navigation edge, dead ends included, one color (GitHub issue #1171)", () => {
+    // A straight run of five cells is one navigation edge between its two dead ends.
+    const centres = [0, 1, 2, 3, 4].map((x) => getCellCenter(x, 0, stableCfg));
+    vi.mocked(buildCorridorSegments).mockReturnValueOnce(centres.slice(1).map((v1, i) => ({ v0: centres[i], v1, fromNode: i + 1, toNode: i + 2 })) as never);
+    const nodes = [1, 2, 3, 4, 5].map((id) => ({ id, x: id - 1, y: 0 }));
+    const edges = [1, 2, 3, 4].flatMap((id) => [{ from: id, to: id + 1, kind: "basic" }, { from: id + 1, to: id, kind: "basic" }]);
+    mockStore.current = baseState({ nodes, edges, vectorByCorridorsSettings: { ...settingsA, randomCorridorColorMode: "per_segment" } });
+    const renderer = makeRenderer();
+    const tiles = tilesOf(renderer);
+    expect(tiles).toHaveLength(5);
+    expect(tiles.every((tile) => tile.key.startsWith("contour/"))).toBe(true);
+    const tint = (index: number) => tileAt(renderer, centres[index]).graphics.tint;
+    expect(new Set([0, 1, 2, 3, 4].map(tint)).size).toBe(1);
+    expect(tint(1)).not.toBe(settingsA.color);
+  });
+
+  it("random corridor color 'per_segment': a fork joins the first navigation edge that reaches it (GitHub issue #1171)", () => {
+    // A T: the fork (node 1) with three two-cell arms ending in dead ends; the fork takes the first arm's color and each dead end its arm's.
+    const cells = [[2, 2], [1, 2], [0, 2], [3, 2], [4, 2], [2, 1], [2, 0]].map(([x, y]) => getCellCenter(x, y, stableCfg));
+    const links = [[0, 1], [1, 2], [0, 3], [3, 4], [0, 5], [5, 6]];
+    vi.mocked(buildCorridorSegments).mockReturnValueOnce(links.map(([a, b]) => ({ v0: cells[a], v1: cells[b], fromNode: a + 1, toNode: b + 1 })) as never);
+    const nodes = [[2, 2], [1, 2], [0, 2], [3, 2], [4, 2], [2, 1], [2, 0]].map(([x, y], i) => ({ id: i + 1, x, y }));
+    const edges = links.flatMap(([a, b]) => [{ from: a + 1, to: b + 1, kind: "basic" }, { from: b + 1, to: a + 1, kind: "basic" }]);
+    mockStore.current = baseState({ nodes, edges, vectorByCorridorsSettings: { ...settingsA, randomCorridorColorMode: "per_segment" } });
+    const renderer = makeRenderer();
+    const tint = (index: number) => tileAt(renderer, cells[index]).graphics.tint;
+    expect(tint(0)).toBe(tint(1));
+    expect(tint(2)).toBe(tint(1));
+    expect(tint(4)).toBe(tint(3));
+    expect(tint(6)).toBe(tint(5));
+    expect(new Set([tint(0), tint(3), tint(5)]).size).toBe(3);
+  });
+
+  it("random corridor color 'per_segment': a dead end right next to a fork takes the fork's color, never its own (GitHub issue #1171)", () => {
+    // A T whose right arm is a single dead-end cell: that link has no cells of its own, so it must not become a one-cell edge.
+    const points = [[2, 2], [1, 2], [0, 2], [3, 2], [2, 1], [2, 0]];
+    const cells = points.map(([x, y]) => getCellCenter(x, y, stableCfg));
+    const links = [[0, 1], [1, 2], [0, 3], [0, 4], [4, 5]];
+    vi.mocked(buildCorridorSegments).mockReturnValueOnce(links.map(([a, b]) => ({ v0: cells[a], v1: cells[b], fromNode: a + 1, toNode: b + 1 })) as never);
+    const nodes = points.map(([x, y], i) => ({ id: i + 1, x, y }));
+    const edges = links.flatMap(([a, b]) => [{ from: a + 1, to: b + 1, kind: "basic" }, { from: b + 1, to: a + 1, kind: "basic" }]);
+    mockStore.current = baseState({ nodes, edges, vectorByCorridorsSettings: { ...settingsA, randomCorridorColorMode: "per_segment" } });
+    const renderer = makeRenderer();
+    const tint = (index: number) => tileAt(renderer, cells[index]).graphics.tint;
+    expect(tint(3)).toBe(tint(0));
+    expect([tint(1), tint(4)]).toContain(tint(0));
+  });
+
+  it("random corridor color applies per zone and leaves the other cells in the corridor color (GitHub issue #1171)", () => {
+    const a = getCellCenter(0, 0, stableCfg);
+    const b = getCellCenter(1, 0, stableCfg);
+    vi.mocked(buildCorridorSegments).mockReturnValueOnce([{ v0: a, v1: b, fromNode: 1, toNode: 2 }] as never);
+    mockStore.current = baseState({
+      nodes: [{ id: 1, x: 0, y: 0 }, { id: 2, x: 1, y: 0 }],
+      zones: [{ id: 1, name: "Z", kind: "manual", cells: [[0, 0, 0]] }],
+      exportZoneOverrides: [{ id: 1, mode: "corridors", zoneIds: [1], groupIds: [], params: { randomCorridorColorMode: "per_cell" } }],
+    });
+    const renderer = makeRenderer();
+    expect(tileAt(renderer, a).graphics.tint).not.toBe(settingsA.color);
+    expect(tileAt(renderer, b).graphics.tint).toBe(settingsA.color);
+  });
+
   it("shapes the cells of a zone with the zone's own junction radius and keeps the rest (GitHub issue #1040)", () => {
     const a = getCellCenter(0, 0, stableCfg);
     const b = getCellCenter(1, 0, stableCfg);

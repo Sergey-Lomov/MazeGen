@@ -6,7 +6,7 @@ import { getCellCenter, getCellVertices } from "../../domain/tessellationGeometr
 import { selectFloorScopedMaze } from "../../domain/selectors/mazeSelectors";
 import { distanceToSegment } from "./cutLines";
 import { CUBIC_SAMPLE_STEPS, editableCurvePoints, manualPathMode, straightCubicControls, teleportConnectorKey } from "../../domain/renderers/teleportConnectorManual";
-import { isCurvePairAligned, moveCurvePoint, pathFromPoints, splitCurveSegment } from "../../domain/renderers/connectorPathEdit";
+import { dragCurvePoint, isCurvePairAligned, pathFromPoints, splitCurveSegment } from "../../domain/renderers/connectorPathEdit";
 import type { ConnectorEditPath, UnfoldedPath } from "../renderers/teleportConnectorRouting";
 import { isFarPoint, placedPoints, segmentPieces, toEditFrame } from "./connectorSeamFrame";
 import { notifyTeleportConnectorEndpointCannotBeRemoved } from "../../notifications/teleportConnectorEditNotifications";
@@ -21,6 +21,10 @@ export class TeleportConnectorEditController implements PointerHandler, Viewport
   /** `through`: the seam a dragged point is drawn beyond, so the pointer maps back through it. */
   private dragging: { key: string; index: number; through: UnfoldedPath | null; original: [number, number]; originalPath: number[]; alignmentLocked: boolean } | null = null;
   private pendingPan: { x: number; y: number } | null = null;
+  private pendingDragMove: { canvasX: number; canvasY: number; shiftKey?: boolean; ctrlKey?: boolean; metaKey?: boolean; altKey?: boolean } | null = null;
+  private dragMoveFrame: number | null = null;
+  private overlayFrame: number | null = null;
+  private renderedState: ReturnType<typeof useMazeStore.getState> | null = null;
   private panning = false;
   private previewing = false;
 
@@ -40,9 +44,21 @@ export class TeleportConnectorEditController implements PointerHandler, Viewport
     container.addChild(this.view);
   }
 
+  /** Redraws the overlay for a store change: at once normally, at most once per frame while a control point is dragged (GitHub issue #1149),
+   *  because the drag step has drawn it for its own write already and a selection change would draw it again. */
+  requestRender(): void {
+    if (!useMazeStore.getState().teleportConnectorDragging) { this.render(); return; }
+    if (this.overlayFrame !== null) return;
+    this.overlayFrame = requestAnimationFrame(() => {
+      this.overlayFrame = null;
+      if (this.renderedState !== useMazeStore.getState()) this.render();
+    });
+  }
+
   render(): void {
     this.view.clear();
     const st = useMazeStore.getState();
+    this.renderedState = st;
     const edit = st.teleportConnectorEdit;
     const active = isTeleportConnectorEditActive(st);
     this.view.eventMode = active ? "static" : "none";
@@ -107,6 +123,7 @@ export class TeleportConnectorEditController implements PointerHandler, Viewport
       const authored = st.vectorByWallsSettings.manualTeleportConnectorPaths?.[hit.key];
       const anchor = authored && manualPathMode(authored) === "curve" && hit.index % 3 !== 0 ? hit.index % 3 === 1 ? hit.index - 1 : hit.index + 1 : hit.index;
       st.setTeleportConnectorEditSelection({ key: hit.key, index: anchor });
+      st.setTeleportConnectorEditDragging(true);
       this.dragging = { key: hit.key, index: hit.index, through: hit.through, original: [hit.points[hit.index * 2], hit.points[hit.index * 2 + 1]], originalPath: [...hit.points], alignmentLocked: this.isCurvePairAligned(hit.key, hit.index, hit.points) };
       return;
     }
@@ -116,6 +133,7 @@ export class TeleportConnectorEditController implements PointerHandler, Viewport
     if (existing && manualPathMode(existing) === "curve") {
       const nodeIndex = Math.min(existing.nodes.length - 2, Math.floor(segment.index / CUBIC_SAMPLE_STEPS));
       const originalPath = this.path(segment.key) ?? [];
+      st.setTeleportConnectorEditDragging(true);
       const { nodes, controls } = splitCurveSegment(existing, nodeIndex, (segment.index % CUBIC_SAMPLE_STEPS + .5) / CUBIC_SAMPLE_STEPS);
       this.write(segment.key, editableCurvePoints({ mode: "curve", nodes, controls }));
       const index = (nodeIndex + 1) * 3;
@@ -126,6 +144,7 @@ export class TeleportConnectorEditController implements PointerHandler, Viewport
     const points = this.materialize(segment);
     const insertionIndex = segment.index;
     const inserted = toEditFrame(segment.through, [p.x, p.y]);
+    st.setTeleportConnectorEditDragging(true);
     points.splice((insertionIndex + 1) * 2, 0, inserted[0], inserted[1]);
     this.write(segment.key, points);
     st.setTeleportConnectorEditSelection({ key: segment.key, index: insertionIndex + 1 });
@@ -148,28 +167,51 @@ export class TeleportConnectorEditController implements PointerHandler, Viewport
       return;
     }
     this.clearHover();
+    // Pointer moves can arrive faster than a drag step is applied (GitHub issue #1149): keep only the latest one per frame,
+    // otherwise the queued handlers block the frame and the connector lags behind the pointer.
+    this.pendingDragMove = { canvasX, canvasY, shiftKey, ctrlKey, metaKey, altKey };
+    this.dragMoveFrame ??= requestAnimationFrame(() => { this.dragMoveFrame = null; this.flushDragMove(); });
+  }
+
+  private flushDragMove(): void {
+    const move = this.pendingDragMove;
+    this.pendingDragMove = null;
+    if (!move || !this.dragging) return;
+    const { canvasX, canvasY, shiftKey, ctrlKey, metaKey, altKey } = move;
+    const p = toViewportCoordinates(canvasX, canvasY, this.getViewport());
     const shown = ctrlKey || metaKey ? this.snap(p.x, p.y) : [p.x, p.y] as [number, number];
     const point = toEditFrame(this.dragging.through, shown);
     const current = this.path(this.dragging.key);
     if (!current) return;
     const authored = useMazeStore.getState().vectorByWallsSettings.manualTeleportConnectorPaths?.[this.dragging.key];
-    if (authored && manualPathMode(authored) === "curve") moveCurvePoint(current, this.dragging.index, point, !!shiftKey, !!altKey, this.dragging.alignmentLocked);
-    else { current[this.dragging.index * 2] = point[0]; current[this.dragging.index * 2 + 1] = point[1]; }
+    if (authored && manualPathMode(authored) === "curve") {
+      this.dragging.alignmentLocked = dragCurvePoint(current, this.dragging.index, point, { symmetric: !!shiftKey, breakAlignment: !!altKey }, this.dragging.alignmentLocked);
+    } else { current[this.dragging.index * 2] = point[0]; current[this.dragging.index * 2 + 1] = point[1]; }
     this.write(this.dragging.key, current);
   }
 
   onPointerUp(): void {
-    this.dragging = null;
+    this.flushDragMove();
+    this.endDrag();
     this.pendingPan = null;
     if (this.panning) { this.panning = false; this.pan.end(); }
   }
   cancelPointerGesture(): void {
+    this.pendingDragMove = null;
     if (this.dragging) {
       this.write(this.dragging.key, this.dragging.originalPath);
     }
-    this.dragging = null;
+    this.endDrag();
     this.pendingPan = null;
     if (this.panning) { this.panning = false; this.pan.end(); }
+  }
+  /** Clears the drag and lets the warning lists catch up with the finished path. */
+  private endDrag(): void {
+    if (this.dragMoveFrame !== null) { cancelAnimationFrame(this.dragMoveFrame); this.dragMoveFrame = null; }
+    this.pendingDragMove = null;
+    if (!this.dragging) return;
+    this.dragging = null;
+    useMazeStore.getState().setTeleportConnectorEditDragging(false);
   }
   escape(): void {
     if (this.dragging) { this.cancelPointerGesture(); return; }
@@ -189,7 +231,11 @@ export class TeleportConnectorEditController implements PointerHandler, Viewport
     points.splice(selected.index * 2, 2); this.write(selected.key, points); st.setTeleportConnectorEditSelection(null);
   }
   clearHover(): void { useMazeStore.getState().setTeleportConnectorEditHoveredKey(null); }
-  destroy(): void { this.view.destroy(); }
+  destroy(): void {
+    if (this.overlayFrame !== null) { cancelAnimationFrame(this.overlayFrame); this.overlayFrame = null; }
+    this.endDrag();
+    this.view.destroy();
+  }
   get isViewportPanning(): boolean { return this.panning; }
   onViewportChanged(): void { this.render(); }
 
@@ -273,7 +319,9 @@ export class TeleportConnectorEditController implements PointerHandler, Viewport
   private write(key: string, points: number[]): void {
     const st = useMazeStore.getState(), paths = { ...(st.vectorByWallsSettings.manualTeleportConnectorPaths ?? {}) };
     paths[key] = pathFromPoints(paths[key]?.mode ?? "polyline", points);
-    st.setManualTeleportConnectorPaths(paths); this.render();
+    st.setManualTeleportConnectorPaths(paths);
+    // The scene redraws this overlay on every store change, so the write has usually been drawn already (GitHub issue #1149).
+    if (this.renderedState !== useMazeStore.getState()) this.render();
   }
   private remove(key: string, index: number): void {
     const st = useMazeStore.getState(), authored = st.vectorByWallsSettings.manualTeleportConnectorPaths?.[key];

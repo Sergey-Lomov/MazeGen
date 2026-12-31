@@ -1,3 +1,4 @@
+import { DEFAULT_RANDOM_COLOR_PROTOTYPE, DEFAULT_RANDOM_HUE_MIN, DEFAULT_RANDOM_HUE_MAX } from "../../domain/renderers/randomColor";
 import type {
   VectorByWallsSettings,
   VectorByCorridorsSettings,
@@ -8,10 +9,15 @@ import type {
   VerticalSettingsFields,
   VerticalDecorativeFields,
   PngExportSettings,
+  PngExportOutputMode,
+  PrintExportSettings,
   MarkerSettings,
   WaypointOpeningSettings,
   DirectionIndicatorGeometry,
   MarkerIndexSettings,
+  NavigationSettings,
+  ScenarioNodeEventSettings,
+  ScenarioConditionSettings,
   MarkerLayoutSettingsFields,
   FloorLabelSettings,
   FloorLabelMode,
@@ -27,7 +33,9 @@ import { DEFAULT_LABEL_FONT } from "../../domain/renderers/fontChoice";
 import { TILE_SIZE } from "../../domain/constants";
 import { AUTO_HUE_BASE_COLOR, DEFAULT_MARKER_TEXT_SIZE, DEFAULT_ELEVATOR_BADGE_TEXT_SIZE, DEFAULT_TEXT_MARGIN, DEFAULT_PLATE_SKEW } from "../../domain/renderConstants";
 import { DEFAULT_MAZE_RENDER_STYLE, type MazeRenderStyle } from "../../domain/defaultMazeRenderStyle";
+import { DEFAULT_SCENARIO_PICTOGRAM } from "../../domain/scenarioPictograms";
 import { propagate } from "./parameterLinksEngine";
+import { applyColorModifiers } from "../parameterLinks";
 import { DEFAULT_VECTOR_BY_WALLS_LINKS, DEFAULT_VECTOR_BY_CORRIDORS_LINKS } from "./parameterLinksDefaults";
 
 function markerSettings(style: MazeRenderStyle["startMarker"], text?: string): MarkerSettings {
@@ -285,6 +293,133 @@ export const DEFAULT_MARKER_INDEX_SETTINGS: MarkerIndexSettings = {
   },
 };
 
+/** "Navigation" defaults (GitHub issue #1137) — off by default. Text markings sit on a 18 x 16 px plate in the marker index's
+ * yellow accent with dark text; color and symbol markings are 14 px wide and framed like the plate. */
+export const DEFAULT_NAVIGATION_SETTINGS: NavigationSettings = {
+  mode: "none",
+  indexing: "minimal",
+  coverage: "forks",
+  positioning: "adaptive",
+  marking: "color",
+  nodeOffset: -17,
+  edgeOffset: -10,
+  ignoreUniqueMarkers: true,
+  backgroundShape: "rectangle",
+  width: 18,
+  height: 10,
+  cornerRadius: 0.03 * TILE_SIZE,
+  skew: DEFAULT_PLATE_SKEW,
+  gap: 2,
+  borderWidth: 0,
+  fillColor: 0x474747,
+  borderColor: DEFAULT_MAZE_RENDER_STYLE.wall.color,
+  textColor: DEFAULT_MAZE_RENDER_STYLE.floorColor,
+  textFont: DEFAULT_LABEL_FONT,
+  textSize: 8,
+  textMargin: DEFAULT_TEXT_MARGIN,
+  shape: "circle",
+  size: 7,
+  symbolColor: canvas.vertical.default,
+  cornerStyle: DEFAULT_MAZE_RENDER_STYLE.startMarker.cornerStyle,
+  paletteMode: "auto",
+  shapeLayout: "auto",
+  manualColors: [],
+  manualShapes: [],
+};
+
+/** "Scenario" > "Events" defaults (GitHub issue #1157), "Vector by walls" only. A circle in a bright blue, no border
+ * width, no pictogram. The linked fields (`cornerStyle`, `size`, `sizeAdaptation`,
+ * `gapWidth`, `borderColor`, `pictogramColor`, `pictogramSize`, the label fonts, margins and the repeat label's text and plate) hold
+ * placeholders here, overwritten by the `propagate` of `DEFAULT_VECTOR_BY_WALLS_SETTINGS` (see `DEFAULT_VECTOR_BY_WALLS_LINKS`).
+ * The value label is yellow text on a capsule plate in the corridor color (`fillColor` follows `floorColor`), sitting bottom right; the
+ * repeatability symbol repeats the value label (and follows it) top right. The sign colors are muted so that they read next to the blue fill. */
+/** The text and plate defaults of the value label, which the repeatability label repeats (and follows through enabled links). */
+const SCENARIO_LABEL_DEFAULTS = {
+  textColor: 0xf0c900,
+  textFont: DEFAULT_LABEL_FONT,
+  textSize: 10,
+  textMargin: DEFAULT_TEXT_MARGIN,
+  backgroundShape: "capsule",
+  autoWidth: true,
+  width: 16,
+  height: 12,
+  cornerRadius: 2,
+  skew: DEFAULT_PLATE_SKEW,
+  gap: 0,
+  borderWidth: 0,
+  fillColor: DEFAULT_MAZE_RENDER_STYLE.floorColor,
+  borderColor: canvas.vertical.default,
+} as const;
+
+export const DEFAULT_SCENARIO_NODE_EVENT_SETTINGS: ScenarioNodeEventSettings = {
+  shape: "circle",
+  cornerStyle: DEFAULT_MAZE_RENDER_STYLE.startMarker.cornerStyle,
+  fillColor: 0x3d9be9,
+  borderColor: 0x3d9be9,
+  borderWidth: 0,
+  gapWidth: 0,
+  size: 24,
+  sizeAdaptation: 0,
+  showBody: false,
+  pictogram: DEFAULT_SCENARIO_PICTOGRAM,
+  pictogramFilled: false,
+  pictogramStrokeWidth: 2,
+  pictogramColor: DEFAULT_MAZE_RENDER_STYLE.floorColor,
+  pictogramSize: 20,
+  value: {
+    position: "bottom_right",
+    signInText: false,
+    signColored: ["pictogram"],
+    positiveColor: 0x4f9d69,
+    negativeColor: 0xc2544d,
+    hidePlus: true,
+    hideOne: true,
+    enabled: true,
+    ...SCENARIO_LABEL_DEFAULTS,
+  },
+  repeat: {
+    enabled: true,
+    position: "top_right",
+    ...SCENARIO_LABEL_DEFAULTS,
+  },
+  passage: {
+    scaling: "marker",
+    calloutMode: "when_needed",
+    maxCalloutLength: 2,
+    lineWidth: 1.5, cornerStyle: "round",
+    colorMode: "adaptive",
+    lineColor: 0x3d9be9,
+  },
+  variableOverrides: {},
+};
+
+const CONDITION_COLOR = 0x6366f1;
+/** The text is the border's color, 15 lighter in OKLCH (a placeholder: the default link `scenarioConditions.borderColor` > `.textColor` computes it the same way). */
+const CONDITION_TEXT_COLOR = applyColorModifiers(CONDITION_COLOR, [{ model: "oklch", channel: "oklch-l", op: "add", value: 15 }]);
+
+/** "Scenario" > "Passage conditions" defaults (GitHub issue #1173), "Vector by walls" only: text 15 lighter (OKLCH) than the border, through a default link, on a floor-colored capsule plate with an indigo (#6366F1) border,
+ *  everything in the text color, regular-weight Roboto, a complex condition wrapped, AND / OR in upper case, no doors. */
+export const DEFAULT_SCENARIO_CONDITION_SETTINGS: ScenarioConditionSettings = {
+  ...SCENARIO_LABEL_DEFAULTS,
+  textColor: CONDITION_TEXT_COLOR,
+  textFont: { ...DEFAULT_LABEL_FONT, weight: 400 },
+  height: 14,
+  borderWidth: 2,
+  borderColor: CONDITION_COLOR,
+  autoWidth: true,
+  textMargin: 3,
+  colorMode: "constant",
+  wrap: true,
+  upperCase: true,
+  doors: false,
+  abbreviate: false,
+  arrows: true,
+  arrowColor: CONDITION_COLOR,
+  arrowLength: 8,
+  arrowWidth: 10,
+  arrowOffset: 0,
+};
+
 /** "Vector by walls"-only — see `VerticalDecorativeFields`'s own doc comment. `verticalStyle`
  * defaults to `"abstract"` (not `"decorative"`) — a plain opening marker is the one style that's
  * also correct for a physical single-sheet two-floor build, per the issue's own rationale;
@@ -348,8 +483,15 @@ export const DEFAULT_VECTOR_BY_WALLS_SETTINGS: VectorByWallsSettings = propagate
     glueTabs: DEFAULT_GLUE_TAB_STYLE,
     edgeMarkers: DEFAULT_EDGE_MARKER_STYLE,
     floorColor: DEFAULT_MAZE_RENDER_STYLE.floorColor,
+    showFloor: true,
+    simulateGaps: false,
+    backdropUrl: "",
+    backdropFit: "fit",
     wallColor: DEFAULT_MAZE_RENDER_STYLE.wall.color,
     randomWallColorMode: "off",
+    randomColorPrototype: DEFAULT_RANDOM_COLOR_PROTOTYPE,
+    randomHueMin: DEFAULT_RANDOM_HUE_MIN,
+    randomHueMax: DEFAULT_RANDOM_HUE_MAX,
     wallJoin: DEFAULT_MAZE_RENDER_STYLE.wall.join,
     wallThickness: DEFAULT_MAZE_RENDER_STYLE.wall.width,
     oneWayPattern: DEFAULT_MAZE_RENDER_STYLE.oneWay.pattern,
@@ -376,11 +518,15 @@ export const DEFAULT_VECTOR_BY_WALLS_SETTINGS: VectorByWallsSettings = propagate
     verticalDecorativeArrowSize: DEFAULT_VERTICAL_DECORATIVE_SETTINGS.decorativeStairsArrowSize,
     links: DEFAULT_VECTOR_BY_WALLS_LINKS,
     markerIndex: DEFAULT_MARKER_INDEX_SETTINGS,
+    navigation: DEFAULT_NAVIGATION_SETTINGS,
+    scenarioNodeEvents: DEFAULT_SCENARIO_NODE_EVENT_SETTINGS,
+    scenarioConditions: DEFAULT_SCENARIO_CONDITION_SETTINGS,
     ...DEFAULT_MARKER_LAYOUT,
   } as unknown as Record<string, unknown>,
   DEFAULT_VECTOR_BY_WALLS_LINKS,
   [
     "markerShape", "cornerStyle", "markerSize", "markerSizeAdaptation", "markerFillColor", "markerBorderColor", "markerBorderWidth", "gapWidth", "markerTextMargin", "floorLabelType",
+    "floorColor", "scenarioConditions.borderColor", "scenarioConditions.arrowWidth", "scenarioNodeEvents.fillColor", "scenarioNodeEvents.value.textSize", "scenarioNodeEvents.value.textColor",
     "verticalCornerStyle", "verticalShape", "verticalSize", "verticalSizeAdaptation", "verticalBorderWidth", "verticalGapWidth", "verticalFillColor", "verticalBorderColor",
     "verticalArrowColor", "verticalArrowSize", "verticalArrowStyle", "verticalArrowCornerStyle",
     "verticalDecorativeLineColor", "verticalDecorativeLineWidth", "verticalDecorativeSize", "verticalDecorativeSizeAdaptation", "verticalDecorativeArrowSize",
@@ -415,11 +561,18 @@ export const DEFAULT_VECTOR_BY_CORRIDORS_SETTINGS: VectorByCorridorsSettings = p
     background: canvas.stage.background,
     showGrid: false,
     gridColor: canvas.grid.line,
+    simulateGaps: false,
+    backdropUrl: "",
+    backdropFit: "fit",
     ...DEFAULT_CUT_LINE_STYLE,
     creases: DEFAULT_CREASE_STYLE,
     glueTabs: glueTabStyleFor(canvas.stage.background, canvas.grid.line),
     edgeMarkers: DEFAULT_EDGE_MARKER_STYLE,
     color: 0x2d2d2d,
+    randomCorridorColorMode: "off",
+    randomColorPrototype: DEFAULT_RANDOM_COLOR_PROTOTYPE,
+    randomHueMin: DEFAULT_RANDOM_HUE_MIN,
+    randomHueMax: DEFAULT_RANDOM_HUE_MAX,
     thickness: TILE_SIZE / 2,
     junctionRadius: 4,
     join: "round",
@@ -440,6 +593,7 @@ export const DEFAULT_VECTOR_BY_CORRIDORS_SETTINGS: VectorByCorridorsSettings = p
     ...DEFAULT_VERTICAL_SHARED_STYLE,
     links: DEFAULT_VECTOR_BY_CORRIDORS_LINKS,
     markerIndex: DEFAULT_MARKER_INDEX_SETTINGS,
+    navigation: DEFAULT_NAVIGATION_SETTINGS,
     ...DEFAULT_MARKER_LAYOUT,
   } as unknown as Record<string, unknown>,
   DEFAULT_VECTOR_BY_CORRIDORS_LINKS,
@@ -455,6 +609,17 @@ export const DEFAULT_VECTOR_BY_CORRIDORS_SETTINGS: VectorByCorridorsSettings = p
 export const DEFAULT_PNG_EXPORT_SETTINGS: PngExportSettings = {
   outputMode: "digital",
   digital: { scale: 4, canvasMode: "margin_cells", marginValue: 1, fixedWidth: 1920, fixedHeight: 1080 },
-  print: { density: "print_300", paperSize: "a4", customWidthMm: 210, customHeightMm: 297, orientation: "landscape", marginHMm: 5, marginVMm: 5, sizeMode: "min_side", scale: 1, scaleAutoFit: false, anchor: "center", offsetXMm: 0, offsetYMm: 0, mirror: false },
+  print: { density: "print_300", paperSize: "a4", customWidthMm: 210, customHeightMm: 297, orientation: "landscape", marginHMm: 5, marginVMm: 5, sizeMode: "min_side", scale: 1, scaleAutoFit: false, anchor: "center", anchorChosen: false, offsetXMm: 0, offsetYMm: 0, mirror: false },
   cuts: { lines: {} },
 };
+
+/** The output mode the Export card opens with: print once the user has set up print (the print settings differ from the
+ *  defaults, e.g. the field was fitted to a sheet, or the sheet layout is shown on the field), otherwise the saved mode. */
+export function resolveInitialExportMode(
+  settings: Pick<PngExportSettings, "outputMode" | "print">,
+  showPaperLayout: boolean,
+): PngExportOutputMode {
+  const defaults = DEFAULT_PNG_EXPORT_SETTINGS.print;
+  const printTuned = showPaperLayout || (Object.keys(defaults) as (keyof PrintExportSettings)[]).some((key) => settings.print[key] !== defaults[key]);
+  return printTuned ? "print" : settings.outputMode;
+}

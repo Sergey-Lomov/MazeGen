@@ -4,8 +4,9 @@ import { initWasm } from "../../wasm/wasmLoader";
 import type { InitialGenerationConfig } from "../../wasm/types";
 import type { MazeStore, GenerationState, GenerationActions, QcRuleState } from "../storeTypes";
 import { debugStaleOf, buildResetDownstreamState } from "../storeHelpers";
+import { randomSeedValue } from "../../domain/seedRange";
 import { chooseFloorLabelModeOnce } from "../floorLabelModeChoice";
-import { resolveCheckKind, defaultParamsFor, newRule, newStage, rulesFromFile } from "./generationSliceHelpers";
+import { resolveCheckKind, defaultParamsFor, newRule, newStage, newScenarioStage, rulesFromFile } from "./generationSliceHelpers";
 import { generateWithSeed, generateWithSeedAsync } from "./generateConfigBuilder";
 import { createGenerationRulesSlice } from "./generationSliceRules";
 import { createGenerationStagesSlice } from "./generationSliceStages";
@@ -38,7 +39,7 @@ export const createGenerationSlice: StateCreator<MazeStore, [], [], GenerationSt
   const prepareGenerate = () => {
     const state = get();
     let usedSeed = state.seed;
-    if (state.randomSeed) usedSeed = Math.floor(Math.random() * 1_000_000);
+    if (state.randomSeed) usedSeed = randomSeedValue();
     const reuseSameHistorySeed = state.seedAttachedToHistory
       && state.seedHistory.length > 0
       && state.seedHistory[state.seedHistoryIndex] === usedSeed;
@@ -61,6 +62,8 @@ export const createGenerationSlice: StateCreator<MazeStore, [], [], GenerationSt
   edges: [],
   start: null,
   finish: null,
+  scenario: null,
+  scenarioStageWarnings: [],
   navNodes: [],
   navEdges: [],
   statistics: null,
@@ -78,7 +81,7 @@ export const createGenerationSlice: StateCreator<MazeStore, [], [], GenerationSt
   availableStrategies: [],
   availableRuleParams: [],
   rules: [],
-  stages: [newStage(0)],
+  stages: [newScenarioStage(), newStage(0)],
   initialConfig: { method: "recursive_backtracker" as const },
   elementsConfig: { one_way_chance: 0.0, teleport_chance: 0.0, teleport_one_way_chance: 0.0, split_chance: 0.0 },
   routeInfo: null,
@@ -90,7 +93,6 @@ export const createGenerationSlice: StateCreator<MazeStore, [], [], GenerationSt
   seedAttachedToHistory: false,
   qcExperiment: false,
   lastUsedQcExperiment: false,
-  vertexSettingsPanelOpen: false,
   generationStatus: "idle" as const,
   generationProgress: null,
   openCard: "basic_config" as const,
@@ -117,33 +119,31 @@ export const createGenerationSlice: StateCreator<MazeStore, [], [], GenerationSt
       const strategies = getAvailableStrategies();
       const ruleParams = getAvailableRuleParams();
       // Teleport checks are excluded from the default set even when they have no params
-      // (`teleport_duplicates_connection`) — teleport validation isn't relevant unless the user
-      // actually enables teleports, so it shouldn't show up as a pre-populated rule by default.
-      const TELEPORT_ISSUE_KINDS = new Set(["invalid_teleport", "invalid_teleport_group"]);
+      // (`teleport_duplicates_connection`): teleport validation isn't relevant unless the user
+      // actually enables teleports. `missing_endpoints` is excluded too: the start and the finish are
+      // placed by the scenario stage (GitHub issue #1164), not by a QC rule.
+      const EXCLUDED_ISSUE_KINDS = new Set(["invalid_teleport", "invalid_teleport_group", "missing_endpoints"]);
       const defaultSelectedChecks = checks
-        .filter((c) => c.params.length === 0 && !c.issue_kinds.some((k) => TELEPORT_ISSUE_KINDS.has(k)))
+        .filter((c) => c.params.length === 0 && !c.issue_kinds.some((k) => EXCLUDED_ISSUE_KINDS.has(k)))
         .map((c) => c.id);
-      // Default: one singleton rule per default-selected check, with a default strategy for its
-      // kind (if any) — preserves the old "auto-pick a strategy" behavior for checks without
-      // params, since there's no UI yet to have configured anything else. `scored_endpoints` is
-      // preferred for the start/finish kind over the first match (random/farthest) since it
-      // produces better-scored placements; other kinds fall back to the first strategy handling
-      // them. `localId` is fixed at 0 for these bootstrap-created singletons (no counter
-      // involved, created once at app boot — see `CheckInstance`'s doc comment).
+      // Default: one singleton rule per default-selected check, with the first strategy handling its
+      // kind (if any). `localId` is fixed at 0 for these bootstrap-created singletons (no counter
+      // involved, created once at app boot, see `CheckInstance`'s doc comment).
       const defaultRules: QcRuleState[] = defaultSelectedChecks.map((checkId) => {
         const descriptor = checks.find((c) => c.id === checkId)!;
         const kind = resolveCheckKind(descriptor);
-        const candidates = strategies.filter((s) => s.handles === kind);
-        const match = candidates.find((s) => s.id === "scored_endpoints") ?? candidates[0];
+        const match = strategies.find((st) => st.handles === kind);
         return newRule(kind, [{ localId: 0, typeId: checkId, params: defaultParamsFor(descriptor), disabled: false }], match?.id ?? null, false, strategies);
       });
       const knownIds = new Set(checks.map((c) => c.id));
       set((state) => {
         if (!state.registryLoaded) {
-          // First load: default rules go into the sole (default) stage created by initial state.
-          const stages = state.stages.length > 0
-            ? [{ ...state.stages[0], ruleIds: defaultRules.map((r) => r.id) }, ...state.stages.slice(1)]
-            : [newStage(0, defaultRules.map((r) => r.id))];
+          // First load: the default rules go into the first rule stage of the initial state, the one after the scenario stage.
+          const ruleIds = defaultRules.map((r) => r.id);
+          const target = state.stages.findIndex((st) => !st.scenario);
+          const stages = state.stages.length === 0
+            ? [newScenarioStage(), newStage(0, ruleIds)]
+            : target < 0 ? [...state.stages, newStage(0, ruleIds)] : state.stages.map((st, i) => (i === target ? { ...st, ruleIds } : st));
           return { registryLoaded: true, registryError: null, availableChecks: checks, availableStrategies: strategies, availableRuleParams: ruleParams, rules: defaultRules, stages };
         }
         // Reload: rules left empty by the registry filter are dropped (see
@@ -202,17 +202,22 @@ export const createGenerationSlice: StateCreator<MazeStore, [], [], GenerationSt
   }),
 
   setQcExperiment: (v) => set((state) => ({ qcExperiment: v, debugStale: debugStaleOf(state) })),
-  setVertexSettingsPanelOpen: (v) => set({ vertexSettingsPanelOpen: v }),
 
   setRandomSeed: (v) => set({ randomSeed: v }),
 
-  setOpenCard: (card) => set((state) => ({
-    ...(card === "image_export" ? chooseFloorLabelModeOnce(state) : {}),
-    openCard: card,
-    ...(state.openCard === "preset_connections" && card !== "preset_connections"
-      ? { hoveredCoordinateWarning: null }
-      : {}),
-  })),
+  setOpenCard: (card) => {
+    const from = get().openCard;
+    set((state) => ({
+      ...(card === "image_export" || card === "compositions" ? chooseFloorLabelModeOnce(state) : {}),
+      openCard: card,
+      ...(state.openCard === "preset_connections" && card !== "preset_connections"
+        ? { hoveredCoordinateWarning: null }
+        : {}),
+    }));
+    // The side panels follow the card (GitHub issue #1116): the left feature's tools end, the new one's
+    // remembered stack is validated before its panels mount.
+    get().enterFeature(from, card);
+  },
 
   reset: () => set(buildResetDownstreamState()),
 
@@ -241,7 +246,6 @@ export const createGenerationSlice: StateCreator<MazeStore, [], [], GenerationSt
     set({
       initialConfig: next,
       debugStale: stale,
-      ...(method !== "custom_vertex_based" ? { vertexSettingsPanelOpen: false } : {}),
     });
   },
 

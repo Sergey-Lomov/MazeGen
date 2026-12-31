@@ -8,7 +8,7 @@ import { paperLayoutWorldGeometry } from "./paperLayoutGeometry";
 export { paperLayoutWorldGeometry } from "./paperLayoutGeometry";
 export type { PaperLayoutWorldGeometry } from "./paperLayoutGeometry";
 
-/** Screen-independent paper/margin guide for the custom field editor. It deliberately lives in
+/** Screen-independent paper/margin guide for the custom field editor and the Compositions card. `frameColor` overrides the contrast colour taken from the editor background. It deliberately lives in
  * world coordinates, behind the field cells, so normal pan/zoom and all tessellations keep the
  * guide aligned with the cells. */
 export class PaperLayoutRenderer {
@@ -19,7 +19,7 @@ export class PaperLayoutRenderer {
     container.addChild(this.graphics);
   }
 
-  render(show: boolean, config: Pick<FieldConfig, "tessellation">, settings: PrintExportSettings, viewport?: { x: number; y: number; w: number; h: number; scale: number }): void {
+  render(show: boolean, config: Pick<FieldConfig, "tessellation">, settings: PrintExportSettings, viewport?: { x: number; y: number; w: number; h: number; scale: number }, frameColor?: number): void {
     this.graphics.clear();
     if (!show) return;
     const geometry = paperLayoutWorldGeometry(config, settings);
@@ -37,9 +37,11 @@ export class PaperLayoutRenderer {
         h: viewport.h / viewport.scale,
       });
     }
-    const color = contrastGray(canvas.stage.background);
-    drawPaperLayoutFrame(this.graphics, rect, color);
-    drawPaperLayoutMargins(this.graphics, rect, mh, mv, color);
+    const color = frameColor ?? contrastGray(canvas.stage.background);
+    // As in the PNG print overlay, the stroke and the dashes keep their screen size at any zoom.
+    const screenScale = viewport?.scale ?? 1;
+    drawPaperLayoutFrame(this.graphics, rect, color, screenScale);
+    drawPaperLayoutMargins(this.graphics, rect, mh, mv, color, screenScale);
   }
 
   destroy(): void {

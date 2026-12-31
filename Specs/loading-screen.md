@@ -18,3 +18,12 @@ a project is not cancellable: cancelling only its regeneration worker could leav
 project configuration without its required generated and analytics state, so the overlay shows no
 Cancel button for the whole load.
 (GitHub issue #1026).
+
+The dialog must not wait for the load's synchronous work (automatic zones are recomputed in a store
+subscriber on the main thread and can take seconds on a complex project). `FeaturesPanel` therefore
+raises `projectLoadInProgress` (and resets `generationStatus` to `idle`) right after the file is
+validated and calls `loadProject` 50 ms later, so the dialog gets a frame; it clears the flag when
+`loadProject` settles, unless a newer picked file owns it. For a load the overlay appears without
+the usual show delay. It has no elapsed timer: the main thread is blocked for seconds during a
+load, so a timer would freeze and then jump. Its status reads **Preparing project** until the maze is regenerated, the ordinary generation phases during
+regeneration, and **Building analytics** once `generationStatus` is `done` (GitHub issue #1143).

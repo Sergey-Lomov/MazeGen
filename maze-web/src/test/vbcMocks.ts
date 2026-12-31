@@ -66,8 +66,9 @@ export const verticalConnectionRendererMock = () => ({
 });
 
 export const gridRendererMock = () => ({
-  GridRenderer: vi.fn().mockImplementation(function (this: { render: () => void; destroy: () => void }) {
+  GridRenderer: vi.fn().mockImplementation(function (this: { render: () => void; destroy: () => void; setDeferRebuilds: () => void }) {
     this.render = vi.fn();
+    this.setDeferRebuilds = vi.fn();
     this.destroy = vi.fn();
   }),
 });
@@ -83,9 +84,10 @@ export const mazeStoreMock = () => ({
 });
 
 export const pixiMock = () => ({
-  Container: vi.fn().mockImplementation(function (this: { addChild: () => void; addChildAt: () => void; removeChildren: () => unknown[]; destroy: () => void; visible: boolean; getLocalBounds: () => unknown }) {
+  Container: vi.fn().mockImplementation(function (this: { addChild: () => void; addChildAt: () => void; getChildIndex: () => number; removeChildren: () => unknown[]; destroy: () => void; visible: boolean; getLocalBounds: () => unknown }) {
     this.addChild = vi.fn();
     this.addChildAt = vi.fn();
+    this.getChildIndex = vi.fn(() => 0);
     this.removeChildren = vi.fn(() => []);
     this.destroy = vi.fn();
     this.visible = false;
@@ -113,6 +115,9 @@ export const pixiMock = () => ({
     this.destroy = vi.fn();
     (this as unknown as { context: unknown }).context = context;
     (this as unknown as { position: { set: () => void } }).position = { set: vi.fn() };
+  }),
+  AlphaFilter: vi.fn().mockImplementation(function (this: { destroy: () => void }) {
+    this.destroy = vi.fn();
   }),
   GraphicsContext: vi.fn().mockImplementation(function (this: { moveTo: () => unknown; lineTo: () => unknown; arc: () => unknown; quadraticCurveTo: () => unknown; bezierCurveTo: () => unknown; closePath: () => unknown; fill: () => unknown; destroy: () => void }) {
     this.moveTo = vi.fn(() => this);

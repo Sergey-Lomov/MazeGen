@@ -17,6 +17,8 @@ describe("parseAndValidate — legacy files missing optional sections", () => {
       showPresetOrigin: false,
       showPresetLocks: true,
       showFieldOrigin: true,
+      showPaperLayout: false,
+      showCompositionPaperLayout: true,
       openCard: "basic_config",
       postEditAutoConfirm: true,
     });

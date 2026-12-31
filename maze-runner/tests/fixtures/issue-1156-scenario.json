@@ -1,0 +1,45 @@
+{
+  "preset_connections": [
+    { "from": { "point": [0, 0] }, "to": { "point": [1, 0] }, "state": "passage" },
+    { "from": { "point": [1, 0] }, "to": { "point": [2, 0] }, "state": "one_way_forward" }
+  ],
+  "scenario": {
+    "variables": [
+      { "id": 0, "initial": 0 },
+      { "id": 1, "initial": 3 }
+    ],
+    "node_events": [
+      {
+        "node": { "point": [1, 0] },
+        "events": [
+          { "var": 0, "delta": 1, "apply": "every_visit" },
+          { "var": 1, "delta": -1, "apply": "first_visit" }
+        ]
+      }
+    ],
+    "passage_conditions": [
+      {
+        "from": { "point": [1, 0] },
+        "to": { "point": [2, 0] },
+        "kind": "basic",
+        "condition": {
+          "nodes": [
+            { "type": "compare", "var": 0, "op": "ge", "value": 1 },
+            { "type": "compare", "var": 1, "op": "ne", "value": 0 },
+            { "type": "all", "children": [0, 1] }
+          ],
+          "root": 2
+        }
+      },
+      {
+        "from": { "point": [0, 0] },
+        "to": { "point": [1, 0] },
+        "kind": "basic",
+        "condition": {
+          "nodes": [{ "type": "compare", "var": 0, "op": "lt", "value": 5 }],
+          "root": 0
+        }
+      }
+    ]
+  }
+}

@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { PrintExportSettings } from "../store/storeTypes";
 import { paperLayoutWorldGeometry } from "../pixi/PaperLayoutRenderer";
+import { compositionPaperLayoutOn, shownPaperLayoutBox } from "../pixi/paperLayoutGeometry";
 import { fieldOf } from "./fieldConfigFixtures";
 
 const settings: PrintExportSettings = {
@@ -35,5 +36,49 @@ describe("paperLayoutWorldGeometry", () => {
 
   it("rejects invalid margins", () => {
     expect(paperLayoutWorldGeometry(fieldOf("square", { shape: "rect", cols: 1, rows: 1 }), { ...settings, marginHMm: -1 })).toBeNull();
+  });
+});
+
+describe("shownPaperLayoutBox", () => {
+  const fieldConfig = fieldOf("square", { shape: "rect", cols: 1, rows: 1 });
+  const base = {
+    showPaperLayout: true,
+    showCompositionPaperLayout: true,
+    autoCompositions: false,
+    openCard: "compositions",
+    activeFloorId: "f",
+    activeFieldConfig: fieldConfig,
+    floorFields: { f: { fieldConfig, fieldEditMode: "custom" } },
+    pngExportSettings: { print: settings },
+  };
+
+  it("is the sheet centred on the origin on the Compositions card", () => {
+    const box = shownPaperLayoutBox(base)!;
+    const geometry = paperLayoutWorldGeometry(fieldConfig, settings)!;
+    expect(box.maxX).toBeCloseTo(geometry.sheetWidth / 2);
+    expect(box.minY).toBeCloseTo(-geometry.sheetHeight / 2);
+  });
+
+  it("is shown in the custom field editor only", () => {
+    expect(shownPaperLayoutBox({ ...base, openCard: "field_setup" })).not.toBeNull();
+    expect(shownPaperLayoutBox({ ...base, openCard: "field_setup", floorFields: { f: { fieldConfig, fieldEditMode: "preset" } } })).toBeNull();
+  });
+
+  it("is null while switched off or on another card", () => {
+    expect(shownPaperLayoutBox({ ...base, showCompositionPaperLayout: false })).toBeNull();
+    expect(shownPaperLayoutBox({ ...base, autoCompositions: true })).toBeNull();
+    expect(shownPaperLayoutBox({ ...base, openCard: "field_setup", showPaperLayout: false })).toBeNull();
+    expect(shownPaperLayoutBox({ ...base, openCard: "generation" })).toBeNull();
+  });
+});
+
+describe("compositionPaperLayoutOn", () => {
+  const on = { openCard: "compositions", showCompositionPaperLayout: true, autoCompositions: false };
+
+  it("needs the card, its own switch and auto compositions off", () => {
+    expect(compositionPaperLayoutOn(on)).toBe(true);
+    expect(compositionPaperLayoutOn({ ...on, openCard: "image_export" })).toBe(false);
+    expect(compositionPaperLayoutOn({ ...on, showCompositionPaperLayout: false })).toBe(false);
+    expect(compositionPaperLayoutOn({ ...on, autoCompositions: true })).toBe(false);
   });
 });

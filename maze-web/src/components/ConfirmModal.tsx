@@ -1,7 +1,7 @@
 import React from "react";
 import { Modal } from "./Modal";
 import { Button } from "./Button";
-import { ui, radius, dialogSpacing, typography, inset } from "../styles/theme";
+import { radius, dialogSpacing, typography, inset } from "../styles/theme";
 import * as m from "~/paraglide/messages";
 
 interface Props {
@@ -35,7 +35,6 @@ const styles: Record<string, React.CSSProperties> = {
   },
   footerWithMessage: {
     paddingTop: dialogSpacing.paddingY,
-    borderTop: `1px solid ${ui.border.default}`,
   },
   btnOk: {
     ...typography.control,

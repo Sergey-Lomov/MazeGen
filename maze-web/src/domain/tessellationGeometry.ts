@@ -160,6 +160,25 @@ export function cellBounds(
   return { minX, minY, maxX, maxY };
 }
 
+/** Whether the cells fill their own bounding box (`cellBounds`) without a hole: the sum of their polygon areas equals the box's area.
+ *  A rectangular field with every cell present does; a field with a missing cell, or a non-rectangular tessellation (hexagons, triangles), leaves
+ *  part of the box empty. Cells at the same coordinates count once. */
+export function cellsFillBounds(cells: readonly [number, number][], cfg: FieldConfig): boolean {
+  const unique = new Map<string, [number, number]>();
+  for (const cell of cells) unique.set(`${cell[0]},${cell[1]}`, cell);
+  if (unique.size === 0) return false;
+  const { minX, minY, maxX, maxY } = cellBounds(Array.from(unique.values()), cfg);
+  const boxArea = (maxX - minX) * (maxY - minY);
+  let area = 0;
+  for (const [x, y] of unique.values()) {
+    const vertices = getCellVertices(x, y, cfg);
+    let twice = 0;
+    for (let i = 0, j = vertices.length - 1; i < vertices.length; j = i++) twice += vertices[j].x * vertices[i].y - vertices[i].x * vertices[j].y;
+    area += Math.abs(twice) / 2;
+  }
+  return boxArea > 0 && area >= boxArea * (1 - 1e-6);
+}
+
 /** Inclusive point-in-polygon test shared by background classification and field containment. */
 export function pointInPolygon(point: Pos, vertices: Pos[]): boolean {
   return pointInPolygonBy(point.x, point.y, vertices, (v) => v.x, (v) => v.y);

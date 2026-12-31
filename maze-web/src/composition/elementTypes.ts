@@ -1,8 +1,9 @@
 import * as m from "~/paraglide/messages";
-import type { CompositionState } from "./compositionTypes";
 import type { MazeStore } from "../store/storeTypes";
 import { MAZE_AREA_TYPE_ID, validateMazeAreaData } from "./mazeAreaData";
 import { IMAGE_TYPE_ID, validateImageData } from "./imageData";
+import { WALKTHROUGH_TYPE_ID, defaultWalkthroughData, validateWalkthroughData } from "./walkthroughData";
+import { GRID_TYPE_ID, defaultGridData, gridElementName, validateGridData } from "./gridData";
 import { TEXT_TYPE_ID, defaultTextData, validateTextData } from "./textData";
 import {
   CIRCLE_TYPE_ID, CURVE_TYPE_ID, LINE_TYPE_ID, POLYGON_TYPE_ID, RECTANGLE_TYPE_ID, REGULAR_POLYGON_TYPE_ID,
@@ -22,9 +23,6 @@ export interface CompositionElementType {
   createData: (ordinal: number) => unknown;
   /** Validates the saved `data` of this type, throwing with `path` in the message. */
   validateData: (raw: unknown, path: string) => unknown;
-  /** True for a type that draws the whole maze picture of the active floor, as the editor shows it. Maze areas do not: they
-   *  draw their own floor and part, so the active floor's picture stays hidden while a composition holds only areas. */
-  rendersMaze?: boolean;
   /** True for a type that cannot make its data alone: it is added only with an `init` (`addCompositionElement`) from its own
    *  flow, and has no plain add button. */
   needsInit?: boolean;
@@ -113,31 +111,39 @@ export const IMAGE_TYPE: CompositionElementType = {
   needsInit: true,
 };
 
+/** The written solution of the maze as a table of symbols (GitHub issue #1103). */
+export const WALKTHROUGH_TYPE: CompositionElementType = {
+  id: WALKTHROUGH_TYPE_ID,
+  label: () => m["composition.type.walkthrough"](),
+  defaultName: (ordinal) => m["composition.element.default_name.walkthrough"]({ number: ordinal }),
+  createData: defaultWalkthroughData,
+  validateData: validateWalkthroughData,
+};
+
+/** The tessellation's grid as a background element (GitHub issue #1104). */
+export const GRID_TYPE: CompositionElementType = {
+  id: GRID_TYPE_ID,
+  label: () => m["composition.type.grid"](),
+  defaultName: gridElementName,
+  createData: defaultGridData,
+  validateData: validateGridData,
+};
+
 export const ELEMENT_TYPES: readonly CompositionElementType[] = [
-  TEXT_TYPE, LINE_TYPE, CURVE_TYPE, CIRCLE_TYPE, RECTANGLE_TYPE, REGULAR_POLYGON_TYPE, POLYGON_TYPE, IMAGE_TYPE, MAZE_AREA_TYPE,
+  TEXT_TYPE, LINE_TYPE, CURVE_TYPE, CIRCLE_TYPE, RECTANGLE_TYPE, REGULAR_POLYGON_TYPE, POLYGON_TYPE, IMAGE_TYPE, WALKTHROUGH_TYPE, GRID_TYPE, MAZE_AREA_TYPE,
 ];
 
 export function resolveElementType(id: string): CompositionElementType | null {
   return ELEMENT_TYPES.find((t) => t.id === id) ?? null;
 }
 
-/** The composition is part of the Image Export feature only: in every other feature the canvas is what it always was. */
+/** The composition is part of the Compositions and Image Export features only: in every other feature the canvas is what it
+ *  always was. It is drawn on both cards and edited on the Compositions card alone (GitHub issue #1120). */
 export function compositionActive(state: Pick<MazeStore, "openCard">): boolean {
-  return state.openCard === "image_export";
+  return state.openCard === "compositions" || state.openCard === "image_export";
 }
 
-/** Whether the active floor's own picture and its overlays are drawn: always outside the export feature, and there only
- *  while the composition shows it (`compositionShowsMaze`). */
-export function floorPictureShown(state: Pick<MazeStore, "openCard" | "compositions" | "activeCompositionId">): boolean {
-  return !compositionActive(state) || compositionShowsMaze(state);
-}
-
-/** The maze picture belongs to the composition: it is drawn only while the active composition has a visible
- *  element of a type that renders it. With no such element the canvas shows only the composition's elements. */
-export function compositionShowsMaze(
-  state: Pick<CompositionState, "compositions" | "activeCompositionId">,
-  resolve: (id: string) => CompositionElementType | null = resolveElementType,
-): boolean {
-  const composition = state.compositions.find((c) => c.id === state.activeCompositionId);
-  return !!composition?.elements.some((e) => e.visible && resolve(e.type)?.rendersMaze);
+/** Whether the canvas edits the composition: on the Compositions card, where its panels live. */
+export function compositionEditing(state: Pick<MazeStore, "openCard">): boolean {
+  return state.openCard === "compositions";
 }

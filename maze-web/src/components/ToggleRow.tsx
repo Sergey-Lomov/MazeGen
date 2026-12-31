@@ -4,6 +4,7 @@ import { Switch } from "./Switch";
 import { Inline } from "./Layout";
 import { InfoIconButton } from "./InfoIconButton";
 import { Tooltip } from "./Tooltip";
+import { INLINE_LABEL_GROUP_STYLE, RowLabelText, useInlineLabelStyle } from "./InlineRowLabels";
 
 /** Shared labeled toggle-switch row — lifted out of `AnalyticsFeature.tsx` (its original,
  *  previously-private home) so a second feature (the debug panel's per-debug-value toggles, GitHub
@@ -16,10 +17,11 @@ export function ToggleRow({ label, checked, onChange, disabled, info, action, re
   disabledHint?: ReactNode;
   layoutStyle?: React.CSSProperties }) {
   const control = <Switch checked={checked && !disabled} onChange={disabled ? () => {} : onChange} disabled={disabled} ariaLabel={label} />;
+  const inlineLabel = useInlineLabelStyle();
   return (
     <Inline gap="groupGap" style={layoutStyle}>
-      <span style={styles.toggleLabelGroup}>
-        <span style={disabled ? disabledStyle(typography.body) : styles.toggleLabel}>{label}</span>
+      <span style={{ ...styles.toggleLabelGroup, ...(inlineLabel ? INLINE_LABEL_GROUP_STYLE : {}) }}>
+        <span style={{ ...(disabled ? disabledStyle(typography.body) : styles.toggleLabel), ...inlineLabel }} title={inlineLabel ? label : undefined}><RowLabelText>{label}</RowLabelText></span>
       </span>
       {action}
       {info && <InfoIconButton onClick={info} />}

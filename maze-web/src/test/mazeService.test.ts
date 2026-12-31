@@ -26,6 +26,7 @@ function fakeGenerateResult(snapshot: unknown) {
     debugValueNames: () => [],
     debugValueKinds: () => [],
     debugAllNodes: () => [],
+    scenario: () => ({ variables: [], node_events: [], passage_conditions: [], passage_events: [] }),
     free: () => {},
   };
 }
@@ -204,7 +205,13 @@ describe("generateMaze / validateSnapshot", () => {
     const result = generateMaze(42, cfg);
     expect(result.snapshot).toEqual(validSnapshot);
     expect(result.debugTape).toBeUndefined();
+    expect(result.scenario).toEqual({ variables: [], node_events: [], passage_conditions: [], passage_events: [] });
     expect(mockGenerate).toHaveBeenCalledWith(BigInt(42), cfg);
+  });
+
+  it("throws when the scenario are not a config", () => {
+    mockGenerate.mockReturnValue({ ...fakeGenerateResult(validSnapshot), scenario: () => undefined });
+    expect(() => generateMaze(1, defaultConfig)).toThrow("WASM returned invalid scenario");
   });
 
   it("throws when raw is null", () => {
@@ -298,6 +305,7 @@ describe("generateMaze / validateSnapshot", () => {
       debugValueNames: () => [],
       debugValueKinds: () => [],
       debugAllNodes: () => [],
+      scenario: () => ({ variables: [], node_events: [], passage_conditions: [], passage_events: [] }),
       free: () => {},
     });
     const result = generateMaze(1, defaultConfig);
@@ -324,6 +332,7 @@ describe("generateMaze / validateSnapshot", () => {
       debugValueNames: () => [],
       debugValueKinds: () => [],
       debugAllNodes: () => [],
+      scenario: () => ({ variables: [], node_events: [], passage_conditions: [], passage_events: [] }),
       free: () => {},
     });
     const result = generateMaze(1, defaultConfig);
@@ -342,6 +351,7 @@ describe("generateMaze / validateSnapshot", () => {
       debugValueNames: () => [],
       debugValueKinds: () => [],
       debugAllNodes: () => [],
+      scenario: () => ({ variables: [], node_events: [], passage_conditions: [], passage_events: [] }),
       free: () => {},
     });
     const result = generateMaze(1, defaultConfig);
@@ -360,6 +370,7 @@ describe("generateMaze / validateSnapshot", () => {
       debugValueNames: () => [],
       debugValueKinds: () => [],
       debugAllNodes: () => [],
+      scenario: () => ({ variables: [], node_events: [], passage_conditions: [], passage_events: [] }),
       free: () => {},
     });
     const result = generateMaze(1, defaultConfig);
@@ -376,6 +387,7 @@ describe("generateMaze / validateSnapshot", () => {
       debugValueNames: () => [],
       debugValueKinds: () => [],
       debugAllNodes: () => [],
+      scenario: () => ({ variables: [], node_events: [], passage_conditions: [], passage_events: [] }),
       free: () => {},
     });
     expect(() => generateMaze(1, defaultConfig)).toThrow(/sourceScopeNames\/sourceEventKinds is empty/);
@@ -391,6 +403,7 @@ describe("generateMaze / validateSnapshot", () => {
       debugValueNames: () => [],
       debugValueKinds: () => [],
       debugAllNodes: () => [],
+      scenario: () => ({ variables: [], node_events: [], passage_conditions: [], passage_events: [] }),
       free: () => {},
     });
     expect(() => generateMaze(1, defaultConfig)).toThrow(/length mismatch/);
@@ -406,6 +419,7 @@ describe("generateMaze / validateSnapshot", () => {
       debugValueNames: () => [],
       debugValueKinds: () => [],
       debugAllNodes: () => [],
+      scenario: () => ({ variables: [], node_events: [], passage_conditions: [], passage_events: [] }),
       free: () => {},
     });
     expect(() => generateMaze(1, defaultConfig)).toThrow(/unknown event kind/);
@@ -421,6 +435,7 @@ describe("generateMaze / validateSnapshot", () => {
       debugValueNames: () => ["recursion_stack", "visited"],
       debugValueKinds: () => ["sequence"],
       debugAllNodes: () => [],
+      scenario: () => ({ variables: [], node_events: [], passage_conditions: [], passage_events: [] }),
       free: () => {},
     });
     expect(() => generateMaze(1, defaultConfig)).toThrow(/length mismatch/);
@@ -436,6 +451,7 @@ describe("generateMaze / validateSnapshot", () => {
       debugValueNames: () => ["recursion_stack"],
       debugValueKinds: () => ["not_a_real_kind"],
       debugAllNodes: () => [],
+      scenario: () => ({ variables: [], node_events: [], passage_conditions: [], passage_events: [] }),
       free: () => {},
     });
     expect(() => generateMaze(1, defaultConfig)).toThrow(/unknown debug value kind/);

@@ -8,6 +8,7 @@ import { zonesInitialState } from "../store/slices/zonesSlice";
 import { bubbleColors } from "../components/Bubble";
 import type { Zone } from "../wasm/mazeService";
 import * as m from "~/paraglide/messages";
+import { renderPanelView } from "./panelRender";
 
 
 const floors = [
@@ -24,7 +25,7 @@ const zones: Zone[] = [
 
 function setup(overrides: Partial<ReturnType<typeof useMazeStore.getState>> = {}) {
   useMazeStore.setState({ ...zonesInitialState, floors, activeFloorId: "floor_0", zones, nextZoneId: 4, ...overrides });
-  return render(<ZonesPanel onClose={() => {}} />);
+  return renderPanelView(ZonesPanel, "zones", "zones", {});
 }
 
 describe("ZonesPanel", () => {

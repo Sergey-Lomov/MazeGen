@@ -3,6 +3,9 @@ import { assertArray, assertObject, optEnum, optNumber } from "../validation/val
 import { curveControls, sampleCubicPath, type ManualTeleportConnectorMode } from "../domain/renderers/teleportConnectorManual";
 import { pairsOf } from "../domain/renderers/connectorPathEdit";
 import { IMAGE_TYPE_ID, type ImageData } from "./imageData";
+import { WALKTHROUGH_TYPE_ID, type WalkthroughData } from "./walkthroughData";
+import { TEXT_TYPE_ID, textFrameCorners, type TextData } from "./textData";
+import { readAlphas } from "./colorAlpha";
 
 export const LINE_TYPE_ID = "line";
 export const CURVE_TYPE_ID = "curve";
@@ -21,10 +24,10 @@ export function isPathType(typeId: string): boolean {
 
 export type ShapeTypeId = (typeof SHAPE_TYPE_IDS)[number];
 
-/** Every element type the canvas edits by dragging (`CompositionShapeController`): the shapes, and the image (#1113), which has the
+/** Every element type the canvas edits by dragging (`CompositionShapeController`): the shapes, the walkthrough (#1103), and the image (#1113), which has the
  *  rectangle's frame and handles but no stroke or fill. */
-export const CANVAS_EDITED_TYPE_IDS: readonly string[] = [...SHAPE_TYPE_IDS, IMAGE_TYPE_ID];
-export type CanvasEditedData = ShapeData | ImageData;
+export const CANVAS_EDITED_TYPE_IDS: readonly string[] = [...SHAPE_TYPE_IDS, IMAGE_TYPE_ID, WALKTHROUGH_TYPE_ID, TEXT_TYPE_ID];
+export type CanvasEditedData = ShapeData | ImageData | WalkthroughData | TextData;
 
 export const LINE_STYLES = ["solid", "dashed"] as const;
 export type LineStyle = (typeof LINE_STYLES)[number];
@@ -37,6 +40,8 @@ export interface Point {
 /** How the outline of a shape (the whole of a line) is drawn. The stroke is centred on the geometry. */
 export interface StrokeStyle {
   strokeColor: number;
+  /** 0 to 1; absent means opaque (`colorAlpha.ts`). */
+  strokeAlpha?: number;
   /** World units; 0 draws no outline. */
   strokeWidth: number;
   lineStyle: LineStyle;
@@ -48,6 +53,8 @@ export type BorderPosition = (typeof BORDER_POSITIONS)[number];
 /** A closed shape also has a fill, and its border sits on the geometry's line (`center`), inside the shape or outside it. */
 export interface ShapeStyle extends StrokeStyle {
   fillColor: number;
+  /** 0 to 1; absent means opaque. */
+  fillAlpha?: number;
   borderPosition: BorderPosition;
 }
 
@@ -73,6 +80,8 @@ export interface LineData extends StrokeStyle {
   endEnd: LineEnd;
   /** The fill color of the end decorations; they are outlined in the stroke color with the stroke width. */
   endFillColor: number;
+  /** 0 to 1; absent means opaque. */
+  endFillAlpha?: number;
 }
 
 export interface CircleData extends ShapeStyle {
@@ -88,14 +97,13 @@ export interface RectangleData extends ShapeStyle {
   height: number;
 }
 
-/** Drawn from its centre: the first vertex lies straight up from it, turned by `rotation` (degrees, clockwise). */
+/** Drawn from its centre: the first vertex lies straight up from it (the element's own `rotation` turns it). */
 export interface RegularPolygonData extends ShapeStyle {
   cx: number;
   cy: number;
   /** Distance from the centre to a vertex. */
   radius: number;
   sides: number;
-  rotation: number;
 }
 
 export interface PolygonData extends ShapeStyle {
@@ -157,7 +165,7 @@ export function defaultRectangleData(ordinal: number): RectangleData {
 
 export function defaultRegularPolygonData(ordinal: number): RegularPolygonData {
   const o = origin(ordinal);
-  return { ...DEFAULT_SHAPE_STYLE, cx: o + 60, cy: o + 60, radius: 60, sides: 5, rotation: 0 };
+  return { ...DEFAULT_SHAPE_STYLE, cx: o + 60, cy: o + 60, radius: 60, sides: 3 };
 }
 
 export function defaultPolygonData(ordinal: number): PolygonData {
@@ -181,13 +189,14 @@ const clamp = (n: number, min: number, max: number) => Math.min(max, Math.max(mi
 function readStroke(obj: Record<string, unknown>, d: StrokeStyle): StrokeStyle {
   return {
     strokeColor: finite(obj, "strokeColor", d.strokeColor),
+    ...readAlphas(obj, ["strokeAlpha"]),
     strokeWidth: clamp(atLeast(obj, "strokeWidth", d.strokeWidth, 0), STROKE_WIDTH_RANGE.min, STROKE_WIDTH_RANGE.max),
     lineStyle: optEnum(obj, "lineStyle", LINE_STYLES, d.lineStyle),
   };
 }
 
 function readShapeStyle(obj: Record<string, unknown>, d: ShapeStyle): ShapeStyle {
-  return { ...readStroke(obj, d), fillColor: finite(obj, "fillColor", d.fillColor), borderPosition: optEnum(obj, "borderPosition", BORDER_POSITIONS, d.borderPosition) };
+  return { ...readStroke(obj, d), fillColor: finite(obj, "fillColor", d.fillColor), ...readAlphas(obj, ["fillAlpha"]), borderPosition: optEnum(obj, "borderPosition", BORDER_POSITIONS, d.borderPosition) };
 }
 
 /** `[x, y]` pairs, or `null` when `raw` is not a list of at least `min` valid ones. */
@@ -218,6 +227,7 @@ function validatePathData(raw: unknown, path: string, mode: LineData["mode"]): L
     startEnd: readLineEnd(obj.startEnd, d.startEnd),
     endEnd: readLineEnd(obj.endEnd, d.endEnd),
     endFillColor: finite(obj, "endFillColor", d.endFillColor),
+    ...readAlphas(obj, ["endFillAlpha"]),
   };
   // Controls that do not fit the nodes are dropped: a curve makes smooth ones then (`curveControls`).
   const controls = mode === "curve" ? readPairs(obj.controls, 0) : null;
@@ -256,7 +266,6 @@ export function validateRegularPolygonData(raw: unknown, path: string): RegularP
     cy: finite(obj, "cy", d.cy),
     radius: atLeast(obj, "radius", d.radius, 0, true),
     sides: clamp(Math.round(finite(obj, "sides", d.sides)), SIDES_RANGE.min, SIDES_RANGE.max),
-    rotation: finite(obj, "rotation", d.rotation),
   };
 }
 
@@ -275,10 +284,9 @@ export function validatePolygonData(raw: unknown, path: string): PolygonData {
 }
 
 /** The vertices of a regular polygon, clockwise on the canvas from the first one (straight up before rotation). */
-export function regularPolygonPoints(d: Pick<RegularPolygonData, "cx" | "cy" | "radius" | "sides" | "rotation">): Point[] {
-  const turn = (d.rotation * Math.PI) / 180;
+export function regularPolygonPoints(d: Pick<RegularPolygonData, "cx" | "cy" | "radius" | "sides">): Point[] {
   return Array.from({ length: d.sides }, (_, k) => {
-    const angle = turn + (k * 2 * Math.PI) / d.sides - Math.PI / 2;
+    const angle = (k * 2 * Math.PI) / d.sides - Math.PI / 2;
     return { x: d.cx + d.radius * Math.cos(angle), y: d.cy + d.radius * Math.sin(angle) };
   });
 }
@@ -394,12 +402,14 @@ export function closedOutline(typeId: string, data: unknown): Point[] | null {
   switch (typeId) {
     case CIRCLE_TYPE_ID: return circlePoints(data as CircleData);
     case RECTANGLE_TYPE_ID:
-    case IMAGE_TYPE_ID: {
+    case IMAGE_TYPE_ID:
+    case WALKTHROUGH_TYPE_ID: {
       const d = data as RectangleData;
       return [{ x: d.x, y: d.y }, { x: d.x + d.width, y: d.y }, { x: d.x + d.width, y: d.y + d.height }, { x: d.x, y: d.y + d.height }];
     }
     case REGULAR_POLYGON_TYPE_ID: return regularPolygonPoints(data as RegularPolygonData);
     case POLYGON_TYPE_ID: return (data as PolygonData).points;
+    case TEXT_TYPE_ID: return textFrameCorners(data as TextData);
     default: return null;
   }
 }
@@ -408,9 +418,15 @@ export function closedOutline(typeId: string, data: unknown): Point[] | null {
  *  further; the box is for fitting the canvas, not for clipping). */
 export function shapeBox(typeId: string, data: unknown): { minX: number; minY: number; maxX: number; maxY: number } | null {
   let points: Point[] | null;
-  if (typeId === IMAGE_TYPE_ID) {
+  if (typeId === IMAGE_TYPE_ID || typeId === WALKTHROUGH_TYPE_ID) {
     const d = data as ImageData;
     return { minX: d.x, minY: d.y, maxX: d.x + d.width, maxY: d.y + d.height };
+  }
+  if (typeId === TEXT_TYPE_ID) {
+    const corners = textFrameCorners(data as TextData);
+    const xs = corners.map((p) => p.x);
+    const ys = corners.map((p) => p.y);
+    return { minX: Math.min(...xs), minY: Math.min(...ys), maxX: Math.max(...xs), maxY: Math.max(...ys) };
   }
   if (isPathType(typeId)) {
     const line = data as LineData;

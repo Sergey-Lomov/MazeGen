@@ -5,7 +5,7 @@ import {
 } from "../domain/selectors/mazeSelectors/markerLayout";
 import { verticalMarkerFootprint } from "../pixi/renderers/VerticalConnectionRenderer";
 import { layoutExportMarkers } from "../pixi/imageExport/exportStyleBuilders";
-import { layoutEditorMarkers } from "../pixi/editorMarkerLayout";
+import { layoutEditorMarkersOnHosts } from "../pixi/editorMarkerLayout";
 import { DEFAULT_MARKER_LAYOUT_MODE, DEFAULT_MARKER_SCALE } from "../domain/selectors/mazeSelectors/markerLayout";
 import type { MarkerData, TeleportEdge, VerticalConnectionMarker, VerticalConnectionStyle } from "../domain/renderers/types";
 import type { NodeDto } from "../wasm/types";
@@ -370,8 +370,8 @@ describe("layout wrappers", () => {
     expect(r.markers[0].pos[0]).not.toBe(r.markers[1].pos[0]);
   });
 
-  it("layoutEditorMarkers separates stacked markers with the default look", () => {
-    const r = layoutEditorMarkers({ markers: [mk([5, 5], 6), mk([5, 5], 6)], teleportEdges: [], nodeById: new Map(), edges: [], cfg });
+  it("layoutEditorMarkersOnHosts separates stacked markers with the default look", () => {
+    const r = layoutEditorMarkersOnHosts({ markers: [mk([5, 5], 6), mk([5, 5], 6)], teleportEdges: [], splitHostKeys: new Set() });
     expect(r.markers[0].pos).not.toEqual(r.markers[1].pos);
     expect(r.markers[0].radius).toBeCloseTo(6 * DEFAULT_MARKER_SCALE);
   });

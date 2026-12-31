@@ -9,6 +9,7 @@ import { derivedStateToLegacyFields, nextSplitSlotIdCounters } from "../store/sl
 import { buildPostEditBaseline } from "../store/slices/postEditBaselineBuilders";
 import { parsePostEditIdNumber } from "../domain/postEditIdFormat";
 import { fieldOf } from "./fieldConfigFixtures";
+import { sidePanelTransientUi } from "../store/slices/sidePanelSlice";
 
 export { emptyFreePoints };
 
@@ -162,6 +163,7 @@ export const mockGenerateMazeResult = { snapshot: mockSnapshot, debugTape: undef
 
 export function baseStoreState() {
   return {
+    ...sidePanelTransientUi,
     seed: 42,
     randomSeed: false,
     lastUsedSeed: null,
@@ -177,11 +179,14 @@ export function baseStoreState() {
     nextFloorNumber: 2,
     activeFloorId: TEST_FLOOR_ID,
     floorFields: { [TEST_FLOOR_ID]: baseFloorFieldConfig() },
+    // Auto compositions (on by default) re-seed the compositions and the shown floor whenever a test sets `floors` by hand.
+    autoCompositions: false,
     activeFieldConfig: fieldOf("square", { shape: "rect", cols: 10, rows: 10 }),
     nodes: [],
     edges: [],
     start: null,
     finish: null,
+    scenario: null,
     showNodeIds: false,
     showCoords: false,
     showFieldOverlay: true,

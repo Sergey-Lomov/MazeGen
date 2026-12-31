@@ -128,7 +128,6 @@ interface Props<E> {
   onFaceClick: (offsetIndex: number) => void;
   /** Right-click on a non-boundary face — forbids the active node's connection there. */
   onFaceRightClick: (offsetIndex: number) => void;
-  onClose: () => void;
   onSetActive: (endpoint: E) => void;
   onAdd: () => void;
   onRemove: (row: SplitNodesRow<E>) => void;
@@ -159,10 +158,6 @@ interface Props<E> {
   /** Applies `blueprint` (already rotated to fit the point's boundary, see `fittingRotation`) —
    *  a full replace of the point's current nodes/connections. */
   onApplyBlueprint?: (blueprint: SplitNodeBlueprint) => void;
-  /** Forwarded straight to the underlying `SidePanel.onTopChange` (GitHub issue #629 follow-up) —
-   *  lets an adapter react to this dialog being covered by another `SidePanel` (or uncovered
-   *  again), e.g. `ManageSplitNodesDialog` clearing its on-canvas cell outline while covered. */
-  onTopChange?: (isTop: boolean) => void;
 }
 
 /** Exported for `AbstractPatternEditorDialog` (GitHub issue #222) — the pattern editor doesn't
@@ -218,9 +213,8 @@ export function linkHighlightColor(category: LinkCategory): number {
  * only layout/styling, the kind switcher, and the remove-confirmation flow. */
 export function SplitNodesDialogView<E>({
   title, point, cfg, currentLevel, rows, tileNodes, availableKinds, activeKind, onKindChange,
-  onFaceClick, onFaceRightClick, onClose, onSetActive, onAdd, onRemove, onRotate, allowFaceReassignmentRotation, wouldBreakNeighborShape, notificationSource,
+  onFaceClick, onFaceRightClick, onSetActive, onAdd, onRemove, onRotate, allowFaceReassignmentRotation, wouldBreakNeighborShape, notificationSource,
   onHoverLink, onUnhoverLink, onHoverElement, onUnhoverElement, onEntityIdClick, blueprints, onApplyBlueprint,
-  onTopChange,
 }: Props<E>) {
   const [pendingRemove, setPendingRemove] = useState<SplitNodesRow<E> | null>(null);
   const [pendingBlueprint, setPendingBlueprint] = useState<SplitNodeBlueprint | null>(null);
@@ -311,10 +305,7 @@ export function SplitNodesDialogView<E>({
     <>
     <SidePanel
       title={title}
-      stackKey={notificationSource === "post_edit" ? "post-edit-split-nodes" : "preset-split-nodes"}
       headerActions={<FlatIconButton title={m["post_edit.split_focus_cell"]()} onClick={() => focusCell(point)}><Focus size={16} /></FlatIconButton>}
-      onClose={onClose}
-      onTopChange={onTopChange}
     >
       <div style={styles.warningsSection}>
         <WarningsSection warnings={warnings} testId="split-node-warnings" />

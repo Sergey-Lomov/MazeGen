@@ -33,7 +33,7 @@ describe("VectorByCorridorsRenderer lifecycle and rendering", () => {
 
     const asAny = renderer as unknown as {
       corridorsContainer: { getLocalBounds: () => FakeBounds };
-      splitLines: { getLocalBounds: () => FakeBounds };
+      splitLinesHolder: { getLocalBounds: () => FakeBounds };
       splitShapesLayer: { getLocalBounds: () => FakeBounds };
       teleportContainer: { getLocalBounds: () => FakeBounds };
       markersContainer: { getLocalBounds: () => FakeBounds };
@@ -42,7 +42,7 @@ describe("VectorByCorridorsRenderer lifecycle and rendering", () => {
     // the top edge only (screen minY) — corridors/splits/markers stay at the plain cell-center
     // bbox, teleport pokes 30px past it on top alone.
     asAny.corridorsContainer.getLocalBounds = () => makeBounds(20, -100, 100, -20);
-    asAny.splitLines.getLocalBounds = () => makeEmptyBounds();
+    asAny.splitLinesHolder.getLocalBounds = () => makeEmptyBounds();
     asAny.splitShapesLayer.getLocalBounds = () => makeEmptyBounds();
     asAny.teleportContainer.getLocalBounds = () => makeBounds(20, -130, 100, -20);
     asAny.markersContainer.getLocalBounds = () => makeEmptyBounds();
@@ -58,7 +58,7 @@ describe("VectorByCorridorsRenderer lifecycle and rendering", () => {
     const renderer = makeRenderer();
     const asAny = renderer as unknown as {
       corridorsContainer: { getLocalBounds: () => FakeBounds };
-      splitLines: { getLocalBounds: () => FakeBounds };
+      splitLinesHolder: { getLocalBounds: () => FakeBounds };
       splitShapesLayer: { getLocalBounds: () => FakeBounds };
       markerWidenContainer: { getLocalBounds: () => FakeBounds };
       teleportContainer: { getLocalBounds: () => FakeBounds };
@@ -70,7 +70,7 @@ describe("VectorByCorridorsRenderer lifecycle and rendering", () => {
       backgroundGrid: { glueTabs: { getLocalBounds: () => FakeBounds } };
     };
     asAny.corridorsContainer.getLocalBounds = () => makeBounds(20, -100, 100, -20);
-    asAny.splitLines.getLocalBounds = () => makeEmptyBounds();
+    asAny.splitLinesHolder.getLocalBounds = () => makeEmptyBounds();
     asAny.splitShapesLayer.getLocalBounds = () => makeEmptyBounds();
     asAny.markerWidenContainer.getLocalBounds = () => makeEmptyBounds();
     asAny.teleportContainer.getLocalBounds = () => makeEmptyBounds();
@@ -89,14 +89,37 @@ describe("VectorByCorridorsRenderer lifecycle and rendering", () => {
     type Layer = { addChild: ReturnType<typeof vi.fn> };
     const asAny = renderer as unknown as {
       backgroundGrid: { content: Layer; overlay: Layer };
-      corridorsContainer: unknown; splitLines: unknown; splitShapesLayer: unknown; markersContainer: unknown; teleportContainer: unknown;
+      ink: Layer; top: Layer;
+      corridorsContainer: unknown; splitLinesHolder: unknown; splitShapesLayer: unknown; markersContainer: unknown; teleportContainer: unknown;
     };
-    const inContent = asAny.backgroundGrid.content.addChild.mock.calls.map(([child]) => child);
-    const inOverlay = asAny.backgroundGrid.overlay.addChild.mock.calls.map(([child]) => child);
-    expect(inContent).toEqual([asAny.corridorsContainer]);
-    expect(inOverlay).toEqual(expect.arrayContaining([asAny.splitLines, asAny.splitShapesLayer, asAny.teleportContainer, asAny.markersContainer]));
+    // While gaps are simulated the shapes over the corridors sit in the overlay; the corridors stay in the content, outside the ink group.
+    const inInk = asAny.ink.addChild.mock.calls.map(([child]) => child);
+    const inTop = asAny.top.addChild.mock.calls.map(([child]) => child);
+    expect(asAny.backgroundGrid.content.addChild.mock.calls.map(([child]) => child)).toEqual(expect.arrayContaining([asAny.corridorsContainer, asAny.ink]));
+    expect(asAny.backgroundGrid.overlay.addChild.mock.calls.map(([child]) => child)).toContain(asAny.top);
+    expect(inInk).toEqual([]);
+    expect(inTop).toEqual(expect.arrayContaining([asAny.splitLinesHolder, asAny.splitShapesLayer, asAny.teleportContainer, asAny.markersContainer]));
     // The split lines sit below the special split shapes, as the corridor graphics did before the overlay existed.
-    expect(inOverlay.indexOf(asAny.splitLines)).toBeLessThan(inOverlay.indexOf(asAny.splitShapesLayer));
+    expect(inTop.indexOf(asAny.splitLinesHolder)).toBeLessThan(inTop.indexOf(asAny.splitShapesLayer));
+  });
+
+  it("cuts the gaps out of the ink only while gap simulation is off", () => {
+    mockStore.current = baseState({ vectorByCorridorsSettings: { ...settingsB, simulateGaps: false } });
+    const renderer = makeRenderer();
+    type Group = { filters: unknown; addChild: { mock: { calls: unknown[][] } } };
+    const asAny = renderer as unknown as { ink: Group; material: Group; top: unknown; corridorsContainer: unknown; splitLinesHolder: unknown; splitShapesLayer: unknown; markerWidenContainer: unknown; erase: boolean };
+    // Off: the shapes over the corridors are one isolated group, the corridor material (network, split lines and shapes, widen patches) another.
+    expect(asAny.erase).toBe(true);
+    expect(asAny.ink.filters).toHaveLength(1);
+    expect(asAny.material.filters).toHaveLength(1);
+    expect(asAny.ink.addChild.mock.calls.map(([child]) => child)).toContain(asAny.top);
+    expect(asAny.material.addChild.mock.calls.flat()).toEqual([asAny.corridorsContainer, asAny.splitLinesHolder, asAny.splitShapesLayer, asAny.markerWidenContainer]);
+
+    mockStore.current = baseState({ vectorByCorridorsSettings: settingsB });
+    const simulated = makeRenderer() as unknown as { ink: { filters: unknown }; material: { filters: unknown }; erase: boolean };
+    expect(simulated.erase).toBe(false);
+    expect(simulated.ink.filters).toBeNull();
+    expect(simulated.material.filters).toBeNull();
   });
 
   it("shows the content, the overlay and the backdrop according to the render pass (GitHub issue #888)", () => {
@@ -131,6 +154,15 @@ describe("VectorByCorridorsRenderer lifecycle and rendering", () => {
     expect(renderer.layers.content).toBe(grid.content);
     expect(renderer.layers.overlay).toBe(grid.overlay);
     expect(renderer.layers.highlight).toBe((grid as { highlight?: unknown }).highlight);
+  });
+
+  it("prepareForExport makes the background grid draw every viewport change at once", () => {
+    mockStore.current = baseState({ vectorByCorridorsSettings: settingsB });
+    const renderer = makeRenderer();
+    const grid = (renderer as unknown as { backgroundGrid: { grid: { setDeferRebuilds: ReturnType<typeof vi.fn> } } }).backgroundGrid.grid;
+    expect(grid.setDeferRebuilds).not.toHaveBeenCalled();
+    renderer.prepareForExport();
+    expect(grid.setDeferRebuilds).toHaveBeenCalledWith(false);
   });
 
   it("getBackgroundColor resolves to the mode's own configurable background (GitHub issue #309)", () => {

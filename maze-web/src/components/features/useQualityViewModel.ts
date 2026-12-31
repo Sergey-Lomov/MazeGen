@@ -116,6 +116,8 @@ export interface QualityStageVM {
   disabled: boolean;
   /** Mirrors `RepairStageState.collapsed` — see GitHub issue #320. */
   collapsed: boolean;
+  /** Mirrors `RepairStageState.scenario` (GitHub issue #1164): a stage without rules that runs the scenario generation. */
+  scenario: boolean;
 }
 
 export interface QualityViewModel {
@@ -289,6 +291,7 @@ export function useQualityViewModel(): QualityViewModel {
       name: stage.name,
       disabled: stage.disabled,
       collapsed: stage.collapsed,
+      scenario: stage.scenario === true,
       slots: stage.ruleIds
         .map((id) => ruleById.get(id))
         .filter((r): r is NonNullable<typeof r> => r !== undefined)

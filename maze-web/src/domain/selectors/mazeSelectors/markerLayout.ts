@@ -1,6 +1,7 @@
 import type { NodeDto, EdgeDto } from "../../../wasm/types";
 import type { FieldConfig as TessellationConfig } from "../../../fieldConfig";
 import type { MarkerData, TeleportEdge, VerticalConnectionMarker } from "../../renderers/types";
+import type { ScenarioNodeEventMarker } from "./scenarioNodeEvents";
 import { buildNodePositions } from "../../splitNodeGeometry";
 import { TILE_SIZE } from "../../constants";
 import type { MarkerIndexLabel, MarkerIndexLinkKind } from "./markerIndex";
@@ -138,6 +139,9 @@ export interface MarkerLayoutInput {
   /** Footprint radius of an ordinary teleport point / of a vertical marker (by index). */
   teleportRadius: number;
   verticalRadius: (m: VerticalConnectionMarker) => number;
+  /** Progress variable event markers (GitHub issue #1157), laid out after the vertical markers; `eventRadius` is the footprint radius of one. */
+  eventMarkers?: ScenarioNodeEventMarker[];
+  eventRadius?: (m: ScenarioNodeEventMarker) => number;
   splitHostKeys?: Set<string>;
   /** Teleport merge mode (GitHub issue #868). `false` gives every teleport end its own slot instead
    *  of one shared slot per host. Omitted = `true`. */
@@ -148,6 +152,7 @@ export interface MarkerLayoutResult {
   markers: MarkerData[];
   teleportEdges: TeleportEdge[];
   verticalMarkers: VerticalConnectionMarker[];
+  eventMarkers: ScenarioNodeEventMarker[];
   /** Hosts that ended up with 2+ markers: laid-out centers + footprints, for the corridor widen's
    *  bridge patches (`buildGroupBridgeMarkers`). */
   groups: { host: [number, number]; items: { pos: [number, number]; radius: number }[] }[];
@@ -190,10 +195,10 @@ function scaleMarkerData(m: MarkerData, scale: number): MarkerData {
   };
 }
 
-type Slot = { kind: "marker" | "teleport" | "vertical"; index: number; radius: number };
+type Slot = { kind: "marker" | "teleport" | "vertical" | "event"; index: number; radius: number };
 
 /** Applies the marker positioning layer. Markers sharing a host (same node position) get distinct
- *  slots in this order: start/finish, the teleport point, vertical markers. Pure — inputs are not
+ *  slots in this order: start/finish, the teleport point, vertical markers, scenario event markers. Pure — inputs are not
  *  mutated, untouched items are returned by reference. Cross-floor teleport badge ends are left in
  *  place (they carry their own collision relocation, issue #480). A teleport point shared by several
  *  edges (one node, many teleports) is one slot and moves as one. */
@@ -225,8 +230,12 @@ export function applyMarkerLayout(input: MarkerLayoutInput, opts: MarkerLayoutOp
   });
   input.verticalMarkers.forEach((m, index) => slotsOf(m.pos).push({ kind: "vertical", index, radius: input.verticalRadius(m) }));
 
+  const eventInput = input.eventMarkers ?? [];
+  eventInput.forEach((m, index) => slotsOf(m.pos).push({ kind: "event", index, radius: input.eventRadius?.(m) ?? 0 }));
+
   const markers = [...input.markers];
   const verticalMarkers = [...input.verticalMarkers];
+  const eventMarkers = [...eventInput];
   // Keyed by host when merged (one shared slot per host), by `teleportEnds` index when not.
   const teleportShift = new Map<string, [number, number]>();
   const teleportScale = new Map<string, number>();
@@ -260,7 +269,12 @@ export function applyMarkerLayout(input: MarkerLayoutInput, opts: MarkerLayoutOp
     // squeezed together, so the marker size depends on `markerScale` alone. Centers are laid out
     // for `max(scale, MIN_LAYOUT_SCALE)`, so below that they stay put and only the markers shrink.
     const layoutScale = Math.max(scale, MIN_LAYOUT_SCALE);
-    const offsets = computeLayoutOffsets(host.slots.map((s) => s.radius * layoutScale), opts.mode, opts.spacing, extent);
+    // Markers of passage events that share a side line up along it, whatever the layout mode.
+    const along = host.slots.every((slot) => slot.kind === "event" && eventInput[slot.index].passage?.along) ? eventInput[host.slots[0].index].passage!.along! : undefined;
+    const radii = host.slots.map((s) => s.radius * layoutScale);
+    const offsets = along
+      ? computeLayoutOffsets(radii, "row", opts.spacing, extent).map(([x]): [number, number] => [x * along[0], x * along[1]])
+      : computeLayoutOffsets(radii, opts.mode, opts.spacing, extent);
     const items: { pos: [number, number]; radius: number }[] = [];
     host.slots.forEach((slot, i) => {
       const [dx, dy] = offsets[i];
@@ -271,6 +285,9 @@ export function applyMarkerLayout(input: MarkerLayoutInput, opts: MarkerLayoutOp
         const vm = input.verticalMarkers[slot.index];
         verticalMarkers[slot.index] = scale < 1 ? { ...vm, pos, scale } : { ...vm, pos };
         setShift(shiftKey(vm.kind === "elevator" ? "elevator" : "vertical", vm.fromNode), dx, dy, scale);
+      } else if (slot.kind === "event") {
+        const em = eventInput[slot.index];
+        eventMarkers[slot.index] = scale < 1 ? { ...em, pos, scale } : { ...em, pos };
       } else if (mergeTeleports) {
         teleportShift.set(key, [dx, dy]);
         if (scale < 1) teleportScale.set(key, scale);
@@ -305,7 +322,7 @@ export function applyMarkerLayout(input: MarkerLayoutInput, opts: MarkerLayoutOp
       if (sc !== undefined) teleportEdges[edge][end === "from" ? "fromScale" : "toScale"] = sc;
     });
   }
-  return { markers, teleportEdges, verticalMarkers, groups, shifts, scales };
+  return { markers, teleportEdges, verticalMarkers, eventMarkers, groups, shifts, scales };
 }
 
 /** Extra circular "bridge" markers for the corridor widen patch (GitHub issue #735): each pair of

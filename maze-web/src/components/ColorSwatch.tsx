@@ -2,11 +2,15 @@ import React, { useState } from "react";
 import { ui, controlRowHeight } from "../styles/theme";
 import { ColorPickerPanel } from "./ColorPickerPanel";
 import type { ColorField, ProjectColorEntry } from "../pixi/selectors/projectColorsSelector";
-import { colorToHex } from "./colorFormat";
+import { colorWithAlphaBackground } from "./alphaSwatch";
 
 interface Props {
   color: number;
-  onChange: (color: number) => void;
+  /** Opacity of the color, 0 to 1 — only for a color that has one (a composition element's). Present, the swatch shows it over a
+   *  checkerboard, the picker has an opacity row, and `onChange` / `onPreview` get the opacity as their second argument; absent,
+   *  they are called with the color alone. */
+  alpha?: number;
+  onChange: (color: number, alpha: number) => void;
   disabled?: boolean;
   /** "Priority" project colors (GitHub issue #503) for this decision — forwarded to
    *  `ColorPickerPanel`'s "Project colors" section as the pinned top group. */
@@ -24,7 +28,7 @@ interface Props {
    *  `onChange`, which is right when `onChange` only updates a render; a call site whose `onChange`
    *  marks the maze dirty or pushes a history entry must pass a lighter handler that just repaints,
    *  so a mid-drag preview isn't recorded as an edit. */
-  onPreview?: (color: number) => void;
+  onPreview?: (color: number, alpha: number) => void;
   /** Called once, synchronously, right before the picker opens (GitHub issue #666) — lets a call
    *  site snapshot state it needs to restore on cancel (e.g. whether the field's incoming link was
    *  enabled), since by the time `onCancel` fires that state may already have been changed by a
@@ -50,7 +54,7 @@ interface Props {
  *  (GitHub issue #322). Commit timing depends on `onPreview`: with a distinct `onPreview` channel
  *  the single `onChange` commit fires on Apply; with the default (`onPreview` = `onChange`) the
  *  live stream is the commit and Apply just closes. Cancel / Escape restore the open-time color. */
-export function ColorSwatch({ color, onChange, disabled, onPreview, onOpen, onCancel, priorityColors, defaultColor, field, fallbackName }: Props) {
+export function ColorSwatch({ color, alpha, onChange, disabled, onPreview, onOpen, onCancel, priorityColors, defaultColor, field, fallbackName }: Props) {
   const [pickerOpen, setPickerOpen] = useState(false);
 
   function open() {
@@ -64,18 +68,19 @@ export function ColorSwatch({ color, onChange, disabled, onPreview, onOpen, onCa
         role="button"
         tabIndex={disabled ? -1 : 0}
         aria-disabled={disabled}
-        style={{ ...styles.swatch, background: colorToHex(color), ...(disabled ? styles.swatchDisabled : {}) }}
+        style={{ ...styles.swatch, background: colorWithAlphaBackground(color, alpha ?? 1), ...(disabled ? styles.swatchDisabled : {}) }}
         onClick={() => { if (!disabled) open(); }}
         onKeyDown={(e) => { if (!disabled && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); open(); } }}
       />
       {pickerOpen && (
         <ColorPickerPanel
           color={color}
+          alpha={alpha}
           // When `onPreview` is a distinct channel, Apply is the one and only `onChange` commit.
           // When it defaults to `onChange`, the live stream has already committed the working
           // color, so Apply must not fire a second identical `onChange` (a call site that records
           // history would log the pick twice) — it only closes.
-          onApply={(next) => { if (onPreview) onChange(next); setPickerOpen(false); }}
+          onApply={(...applied: [number, number]) => { if (onPreview) onChange(...applied); setPickerOpen(false); }}
           onClose={() => setPickerOpen(false)}
           onPreview={onPreview ?? onChange}
           onCancel={onCancel}

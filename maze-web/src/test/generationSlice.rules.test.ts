@@ -24,6 +24,7 @@ vi.mock("../wasm/wasmLoader", async (importActual) => ({
 import { generateMaze, computeAnalytics } from "../wasm/mazeService";
 import { initWasm } from "../wasm/wasmLoader";
 import { ruleStrategyToConfig } from "../store/slices/generateConfigBuilder";
+import { hasPanelOfKind } from "../store/sidePanelSelectors";
 
 beforeEach(() => {
   useMazeStore.setState(baseStoreState());
@@ -121,19 +122,21 @@ describe("mazeStore.setGenerationMethod", () => {
   it("closes the vertex settings panel when switching away from custom_vertex_based", () => {
     useMazeStore.setState({
       initialConfig: { method: "custom_vertex_based", depth_first: 0.1, corridor_chance: 0.1, branching: 0.1, directionality: 0.1 },
-      vertexSettingsPanelOpen: true,
+      openCard: "generation",
     });
+    useMazeStore.getState().replacePanels("vertex-based-settings", {});
     useMazeStore.getState().setGenerationMethod("recursive_backtracker");
-    expect(useMazeStore.getState().vertexSettingsPanelOpen).toBe(false);
+    expect(hasPanelOfKind(useMazeStore.getState(), "vertex-based-settings")).toBe(false);
   });
 
-  it("leaves the vertex settings panel open when switching to custom_vertex_based", () => {
+  it("leaves the vertex settings panel open while custom_vertex_based is the method", () => {
     useMazeStore.setState({
-      initialConfig: { method: "recursive_backtracker" },
-      vertexSettingsPanelOpen: true,
+      initialConfig: { method: "custom_vertex_based" },
+      openCard: "generation",
     });
+    useMazeStore.getState().replacePanels("vertex-based-settings", {});
     useMazeStore.getState().setGenerationMethod("custom_vertex_based");
-    expect(useMazeStore.getState().vertexSettingsPanelOpen).toBe(true);
+    expect(hasPanelOfKind(useMazeStore.getState(), "vertex-based-settings")).toBe(true);
   });
 });
 
@@ -418,6 +421,16 @@ describe("mazeStore.renameRule / removeRule / toggleRuleDisabled", () => {
     expect(useMazeStore.getState().rules.find((g) => g.id === "g1")?.name).toBe("My custom rule");
   });
 
+  it("renameRule ignores an empty or blank name and trims a valid one", () => {
+    useMazeStore.setState({
+      rules: [makeRule({ id: "g1", name: "Rule 1", kind: "k1", checks: [{ localId: 0, typeId: "check_a", params: {}, disabled: false }], nextLocalCheckId: 1, strategyId: null, strategyParams: {} })],
+    });
+    useMazeStore.getState().renameRule("g1", "   ");
+    expect(useMazeStore.getState().rules[0].name).toBe("Rule 1");
+    useMazeStore.getState().renameRule("g1", "  Padded  ");
+    expect(useMazeStore.getState().rules[0].name).toBe("Padded");
+  });
+
   // GitHub issue #556: a name matching the current-locale default text collapses back to `null`,
   // so it still tracks locale changes like a never-renamed rule instead of freezing that locale's
   // text as a permanent custom name.
@@ -623,6 +636,14 @@ describe("mazeStore stage actions", () => {
     useMazeStore.setState({ stages: [{ id: "s1", name: "Stage 1", ruleIds: [], disabled: false, collapsed: false }] });
     useMazeStore.getState().renameStage("s1", "My stage");
     expect(useMazeStore.getState().stages[0].name).toBe("My stage");
+  });
+
+  it("renameStage ignores an empty or blank name and trims a valid one", () => {
+    useMazeStore.setState({ stages: [{ id: "s1", name: "Stage 1", ruleIds: [], disabled: false, collapsed: false }] });
+    useMazeStore.getState().renameStage("s1", "  ");
+    expect(useMazeStore.getState().stages[0].name).toBe("Stage 1");
+    useMazeStore.getState().renameStage("s1", "  Padded  ");
+    expect(useMazeStore.getState().stages[0].name).toBe("Padded");
   });
 
   it("removeStage removes an empty stage when another stage remains", () => {

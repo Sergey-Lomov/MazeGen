@@ -8,18 +8,28 @@ const { isTeleportConnectorEditActive, isFloorLabelDragActive } = await import("
 const edit = { renderMode: "vector_by_walls" as const, selected: null, hoveredKey: null };
 
 describe("installExportEditStateSync", () => {
-  it("drops the edit state when another card opens, so returning to export starts with editing off", () => {
-    useMazeStore.setState({ openCard: "image_export", activeRenderMode: "vector_by_walls", teleportConnectorEdit: edit });
+  it("keeps the edit state when another card opens, so returning to rendering resumes editing", () => {
+    useMazeStore.setState({ openCard: "rendering", activeRenderMode: "vector_by_walls", teleportConnectorEdit: edit });
     useMazeStore.getState().setOpenCard("post_edit");
-    expect(useMazeStore.getState().teleportConnectorEdit).toBeNull();
-    useMazeStore.getState().setOpenCard("image_export");
-    expect(useMazeStore.getState().teleportConnectorEdit).toBeNull();
+    expect(useMazeStore.getState().teleportConnectorEdit).toEqual(edit);
+    useMazeStore.getState().setOpenCard("rendering");
+    expect(useMazeStore.getState().teleportConnectorEdit).toEqual(edit);
+  });
+});
+
+describe("connector editing belongs to the Rendering card (GitHub issue #1121)", () => {
+  it("claims input on the Rendering card only", () => {
+    const state = { teleportConnectorEdit: edit, openCard: "rendering" as const, activeRenderMode: "vector_by_walls" as const };
+    expect(isTeleportConnectorEditActive(state)).toBe(true);
+    expect(isTeleportConnectorEditActive({ ...state, openCard: "image_export" })).toBe(false);
+    expect(isTeleportConnectorEditActive({ ...state, openCard: "compositions" })).toBe(false);
   });
 
-  it("keeps the edit state while export stays open", () => {
-    useMazeStore.setState({ openCard: "image_export", activeRenderMode: "vector_by_walls", teleportConnectorEdit: edit });
+  it("survives the Rendering card closing, without claiming input on the export card", () => {
+    useMazeStore.setState({ openCard: "rendering", activeRenderMode: "vector_by_walls", teleportConnectorEdit: edit });
     useMazeStore.getState().setOpenCard("image_export");
     expect(useMazeStore.getState().teleportConnectorEdit).toEqual(edit);
+    expect(isTeleportConnectorEditActive(useMazeStore.getState())).toBe(false);
   });
 });
 
@@ -44,7 +54,7 @@ describe("floor-label drag ownership", () => {
 
 describe("installExportEditStateSync — unrelated changes", () => {
   it("keeps the edit state on store changes that do not switch the card", () => {
-    useMazeStore.setState({ openCard: "image_export", activeRenderMode: "vector_by_walls", teleportConnectorEdit: edit });
+    useMazeStore.setState({ openCard: "rendering", activeRenderMode: "vector_by_walls", teleportConnectorEdit: edit });
     useMazeStore.getState().setTeleportConnectorEditSelection({ key: "1:2", index: 0 });
     expect(useMazeStore.getState().teleportConnectorEdit?.selected).toEqual({ key: "1:2", index: 0 });
   });
@@ -54,7 +64,7 @@ describe("installExportEditStateSync — unrelated changes", () => {
     const { TeleportConnectorEditController } = await import("../pixi/imageExport/TeleportConnectorEditController");
     const drawn = [{ edge: { from: [0, 0], to: [100, 0], fromNode: 1, toNode: 2 } as never, points: [0, 0, 100, 0] }];
     const pan = { start() {}, move() {}, end() {} };
-    useMazeStore.setState({ openCard: "image_export", activeRenderMode: "vector_by_walls", teleportConnectorEdit: edit });
+    useMazeStore.setState({ openCard: "rendering", activeRenderMode: "vector_by_walls", teleportConnectorEdit: edit });
     useMazeStore.getState().setManualTeleportConnectorPaths({ "1:2": { mode: "polyline", nodes: [[0, 0], [100, 0]] } });
     const controller = new TeleportConnectorEditController(() => new Container(), () => drawn, pan, new Container());
 
@@ -95,7 +105,7 @@ describe("installExportEditStateSync — unrelated changes", () => {
   });
 
   it("is a no-op when another card opens while no edit is active", () => {
-    useMazeStore.setState({ openCard: "image_export", teleportConnectorEdit: null });
+    useMazeStore.setState({ openCard: "rendering", teleportConnectorEdit: null });
     useMazeStore.getState().setOpenCard("post_edit");
     expect(useMazeStore.getState().teleportConnectorEdit).toBeNull();
   });
@@ -105,7 +115,7 @@ describe("TeleportConnectorEditController input guard", () => {
   const drawn = [{ edge: { fromNode: 1, toNode: 2 } as never, points: [0, 0, 100, 0] }];
   const pan = { start() {}, move() {}, end() {} };
 
-  async function press(openCard: "image_export" | "post_edit") {
+  async function press(openCard: "rendering" | "post_edit") {
     const { Container } = await import("pixi.js");
     const { TeleportConnectorEditController } = await import("../pixi/imageExport/TeleportConnectorEditController");
     // Switch the card first so the edit-state sync cannot clear the edit this test sets afterwards.
@@ -119,7 +129,7 @@ describe("TeleportConnectorEditController input guard", () => {
   }
 
   it("inserts a point while the export card owns input", async () => {
-    expect(Object.keys(await press("image_export"))).toContain("1:2");
+    expect(Object.keys(await press("rendering"))).toContain("1:2");
   });
 
   it("ignores a click when another card is open", async () => {
@@ -130,7 +140,7 @@ describe("TeleportConnectorEditController input guard", () => {
   it("ignores a click while previewing and accepts it again after release (GitHub issue #998)", async () => {
     const { Container } = await import("pixi.js");
     const { TeleportConnectorEditController } = await import("../pixi/imageExport/TeleportConnectorEditController");
-    useMazeStore.setState({ openCard: "image_export", teleportConnectorEdit: null });
+    useMazeStore.setState({ openCard: "rendering", teleportConnectorEdit: null });
     useMazeStore.setState({ activeRenderMode: "vector_by_walls", teleportConnectorEdit: edit });
     useMazeStore.getState().setManualTeleportConnectorPaths({});
     const controller = new TeleportConnectorEditController(() => new Container(), () => drawn, pan, new Container());
@@ -148,14 +158,14 @@ describe("TeleportConnectorEditController input guard", () => {
   it("drops a preview left held when editing ends, so the next session starts with points shown", async () => {
     const { Container } = await import("pixi.js");
     const { TeleportConnectorEditController } = await import("../pixi/imageExport/TeleportConnectorEditController");
-    useMazeStore.setState({ openCard: "image_export", teleportConnectorEdit: null });
+    useMazeStore.setState({ openCard: "rendering", teleportConnectorEdit: null });
     useMazeStore.setState({ activeRenderMode: "vector_by_walls", teleportConnectorEdit: edit });
     useMazeStore.getState().setManualTeleportConnectorPaths({});
     const controller = new TeleportConnectorEditController(() => new Container(), () => drawn, pan, new Container());
     controller.setPreview(true);
     useMazeStore.setState({ openCard: "post_edit" });
     controller.render();
-    useMazeStore.setState({ openCard: "image_export" });
+    useMazeStore.setState({ openCard: "rendering" });
     useMazeStore.setState({ teleportConnectorEdit: edit });
     controller.onPointerDown(50, 0, 0);
     controller.onPointerUp();
@@ -165,8 +175,8 @@ describe("TeleportConnectorEditController input guard", () => {
 });
 
 describe("isTeleportConnectorEditActive", () => {
-  it("is active only on the export card in the edited render mode", () => {
-    const base = { teleportConnectorEdit: edit, openCard: "image_export" as const, activeRenderMode: "vector_by_walls" as const };
+  it("is active only on the Rendering card in the edited render mode", () => {
+    const base = { teleportConnectorEdit: edit, openCard: "rendering" as const, activeRenderMode: "vector_by_walls" as const };
     expect(isTeleportConnectorEditActive(base)).toBe(true);
     expect(isTeleportConnectorEditActive({ ...base, openCard: "post_edit" })).toBe(false);
     expect(isTeleportConnectorEditActive({ ...base, activeRenderMode: "vector_by_corridors" })).toBe(false);

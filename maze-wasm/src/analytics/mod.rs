@@ -155,6 +155,7 @@ fn analytics_only_stages(
         id: "analytics_only_stage".to_string(),
         name: "Analytics".to_string(),
         rules,
+        scenario: false,
     }]
 }
 

@@ -271,7 +271,9 @@ export function computeTeleportConnectorWarnings(input: TeleportConnectorInput, 
     const adaptation = badge ? style.floorBadge.sizeAdaptation : style.sizeAdaptation;
     const border = badge ? style.floorBadge.borderWidth : style.borderWidth;
     const gap = badge ? style.floorBadge.gapWidth : style.edgeGapWidth;
-    return fill * scaler.factorAt([pos[0], pos[1]], adaptation) + border + (withGap ? gap : 0);
+    // A teleport end sharing its host is drawn shrunk as a whole (layout scale, GitHub issue #1147); a floor badge is never laid out.
+    const layoutScale = badge ? 1 : edges.reduce((found, e) => found ?? (coordKey(e.from[0], e.from[1]) === key ? e.fromScale : coordKey(e.to[0], e.to[1]) === key ? e.toScale : undefined), undefined as number | undefined) ?? 1;
+    return (fill * scaler.factorAt([pos[0], pos[1]], adaptation) + border + (withGap ? gap : 0)) * layoutScale;
   };
 
   // Draw order of `TeleportRenderer.renderGroups`: group by group, a group's connectors in layout order; later draws over earlier.
@@ -347,7 +349,8 @@ export function computeTeleportConnectorWarnings(input: TeleportConnectorInput, 
     for (const footprint of footprints) {
       if ([edge.from, edge.to].some((end) => Math.abs(end[0] - footprint.pos[0]) < 1e-6 && Math.abs(end[1] - footprint.pos[1]) < 1e-6)) continue;
       const factor = scaler.factorAt(footprint.pos, footprint.adaptation);
-      const radius = footprint.outsetScales ? (footprint.radius + footprint.outset) * factor : footprint.radius * factor + footprint.outset;
+      // A marker sharing its host is drawn shrunk as a whole (layout scale, GitHub issue #1147).
+      const radius = (footprint.outsetScales ? (footprint.radius + footprint.outset) * factor : footprint.radius * factor + footprint.outset) * (footprint.layoutScale ?? 1);
       let hit = false;
       for (const piece of connector) {
         for (let k = 0; k + 3 < piece.points.length; k += 2) {

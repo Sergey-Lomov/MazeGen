@@ -5,9 +5,10 @@ import type { Zone } from "../../wasm/mazeService";
 import type { FieldConfig } from "../../fieldConfig";
 import { topologyKey } from "../topologyWire";
 import { presetTeleportEntryToState, presetVerticalPassageDirectionToDto } from "../../domain/fieldEditUtils";
-import { computeInvalidKeys, computeInvalidTeleportIds, computeInvalidMarkers, computeInvalidLockedNodeKeys, computeInvalidEndpoint, computeInvalidSplitPoints, computeInvalidVerticalPassageIds, computeInvalidElevatorIds, filterZonesToField } from "../../domain/fieldValidity";
+import { computeInvalidKeys, computeInvalidTeleportIds, computeInvalidLockedNodeKeys, computeInvalidEndpoint, computeInvalidSplitPoints, computeInvalidVerticalPassageIds, computeInvalidElevatorIds, filterZonesToField } from "../../domain/fieldValidity";
 import { buildZoneOverrideWire } from "../../domain/zoneOverrides";
 import { presetEndpointFromKey, presetEndpointToDto } from "../../domain/presetEndpoint";
+import { scenarioGenerationInputOf } from "../scenarioGenerationInput";
 import { configAllCells, resolveFieldConfig } from "../../domain/tessellationCells";
 import { postEditTeleportsToDto } from "../../domain/postEditUtils";
 import { derivedStateToLegacyFields as legacyFieldsFor, nextPostEditIdCounters, nextSplitSlotIdCounters } from "./postEditSliceHelpers";
@@ -210,7 +211,8 @@ export function buildGenerateConfig(state: MazeStore): GenerateConfig | null {
     .map((s) => ({
       id: s.id,
       name: s.name,
-      rules: s.ruleIds
+      ...(s.scenario ? { scenario: true } : {}),
+      rules: s.scenario ? [] : s.ruleIds
         .map((id) => ruleById.get(id))
         // A rule with zero *effective* checks (every member disabled, or the rule left with no
         // members at all — see `QcRuleState.checks`'s "can become empty" doc comment) is omitted
@@ -234,7 +236,6 @@ export function buildGenerateConfig(state: MazeStore): GenerateConfig | null {
     const endpoint = presetEndpointFromKey(key);
     return endpoint === null ? [] : [{ point: presetEndpointToDto(endpoint), kind }];
   });
-  const invalidMarkers = computeInvalidMarkers(state.presetStart, state.presetFinish, resolveFieldAt);
   const invalidGenSource = computeInvalidEndpoint(state.presetGenSource, resolveFieldAt);
   const invalidSplitKeys = computeInvalidSplitPoints(state.presetSplitPoints, resolveFieldAt);
   const split_points: [[number, number], number, number][] = Object.entries(state.presetSplitPoints)
@@ -249,6 +250,7 @@ export function buildGenerateConfig(state: MazeStore): GenerateConfig | null {
     ? buildZoneOverrideWire(state.zoneOverrides, fieldZones, state.zoneGroups)
     : [];
   const level_fields = state.floors.map((floor) => configAllCells(floorTessellationOf(state, floor.id), state.smoothPrimitives));
+  const scenarioInput = scenarioGenerationInputOf(state);
   return {
     tessellation: fieldConfigToWasm(activeTessellation),
     level_fields,
@@ -258,9 +260,10 @@ export function buildGenerateConfig(state: MazeStore): GenerateConfig | null {
     ...(state.repairTimeBudgetSecs != null ? { repair_time_budget_secs: state.repairTimeBudgetSecs } : {}),
     initial: state.initialConfig,
     elements: state.elementsConfig,
-    preset_connections: buildValidPresetConnections(state),
-    preset_vertical_passages: buildValidPresetVerticalPassages(state),
-    preset_elevators: buildValidPresetElevators(state),
+    // Teleports of the scenario force their links; a basic passage does not, the core opens an undefined side itself (GitHub issue #1176).
+    preset_connections: [...buildValidPresetConnections(state), ...scenarioInput.connections],
+    preset_vertical_passages: [...buildValidPresetVerticalPassages(state), ...scenarioInput.verticalPassages],
+    preset_elevators: [...buildValidPresetElevators(state), ...scenarioInput.elevators],
     locked_nodes,
     split_points,
     split_generation: {
@@ -268,11 +271,11 @@ export function buildGenerateConfig(state: MazeStore): GenerateConfig | null {
       max_split_nodes: state.splitMaxNodes,
       patterns: state.splitPatterns,
     },
-    ...(state.presetStart && !invalidMarkers.start ? { preset_start: presetEndpointToDto(state.presetStart) } : {}),
     ...(state.presetGenSource && !invalidGenSource ? { preset_gen_source: presetEndpointToDto(state.presetGenSource) } : {}),
-    ...(state.presetFinish && !invalidMarkers.finish ? { preset_finish: presetEndpointToDto(state.presetFinish) } : {}),
     generation_source_mode: state.generationSourceMode,
     ...(zone_overrides.length > 0 ? { zone_overrides } : {}),
+    ...(scenarioInput.scenario ? { scenario: scenarioInput.scenario } : {}),
+    ...(scenarioInput.components ? { scenario_components: scenarioInput.components } : {}),
   };
 }
 
@@ -313,7 +316,7 @@ function applyGenerationResult(
   activeTessellation: ReturnType<typeof activeFloorTessellationOf>,
   debugMode: boolean,
 ): void {
-  const { snapshot, debugTape } = result;
+  const { snapshot, debugTape, scenario, scenarioWarnings } = result;
   {
     warmCartesianCache(activeTessellation, get().floorTopology[get().activeFloorId] ?? null);
     let debugArena: DebugArenaHandle | null = null;
@@ -381,6 +384,8 @@ function applyGenerationResult(
       edges: snapshot.edges,
       start: snapshot.start,
       finish: snapshot.finish,
+      scenario: scenario ?? null,
+      scenarioStageWarnings: scenarioWarnings ?? [],
       navNodes: snapshot.nav_nodes,
       navEdges: snapshot.nav_edges,
       statistics: snapshot.statistics,

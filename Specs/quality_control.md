@@ -16,6 +16,7 @@ pub enum IssueKind {
     MissingLoops,
     CycleAnalysisOverflowed,
     RepairLimitReached,
+    ScenarioPlacementSkipped,
     ExcessiveSccCount,
     RegionNeedsExpansion,
     RegionNeedsShrink,
@@ -297,6 +298,16 @@ Stage, and the unified QualityControlEngine" section for the full type shapes an
 algorithm, and the "Dedup interaction" note above for the per-type merge rules themselves. A
 `Rule`'s checks always run in the order they were configured, same as the pre-#106 flat engine's
 insertion order.
+
+### Scenario stage (GitHub issue #1164)
+
+A `Stage` with `scenario: true` (`Stage::scenario(id, name)`, `StageConfig.scenario`) has no rules and cannot be configured; it is only placed relative to other stages (default: last; movable, several allowed). When `run_repair_stages` reaches it, control goes to the scenario placement module (`maze-core/src/scenario_placement.rs`, `ScenarioPlan::run`), inside an event-log scope `stage <id>`. `collect_final_report` skips it.
+
+- The `ScenarioPlan` is built before repair from `GenerateConfig.scenario_components` (`maze-runner/src/scenario_components.rs`, `build_scenario_plan`) and held by the engine as `Rc<ScenarioPlan>` (`with_scenario_plan`), so the caller reads its warnings after the run. Its progress is interior state: a stage adds only what no earlier stage added, so a second scenario stage does not duplicate the first one's work.
+- Start and finish are part of the plan. The `start` / `finish` request of `scenario_components` (a node, or the cells of a zone, GitHub issue #1172; the `preset_start` / `preset_finish` marker is the fallback when there is no request) is the position; without one the stage picks a random cell (a random finish prefers cells reachable from the start). When a plan exists `build_maze` receives no preset start/finish, and the stage emits `QcEvent::StartSet` / `FinishSet`. Without a scenario stage nothing places start and finish.
+- A component with no position gets a random one: a node event a random cell, a passage event or restriction a random existing passage of one of its allowed link types (`kinds`, default just `kind`); a one-way passage (no reverse edge of the same kind) is a candidate only with `one_way` (GitHub issue #1169; no passage is created). Random picks are limited to nodes that have a wire endpoint before repair, so `scenario_output` can name them. Deterministic per seed; adding the stage may change the output of the rest of generation.
+- A request may carry a `region` (the nodes of its zones, GitHub issue #1165): a random node is picked among them, a random passage among those with at least one node in it. Fixed positions ignore it.
+- A component with no suitable cell or passage is skipped and reported as `PlacementWarning { kind, index }` (it also becomes a `ScenarioPlacementSkippedIssue { components }` (every skipped component once, in one issue) pushed by `run_full` after the final report, kind `scenario_placement_skipped`, a warning in the analytics; like `repair_limit_reached` it has no source check, its `details` are keyed by the kind string with `components` (comma separated `kind:index` pairs), the bubble keeps the generic label and the modal lists the components as its last paragraph, and the web carries it over a post-edit analytics recompute once, `PIPELINE_ONLY_ISSUE_KINDS`) (`ScenarioWarningDto`, `MazeRunResult.scenario_warnings`, wasm `GenerateResult.scenarioWarnings()`); `index` counts within the kind. A placement `MazeScenario::resolve` refuses is rolled back and reported the same way.
 
 ### Narration-level debug instrumentation (`QcEvent`)
 
@@ -2345,7 +2356,7 @@ already guarantees this never happens via normal UI flow. See `repair.md`'s "Rul
 unified QualityControlEngine" section for how a `QcRuleConfig` is validated and turned into core's
 `Rule`.
 
-`GenerateConfig::default()` ships one default stage (`{ id: "stage_1", name: "Stage 1" }`) containing one default rule: `{ id: "default_missing_endpoints", checks: [{ local_id: "missing_endpoints", type_id: "missing_endpoints", params: {} }], strategy: Some(farthest_endpoints) }` — `local_id == type_id` here is a deliberate special case for this fixed bootstrap singleton, not a general pattern. `unreachable_finish` has no default rule (but does default to the same one stage, with `strategy: None`).
+`GenerateConfig::default()` ships the scenario stage first (`{ id: "scenario_stage", name: "Scenario", rules: [], scenario: true }`) and after it a default stage (`{ id: "stage_1", name: "Stage 1" }`) with one rule: `{ id: "default_unreachable_finish", checks: [{ local_id: "unreachable_finish", type_id: "unreachable_finish", params: {} }], strategy: None }`. The waypoint validation runs after the scenario stage so it sees the placed start and finish. There is no default `missing_endpoints` rule: start and finish are placed by the scenario stage (GitHub issue #1164).
 
 ### Available checks
 

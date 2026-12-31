@@ -2,10 +2,10 @@ import type { StateCreator } from "zustand";
 import { QC_PROBLEM_CATEGORY } from "../storeTypes";
 import type { MazeStore, GenerationActions } from "../storeTypes";
 import { debugStaleOf } from "../storeHelpers";
-import { newStage, nextStageIndex, withoutProblems, resolvedByEdit } from "./generationSliceHelpers";
+import { newStage, newScenarioStage, nextStageIndex, withoutProblems, resolvedByEdit } from "./generationSliceHelpers";
 
 type StagesSliceKeys =
-  | "addStage" | "renameStage" | "removeStage" | "moveStage" | "reorderStage" | "toggleStageDisabled" | "toggleStageCollapsed"
+  | "addStage" | "addScenarioStage" | "renameStage" | "removeStage" | "moveStage" | "reorderStage" | "toggleStageDisabled" | "toggleStageCollapsed"
   | "setStrategyParam" | "setRuleParam";
 
 export const createGenerationStagesSlice: StateCreator<MazeStore, [], [], Pick<GenerationActions, StagesSliceKeys>> = (set) => ({
@@ -17,9 +17,16 @@ export const createGenerationStagesSlice: StateCreator<MazeStore, [], [], Pick<G
     return { stages: [...state.stages, newStage(nextStageIndex(state.stages))] };
   }),
 
-  renameStage: (stageId, name) => set((state) => ({
-    stages: state.stages.map((s) => s.id === stageId ? { ...s, name } : s),
+  addScenarioStage: () => set((state) => ({
+    stages: [...state.stages, newScenarioStage(state.stages)],
+    debugStale: debugStaleOf(state),
   })),
+
+  renameStage: (stageId, name) => set((state) => {
+    const trimmed = name.trim();
+    if (trimmed === "") return {};
+    return { stages: state.stages.map((s) => s.id === stageId ? { ...s, name: trimmed } : s) };
+  }),
 
   // Removes the stage and every rule it holds (cascading delete) — same "explicit, confirmed
   // destructive action" pattern as `removeRule` (RulesColumn gates this behind a ConfirmModal,

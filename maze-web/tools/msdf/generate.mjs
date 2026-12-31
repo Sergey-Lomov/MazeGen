@@ -12,22 +12,22 @@
 // bold look needs its own atlas. A baked weight is only offered once it is listed in `MSDF_FONTS`
 // (`src/pixi/renderers/fontChoice.ts`).
 //
-// Charset — only the glyphs canvas labels actually draw:
-//   digits 0-9, ':', '#', '№', '+', '-', '=', Latin and Cyrillic letters (uppercase and lowercase), '(' ')' ',' space,
-//   and common text punctuation (. ; ! ? ' " / & _ * % @ [ ] « » – — …).
-//   Lowercase glyphs and punctuation are required by the free-form floor-label prefix and floor
-//   titles (GitHub issue #747).
-// Extend `CHARSET` and re-run `npm run gen:msdf` when a new label introduces a new glyph.
+// Charset — the same sets the runtime-converted atlases use (GitHub issue #1142): base Latin, `COMMON` symbols
+// and every locale's declaration (`src/pixi/renderers/rasterFont/charsetSets.ts`, `src/i18n/localeCharsets.ts`),
+// so a baked font and a converted one draw the same characters. Extend those sets, not this script, then re-run
+// `npm run gen:msdf` and commit every regenerated `.fnt` + `.png`.
 
 import { writeFile } from "node:fs/promises";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import generateBMFont from "msdf-bmfont-xml";
+import { BASE_LATIN, COMMON, expandCharsets } from "../../src/pixi/renderers/rasterFont/charsetSets.ts";
+import { LOCALE_MSDF_CHARSETS } from "../../src/i18n/localeCharsets.ts";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const OUT_DIR = resolve(here, "../../public/fonts");
 
-const CHARSET = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789:(),#+-=№ .;!?'\"/&_*%@[]«»–—…АБВГДЕЁЖЗИЙКЛМНОПРСТУФХЦЧШЩЪЫЬЭЮЯабвгдеёжзийклмнопрстуфхцчшщъыьэюя";
+const CHARSET = String.fromCodePoint(...expandCharsets([BASE_LATIN, COMMON, ...Object.values(LOCALE_MSDF_CHARSETS)]));
 
 // One entry per bundled font, Regular and Bold each. Fonts other than Roboto (Apache-2.0, `public/licenses/Apache-2.0.txt`)
 // are SIL OFL 1.1 (`OFL-<Font>.txt` next to the sources; Noto Sans Condensed shares `OFL-NotoSans.txt`). Usage: `npm run gen:msdf` bakes every font,

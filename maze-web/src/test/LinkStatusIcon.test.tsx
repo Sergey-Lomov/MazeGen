@@ -71,6 +71,19 @@ describe("LinkStatusIcon", () => {
     expect(document.getElementById(getTooltipAnchor(/Driving link/).getAttribute("aria-describedby")!)?.textContent).toContain("A × 2");
   });
 
+  it("group mode (a dynamic parameter) adds a note that its link cannot be configured; the regular mode does not", () => {
+    const tooltipText = (props: { onToggleLink?: () => void }) => {
+      const { unmount } = render(
+        <LinkStatusIcon<P> target="b" links={[link({})]} registry={registry} onSetLinkEnabled={vi.fn()} onAddLink={vi.fn()} activePaths={new Set<P>(["a", "b", "c"])} alwaysVisible {...props} />,
+      );
+      const text = document.getElementById(getTooltipAnchor(/Driving link/).getAttribute("aria-describedby")!)?.textContent ?? "";
+      unmount();
+      return text;
+    };
+    expect(tooltipText({ onToggleLink: vi.fn() })).toContain("generated dynamically");
+    expect(tooltipText({})).not.toContain("generated dynamically");
+  });
+
   it("renders the unsupported state with a red X badge when target is null", () => {
     renderIcon(null, []);
     const icon = getTooltipAnchor(/Links not supported/);
@@ -168,5 +181,42 @@ describe("LinkStatusIcon", () => {
       />,
     );
     expect(getTooltipAnchor(/Custom explanation/)).toBeTruthy();
+  });
+});
+
+describe("LinkStatusIcon click", () => {
+  beforeEach(() => {
+    useMazeStore.setState({ linkIconVisibility: "always" });
+  });
+
+  const renderClickable = (links: ParamLink<P>[]) => {
+    const onSetLinkEnabled = vi.fn();
+    render(<LinkStatusIcon<P> target="b" links={links} registry={registry} onSetLinkEnabled={onSetLinkEnabled} onAddLink={vi.fn()} activePaths={new Set<P>(["a", "b", "c"])} />);
+    return { onSetLinkEnabled, icon: getTooltipAnchor(/Driving link/).querySelector<HTMLElement>(".hoverable")! };
+  };
+
+  it("a click turns an enabled driving link off", () => {
+    const { onSetLinkEnabled, icon } = renderClickable([link({ enabled: true })]);
+    fireEvent.click(icon);
+    expect(onSetLinkEnabled).toHaveBeenCalledWith("b", false);
+  });
+
+  it("a click turns a disabled driving link on", () => {
+    const { onSetLinkEnabled, icon } = renderClickable([link({ enabled: false })]);
+    fireEvent.click(icon);
+    expect(onSetLinkEnabled).toHaveBeenCalledWith("b", true);
+  });
+
+  it("Ctrl+click never toggles, whether the link is on or off", () => {
+    for (const enabled of [true, false]) {
+      const { onSetLinkEnabled, icon } = renderClickable([link({ enabled })]);
+      fireEvent.click(icon, { ctrlKey: true });
+      expect(onSetLinkEnabled).not.toHaveBeenCalled();
+    }
+  });
+
+  it("the tooltip names both gestures", () => {
+    renderClickable([link({ enabled: true })]);
+    expect(getTooltipAnchor(/Click to turn the link off\s*Ctrl\+click to open link settings/)).toBeTruthy();
   });
 });

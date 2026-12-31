@@ -10,7 +10,7 @@ const availableChecks = [
 ];
 
 beforeEach(() => {
-  useMazeStore.setState({ availableChecks, rules: [] });
+  useMazeStore.setState({ autoCompositions: false, availableChecks, rules: [] });
 });
 
 describe("CheckSelectDialog", () => {

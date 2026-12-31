@@ -98,6 +98,7 @@ class MazeBuilder {
   floorTopology: Record<string, unknown> = {};
   floorCreases: Record<string, unknown> = {};
   areaSpread = false;
+  scenarioVariables = 0;
 
   node(level = 0, at?: [number, number]): number {
     const id = this.nodes.length;
@@ -126,6 +127,7 @@ class MazeBuilder {
     return {
       nodes: this.nodes, edges: this.edges, floors: this.floors, floorFields, activeFloorId: TEST_FLOOR_ID,
       floorTopology: this.floorTopology, floorCreases: this.floorCreases,
+      scenario: this.scenarioVariables > 0 ? { variables: Array.from({ length: this.scenarioVariables }, (_, id) => ({ id, initial: 0 })) } : null,
     };
   }
 }
@@ -147,6 +149,8 @@ const MAZE_FOR_FLAG: Record<keyof ParamActivityContext, (maze: MazeBuilder) => v
   hasSplits: (maze) => { const at: [number, number] = [9, 9]; maze.node(0, at); maze.node(0, at); },
   hasGlues: (maze) => { maze.floorTopology[TEST_FLOOR_ID] = { folds: [], groups: [{ id: 0, folds: [] }] }; },
   hasCreases: (maze) => { maze.floorCreases[TEST_FLOOR_ID] = [{ id: 0, a: [0, 0], b: [2, 0] }]; },
+  hasScenarioVariables: (maze) => { maze.scenarioVariables = Math.max(maze.scenarioVariables, 1); },
+  hasSeveralScenarioVariables: (maze) => { maze.scenarioVariables = 2; },
 };
 const FLAG_NAMES = Object.keys(MAZE_FOR_FLAG) as (keyof ParamActivityContext)[];
 
@@ -176,6 +180,19 @@ const SETTING_VALUES: { [K in keyof ParamActivitySettings]-?: NonNullable<ParamA
   edgeMarkers: [{ mode: "all" }, { mode: "hidden" }],
   elevatorBadges: [{ enabled: true }, { enabled: false }, { enabled: true, placement: "full_circle", evenDistribution: true }, { enabled: true, placement: "full_circle", evenDistribution: false }],
   markerIndex: [{ enabled: true }, { enabled: false }, { enabled: true, borderWidthFromMarker: true, borderColorFromMarker: true }, { enabled: true, borderWidthFromMarker: false, borderColorFromMarker: false }],
+  navigation: [
+    { mode: "none", indexing: "continuous", marking: "decimal", positioning: "center", backgroundShape: "rectangle" },
+    { mode: "node", indexing: "continuous", marking: "decimal", positioning: "center", backgroundShape: "rectangle" },
+    { mode: "node", indexing: "continuous", marking: "hex", positioning: "offset", backgroundShape: "rectangle" },
+    { mode: "node", indexing: "minimal", marking: "alpha", positioning: "adaptive", backgroundShape: "rectangle" },
+    { mode: "node", indexing: "minimal", marking: "color", positioning: "center", backgroundShape: "rectangle" },
+    { mode: "node", indexing: "minimal", marking: "symbol", positioning: "offset", backgroundShape: "rectangle" },
+    { mode: "node", indexing: "continuous", marking: "color", positioning: "center", backgroundShape: "rectangle" },
+    { mode: "node", indexing: "continuous", marking: "decimal", positioning: "center", backgroundShape: "parallelogram" },
+    { mode: "node", indexing: "continuous", marking: "decimal", positioning: "center", backgroundShape: "capsule" },
+    { mode: "node", indexing: "continuous", marking: "decimal", positioning: "center", backgroundShape: "none" },
+    { mode: "edge", indexing: "continuous", marking: "decimal", positioning: "offset", backgroundShape: "rectangle" },
+  ],
   teleportArrowMode: ["none", "center", "periodic"],
   splitSpecialShapes: [true, false],
   startMarker: [{ markerEnabled: true, textEnabled: true }, { markerEnabled: true, textEnabled: false }, { markerEnabled: false, textEnabled: true }],
@@ -189,7 +206,30 @@ const SETTING_VALUES: { [K in keyof ParamActivitySettings]-?: NonNullable<ParamA
     { enabled: true, labelMode: "index", backgroundShape: "capsule" },
   ],
   randomWallColorMode: ["off", "per_pass", "per_segment"],
+  randomCorridorColorMode: ["off", "per_cell", "per_segment"],
+  scenarioNodeEvents: [
+    { showBody: true, pictogram: "none", value: { signInText: true, signColored: [], backgroundShape: "none", borderWidth: 0 }, repeat: { backgroundShape: "none", borderWidth: 0 } },
+    // Every sign-colorable element drawn and colored by the sign: the own color rows give way to the "by sign" notes.
+    { showBody: true, pictogram: "key", value: { signInText: true, signColored: ["markerFill", "markerBorder", "pictogram", "valueText", "valuePlateFill", "valuePlateBorder", "repeatPlateFill", "repeatPlateBorder"], backgroundShape: "rectangle", borderWidth: 1 }, repeat: { backgroundShape: "rectangle", borderWidth: 1 } },
+    { showBody: true, pictogram: "key", value: { autoWidth: false, signInText: false, signColored: ["markerBorder"], backgroundShape: "parallelogram", borderWidth: 0 }, repeat: { autoWidth: false, backgroundShape: "parallelogram", borderWidth: 1 } },
+    { showBody: true, pictogram: "none", value: { signInText: true, signColored: ["valuePlateFill", "repeatPlateBorder"], backgroundShape: "capsule", borderWidth: 2 }, repeat: { backgroundShape: "capsule", borderWidth: 2 } },
+    // A hidden value label takes its elements out; the marker's own sign colors stay.
+    { showBody: true, pictogram: "key", value: { enabled: false, signInText: true, signColored: ["markerFill", "pictogram", "valueText"], backgroundShape: "capsule", borderWidth: 1 }, repeat: { enabled: false, backgroundShape: "capsule", borderWidth: 1 } },
+  ],  // GitHub issue #1173 — the plate colors need a plate, the arrow color the arrows.
+  scenarioConditions: [
+    { backgroundShape: "capsule", arrows: true },
+    { backgroundShape: "none", arrows: false },
+    { backgroundShape: "rectangle", arrows: true, autoWidth: false },
+    { backgroundShape: "parallelogram", arrows: true, autoWidth: false },
+  ],
 };
+
+/** `patch` over `base`, merging nested plain objects field by field. */
+function mergeDeep(base: unknown, patch: unknown): unknown {
+  const isPlain = (x: unknown): x is Record<string, unknown> => typeof x === "object" && x !== null && !Array.isArray(x);
+  if (!isPlain(base) || !isPlain(patch)) return patch;
+  return Object.fromEntries([...Object.keys(base), ...Object.keys(patch)].map((key) => [key, key in patch ? mergeDeep(base[key], patch[key]) : base[key]]));
+}
 
 interface Scenario {
   name: string;
@@ -226,7 +266,7 @@ function observe(mode: LinkMode, scenario: Scenario): Observation {
   for (const [key, value] of Object.entries(scenario.settings)) {
     if (!(key in defaults)) continue;
     const current = (defaults as unknown as Record<string, unknown>)[key];
-    settings[key] = typeof value === "object" && value !== null && typeof current === "object" ? { ...current, ...value } : value;
+    settings[key] = typeof value === "object" && value !== null && typeof current === "object" ? mergeDeep(current, value) : value;
   }
   useMazeStore.setState({
     ...baseStoreState(),
@@ -247,6 +287,7 @@ function observe(mode: LinkMode, scenario: Scenario): Observation {
   const colors = buildColorVisibility(
     {
       nodes: maze.nodes, edges: maze.edges, floors: maze.floors,
+      scenarioVariableCount: maze.scenarioVariables,
       hasGlues: Object.values(maze.floorTopology).some((topology) => ((topology as { groups: unknown[] }).groups.length > 0)),
     } as never,
     settings as unknown as ExportSettings,

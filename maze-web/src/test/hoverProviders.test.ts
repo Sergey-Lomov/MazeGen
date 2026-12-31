@@ -116,6 +116,7 @@ describe("zoom reset controls", () => {
       viewportScaleCallback: viewportScaleListener,
       app: { screen: { width: 800, height: 600 } },
       renderScheduler: { requestRender: vi.fn() },
+      sharedViewKeeper: { onViewport: vi.fn() },
     } as unknown as MazeScene;
 
     (MazeScene.prototype as any).syncLayersToViewport.call(scene);
@@ -272,6 +273,7 @@ describe("zoom reset controls", () => {
     };
     const scene = {
       app: { canvas, renderer: { resolution: 2, extract }, stage: {} },
+      canvasMirror: { mirrorClientX: (x: number) => x, isMirrored: () => false },
       clientToCanvasPx: (MazeScene.prototype as any).clientToCanvasPx,
     } as unknown as MazeScene;
 

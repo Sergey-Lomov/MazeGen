@@ -10,7 +10,8 @@ is its own host). Markers sharing a host get distinct **slots**, in this order:
 
 1. start / finish markers (`buildMazeMarkers`),
 2. the teleport point (all teleport edges touching that node share ONE slot and move together; with `teleportMergeMode` off, `mergeTeleports: false`, every teleport end gets its own slot),
-3. vertical-connection markers (`vertical_passage` / `elevator`).
+3. vertical-connection markers (`vertical_passage` / `elevator`),
+4. scenario node event markers (GitHub issue #1157, Vector by walls only): one slot per node event, scaled like a vertical marker (`ScenarioNodeEventMarker.scale`), part of the marker scaler. See `scenario-node-events.md`. Passage events are not in the slots: they sit on a side or in a free cell (`scenario-passage-events.md`).
 
 A host with a single marker is untouched. Cross-floor teleport **badge** ends are never laid out — they
 already carry their own collision relocation (issue #480).
@@ -27,6 +28,7 @@ shown in each panel's "Shared style" section, sub-section "Marker merging" (`Mar
   inside a holder `Container` scaled about the marker position), teleport point border/gap
   (`TeleportEdge.fromScale`/`toScale`). Scaled radii feed the corridor widen patches and the
   `teleport_waypoint_overlap` warning. Marker index plates shrink with their marker too (`MarkerIndexLabel.scale`: plate size, offset, border, gap, corner radius and text).
+Navigation labels (GitHub issue #1137, `navigation-markers.md`) read the laid-out host markers of their node (`laidOutHostMarkers`) to move clear of them.
 The gap between neighboring markers is fixed (`MARKER_LAYOUT_SPACING` = 2 px) — not a setting.
 
 ## Arrangements (`computeLayoutOffsets`)
@@ -64,16 +66,18 @@ monotonic in it (GitHub issue #869).
 
 ## Editor canvases
 
-`GenerationRenderer`, `PostEditRenderer` and `MazeOverlayRenderer` run the same layer through
-`layoutEditorMarkers`; `PresetConnectionsRenderer` (no `NodeDto` graph) uses `layoutEditorMarkersOnHosts` with split-node host keys from `buildPresetSplitHostKeys` (`presetSelectors.ts`) (`pixi/editorMarkerLayout.ts`) with fixed defaults (`DEFAULT_MARKER_LAYOUT_MODE` =
-`"auto"`, `DEFAULT_MARKER_SCALE` = 0.6) — no settings there. Slot sizes come from the fixed editor teleport and
-vertical styles; the laid-out copies feed the renderers and the teleport-connector avoidance waypoints.
+`GenerationRenderer`, `PostEditRenderer`, `MazeOverlayRenderer` and `PresetConnectionsRenderer` run the same layer through `EditorMarkerScene` (`pixi/EditorMarkerScene.ts`), which calls `layoutEditorMarkersOnHosts` (`pixi/editorMarkerLayout.ts`); the canvas supplies the split-node host keys (`buildSplitHostKeys` for a `NodeDto` graph, `buildPresetSplitHostKeys` in `presetSelectors.ts` for the preset editor). Fixed defaults (`DEFAULT_MARKER_LAYOUT_MODE` =
+`"auto"`, `DEFAULT_MARKER_SCALE` = 0.6), no settings there. Slot sizes come from the fixed editor teleport and
+vertical styles; the laid-out copies feed the renderers and the teleport-connector avoidance waypoints (`teleportAvoidanceOf`, shared with the export renderers: start, finish, vertical and event markers alike).
+The layer also takes `events` (the scenario event markers of `pixi/editorScenarioEvents.ts`, see `scenario-node-events.md`, "Editing features"): they are laid out as the `event` slot kind, like in the export.
 
 ## Export warnings
 
 `teleport_waypoint_overlap` measures overlap on the laid-out positions, so a start/finish stacked on a
 teleport point only warns when the layout could not separate them. Vertical markers are not inputs of
 that warning and take no slot there.
+
+The teleport connector warnings (`teleport_connector_crosses_marker`, `teleport_connector_endpoint_detached`, `teleport_connector_too_short_for_arrow`; GitHub issue #1147) measure a marker shrunk by the layout at its drawn size: `MarkerFootprint.layoutScale` (from `VerticalConnectionMarker.scale` and `TeleportEdge.fromScale`/`toScale`, set by `footprintsOfVertical`/`footprintsOfTeleports`) multiplies the whole footprint radius, border and gap included. The marker scaler ignores it.
 
 ## Size adaptation (#819)
 

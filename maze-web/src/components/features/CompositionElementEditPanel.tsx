@@ -1,21 +1,32 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
+import { useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import { Button } from "../Button";
 import { hasOpenModal } from "../Modal";
-import { isTypingTarget } from "../../pixi/domUtils";
+import { claimHotkeys } from "../../keyboard/hotkeyClaims";
 import { ConfirmModal } from "../ConfirmModal";
 import { useMazeStore } from "../../store/mazeStore";
 import { SidePanel } from "../SidePanel";
 import { Stack } from "../Layout";
 import { SelectRow } from "../SelectRow";
+import { SliderRow } from "../SliderRow";
+import { isRotatable } from "../../composition/elementRotation";
 import { SectionHeader } from "../SectionHeader";
 import { TextFieldRow } from "../TextFieldRow";
 import { FontRow } from "../FontRow";
 import { weightsOf } from "../FontPickerPanel";
+import { alphaOf } from "../../composition/colorAlpha";
 import { TEXT_ALIGNMENTS, TEXT_FONT_SIZE_RANGE, TEXT_TYPE_ID, type TextData } from "../../composition/textData";
-import { SHAPE_TYPE_IDS, type ShapeData } from "../../composition/shapeData";
+import { CANVAS_EDITED_TYPE_IDS, SHAPE_TYPE_IDS, type ShapeData } from "../../composition/shapeData";
 import { IMAGE_TYPE_ID, type ImageData } from "../../composition/imageData";
 import { ImageActions, ImageFields, ImageWarning } from "./ImageFields";
+import { WALKTHROUGH_TYPE_ID, type WalkthroughData } from "../../composition/walkthroughData";
+import { WalkthroughFields } from "./WalkthroughFields";
+import { WalkthroughWarning } from "./WalkthroughWarning";
+import { MAZE_AREA_TYPE_ID, type MazeAreaData } from "../../composition/mazeAreaData";
+import { GRID_TYPE_ID, type GridData } from "../../composition/gridData";
+import { GridFields } from "./GridFields";
+import { MazeAreaFields } from "./MazeAreaFields";
 import { ShapeFields, ShapeHints } from "./ShapeFields";
+import { CompositionHints } from "./CompositionHints";
 import { PLAIN_ROWS, TextPlateRows, TextStyleRows } from "./TextSettingsRows";
 import { AutoFitIcon } from "./TextFitContext";
 import { insetTextPlate, textPlateArea } from "../../pixi/renderers/textPlate";
@@ -27,71 +38,45 @@ import { isLabelFontLoaded, loadLabelFont } from "../../pixi/renderers/labelFont
 import { fontWeightName } from "../../store/fontLabels";
 import { ui, typography, radius, spacing, indent } from "../../styles/theme";
 import { sharedStyles } from "../../styles/shared";
+import { usePanelEntry } from "../panelContext";
+import { selectIsTopPanel } from "../../store/sidePanelSelectors";
 import * as m from "~/paraglide/messages";
+
+/** The panel view of a `composition-element` entry: the element comes from its params, so the panel opens from the element list and
+ *  from placing a new element alike (GitHub issue #1120), and follows the canvas selection by retargeting. */
+export function CompositionElementView() {
+  const { params } = usePanelEntry("composition-element");
+  return <CompositionElementEditPanel key={params.elementId} elementId={params.elementId} />;
+}
 
 /** Side panel that edits one composition element (GitHub issue #1101): its name and, by type, the fields of its data. Shapes (#1102) have a geometry and a style section (`ShapeFields`). The text
  *  element has its text and alignment, a collapsible "Font" section (font, weight when the font offers more than one, size with auto-fit, padding, color) and the backplate rows shared with the floor label (`TextSettingsRows`). Every edit goes to the store at
- *  once, and the "Confirm" button keeps them; any other way of closing restores the element as it was. A locked or removed element closes the panel. */
-export function CompositionElementEditPanel({ elementId, onClose }: { elementId: string; onClose: () => void }) {
+ *  once and stay when the panel closes. A locked or removed element closes the panel. */
+export function CompositionElementEditPanel({ elementId }: { elementId: string }) {
+  const entry = usePanelEntry("composition-element");
   const element = useMazeStore((s) => s.compositions.find((c) => c.id === s.activeCompositionId)?.elements.find((e) => e.id === elementId));
   const rename = useMazeStore((s) => s.renameCompositionElement);
   const update = useMazeStore((s) => s.updateCompositionElementData);
+  const setRotation = useMazeStore((s) => s.setCompositionElementRotation);
   const editable = !!element && !element.locked;
-  // Edits are live on the canvas. What the element was when the panel opened comes back unless the edit is confirmed, so
-  // closing the panel in any other way (its close button, Escape, the composition panel closing) leaves everything as it was.
-  const original = useRef(element ? { name: element.name, data: element.data } : null);
-  const confirmed = useRef(false);
-  useEffect(() => () => {
-    const saved = original.current;
-    if (confirmed.current || !saved) return;
-    const state = useMazeStore.getState();
-    const current = state.compositions.find((c) => c.id === state.activeCompositionId)?.elements.find((e) => e.id === elementId);
-    if (!current) return;
-    if (current.data !== saved.data) state.updateCompositionElementData(elementId, saved.data);
-    if (current.name !== saved.name) state.renameCompositionElement(elementId, saved.name);
-  }, [elementId]);
-  const startEdit = useMazeStore((s) => s.startCompositionElementEdit);
-  const endEdit = useMazeStore((s) => s.endCompositionElementEdit);
-  const setOnTop = useMazeStore((s) => s.setCompositionPanelOnTop);
-  useEffect(() => () => setOnTop("edit", false), [setOnTop]);
-  // The element being edited is the selected one, so the canvas shows its outline and handles from the start; the store keeps it
-  // selected (a click on the canvas cannot move the selection away) until the panel closes.
-  useEffect(() => {
-    startEdit(elementId);
-    return endEdit;
-  }, [elementId, startEdit, endEdit]);
-  useEffect(() => {
-    if (!editable) onClose();
-  }, [editable, onClose]);
-  const [askDiscard, setAskDiscard] = useState(false);
   const [askRemove, setAskRemove] = useState(false);
   const remove = useMazeStore((s) => s.removeCompositionElement);
-  const confirm = useCallback(() => {
-    confirmed.current = true;
-    onClose();
-  }, [onClose]);
-  // Delete asks to remove the element, like in the list; Enter confirms the edits. Neither works while another panel is on top
-  // of this one, while typing in a field, on a focused button or select (Enter already acts there), or while a dialog is open.
+  // Delete asks to remove the element, like in the list. It does not work while another panel is on top of this one, while typing in
+  // a field, on a focused button or select, or while a dialog is open.
   useEffect(() => {
-    const onKeyDown = (e: KeyboardEvent) => {
-      if ((e.code !== "Delete" && e.code !== "Enter" && e.code !== "NumpadEnter") || e.ctrlKey || e.metaKey || e.altKey || e.shiftKey || isTypingTarget(e.target) || hasOpenModal()) return;
-      if (e.target instanceof HTMLElement && (e.target.tagName === "BUTTON" || e.target.tagName === "SELECT")) return;
-      if (!useMazeStore.getState().compositionEditOnTop) return;
-      e.preventDefault();
-      if (e.code === "Delete") setAskRemove(true);
-      else confirm();
-    };
-    window.addEventListener("keydown", onKeyDown);
-    return () => window.removeEventListener("keydown", onKeyDown);
-  }, [confirm]);
+    return claimHotkeys({
+      onDown: (e) => {
+        if (e.code !== "Delete" || e.ctrlKey || e.metaKey || e.altKey || e.shiftKey || hasOpenModal()) return false;
+        if (e.target instanceof HTMLElement && (e.target.tagName === "BUTTON" || e.target.tagName === "SELECT")) return false;
+        if (!selectIsTopPanel(entry.uid)(useMazeStore.getState())) return false;
+        setAskRemove(true);
+        return true;
+      },
+    });
+  }, [entry.uid]);
   if (!element || !editable) return null;
-  // Closing any way but "Confirm" drops the edits, so with edits made it asks first.
-  const dirty = !!original.current && (element.name !== original.current.name || element.data !== original.current.data);
-  const requestClose = () => (dirty ? setAskDiscard(true) : onClose());
-
   return (
-    <SidePanel title={m["composition.edit_title"]()} stackKey="composition-element" onClose={requestClose} onTopChange={(isTop) => setOnTop("edit", isTop)}>
-      {askDiscard && <ConfirmModal message={m["composition.edit.discard_confirm"]()} onConfirm={onClose} onCancel={() => setAskDiscard(false)} />}
+    <SidePanel title={m["composition.edit_title"]()}>
       {askRemove && (
         <ConfirmModal
           message={m["composition.confirm_remove"]({ name: element.name })}
@@ -110,6 +95,23 @@ export function CompositionElementEditPanel({ elementId, onClose }: { elementId:
           isValid={(raw) => raw.trim() !== ""}
           inputWidth={200}
         />
+        {isRotatable(element.type) && (
+          <SliderRow
+            label={m["composition.edit.rotation"]()}
+            value={element.rotation}
+            onChange={(rotation) => setRotation(element.id, rotation)}
+            min={0}
+            max={360}
+            step={1}
+            format={(v) => `${Math.round(v * 10) / 10}°`}
+          />
+        )}
+        {element.type === MAZE_AREA_TYPE_ID && (
+          <MazeAreaFields data={element.data as MazeAreaData} onChange={(data) => update(element.id, data)} />
+        )}
+        {element.type === GRID_TYPE_ID && (
+          <GridFields data={element.data as GridData} onChange={(data) => update(element.id, data)} />
+        )}
         {element.type === TEXT_TYPE_ID && (
           <TextFields data={element.data as TextData} onChange={(data) => update(element.id, data)} />
         )}
@@ -119,22 +121,25 @@ export function CompositionElementEditPanel({ elementId, onClose }: { elementId:
         {element.type === IMAGE_TYPE_ID && (
           <ImageFields data={element.data as ImageData} onChange={(data) => update(element.id, data)} />
         )}
+        {element.type === WALKTHROUGH_TYPE_ID && (
+          <WalkthroughFields data={element.data as WalkthroughData} onChange={(data) => update(element.id, data)} />
+        )}
         {element.type === IMAGE_TYPE_ID && (
           <ImageActions data={element.data as ImageData} onChange={(data) => update(element.id, data)} />
         )}
         <Button
-          variant="primary"
+          variant="destructive"
           // Right under the image buttons it keeps their spacing; after the fields it stands apart.
-          layoutStyle={element.type === IMAGE_TYPE_ID ? styles.confirmInStack : styles.confirm}
-          onClick={confirm}
+          layoutStyle={element.type === IMAGE_TYPE_ID ? styles.removeInStack : styles.remove}
+          onClick={() => setAskRemove(true)}
         >
-          {m["composition.edit.confirm"]()}
-        </Button>
-        <Button variant="destructive" layoutStyle={styles.confirmInStack} onClick={() => setAskRemove(true)}>
           {m["composition.remove"]()}
         </Button>
         {element.type === IMAGE_TYPE_ID && <ImageWarning url={(element.data as ImageData).url} />}
-        {([...SHAPE_TYPE_IDS, IMAGE_TYPE_ID] as readonly string[]).includes(element.type) && <ShapeHints typeId={element.type} />}
+        {element.type === WALKTHROUGH_TYPE_ID && <WalkthroughWarning data={element.data as WalkthroughData} />}
+        <CompositionHints>
+          {([...CANVAS_EDITED_TYPE_IDS, MAZE_AREA_TYPE_ID] as readonly string[]).includes(element.type) && <ShapeHints typeId={element.type} />}
+        </CompositionHints>
       </Stack>
     </SidePanel>
   );
@@ -213,22 +218,23 @@ function TextFields({ data, onChange }: { data: TextData; onChange: (data: TextD
           )}
           <TextStyleRows
             rows={PLAIN_ROWS}
-            value={{ size: data.fontSize, margin: data.textMargin, color: hexToNumber(data.color) }}
+            value={{ size: data.fontSize, margin: data.textMargin, color: hexToNumber(data.color), alpha: alphaOf(data.colorAlpha) }}
             onChange={(patch) => onChange({
               ...data,
               ...(patch.size !== undefined && { fontSize: patch.size }),
               ...(patch.margin !== undefined && { textMargin: patch.margin }),
               ...(patch.color !== undefined && { color: numberToHex(patch.color) }),
+              ...(patch.alpha !== undefined && { colorAlpha: patch.alpha }),
             })}
             sizeRange={TEXT_FONT_SIZE_RANGE}
-            sizeTrailing={<AutoFitIcon disabled={data.text.trim() === ""} onClick={() => onChange({ ...data, fontSize: fittedFontSize(data) ?? data.fontSize })} tooltipDescription={m["composition.edit.autofit_tooltip"]()} />}
+            sizeTrailing={<AutoFitIcon disabled={data.text.trim() === ""} disabledReason={m["image_export.vector_by_walls.text_autofit_empty"]()} onClick={() => onChange({ ...data, fontSize: fittedFontSize(data) ?? data.fontSize })} tooltipDescription={m["composition.edit.autofit_tooltip"]()} />}
           />
         </Stack>
       )}
       <SectionHeader label={m["image_export.floors.background_subsection"]()} expanded={open.plate} onToggle={() => toggle("plate")} />
       {open.plate && (
         <Stack gap="itemGap" style={styles.section}>
-          <TextPlateRows rows={PLAIN_ROWS} plate={data} onChange={(plate) => onChange({ ...data, ...plate })} shapeTestId="composition-plate-shape" />
+          <TextPlateRows rows={PLAIN_ROWS} withAlpha plate={data} onChange={(plate) => onChange({ ...data, ...plate })} shapeTestId="composition-plate-shape" />
         </Stack>
       )}
     </>
@@ -237,8 +243,8 @@ function TextFields({ data, onChange }: { data: TextData; onChange: (data: TextD
 
 const styles: Record<string, CSSProperties> = {
   body: { padding: spacing.groupGap },
-  confirm: { width: "100%", marginTop: spacing.groupGap },
-  confirmInStack: { width: "100%" },
+  remove: { width: "100%", marginTop: spacing.groupGap },
+  removeInStack: { width: "100%" },
   section: { paddingLeft: indent.tree },
   textBlock: { display: "flex", flexDirection: "column", gap: 4 },
   label: { ...typography.body },

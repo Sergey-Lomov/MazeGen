@@ -354,20 +354,9 @@ export function ParamFields({ params, values, getValue, onChange, getDescription
                           min={kind.min}
                           max={kind.max}
                           disabled={isDisabled(p)}
-                          onChange={(v) => onChange(p.id, `${v},${hi}`)}
-                          onBlurCommit={(loRaw) => {
-                            // `NumberInput` has already restored an emptied field to its last
-                            // valid value and clamped to [min, max] -- the only adjustment left
-                            // is the cross-field one it can't see: an inverted range (min > max)
-                            // collapses to a single point at the other endpoint. Deferred to blur
-                            // (not onChange) so both ends can be edited in sequence through a
-                            // temporarily-inverted state.
-                            const loNum = Number(loRaw);
-                            const hiNum = Number(hi);
-                            if (Number.isFinite(loNum) && Number.isFinite(hiNum) && loNum > hiNum) {
-                              onChange(p.id, `${hiNum},${hiNum}`);
-                            }
-                          }}
+                          // An inverted range (min > max) collapses to a single point at the other endpoint; `NumberInput` has
+                          // already restored an emptied field and clamped to [min, max].
+                          onChange={(v) => onChange(p.id, Number(v) > Number(hi) ? `${hi},${hi}` : `${v},${hi}`)}
                         />
                         <span style={styles.intervalSeparator}>–</span>
                         <NumberInput
@@ -378,15 +367,7 @@ export function ParamFields({ params, values, getValue, onChange, getDescription
                           min={kind.min}
                           max={kind.max}
                           disabled={isDisabled(p)}
-                          onChange={(v) => onChange(p.id, `${lo},${v}`)}
-                          onBlurCommit={(hiRaw) => {
-                            // Same as the min field's own cross-field clamp above.
-                            const loNum = Number(lo);
-                            const hiNum = Number(hiRaw);
-                            if (Number.isFinite(loNum) && Number.isFinite(hiNum) && hiNum < loNum) {
-                              onChange(p.id, `${loNum},${loNum}`);
-                            }
-                          }}
+                          onChange={(v) => onChange(p.id, Number(v) < Number(lo) ? `${lo},${lo}` : `${lo},${v}`)}
                         />
                       </>
                     );

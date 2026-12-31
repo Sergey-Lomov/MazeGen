@@ -1,10 +1,10 @@
-import type { ParamLink, ParamModifier } from "../parameterLinks";
+import type { ColorModifier, ParamLink, ParamModifier } from "../parameterLinks";
 import type { VectorByWallsParamPath, VectorByCorridorsParamPath } from "../parameterLinksRegistry";
 
 let nextLinkId = 0;
-function link<P extends string>(source: P, target: P, enabled = true, modifiers?: ParamModifier[]): ParamLink<P> {
+function link<P extends string>(source: P, target: P, enabled = true, modifiers?: ParamModifier[], colorModifiers?: ColorModifier[]): ParamLink<P> {
   nextLinkId += 1;
-  return { id: `default-${nextLinkId}`, source, target, enabled, ...(modifiers ? { modifiers } : {}) };
+  return { id: `default-${nextLinkId}`, source, target, enabled, ...(modifiers ? { modifiers } : {}), ...(colorModifiers ? { colorModifiers } : {}) };
 }
 
 /** Default "Shared style" link graph for "Vector by walls" (GitHub issue #322, generalized by
@@ -22,6 +22,7 @@ export const DEFAULT_VECTOR_BY_WALLS_LINKS: ParamLink<VectorByWallsParamPath>[] 
   link("cornerStyle", "finishMarker.cornerStyle"),
   link("cornerStyle", "teleportMarker.cornerStyle"),
   link("cornerStyle", "teleportConnectorCornerStyle"),
+  link("cornerStyle", "navigation.cornerStyle"),
   link("cornerStyle", "verticalCornerStyle", false),
   link("cornerStyle", "elevatorBadges.cornerStyle", false),
 
@@ -80,11 +81,13 @@ export const DEFAULT_VECTOR_BY_WALLS_LINKS: ParamLink<VectorByWallsParamPath>[] 
   link("markerTextMargin", "teleportFloorBadge.textMargin", false),
   link("markerTextMargin", "elevatorBadges.textMargin", false),
   link("markerTextMargin", "markerIndex.textMargin", false),
+  link("markerTextMargin", "navigation.textMargin"),
   link("labelFont", "startMarker.textFont"),
   link("labelFont", "finishMarker.textFont"),
   link("labelFont", "teleportFloorBadge.textFont"),
   link("labelFont", "elevatorBadges.textFont"),
   link("labelFont", "markerIndex.textFont"),
+  link("labelFont", "navigation.textFont"),
   link("labelFont", "floorLabel.textFont"),
   link("floorLabelType", "teleportFloorBadge.labelType", false),
   link("floorLabelType", "elevatorBadges.labelType"),
@@ -160,6 +163,46 @@ export const DEFAULT_VECTOR_BY_WALLS_LINKS: ParamLink<VectorByWallsParamPath>[] 
   link("verticalDecorativeArrowSize", "decorativeStairsOneWayArrowSize", false),
   link("background", "glueTabs.fillColor"),
   link("gridColor", "glueTabs.lineColor"),
+
+  // GitHub issue #1157 — the event markers of the scenario variables follow the common marker size, adaptation, corner style and gap; the
+  // pictogram is a floor-colored cutout 2 px smaller than the marker, the border a darker shade of the fill, the value plate floor-colored. The labels follow the
+  // shared label font and margin, the repeatability label the value label (the text and the plate, not the position or the symbol).
+  link("cornerStyle", "scenarioNodeEvents.cornerStyle"),
+  // GitHub issue #1159 — the end of a callout line of a passage event follows it too.
+  link("cornerStyle", "scenarioNodeEvents.passage.cornerStyle"),
+  link("markerSize", "scenarioNodeEvents.size", false),
+  link("markerSizeAdaptation", "scenarioNodeEvents.sizeAdaptation"),
+  link("gapWidth", "scenarioNodeEvents.gapWidth"),
+  link("scenarioNodeEvents.fillColor", "scenarioNodeEvents.borderColor", true, undefined, [{ model: "oklch", channel: "oklch-l", op: "sub", value: 20 }]),
+  link("floorColor", "scenarioNodeEvents.pictogramColor"),
+  link("floorColor", "scenarioNodeEvents.value.fillColor"),
+  // GitHub issue #1173 — a passage condition's plate is floor-colored, and its direction arrows take the plate's border color.
+  link("floorColor", "scenarioConditions.fillColor"),
+  link("scenarioConditions.borderColor", "scenarioConditions.arrowColor"),
+  // The text is a lighter shade of the border (indigo on indigo), so it reads on the floor-colored plate.
+  link("scenarioConditions.borderColor", "scenarioConditions.textColor", true, undefined, [{ model: "oklch", channel: "oklch-l", op: "add", value: 15 }]),
+  // The plate's gap follows the common gap; its text margin follows the common one (on), its font can (off: the plate keeps its own look); the arrow's length is 0.8 of its width.
+  link("gapWidth", "scenarioConditions.gap"),
+  link("labelFont", "scenarioConditions.textFont", false),
+  link("markerTextMargin", "scenarioConditions.textMargin"),
+  link("scenarioConditions.arrowWidth", "scenarioConditions.arrowLength", true, [{ op: "mul", value: 0.8 }]),
+  link("scenarioNodeEvents.size", "scenarioNodeEvents.pictogramSize", true, [{ op: "sub", value: 4 }]),
+  link("labelFont", "scenarioNodeEvents.value.textFont"),
+  link("markerTextMargin", "scenarioNodeEvents.value.textMargin"),
+  link("scenarioNodeEvents.value.textColor", "scenarioNodeEvents.repeat.textColor"),
+  link("scenarioNodeEvents.value.textFont", "scenarioNodeEvents.repeat.textFont"),
+  link("scenarioNodeEvents.value.textSize", "scenarioNodeEvents.repeat.textSize"),
+  link("scenarioNodeEvents.value.textMargin", "scenarioNodeEvents.repeat.textMargin"),
+  link("scenarioNodeEvents.value.backgroundShape", "scenarioNodeEvents.repeat.backgroundShape"),
+  link("scenarioNodeEvents.value.autoWidth", "scenarioNodeEvents.repeat.autoWidth"),
+  link("scenarioNodeEvents.value.width", "scenarioNodeEvents.repeat.width"),
+  link("scenarioNodeEvents.value.height", "scenarioNodeEvents.repeat.height"),
+  link("scenarioNodeEvents.value.cornerRadius", "scenarioNodeEvents.repeat.cornerRadius"),
+  link("scenarioNodeEvents.value.skew", "scenarioNodeEvents.repeat.skew"),
+  link("scenarioNodeEvents.value.gap", "scenarioNodeEvents.repeat.gap"),
+  link("scenarioNodeEvents.value.borderWidth", "scenarioNodeEvents.repeat.borderWidth"),
+  link("scenarioNodeEvents.value.fillColor", "scenarioNodeEvents.repeat.fillColor"),
+  link("scenarioNodeEvents.value.borderColor", "scenarioNodeEvents.repeat.borderColor"),
 ];
 
 /** Same role as `DEFAULT_VECTOR_BY_WALLS_LINKS`, for "Vector by corridors" — `join` instead of
@@ -173,6 +216,7 @@ export const DEFAULT_VECTOR_BY_CORRIDORS_LINKS: ParamLink<VectorByCorridorsParam
   link("cornerStyle", "finishMarker.cornerStyle"),
   link("cornerStyle", "teleportMarker.cornerStyle"),
   link("cornerStyle", "teleportConnectorCornerStyle"),
+  link("cornerStyle", "navigation.cornerStyle"),
   link("cornerStyle", "verticalCornerStyle", false),
   link("cornerStyle", "elevatorBadges.cornerStyle", false),
 
@@ -231,11 +275,13 @@ export const DEFAULT_VECTOR_BY_CORRIDORS_LINKS: ParamLink<VectorByCorridorsParam
   link("markerTextMargin", "teleportFloorBadge.textMargin", false),
   link("markerTextMargin", "elevatorBadges.textMargin", false),
   link("markerTextMargin", "markerIndex.textMargin", false),
+  link("markerTextMargin", "navigation.textMargin"),
   link("labelFont", "startMarker.textFont"),
   link("labelFont", "finishMarker.textFont"),
   link("labelFont", "teleportFloorBadge.textFont"),
   link("labelFont", "elevatorBadges.textFont"),
   link("labelFont", "markerIndex.textFont"),
+  link("labelFont", "navigation.textFont"),
   link("labelFont", "floorLabel.textFont"),
   link("floorLabelType", "teleportFloorBadge.labelType", false),
   link("floorLabelType", "elevatorBadges.labelType"),

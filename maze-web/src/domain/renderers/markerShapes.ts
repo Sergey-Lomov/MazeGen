@@ -308,6 +308,16 @@ export function drawMarkerWithBorder(
   g.fill(fillColor);
 }
 
+/** Draws only the border of a framed marker: the ring `drawMarkerWithBorder` would draw around the fill, with the fill's shape cut out. */
+export function drawMarkerBorderRing(g: Graphics, shape: MarkerShape, cx: number, cy: number, r: number, rounded: boolean, borderColor: MarkerColor, borderWidth: number): void {
+  if (borderWidth <= 0) return;
+  r = borderCompensatedRadius(shape, r, borderWidth, rounded);
+  drawOffsetMarkerShape(g, shape, cx, cy, r, borderWidth, rounded);
+  g.fill(borderColor);
+  drawMarkerShape(g, shape, cx, cy, r, rounded);
+  g.cut();
+}
+
 /* Historical rationale for the underlay offset (the implementation below no longer uses the
  * old stroke-based approach):
  *  silhouette pushed outward by `outset` pixels — a true outward offset, not a uniform rescale

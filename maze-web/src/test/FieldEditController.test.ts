@@ -762,6 +762,23 @@ describe("FieldEditController select interaction", () => {
     expect(controller.hasSelectionPreview()).toBe(false);
   });
 
+  it("keeps Space away from a focused control while the editor pans with it", () => {
+    makeController();
+    const slider = document.createElement("input");
+    slider.type = "range";
+    document.body.append(slider);
+    slider.focus();
+    const reached = vi.fn();
+    slider.addEventListener("keydown", reached);
+    slider.addEventListener("keyup", reached);
+
+    slider.dispatchEvent(new KeyboardEvent("keydown", { code: "Space", bubbles: true, cancelable: true }));
+    slider.dispatchEvent(new KeyboardEvent("keyup", { code: "Space", bubbles: true, cancelable: true }));
+    slider.remove();
+
+    expect(reached).not.toHaveBeenCalled();
+  });
+
   it("confirms a pending selection move when clicking outside it", () => {
     useMazeStore.setState({
       floorFields: {

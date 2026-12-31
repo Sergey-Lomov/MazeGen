@@ -174,6 +174,7 @@ fn protect_route_excludes_a_pair_fully_on_route() {
     maze.meta = MazeMeta {
         start: Some(nodes[0]),
         finish: Some(nodes[2]),
+        ..MazeMeta::empty()
     };
 
     let c = check(1000.0, true);
@@ -200,6 +201,7 @@ fn protect_route_disabled_flags_the_route_pair_as_before() {
     maze.meta = MazeMeta {
         start: Some(nodes[0]),
         finish: Some(nodes[2]),
+        ..MazeMeta::empty()
     };
 
     let c = check(1000.0, false);

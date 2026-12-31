@@ -217,14 +217,24 @@ export function colorToOklch(color: number): Oklch {
   return { l: L * 100, c, h };
 }
 
+/** The hue slot (0-based, of `size` evenly spaced ones) the `i`-th handed-out color takes: slots 0, 2, 4, ... then
+ *  1, 3, 5, ... (the order 1, 3, 5, 7, 2, 4, 6, 8 of an eight-color wheel), so that the first few colors of a set are
+ *  spread across the wheel instead of sitting on neighbouring hues (GitHub issue #1123). Slot 0 stays first. For a fixed
+ *  `size` the slot of color `i` is fixed, so a palette of a fixed size (the glues' round of 8) never recolours earlier items. */
+export function interleavedSlot(i: number, size: number): number {
+  const evens = Math.ceil(size / 2);
+  return i < evens ? 2 * i : 2 * (i - evens) + 1;
+}
+
 /** `count` colors sharing `base`'s OKLCH lightness, with hue spread evenly over the full 360°
- *  starting at `base`'s own hue (the first color is `base` itself). Chroma is `base`'s, lowered per
+ *  starting at `base`'s own hue (the first color is `base` itself) and handed out interleaved
+ *  (`interleavedSlot`: wheel slots 0, 2, 4, ..., 1, 3, 5, ...). Chroma is `base`'s, lowered per
  *  color to `oklchMaxChroma` when that hue can't reach it inside sRGB — this keeps lightness and hue
  *  exact, where `oklchToColor`'s per-channel clamp would shift the hue. */
 export function distributeOklchHues(base: number, count: number): number[] {
   const { l, c, h } = colorToOklch(base);
   return Array.from({ length: count }, (_, i) => {
-    const hue = h + (360 * i) / count;
+    const hue = h + (360 * interleavedSlot(i, count)) / count;
     return oklchToColor({ l, c: Math.min(c, oklchMaxChroma(l, hue)), h: hue });
   });
 }
@@ -262,8 +272,8 @@ export function distributeHueGroups(base: number, count: number, lightnessOffset
   return colors;
 }
 
-/** One group of `distributeHueGroups`: `size` colors with the hue spread evenly from `base`, the group `position`
- *  steps off the base (0 is the base itself, negative darker, positive lighter): its lightness shifted by
+/** One group of `distributeHueGroups`: `size` colors with the hue spread evenly from `base` and handed out interleaved
+ *  (`interleavedSlot`), the group `position` steps off the base (0 is the base itself, negative darker, positive lighter): its lightness shifted by
  *  `position` times `HUE_GROUP_LIGHTNESS_STEP` and its hues by `position` times half a hue step (360 / `size`),
  *  so no two groups share a color. `distributeHueGroups` centres the positions on `base`; a caller that
  *  must keep earlier groups as they are when it adds one picks the positions itself. `steps` overrides the lightness
@@ -273,7 +283,7 @@ export function hueGroupColors(base: number, size: number, position: number, lig
   const groupL = Math.max(0, Math.min(100, l + lightnessOffset + position * (steps.lightness ?? HUE_GROUP_LIGHTNESS_STEP)));
   const hueShift = position * (steps.hue ?? 360 / size / 2);
   return Array.from({ length: size }, (_, i) => {
-    const hue = h + hueShift + (360 * i) / size;
+    const hue = h + hueShift + (360 * interleavedSlot(i, size)) / size;
     return oklchToColor({ l: groupL, c: Math.min(c, oklchMaxChroma(groupL, hue)), h: hue });
   });
 }

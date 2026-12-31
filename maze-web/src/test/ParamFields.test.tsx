@@ -129,7 +129,7 @@ describe("isEntityVisible", () => {
 
 describe("ParamFields", () => {
   beforeEach(() => {
-    useMazeStore.setState({ floors: [{ id: "a", title: "Floor 1" }] });
+    useMazeStore.setState({ autoCompositions: false, floors: [{ id: "a", title: "Floor 1" }] });
   });
 
   describe("conditional visibility (floor count)", () => {
@@ -168,14 +168,12 @@ describe("ParamFields", () => {
       expect(label).toHaveAttribute("for", minInput.id);
     });
 
-    it("onChange fires immediately on keystroke without clamping against the other half", () => {
+    it("commits nothing while a half is typed, so the other half can be raised past it first", () => {
       const onChange = vi.fn();
       render(<ParamFields params={[intervalParam]} values={{ desired_length: "3,10" }} onChange={onChange} />);
       const [minInput] = screen.getAllByRole("spinbutton");
-      // Raising min above the current max (10) must not be capped mid-edit -- this is the
-      // regression this session's fix addresses (see ParamFields.tsx's onBlur comment).
       fireEvent.change(minInput, { target: { value: "30" } });
-      expect(onChange).toHaveBeenCalledWith("desired_length", "30,10");
+      expect(onChange).not.toHaveBeenCalled();
     });
 
     it("onBlur collapses an inverted range (min > max) to a single point at the other endpoint", () => {
@@ -185,6 +183,15 @@ describe("ParamFields", () => {
       fireEvent.change(minInput, { target: { value: "30" } });
       fireEvent.blur(minInput);
       expect(onCommit).toHaveBeenLastCalledWith("desired_length", "10,10");
+    });
+
+    it("onBlur collapses an inverted range (max < min) to a single point at the other endpoint", () => {
+      const onCommit = vi.fn();
+      render(<StatefulParamFields params={[intervalParam]} initial={{ desired_length: "3,10" }} onCommit={onCommit} />);
+      const [, maxInput] = screen.getAllByRole("spinbutton");
+      fireEvent.change(maxInput, { target: { value: "1" } });
+      fireEvent.blur(maxInput);
+      expect(onCommit).toHaveBeenLastCalledWith("desired_length", "3,3");
     });
 
     it("onBlur leaves an in-order range at its final value", () => {
@@ -202,10 +209,9 @@ describe("ParamFields", () => {
       render(<StatefulParamFields params={[intervalParam]} initial={{ desired_length: "3,10" }} onCommit={onCommit} />);
       const [minInput] = screen.getAllByRole("spinbutton") as HTMLInputElement[];
       fireEvent.change(minInput, { target: { value: "" } });
-      // Never commits a "" half -- it commits the last valid min (GitHub issue #452).
-      expect(onCommit).toHaveBeenLastCalledWith("desired_length", "3,10");
       fireEvent.blur(minInput);
-      expect(onCommit).toHaveBeenLastCalledWith("desired_length", "3,10");
+      // Never commits a "" half -- the last valid min stays (GitHub issue #452).
+      expect(onCommit).not.toHaveBeenCalled();
       expect(minInput.value).toBe("3");
     });
 
@@ -214,8 +220,8 @@ describe("ParamFields", () => {
       render(<StatefulParamFields params={[intervalParam]} initial={{ desired_length: "3,10" }} onCommit={onCommit} />);
       const [, maxInput] = screen.getAllByRole("spinbutton") as HTMLInputElement[];
       fireEvent.change(maxInput, { target: { value: "" } });
-      expect(onCommit).toHaveBeenLastCalledWith("desired_length", "3,10");
       fireEvent.blur(maxInput);
+      expect(onCommit).not.toHaveBeenCalled();
       expect(maxInput.value).toBe("10");
     });
 
@@ -241,6 +247,7 @@ describe("ParamFields", () => {
       render(<StatefulParamFields params={[plainIntegerParam]} initial={{ max_attempts: "5" }} onCommit={onCommit} />);
       const input = screen.getByRole("spinbutton");
       fireEvent.change(input, { target: { value: "9" } });
+      fireEvent.blur(input);
       expect(onCommit).toHaveBeenLastCalledWith("max_attempts", "9");
     });
 
@@ -268,14 +275,13 @@ describe("ParamFields", () => {
       expect(onCommit).toHaveBeenLastCalledWith("max_attempts", "100");
     });
 
-    it("an emptied field commits the last valid value, never \"\" (GitHub issue #452)", () => {
+    it("an emptied field commits nothing and shows the last valid value again (GitHub issue #452)", () => {
       const onCommit = vi.fn();
       render(<StatefulParamFields params={[plainIntegerParam]} initial={{ max_attempts: "42" }} onCommit={onCommit} />);
       const input = screen.getByRole("spinbutton") as HTMLInputElement;
       fireEvent.change(input, { target: { value: "" } });
       fireEvent.blur(input);
-      expect(onCommit).not.toHaveBeenCalledWith("max_attempts", "");
-      expect(onCommit).toHaveBeenLastCalledWith("max_attempts", "42");
+      expect(onCommit).not.toHaveBeenCalled();
       expect(input.value).toBe("42");
     });
   });

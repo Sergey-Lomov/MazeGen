@@ -77,6 +77,13 @@ pub struct GenerateResult {
     /// a plain-value return is fine here, same reasoning as `debug_value_names`. `UNDEFINED` when
     /// `node_table`/`payload` are `None`.
     debug_all_nodes: JsValue,
+    /// The conditions the finished maze kept (GitHub issue #1156): `ScenarioConfig` as
+    /// `maze_runner::runner::stages::scenario_output` builds it, pre-serialized by the caller for
+    /// the same reason as `debug_all_nodes`. `UNDEFINED` until `with_scenario` sets it.
+    scenario: JsValue,
+    /// The components the scenario stages skipped (GitHub issue #1164): a `ScenarioWarningDto[]`,
+    /// pre-serialized by the caller. `UNDEFINED` until `with_scenario_warnings` sets it.
+    scenario_warnings: JsValue,
 }
 
 impl GenerateResult {
@@ -90,7 +97,21 @@ impl GenerateResult {
             source_scope_names: Vec::new(),
             source_event_kinds: Vec::new(),
             debug_all_nodes: JsValue::UNDEFINED,
+            scenario: JsValue::UNDEFINED,
+            scenario_warnings: JsValue::UNDEFINED,
         }
+    }
+
+    /// Attaches the conditions the finished maze kept (see the `conditions` field).
+    pub fn with_scenario(mut self, scenario: JsValue) -> Self {
+        self.scenario = scenario;
+        self
+    }
+
+    /// Attaches what the scenario stages skipped (see the `scenario_warnings` field).
+    pub fn with_scenario_warnings(mut self, warnings: JsValue) -> Self {
+        self.scenario_warnings = warnings;
+        self
     }
 
     pub fn with_debug_tape(
@@ -123,6 +144,8 @@ impl GenerateResult {
             source_scope_names,
             source_event_kinds,
             debug_all_nodes,
+            scenario: JsValue::UNDEFINED,
+            scenario_warnings: JsValue::UNDEFINED,
         }
     }
 }
@@ -245,6 +268,21 @@ impl GenerateResult {
     #[wasm_bindgen(js_name = debugAllNodes)]
     pub fn debug_all_nodes(&self) -> JsValue {
         self.debug_all_nodes.clone()
+    }
+
+    /// The variables, events and conditions the finished maze kept (GitHub issue #1156) — a
+    /// `ScenarioConfig`, whoever created them, so a client can show and edit conditions it never
+    /// declared. `undefined` only for a result built without them. Cloning a `JsValue` clones the
+    /// handle, not a re-serialization — safe to call more than once.
+    #[wasm_bindgen(js_name = scenario)]
+    pub fn scenario(&self) -> JsValue {
+        self.scenario.clone()
+    }
+
+    /// The components the scenario stages skipped (GitHub issue #1164), `ScenarioWarningDto[]`.
+    #[wasm_bindgen(js_name = scenarioWarnings)]
+    pub fn scenario_warnings(&self) -> JsValue {
+        self.scenario_warnings.clone()
     }
 }
 

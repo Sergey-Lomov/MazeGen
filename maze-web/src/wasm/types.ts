@@ -224,6 +224,8 @@ export interface StageConfig {
   id: string;
   name: string;
   rules: QcRuleConfig[];
+  /** A scenario stage (GitHub issue #1164): no rules, QC hands control to the scenario generation. */
+  scenario?: boolean;
 }
 
 /** Wire tessellation instance config, `{ kind, params }` — mirrors `maze-runner`'s
@@ -382,6 +384,123 @@ export interface LockedNodeDto {
   kind: NodeLockKind;
 }
 
+export type ConditionCmpOp = "lt" | "le" | "gt" | "ge" | "eq" | "ne";
+
+/** One node of a flat condition tree (GitHub issue #1156): children are indices into
+ * `ConditionDto.nodes`, each strictly smaller than the parent's own index. */
+export type ConditionNodeDto =
+  | { type: "compare"; var: number; op: ConditionCmpOp; value: number }
+  | { type: "all"; children: number[] }
+  | { type: "any"; children: number[] }
+  | { type: "not"; child: number };
+
+/** A condition as a flat tree — strictly a tree, not a DAG: every node but the root is the child of
+ * exactly one parent, and the root is the last node. Mirrors Rust's `ConditionDto`. */
+export interface ConditionDto {
+  nodes: ConditionNodeDto[];
+  root: number;
+}
+
+export interface ScenarioVarDto {
+  id: number;
+  initial: number;
+}
+
+/** `delta` is added on entering the node: negative for `-X`, positive for `+X`. `id` names the event
+ * for editing (`editScenario`): optional on input (missing ids are assigned in input order),
+ * always present in an edit's answer. */
+export interface ScenarioEventDto {
+  id?: number;
+  var: number;
+  delta: number;
+  apply: "every_visit" | "first_visit";
+}
+
+export interface NodeEventsDto {
+  node: PresetEndpointDto;
+  events: ScenarioEventDto[];
+}
+
+/** The events of ONE directed passage: taken with the passage, before the target node's events. */
+export interface PassageEventsDto {
+  from: PresetEndpointDto;
+  to: PresetEndpointDto;
+  kind: "basic" | "teleport" | "vertical_passage" | "elevator";
+  events: ScenarioEventDto[];
+}
+
+/** The condition on ONE directed passage; a two-way passage needs two entries. */
+export interface PassageConditionDto {
+  from: PresetEndpointDto;
+  to: PresetEndpointDto;
+  kind: "basic" | "teleport" | "vertical_passage" | "elevator";
+  condition: ConditionDto;
+}
+
+/** Events of one node; no `node` lets the scenario stage choose it (GitHub issue #1164). */
+export interface NodeEventsRequestDto {
+  node?: PresetEndpointDto;
+  /** Cells `[floor, x, y]` the stage chooses among; absent is the whole maze (GitHub issue #1165). */
+  zone_cells?: [number, number, number][];
+  events: ScenarioEventDto[];
+}
+
+/** Events of one passage; no `from` / `to` lets the stage choose among the existing passages of `kind`. */
+export interface PassageEventsRequestDto {
+  from?: PresetEndpointDto;
+  to?: PresetEndpointDto;
+  /** A passage lies in the cells when one of its nodes does. */
+  zone_cells?: [number, number, number][];
+  kind: "basic" | "teleport" | "vertical_passage" | "elevator";
+  /** The kinds the stage chooses among; absent is just `kind` (GitHub issue #1169). */
+  kinds?: ("basic" | "teleport" | "vertical_passage" | "elevator")[];
+  /** A one-way passage may be chosen too; absent or false is two-way passages only. */
+  one_way?: boolean;
+  events: ScenarioEventDto[];
+}
+
+export interface PassageConditionRequestDto {
+  from?: PresetEndpointDto;
+  to?: PresetEndpointDto;
+  zone_cells?: [number, number, number][];
+  kind: "basic" | "teleport" | "vertical_passage" | "elevator";
+  kinds?: ("basic" | "teleport" | "vertical_passage" | "elevator")[];
+  one_way?: boolean;
+  condition: ConditionDto;
+}
+
+/** Where the start or the finish goes (GitHub issue #1172): a fixed `node`, or a node among `zone_cells`; neither means anywhere. */
+export interface WaypointRequestDto {
+  node?: PresetEndpointDto;
+  zone_cells?: [number, number, number][];
+}
+
+/** The scenario components a scenario stage places. Mirrors Rust's `GenerateConfig.scenario_components`. */
+export interface ScenarioComponentsConfig {
+  start?: WaypointRequestDto;
+  finish?: WaypointRequestDto;
+  node_events?: NodeEventsRequestDto[];
+  passage_events?: PassageEventsRequestDto[];
+  passage_conditions?: PassageConditionRequestDto[];
+}
+
+/** A component the scenario stage skipped: nothing suitable to put it on. `index` counts within its kind. */
+export interface ScenarioStageWarning {
+  kind: "start" | "finish" | "node_event" | "passage_event" | "passage_condition";
+  index: number;
+}
+
+export interface ScenarioConfig {
+  variables?: ScenarioVarDto[];
+  node_events?: NodeEventsDto[];
+  passage_events?: PassageEventsDto[];
+  passage_conditions?: PassageConditionDto[];
+  /** Id counters of the editor; an id given out once is not given out again. Optional on input,
+   * always present in an edit's answer. */
+  next_variable_id?: number;
+  next_event_id?: number;
+}
+
 export interface GenerateConfig {
   /** Tessellation kind/orientation — maze-wide, shared by every level (GitHub issue #338: kind is
    * confirmed once, not per floor; see `Specs/field-editor.md`). */
@@ -418,6 +537,11 @@ export interface GenerateConfig {
   /** Per-zone generation parameter overrides (GitHub issue #1038), custom generator only. Mirrors Rust's
    * `GenerateConfig.zone_overrides`. */
   zone_overrides?: import("../domain/zoneOverrides").ZoneOverrideWire[];
+  /** Variables, node scenario events and directional passage conditions (GitHub issue #1156,
+   * `Specs/maze-meta.md`). Mirrors Rust's `GenerateConfig.scenario`; no web UI produces it yet. */
+  scenario?: ScenarioConfig;
+  /** Scenario components for the scenario stages to place (GitHub issue #1164). */
+  scenario_components?: ScenarioComponentsConfig;
   debug_events?: boolean;
   qc_experiment?: boolean;
 }

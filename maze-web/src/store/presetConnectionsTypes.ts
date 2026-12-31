@@ -1,10 +1,12 @@
 import type { NodeLockKind } from "../wasm/types";
-import type { PresetConnectionEntry, PresetConnectionTool, PresetEdgeToolMode, PresetTeleportDirection, PresetVerticalPassageDirection, PresetTeleportEntry, PresetVerticalPassageEntry, PresetElevatorEntry } from "../domain/fieldEditUtils";
+import type { FieldEdge, PresetConnectionEntry, PresetConnectionTool, PresetEdgeToolMode, PresetTeleportDirection, PresetVerticalPassageDirection, PresetTeleportEntry, PresetVerticalPassageEntry, PresetElevatorEntry } from "../domain/fieldEditUtils";
 import type { PresetEndpoint } from "../domain/presetEndpoint";
 import type { SplitNodeBlueprint } from "../domain/splitBlueprints";
 import type { PresetPointEntityDescriptor, PresetPointEntityScope } from "../domain/pointEntities";
 import type { EntityToolPurpose } from "../domain/entityToolKinds";
 import type { PendingPresetEdit } from "./presetEditGuard";
+import type { ScenarioComponentKind } from "../scenario/scenarioModel";
+import type { PickedScenarioPosition } from "../scenario/scenarioPositionPick";
 
 export function isPresetLockTool(tool: PresetConnectionTool): boolean {
   return tool === "lock_in" || tool === "lock_out" || tool === "full_lock";
@@ -32,8 +34,6 @@ export interface PresetConnectionsState {
   presetConnections: Map<string, PresetConnectionEntry>;
   presetConnectionsTool: PresetConnectionTool;
   defaultEdgeState: "undefined" | "wall" | "passage";
-  presetStart: PresetEndpoint | null;
-  presetFinish: PresetEndpoint | null;
   presetGenSource: PresetEndpoint | null;
   /** Geometric fallback mode for the generation start point when `presetGenSource` is unset
    * (GitHub issue #640) — persisted per project. `"default"` is the long-standing centroid-nearest
@@ -102,8 +102,6 @@ export interface PresetConnectionsState {
    * "x,y[:level]". No entry means the point's original node. Mirrors post-edit's
    * `postEditActiveSplitNode`. */
   presetActiveSplitNode: Record<string, PresetEndpoint>;
-  /** The point currently selected for the "Manage split nodes" dialog on the preset stage. */
-  presetFocusedPoint: [number, number] | null;
   /** The link (edge/teleport) currently hovered in the preset "Manage split nodes" panel's link
    *  bubbles (GitHub issue #237) — `null` when nothing is hovered. Drives a canvas highlight the
    *  same way `EdgeHighlightRenderer`'s pointermove-driven hover does, but sourced from the panel
@@ -192,13 +190,13 @@ export interface PresetConnectionsState {
    *  start/finish marker (GitHub issue #613) — set by `PresetConnectionsController` on every
    *  pointermove while such a drag is armed, cleared on pointerup. Purely visual, mirrors
    *  post-edit's own `postEditDragOverride`: nothing here is committed to
-   *  `presetVerticalPassages`/`presetElevators`/`presetStart`/`presetFinish` until release, so an
+   *  `presetVerticalPassages`/`presetElevators`/the start/finish components until release, so an
    *  intermediate cell the cursor passes over never gets written even transiently. Not persisted. */
   presetDragOverride: PresetDragOverride | null;
   /** Point whose elements the move or settings tool must disambiguate (GitHub issue #748) — set by
    *  `requestPresetEntityPick` when the cell carries more than one element relevant to `purpose`.
    *  `PresetEntityPickDialog` lists every node's elements of a split tile at once. */
-  presetEntityPickPrompt: { point: [number, number]; level?: number; purpose: EntityToolPurpose } | null;
+  presetEntityPickPrompt: { point: [number, number]; level?: number; purpose: EntityToolPurpose; /** The other cell of a side: the pick is then of what stands on the side `point` to `side`, not in a cell (GitHub issue #1176). */ side?: [number, number] } | null;
   /** Element chosen for the move tool from `presetEntityPickPrompt`. `PresetConnectionsController`
    *  takes it on the next pointer event and starts carrying it (click-to-drop). */
   presetMoveRequest: PresetPointEntityDescriptor | null;
@@ -206,6 +204,8 @@ export interface PresetConnectionsState {
   presetConnectionSettingsPrompt: { kind: "teleport" | "vertical_passage"; id: number } | null;
   /** Lock whose kind the settings dialog edits (GitHub issue #748). */
   presetLockSettingsPrompt: { endpoint: PresetEndpoint } | null;
+  /** The position a click of the "Place scenario element" tool picked (a cell or a side); the dialog lists the components that fit it (GitHub issue #1176). */
+  presetScenarioPlacePrompt: PickedScenarioPosition | null;
 }
 
 /** See `PresetConnectionsState.presetDragOverride`. */
@@ -213,7 +213,7 @@ export type PresetDragOverride =
   | { kind: "verticalPassageEndpoint"; id: number; end: "from" | "to"; point: [number, number] }
   | { kind: "elevatorEndpoint"; id: number; level: number; point: [number, number] }
   /** Live preview for a start/finish marker drag (GitHub issue #613) — mirrors post-edit's own
-   *  `postEditDragOverride`'s `marker` variant: nothing is written to `presetStart`/`presetFinish`
+   *  `postEditDragOverride`'s `marker` variant: nothing is written to the start/finish components
    *  until pointerup, so a fast drag no longer forces a full store update (and canvas redraw) on
    *  every pointermove. */
   | { kind: "marker"; marker: "start" | "finish" | "gen_source"; point: [number, number] }
@@ -221,7 +221,11 @@ export type PresetDragOverride =
    *  cancelling a carried teleport (GitHub issue #748) leaves the entry untouched. */
   | { kind: "teleportEndpoint"; id: number; end: "from" | "to"; point: [number, number] }
   /** Live preview for a lock drag (GitHub issue #748) — `from` is the lock's committed node. */
-  | { kind: "lock"; from: PresetEndpoint; point: [number, number] };
+  | { kind: "lock"; from: PresetEndpoint; point: [number, number] }
+  /** Live preview for a scenario component drag (GitHub issue #1176): the component is drawn at `position` until the drop writes it. */
+  | { kind: "scenarioComponent"; id: string; position: PickedScenarioPosition }
+  /** Live preview for a one-way edge drag (GitHub issue #1176): the edge `key` is drawn on the face `target` until the drop writes it. */
+  | { kind: "oneWayEdge"; key: string; target: FieldEdge };
 
 export interface PresetConnectionsActions {
   setPresetConnectionsTool: (tool: PresetConnectionTool) => void;
@@ -324,6 +328,7 @@ export interface PresetConnectionsActions {
   removePresetSplitAll: (point: [number, number], level?: number) => void;
   cyclePresetActiveSplitNode: (point: [number, number]) => void;
   setPresetActiveSplitNode: (point: [number, number], endpoint: PresetEndpoint) => void;
+  /** Opens the "Manage split nodes" panel for `point` (null closes it); the panel entry is the one source of the focused point. */
   setPresetFocusedPoint: (point: [number, number] | null) => void;
   setPresetHoveredLink: (link: PresetHoveredLink | null) => void;
   setPresetHoveredEntity: (endpoints: PresetEndpoint[] | null, mode?: PresetEntityHighlightMode) => void;
@@ -340,7 +345,7 @@ export interface PresetConnectionsActions {
   /** Removes every preset touching `point` on the active floor: every `presetConnections` entry
    *  with an endpoint there (original node or any declared slot), every `presetTeleports` entry
    *  with an endpoint there, the point's own declared split slots (and their active-node
-   *  selection), its own `lockedNodes` entry, and `presetStart`/`presetFinish`/`presetGenSource`
+   *  selection), its own `lockedNodes` entry, and the start/finish components and `presetGenSource`
    *  if any of them addresses this point. Mirrors post-edit's `resetPostEditPoint` cell-click
    *  behavior (GitHub issue #340's "clear" tool follow-up) — but presets have no prior generation
    *  to roll back to, so this deletes outright rather than restoring a generated snapshot. */
@@ -375,6 +380,10 @@ export interface PresetConnectionsActions {
   /** Entry point of the move and settings tools (GitHub issue #748) for one cell: lists the cell's
    *  elements relevant to `purpose` across every node of a split tile. 0 is a no-op, exactly 1 is
    *  acted on directly, more than 1 opens `presetEntityPickPrompt`. */
+  /** The move or settings tool pressed a side (GitHub issue #1176): one element on it is acted on at once, several open the pick dialog. */
+  requestPresetSidePick: (edge: FieldEdge, level: number | undefined, purpose: EntityToolPurpose) => void;
+  /** The move tool dropped the one-way edge `key` on the face `target`. */
+  movePresetOneWayEdge: (key: string, target: FieldEdge) => void;
   requestPresetEntityPick: (point: [number, number], level: number | undefined, purpose: EntityToolPurpose) => void;
   /** Acts on the element picked in `PresetEntityPickDialog` and closes the prompt. */
   choosePresetEntityPick: (descriptor: PresetPointEntityDescriptor) => void;
@@ -400,4 +409,14 @@ export interface PresetConnectionsActions {
   /** Moves the user lock on `from` to `point` on the same floor, keeping its kind (GitHub issue
    *  #748). A split tile asks for the node first. A lock already on the target node is replaced. */
   movePresetLockTo: (from: PresetEndpoint, point: [number, number]) => void;
+  /** Closes the placing dialog without choosing; the tool stays picked. */
+  cancelPresetScenarioPlacePrompt: () => void;
+  /** Opens the placing dialog for the position a click on the maze picked (the tool picked and no component chosen). */
+  openPresetScenarioPlacePrompt: (position: PickedScenarioPosition) => void;
+  /** Puts a component at the position of the open placing dialog: an existing one by id, or a new one of `kind` (start and finish have their own tools). Closes the dialog. */
+  choosePresetScenarioComponent: (choice: { id: string } | { kind: Exclude<ScenarioComponentKind, "start" | "finish"> }) => void;
+  /** The move tool dropped component `id` at `position`. */
+  movePresetScenarioComponent: (id: string, position: PickedScenarioPosition) => void;
+  /** Takes the position away from the component: it stays in the scenario, with no fixed position (GitHub issue #1176). */
+  unplaceScenarioComponent: (id: string) => void;
 }

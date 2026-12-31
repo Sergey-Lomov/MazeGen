@@ -410,6 +410,19 @@ describe("validateVectorByWallsSettings shared marker sources (GitHub issue #701
   });
 });
 
+describe("backdrop and gap simulation validation", () => {
+  it.each([
+    ["walls", validateVectorByWallsSettings, DEFAULT_VECTOR_BY_WALLS_SETTINGS],
+    ["corridors", validateVectorByCorridorsSettings, DEFAULT_VECTOR_BY_CORRIDORS_SETTINGS],
+  ] as const)("keeps valid values and recovers missing or invalid input for %s", (_mode, validate, defaults) => {
+    const valid = validate({ simulateGaps: true, backdropUrl: "a.png", backdropFit: "fill" }, "path", []);
+    expect([valid.simulateGaps, valid.backdropUrl, valid.backdropFit]).toEqual([true, "a.png", "fill"]);
+    const junk = validate({ simulateGaps: "x", backdropUrl: 5, backdropFit: "bogus" }, "path", []);
+    expect([junk.simulateGaps, junk.backdropUrl, junk.backdropFit])
+      .toEqual([defaults.simulateGaps, defaults.backdropUrl, defaults.backdropFit]);
+  });
+});
+
 describe("vertical shared border color validation (GitHub issue #968)", () => {
   it.each([
     ["walls", validateVectorByWallsSettings],

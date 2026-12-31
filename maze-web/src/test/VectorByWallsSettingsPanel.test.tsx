@@ -5,7 +5,7 @@ import { VectorByWallsSettingsPanel } from "../components/features/VectorByWalls
 import { useMazeStore } from "../store/mazeStore";
 import { baseStoreState } from "./storeTestHelpers";
 import { pickColor, pickColorForLabel } from "./colorTestHelpers";
-import { DEFAULT_SHARED_STYLE_SOURCE, DEFAULT_VERTICAL_SETTINGS, DEFAULT_VERTICAL_DECORATIVE_SETTINGS, DEFAULT_VERTICAL_SHARED_STYLE, DEFAULT_MARKER_INDEX_SETTINGS, DEFAULT_FLOOR_LABEL_SETTINGS } from "../store/slices/imageExportSlice";
+import { DEFAULT_SHARED_STYLE_SOURCE, DEFAULT_VERTICAL_SETTINGS, DEFAULT_VERTICAL_DECORATIVE_SETTINGS, DEFAULT_VERTICAL_SHARED_STYLE, DEFAULT_MARKER_INDEX_SETTINGS, DEFAULT_NAVIGATION_SETTINGS, DEFAULT_SCENARIO_NODE_EVENT_SETTINGS, DEFAULT_SCENARIO_CONDITION_SETTINGS, DEFAULT_FLOOR_LABEL_SETTINGS } from "../store/slices/imageExportSlice";
 import { DEFAULT_VECTOR_BY_WALLS_LINKS } from "../store/slices/parameterLinksDefaults";
 import { distributeOklchHues } from "../domain/colorMath";
 import { getTooltipAnchor, getTooltipAnchors } from "./tooltipTestUtils";
@@ -60,8 +60,13 @@ beforeEach(() => {
       showInnerGrid: false,
       innerGridColor: 0xffffff,
       floorColor: 0x2a2a2a,
+      showFloor: true,
+      simulateGaps: true,
+      
+      backdropUrl: "",
+      backdropFit: "fit",
       wallColor: 0x0a0a0a,
-      randomWallColorMode: "off",
+      randomWallColorMode: "off", randomColorPrototype: 0xef8080, randomHueMin: 0, randomHueMax: 360,
       wallJoin: "round",
       wallThickness: 3,
       oneWayPattern: "triangle",
@@ -95,6 +100,9 @@ beforeEach(() => {
       splitNodeColors: [],
       splitSpecialShapes: false,
       markerIndex: DEFAULT_MARKER_INDEX_SETTINGS,
+      navigation: DEFAULT_NAVIGATION_SETTINGS,
+      scenarioNodeEvents: DEFAULT_SCENARIO_NODE_EVENT_SETTINGS,
+      scenarioConditions: DEFAULT_SCENARIO_CONDITION_SETTINGS,
       floorLabel: DEFAULT_FLOOR_LABEL_SETTINGS,
       ...DEFAULT_SHARED_STYLE_SOURCE,
       links: DEFAULT_VECTOR_BY_WALLS_LINKS,
@@ -117,18 +125,6 @@ function expandTeleportSubsections() {
 }
 
 describe("VectorByWallsSettingsPanel", () => {
-  it("toggles persisted color-warning visibility from the Problems section", () => {
-    useMazeStore.setState({ vectorByWallsSectionsExpanded: { warnings: true }, showColorWarnings: true });
-    render(<VectorByWallsSettingsPanel />);
-
-    const label = screen.getByText(m["image_export.warning.show_color_warnings"]());
-    const checkbox = label.parentElement!.parentElement!.querySelector('input[type="checkbox"]') as HTMLInputElement;
-    expect(checkbox.checked).toBe(true);
-    fireEvent.click(checkbox);
-    expect(useMazeStore.getState().showColorWarnings).toBe(false);
-    expect(useMazeStore.getState().hoveredExportWarningKey).toBeNull();
-  });
-
   it("renders elevator simplification under the elevator marker sub-section", () => {
     useMazeStore.setState({
       floors: [{ id: "f1", title: "Floor 1" }, { id: "f2", title: "Floor 2" }],
@@ -188,7 +184,7 @@ describe("VectorByWallsSettingsPanel", () => {
     useMazeStore.setState({
       showZoneOverrideButtons: false,
       vectorByWallsSettings: {
-        background: 0, showGrid: false, gridColor: 0, showCutLines: true, cutLinesGlueColor: true, cutLinesColor: 0x808080, creases: DEFAULT_CREASE_STYLE, glueTabs: DEFAULT_GLUE_TAB_STYLE, edgeMarkers: DEFAULT_EDGE_MARKER_STYLE, showInnerGrid: false, innerGridColor: 0, floorColor: 0, wallColor: 0, randomWallColorMode: "off", wallJoin: "round", wallThickness: 3,
+        background: 0, showGrid: false, gridColor: 0, showCutLines: true, cutLinesGlueColor: true, cutLinesColor: 0x808080, creases: DEFAULT_CREASE_STYLE, glueTabs: DEFAULT_GLUE_TAB_STYLE, edgeMarkers: DEFAULT_EDGE_MARKER_STYLE, showInnerGrid: false, innerGridColor: 0, floorColor: 0, showFloor: true, simulateGaps: true, backdropUrl: "", backdropFit: "fit", wallColor: 0, randomWallColorMode: "off", randomColorPrototype: 0xef8080, randomHueMin: 0, randomHueMax: 360, wallJoin: "round", wallThickness: 3,
         oneWayPattern: "triangle", oneWayColor: 0, oneWayGapWidth: 0, oneWayGeometry: { triangle: { size: 0.18 }, chevron: { size: 0.18, thickness: 4 }, arrow: { length: 0.18, headWidth: 3, thickness: 4 } }, oneWayJoin: "round",
         markerLayout: "auto", markerScale: 1,
         startMarker: { sizeAdaptation: 0, shape: "circle", cornerStyle: "miter", fillColor: 0, borderColor: 0, borderWidth: 0, gapWidth: 0, size: 0.225, text: "S" },
@@ -208,6 +204,9 @@ describe("VectorByWallsSettingsPanel", () => {
         verticalDecorativeArrowSize: 0.75,
         splitNodeColors: [], splitSpecialShapes: false,
         markerIndex: DEFAULT_MARKER_INDEX_SETTINGS,
+        navigation: DEFAULT_NAVIGATION_SETTINGS,
+        scenarioNodeEvents: DEFAULT_SCENARIO_NODE_EVENT_SETTINGS,
+        scenarioConditions: DEFAULT_SCENARIO_CONDITION_SETTINGS,
         floorLabel: DEFAULT_FLOOR_LABEL_SETTINGS,
         ...DEFAULT_SHARED_STYLE_SOURCE,
         links: DEFAULT_VECTOR_BY_WALLS_LINKS,
@@ -231,6 +230,17 @@ describe("VectorByWallsSettingsPanel", () => {
     expect(screen.getByText(m["image_export.vector_by_walls.wall_color"]())).toBeInTheDocument();
     expect(screen.getAllByText(m["image_export.vector_by_walls.wall_join"]())[0]).toBeInTheDocument();
     expect(screen.getByText(m["image_export.vector_by_walls.wall_thickness"]())).toBeInTheDocument();
+  });
+
+  it("shows the prototype color and hue range while random wall colors are on, and fits the prototype to the background (GitHub issue #1171)", () => {
+    useMazeStore.setState((state) => ({ vectorByWallsSettings: { ...state.vectorByWallsSettings, randomWallColorMode: "per_pass", randomColorPrototype: 0x400000, background: 0x101010, floorColor: 0x181818 } }));
+    render(<VectorByWallsSettingsPanel />);
+    expect(screen.getByText(m["image_export.random_colors.hue_range"]())).toBeInTheDocument();
+    fireEvent.click(screen.getByLabelText(m["image_export.random_colors.fit_to_background"]()));
+    // A dark prototype on a dark background is lightened.
+    const fitted = useMazeStore.getState().vectorByWallsSettings.randomColorPrototype;
+    expect(fitted).not.toBe(0x400000);
+    expect(Math.max(fitted >> 16 & 0xff, fitted >> 8 & 0xff, fitted & 0xff)).toBeGreaterThan(0x90);
   });
 
   it("collapsing the tiles section header hides its fields", () => {
@@ -1200,60 +1210,6 @@ describe("VectorByWallsSettingsPanel", () => {
       expandTeleportSubsections();
       // One `TeleportGroupRow` — its shape dropdown carries the "override shape" title.
       expect(document.querySelectorAll('select[name^="teleport-group-"]')).toHaveLength(1);
-    });
-  });
-
-  describe("Warnings section", () => {
-    // A one-way teleport with border width 0 -- its exit endpoint (node 1) draws with a
-    // floor-colored fill (see `resolvePointFillState`), so it's invisible with no border.
-    const teleportMaze = () =>
-      useMazeStore.setState({
-        nodes: [{ id: 0, x: 0, y: 0, i: 0 }, { id: 1, x: 3, y: 3, i: 0 }],
-        edges: [{ from: 0, to: 1, kind: "teleport" as const }],
-        vectorByWallsSettings: {
-          ...useMazeStore.getState().vectorByWallsSettings,
-          startOpening: { mode: "none", pattern: "triangle", color: 0, geometry: { triangle: { size: 12 }, chevron: { size: 12, thickness: 4 }, arrow: { length: 12, headWidth: 3, thickness: 4 } }, gapWidth: 3, join: "round" }, finishOpening: { mode: "none", pattern: "triangle", color: 0, geometry: { triangle: { size: 12 }, chevron: { size: 12, thickness: 4 }, arrow: { length: 12, headWidth: 3, thickness: 4 } }, gapWidth: 3, join: "round" },
-          teleportMarker: { ...useMazeStore.getState().vectorByWallsSettings.teleportMarker, borderWidth: 0, fillColor: 0xffffff },
-          teleportConnectorColor: 0xffffff,
-        },
-      });
-
-    it("shows the section with a zero count when there are no warnings", () => {
-      render(<VectorByWallsSettingsPanel />);
-      expect(screen.getByText(m["image_export.vector_by_walls.section_warnings"]({ count: "0" }))).toBeInTheDocument();
-    });
-
-    it("shows the section header with a warning count, collapsed by default", () => {
-      teleportMaze();
-      render(<VectorByWallsSettingsPanel />);
-      expect(screen.getByText(m["image_export.vector_by_walls.section_warnings"]({ count: "1" }))).toBeInTheDocument();
-      expect(screen.queryByText(m["image_export.vector_by_walls.warning_teleport_marker_invisible"]())).not.toBeInTheDocument();
-    });
-
-    it("expands to show one bubble per warning", () => {
-      teleportMaze();
-      render(<VectorByWallsSettingsPanel />);
-      fireEvent.click(screen.getByText(m["image_export.vector_by_walls.section_warnings"]({ count: "1" })));
-      expect(screen.getByText(m["image_export.vector_by_walls.warning_teleport_marker_invisible"]())).toBeInTheDocument();
-    });
-
-    it("clicking a warning bubble opens a modal with its description", () => {
-      teleportMaze();
-      render(<VectorByWallsSettingsPanel />);
-      fireEvent.click(screen.getByText(m["image_export.vector_by_walls.section_warnings"]({ count: "1" })));
-      fireEvent.click(screen.getByText(m["image_export.vector_by_walls.warning_teleport_marker_invisible"]()));
-      expect(screen.getByText(m["image_export.vector_by_walls.warning_teleport_marker_invisible_description"]())).toBeInTheDocument();
-    });
-
-    it("hovering a warning bubble sets the hovered export-warning key in the store", () => {
-      teleportMaze();
-      render(<VectorByWallsSettingsPanel />);
-      fireEvent.click(screen.getByText(m["image_export.vector_by_walls.section_warnings"]({ count: "1" })));
-      const bubble = screen.getByText(m["image_export.vector_by_walls.warning_teleport_marker_invisible"]()).closest("div")!;
-      fireEvent.mouseEnter(bubble);
-      expect(useMazeStore.getState().hoveredExportWarningKey).toBe("teleport_marker_invisible");
-      fireEvent.mouseLeave(bubble);
-      expect(useMazeStore.getState().hoveredExportWarningKey).toBeNull();
     });
   });
 });

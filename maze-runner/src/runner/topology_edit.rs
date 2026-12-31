@@ -547,7 +547,6 @@ mod tests {
                 ("depth", 3),
                 ("net", 1),
                 ("mode", u32::from(by_faces)),
-                ("aspect", 100),
             ]
             .into_iter()
             .map(|(k, v)| (k.to_string(), v))

@@ -1,15 +1,16 @@
+import { installAltMenuGuard } from "./keyboard/altMenuGuard";
 import React, { useEffect, useRef, useState } from "react";
 import { Application } from "pixi.js";
 import { MazeScene } from "./pixi/MazeScene";
-import { zoneEditActive } from "./store/fieldEditTarget";
 import { loadMsdfFont } from "./pixi/renderers/msdfFont";
 import { FeaturesPanel } from "./components/FeaturesPanel";
-import { MirrorPanel } from "./components/features/MirrorPanel";
 import { QualityCanvas } from "./components/features/QualityCanvas";
-import { DebugPanel } from "./components/DebugPanel";
+import { scenarioMazeShown } from "./store/scenarioMazeView";
+import { ScenarioCanvas } from "./components/features/ScenarioCanvas";
 import { HoverInfoPanel } from "./components/HoverInfoPanel";
 import { NoExportRendererHint } from "./components/NoExportRendererHint";
 import { FloorSwitcher } from "./components/FloorSwitcher";
+import { CompositionSwitcher } from "./components/CompositionSwitcher";
 import { SIDE_PANEL_SLOT_ID } from "./components/SidePanel";
 import { NotificationHost } from "./components/notifications/NotificationHost";
 import { Announcer } from "./components/Announcer";
@@ -22,7 +23,7 @@ import type { FeatureId } from "./store/mazeStore";
 import { ui } from "./styles/theme";
 import { canvas } from "./domain/colorTokens";
 import { useLocale } from "./i18n/useLocale";
-import { setViewportScaleGetter, setPhysicalZoomApplier, setCellFocusApplier } from "./pixi/viewportScaleBridge";
+import { setViewportScaleGetter, setPhysicalZoomApplier, setCellFocusApplier, setSheetBoxGetter } from "./pixi/viewportScaleBridge";
 import { setColorSampler } from "./pixi/colorSampleBridge";
 import * as m from "~/paraglide/messages";
 
@@ -31,7 +32,7 @@ const PANEL_WIDTH = 260;
 /** Feature cards the floor switcher stays hidden for (GitHub issue #336): "Basic configuration"
  *  (tessellation is floor-independent), "Floors" (configures the floor set itself), and "Quality
  *  control" (spans the whole maze, not scoped to one floor). */
-const FLOOR_SWITCHER_HIDDEN_CARDS: ReadonlySet<FeatureId> = new Set(["basic_config", "quality"]);
+const FLOOR_SWITCHER_HIDDEN_CARDS: ReadonlySet<FeatureId> = new Set(["basic_config", "quality", "scenario_map"]);
 
 export function App() {
   useLocale(); // re-render entire tree on locale change
@@ -41,23 +42,25 @@ export function App() {
   const [loadingStage, setLoadingStage] = useState<"graphics" | "fonts">("graphics");
   const [loadingLeaving, setLoadingLeaving] = useState(false);
   const loadRegistry = useMazeStore((s) => s.loadRegistry);
-  const debugMode = useMazeStore((s) => s.debugMode);
-  const debugArena = useMazeStore((s) => s.debugArena);
   const openCard = useMazeStore((s) => s.openCard);
-  const generationOpen = openCard === "generation";
   const qualityOpen = openCard === "quality";
+  // The scenario map draws its own view in place of the maze canvas, except while it shows the maze (GitHub issue #1166).
+  const mazeShownInScenario = useMazeStore(scenarioMazeShown);
+  const scenarioOpen = openCard === "scenario_map" && !mazeShownInScenario;
+  // Quality control and the scenario map draw their own view in place of the maze canvas.
+  const mazeCanvasHidden = qualityOpen || scenarioOpen;
   const floorCount = useMazeStore((s) => s.floors.length);
-  const showFloorSwitcher = floorCount > 1 && !FLOOR_SWITCHER_HIDDEN_CARDS.has(openCard);
-  // Select only the two flags: the whole floor field object changes on every cell edit and would re-render the app.
-  const fieldEditMode = useMazeStore((s) => s.floorFields[s.activeFloorId].fieldEditMode);
-  const fieldPrimitive = useMazeStore((s) => s.floorFields[s.activeFloorId].fieldPrimitive);
-  const zoneEditing = useMazeStore((s) => zoneEditActive(s));
-  const showMirrorPanel = ((openCard === "field_setup" && fieldEditMode === "custom") || zoneEditing)
-    && fieldPrimitive === "mirror";
+  const compositionCount = useMazeStore((s) => s.compositions.length);
+  // The Compositions and Image Export cards scope the canvas by composition (GitHub issues #1105, #1120), so the floor switcher gives way to the composition one.
+  const exportOpen = openCard === "compositions" || openCard === "image_export";
+  const showFloorSwitcher = floorCount > 1 && !exportOpen && (mazeShownInScenario || !FLOOR_SWITCHER_HIDDEN_CARDS.has(openCard));
+  const showCompositionSwitcher = exportOpen && compositionCount > 1;
 
   useEffect(() => {
     loadRegistry();
   }, [loadRegistry]);
+
+  useEffect(() => installAltMenuGuard(), []);
 
   // Pixi's own `resizeTo` keeps `app.screen` in sync with the canvas div's real size, but nothing
   // re-notifies screen-space overlays (ExportFrameOverlay's print/digital export frame) when that
@@ -109,6 +112,7 @@ export function App() {
         setViewportScaleGetter(() => sceneRef.current?.getViewportScale() ?? 1);
         setPhysicalZoomApplier((scale) => sceneRef.current?.applyPrintPhysicalZoom(scale));
         setCellFocusApplier((point) => sceneRef.current?.focusCell(point));
+        setSheetBoxGetter(() => sceneRef.current?.getSheetWorldBox() ?? null);
         setColorSampler({
           canvas: app.canvas,
           sampleAt: (clientX, clientY) => sceneRef.current?.sampleColorAt(clientX, clientY) ?? null,
@@ -128,6 +132,7 @@ export function App() {
       setViewportScaleGetter(null);
       setPhysicalZoomApplier(null);
       setCellFocusApplier(null);
+      setSheetBoxGetter(null);
       setColorSampler(null);
       sceneRef.current?.destroy();
       sceneRef.current = null;
@@ -144,21 +149,21 @@ export function App() {
     <div style={styles.root}>
       <div style={styles.panel}>
         <FeaturesPanel
-          onRefit={() => sceneRef.current?.refit()}
+          onRefit={() => (scenarioOpen ? useMazeStore.getState().requestScenarioRefit() : sceneRef.current?.refit())}
           onExportPng={(settings) => sceneRef.current?.exportPng(settings) ?? Promise.resolve(null)}
           onFocusTeleportConnector={(points) => sceneRef.current?.focusTeleportConnector(points)}
         />
       </div>
       <div style={styles.canvasColumn}>
-        <div ref={canvasRef} style={{ ...styles.canvas, display: qualityOpen ? "none" : undefined }} />
+        <div ref={canvasRef} style={{ ...styles.canvas, display: mazeCanvasHidden ? "none" : undefined }} />
         {qualityOpen && <QualityCanvas />}
-        {!qualityOpen && <HoverInfoPanel scene={ready ? sceneRef.current : null} />}
-        {!qualityOpen && <NoExportRendererHint />}
+        {scenarioOpen && <ScenarioCanvas />}
+        {(!mazeCanvasHidden || scenarioOpen) && <HoverInfoPanel scene={ready ? sceneRef.current : null} />}
+        {!mazeCanvasHidden && <NoExportRendererHint />}
         {showFloorSwitcher && <FloorSwitcher />}
+        {showCompositionSwitcher && <CompositionSwitcher />}
         <BackgroundActivityStack />
       </div>
-      {generationOpen && debugMode && debugArena && <DebugPanel />}
-      {showMirrorPanel && <MirrorPanel />}
       {/* Portal target for `SidePanel` (GitHub issue #237) — split-node management panels
        * (post-edit, preset, pattern editor) render here regardless of where in the component tree
        * they're triggered from, so they always dock beside the canvas, never inside the left

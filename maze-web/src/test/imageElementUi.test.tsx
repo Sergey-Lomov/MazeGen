@@ -3,14 +3,14 @@ import { act, fireEvent, render, screen } from "@testing-library/react";
 import * as m from "~/paraglide/messages";
 import { useMazeStore } from "../store/mazeStore";
 import { compositionTransientUi, defaultCompositionState } from "../store/slices/compositionSlice";
-import { CompositionPanel } from "../components/features/CompositionPanel";
+import { CompositionsFeature } from "../components/features/CompositionsFeature";
 import { ImageFields, ImageWarning } from "../components/features/ImageFields";
 import { ImageSourceDialog } from "../components/features/ImageSourceDialog";
 import { InfoWarningBubble } from "../components/InfoWarningBubble";
 import { elementProblem, imageProblemMessage } from "../composition/elementProblems";
 import { elementSummary } from "../composition/elementSummary";
-import { defaultImageData, IMAGE_TYPE_ID } from "../composition/imageData";
-import { imageNaturalSize, imageStatus, isLocalImageUrl, loadedImage, retryImage } from "../composition/imageSource";
+import { defaultImageData, IMAGE_TYPE_ID, validateImageData } from "../composition/imageData";
+import { imageNaturalSize, imageStatus, isDataImageUrl, isLocalImageUrl, loadedImage, retryImage } from "../composition/imageSource";
 
 /** A stand-in for the browser's `Image`: it loads nothing, the test settles each request by hand. */
 class FakeImage {
@@ -55,6 +55,14 @@ describe("image sources (#1113)", () => {
     for (const url of ["https://a.b/c.png", "http://a.b/c.png", ""]) expect(isLocalImageUrl(url)).toBe(false);
   });
 
+  it("tells an embedded picture from a link, and keeps it through a JSON round trip of the element data (#1136)", () => {
+    const dataUrl = "data:image/png;base64,eA==";
+    for (const url of [dataUrl, " DATA:image/png;base64,AA"]) expect(isDataImageUrl(url)).toBe(true);
+    for (const url of ["blob:http://x/1", "https://a.b/c.png", ""]) expect(isDataImageUrl(url)).toBe(false);
+    const saved = JSON.parse(JSON.stringify(defaultImageData(1, dataUrl)));
+    expect(validateImageData(saved, "image").url).toBe(dataUrl);
+  });
+
   it("goes loading, then ready with the natural size, requested with CORS", () => {
     const url = "https://t.test/ready.png";
     expect(imageStatus(url)).toBe("loading");
@@ -95,7 +103,7 @@ describe("image sources (#1113)", () => {
     requestFor(local).fail();
     expect(imageProblemMessage(remote)).toBe(m["composition.image.problem.url"]());
     expect(imageProblemMessage(local)).toBe(m["composition.image.problem.local"]());
-    const element = { id: "e", type: IMAGE_TYPE_ID, name: "Image", visible: true, locked: false, data: defaultImageData(1, remote) };
+    const element = { id: "e", type: IMAGE_TYPE_ID, name: "Image", visible: true, locked: false, rotation: 0, data: defaultImageData(1, remote) };
     expect(elementProblem(element, useMazeStore.getState())).toBe(m["composition.image.problem.url"]());
     expect(elementSummary(element, useMazeStore.getState())).toBe(m["composition.type.image"]());
   });
@@ -118,24 +126,47 @@ describe("image sources (#1113)", () => {
     expect(screen.queryByRole("dialog")).toBeNull();
   });
 
-  it("the source dialog hands over the natural size only once the picture has settled", () => {
-    const createObjectURL = vi.fn(() => "blob:http://t.test/picked");
-    URL.createObjectURL = createObjectURL;
+  it("the source dialog embeds a picked file as a data URL and hands over the natural size only once the picture has settled", async () => {
+    const dataUrl = "data:image/png;base64,eA==";
     const onConfirm = vi.fn();
     render(<ImageSourceDialog onConfirm={onConfirm} onClose={() => {}} />);
     fireEvent.change(screen.getByTestId("composition-image-file"), { target: { files: [new File(["x"], "a.png", { type: "image/png" })] } });
+    await vi.waitFor(() => expect(requestFor(dataUrl)).toBeDefined());
     expect(onConfirm).not.toHaveBeenCalled();
-    requestFor("blob:http://t.test/picked").load(30, 20);
-    expect(onConfirm).toHaveBeenCalledWith("blob:http://t.test/picked", { width: 30, height: 20 });
+    requestFor(dataUrl).load(30, 20);
+    expect(onConfirm).toHaveBeenCalledWith(dataUrl, { width: 30, height: 20 });
   });
 
-  it("the source dialog still confirms a picture that fails, without a size", () => {
-    URL.createObjectURL = () => "blob:http://t.test/missing";
+  it("the source dialog still confirms a picture that fails, without a size", async () => {
+    const dataUrl = "data:image/png;base64,eQ==";
     const onConfirm = vi.fn();
     render(<ImageSourceDialog onConfirm={onConfirm} onClose={() => {}} />);
-    fireEvent.change(screen.getByTestId("composition-image-file"), { target: { files: [new File(["x"], "a.png")] } });
-    requestFor("blob:http://t.test/missing").fail();
-    expect(onConfirm).toHaveBeenCalledWith("blob:http://t.test/missing", null);
+    fireEvent.change(screen.getByTestId("composition-image-file"), { target: { files: [new File(["y"], "a.png", { type: "image/png" })] } });
+    await vi.waitFor(() => expect(requestFor(dataUrl)).toBeDefined());
+    requestFor(dataUrl).fail();
+    expect(onConfirm).toHaveBeenCalledWith(dataUrl, null);
+  });
+
+  it("the source dialog stays open and unblocked when the picked file cannot be read", async () => {
+    const original = globalThis.FileReader;
+    class FailingReader {
+      onload: (() => void) | null = null;
+      onerror: (() => void) | null = null;
+      readAsDataURL() {
+        queueMicrotask(() => this.onerror?.());
+      }
+    }
+    globalThis.FileReader = FailingReader as unknown as typeof FileReader;
+    try {
+      const onConfirm = vi.fn();
+      render(<ImageSourceDialog onConfirm={onConfirm} onClose={() => {}} />);
+      fireEvent.change(screen.getByTestId("composition-image-file"), { target: { files: [new File(["z"], "a.png", { type: "image/png" })] } });
+      await act(async () => { await Promise.resolve(); await Promise.resolve(); });
+      expect(onConfirm).not.toHaveBeenCalled();
+      expect(screen.getByRole("button", { name: m["composition.image.pick_file"]() })).toBeInTheDocument();
+    } finally {
+      globalThis.FileReader = original;
+    }
   });
 
   it("shows the URL as a line (not an input) with a button that copies it", async () => {
@@ -163,7 +194,7 @@ describe("image sources (#1113)", () => {
     it("asks before removing the selected element, and removes it on confirm", () => {
       useMazeStore.getState().addCompositionElement("text");
       const [{ name }] = useMazeStore.getState().compositions[0].elements;
-      render(<CompositionPanel />);
+      render(<CompositionsFeature />);
       fireEvent.keyDown(window, { code: "Delete" });
       expect(screen.getByText(m["composition.confirm_remove"]({ name }))).toBeInTheDocument();
       expect(names()).toEqual([name]);
@@ -173,7 +204,7 @@ describe("image sources (#1113)", () => {
 
     it("keeps the element when the confirmation is cancelled", () => {
       useMazeStore.getState().addCompositionElement("text");
-      render(<CompositionPanel />);
+      render(<CompositionsFeature />);
       fireEvent.keyDown(window, { code: "Delete" });
       fireEvent.click(screen.getByRole("button", { name: m["common.cancel"]() }));
       expect(names()).toHaveLength(1);
@@ -182,7 +213,7 @@ describe("image sources (#1113)", () => {
     it("does nothing for a locked element, with no selection, or while typing in a field", () => {
       useMazeStore.getState().addCompositionElement("text");
       const [{ id }] = useMazeStore.getState().compositions[0].elements;
-      render(<CompositionPanel />);
+      render(<CompositionsFeature />);
       const input = document.body.appendChild(document.createElement("input"));
       fireEvent.keyDown(input, { code: "Delete" });
       expect(screen.queryByRole("button", { name: m["common.ok"]() })).toBeNull();
