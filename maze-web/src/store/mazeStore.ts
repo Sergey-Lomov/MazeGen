@@ -9,13 +9,14 @@ import { createTessellationSlice } from "./slices/tessellationSlice";
 import { createFloorFieldSlice } from "./slices/floorFieldSlice";
 import { createPresetConnectionsSlice } from "./slices/presetConnectionsSlice";
 import { createGenerationSlice, generateWithSeedAsync } from "./slices/generationSlice";
+import { elementsForTessellation } from "../domain/shapeTemplates";
 import { createAnalyticsOverlaySlice } from "./slices/analyticsOverlaySlice";
 import { createPostEditSlice } from "./slices/postEditSlice";
 import { createImageExportSlice } from "./slices/imageExportSlice";
 import { chooseFloorLabelModeOnce } from "./floorLabelModeChoice";
 import { createFloorsSlice } from "./slices/floorsSlice";
 import { createTopologySlice } from "./slices/topologySlice";
-import { createZonesSlice } from "./slices/zonesSlice";
+import { createZonesSlice, zoneCountersForRules } from "./slices/zonesSlice";
 import { createCoordinateWarningSlice } from "./slices/coordinateWarningSlice";
 import { createScenarioSlice, scenarioProjectState } from "./slices/scenarioSlice";
 import { createSidePanelSlice } from "./slices/sidePanelSlice";
@@ -161,6 +162,7 @@ export const useMazeStore = create<MazeStore>()((...a) => {
 
     // Single atomic set of all non-maze state
     warmCartesianCache(cfg, file.floorTopology?.[activeFloorId] ?? null);
+    const rules = rulesFromFile(file.quality.rules, get().availableStrategies);
     set({
       // tessellation
       tessellationKind: kind,
@@ -175,9 +177,8 @@ export const useMazeStore = create<MazeStore>()((...a) => {
       ...TRANSIENT_UI_STATE,
       // zones and groups are saved with the project (GitHub issue #1048); the reset above only clears their UI
       zones: (file.zones?.zones ?? []).filter((zone) => zone.kind !== "auto"),
-      nextZoneId: file.zones?.nextZoneId ?? 1,
+      ...zoneCountersForRules(rules, file.zones?.nextZoneId, file.zones?.nextGroupId),
       zoneGroups: file.zones?.groups ?? [],
-      nextZoneGroupId: file.zones?.nextGroupId ?? 1,
       zoneColorOverrides: Object.fromEntries(Object.entries(file.zones?.colorOverrides ?? {}).map(([id, color]) => [Number(id), color])),
       zoneOverrides: file.zones?.generationOverrides ?? [],
       nextZoneOverrideId: file.zones?.nextOverrideId ?? 1,
@@ -190,7 +191,7 @@ export const useMazeStore = create<MazeStore>()((...a) => {
       seed: file.generation.seed,
       randomSeed: file.generation.randomSeed,
       initialConfig: file.generation.initial,
-      elementsConfig: file.generation.elements,
+      elementsConfig: elementsForTessellation(file.generation.elements, cfg.tessellation),
       splitPatternMode: file.generation.splitGeneration.patternMode,
       splitMaxNodes: file.generation.splitGeneration.maxSplitNodes,
       splitPatterns: file.generation.splitGeneration.patterns,
@@ -201,7 +202,7 @@ export const useMazeStore = create<MazeStore>()((...a) => {
       seedAttachedToHistory: file.generation.seedHistory.length > 0
         && file.generation.seedHistory[file.generation.seedHistoryIndex] === file.generation.seed,
       // quality
-      rules: rulesFromFile(file.quality.rules, get().availableStrategies),
+      rules,
       stages: file.quality.stages,
       repairMaxIterations: file.quality.repairMaxIterations,
       repairTimeBudgetSecs: file.quality.repairTimeBudgetSecs,
@@ -247,8 +248,6 @@ export const useMazeStore = create<MazeStore>()((...a) => {
       postEditDirty: file.dirtyFlags.postEdit,
       presetsDirty: file.dirtyFlags.presets,
       mazeDirty: file.dirtyFlags.maze,
-      _generatedStart: null,
-      _generatedFinish: null,
       _postEditRequestId: 0,
       showMaze: true,
       // analytics overlays

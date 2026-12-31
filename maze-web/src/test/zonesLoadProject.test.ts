@@ -1,6 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { useMazeStore } from "../store/mazeStore";
-import { baseStoreState, resetGenerationMocks } from "./storeTestHelpers";
+import { makeRule, baseStoreState, resetGenerationMocks } from "./storeTestHelpers";
 
 vi.mock("../wasm/mazeService", async (importActual) => ({
   ...(await importActual<typeof import("../wasm/mazeService")>()),
@@ -26,6 +26,17 @@ beforeEach(() => {
 });
 
 describe("mazeStore.loadProject zones (GitHub issue #1048)", () => {
+  it("reserves missing manual rule targets even when the empty zones section is omitted", async () => {
+    useMazeStore.setState({
+      mazeDirty: false, postEditDirty: false, registryLoaded: true,
+      rules: [makeRule({ zoneScope: { kind: "zone", id: 1 } })],
+    });
+    const file = serializeProject(useMazeStore.getState());
+    expect(file.zones).toBeUndefined();
+    await useMazeStore.getState().loadProject(file);
+    expect(useMazeStore.getState().nextZoneId).toBeGreaterThan(1);
+  });
+
   const savedZones = {
     zones: [{ id: 3, name: "A", kind: "manual" as const, cells: [[0, 1, 1]] as [number, number, number][] }],
     nextZoneId: 8,

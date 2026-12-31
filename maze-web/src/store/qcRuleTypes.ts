@@ -128,9 +128,13 @@ export interface QcRuleState {
 
 /** What a rule's zone scope names: a zone, or a group taken as one big zone (`union`) or zone by zone
  *  (`iteration`, each zone runs the rule on its own). */
-export type QcZoneScopeTarget =
+export type QcZoneScopeTarget = (
   | { kind: "zone"; id: number }
-  | { kind: "group"; id: number; mode: QcZoneScopeMode };
+  | { kind: "group"; id: number; mode: QcZoneScopeMode }
+) & {
+  /** An automatic type target lost on a tessellation switch. Its index may now name another type. */
+  missingCellType?: string;
+};
 
 export type QcZoneScopeMode = "union" | "iteration";
 

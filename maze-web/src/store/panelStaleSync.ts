@@ -1,5 +1,6 @@
 import type { StoreApi } from "zustand";
 import type { MazeStore } from "./storeTypes";
+import { sameTessellation, tessellationOf } from "./storeHelpers";
 import { PANEL_BEHAVIOR } from "./panelBehavior";
 import { mirrorWanted } from "./mirrorWanted";
 import { hasPanelOfKind } from "./sidePanelSelectors";
@@ -12,7 +13,9 @@ export function installPanelStaleSync(store: StoreApi<MazeStore>): void {
   let checking = false;
   // A split-node panel is drawn for one tessellation and orientation: when they change it addresses faces that no longer exist.
   store.subscribe((state, prev) => {
-    if (state.tessellationKind === prev.tessellationKind && state.hexOrientation === prev.hexOrientation && state.triOrientation === prev.triOrientation) return;
+    if (state.hexOrientation === prev.hexOrientation && state.triOrientation === prev.triOrientation
+      && state.tessellationKind === prev.tessellationKind && (state.tessellationParams === prev.tessellationParams
+        || sameTessellation(tessellationOf(state), tessellationOf(prev)))) return;
     for (const stack of Object.values(state.panelStacks)) {
       for (const entry of stack ?? []) {
         if (entry.kind === "preset-split-nodes" || entry.kind === "post-edit-split-nodes") store.getState().closePanel(entry.uid, "stale");

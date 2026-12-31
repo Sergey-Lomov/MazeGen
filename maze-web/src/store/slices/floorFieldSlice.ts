@@ -1,7 +1,9 @@
 import type { StateCreator } from "zustand";
-import type { FieldConfig } from "../../fieldConfig";
+import { hexOrientationOf, triOrientationOf, type FieldConfig } from "../../fieldConfig";
 import { decodePoint, encodePoint } from "../../domain/tessellationProjection";
-import { configAllCells } from "../../domain/tessellationCells";
+import { configAllCells, resolveFieldConfig } from "../../domain/tessellationCells";
+import { resetForTessellation } from "./resetForTessellation";
+import { notifyScenarioPositionsLost } from "../../notifications/scenarioNotifications";
 import { getCartesian } from "../../domain/cartesianCache";
 import { TESSELLATION_UI } from "../../domain/geometry/tessellationUi";
 import { isFieldOpError } from "../../domain/fieldOps";
@@ -9,12 +11,11 @@ import { translateFieldCells } from "../../wasm/mazeService";
 import { computeMirrorPreview } from "../../domain/mirror";
 import { activeFieldCellKeys, editFieldOf, zoneEditActive } from "../fieldEditTarget";
 import { withEditedZoneCells } from "./zonesSlice";
-import { tessellationFingerprint } from "../topologyWire";
 import { topologyCopiedTo, withPresetCreases, withPresetTopology } from "../presetTopology";
 import { creasesCopiedTo } from "../creases";
 import type { MazeStore, MazeState, FloorFieldConfig, FloorFieldsState, FloorFieldsActions, PendingFieldEdit } from "../storeTypes";
 import {
-  buildPredefinedConfig, buildFreeConfig, debugStaleOf, tessellationOf,
+  buildPredefinedConfig, buildFreeConfig, buildPreviewState, defaultFloorFieldConfig, debugStaleOf, sameTessellationSettings, tessellationOf,
   withFieldPointsEdit, setSelectedShapeState, activeFloorField, withActiveFloorField, deriveTessellationFromConfig,
   buildResetDownstreamState, withoutFloorTopology, hasGeneration,
 } from "../storeHelpers";
@@ -81,12 +82,26 @@ function applyFieldConfigsForFloors(state: MazeState, configs: Record<string, Fi
     ? state.floors.filter((floor) => state.floorFields[floor.id].fieldEditMode !== "custom").map((floor) => floor.id)
     : [state.activeFloorId];
   const targetIdSet = new Set(targetIds);
+  const active = configs[state.activeFloorId];
+  if (!active || !targetIdSet.has(state.activeFloorId)) return {};
+  const slot = TESSELLATION_UI[active.tessellation.kind].orientationSlot;
+  const hexOrientation = slot === "hex" ? hexOrientationOf(active) : state.hexOrientation;
+  const triOrientation = slot === "tri" ? triOrientationOf(active) : state.triOrientation;
+  const configChanged = !sameTessellationSettings(
+    { tessellation: active.tessellation, hexOrientation, triOrientation },
+    { tessellation: tessellationOf(state), hexOrientation: state.hexOrientation, triOrientation: state.triOrientation },
+  );
   const floorFields = { ...state.floorFields };
+  if (configChanged) {
+    // Even floors outside the edit share the new tessellation.
+    const fresh = defaultFloorFieldConfig(active.tessellation, hexOrientation, triOrientation);
+    for (const id of Object.keys(floorFields)) floorFields[id] = fresh;
+  }
   const leftCustomIds: string[] = [];
   let derivedForActive: ReturnType<typeof deriveTessellationFromConfig> | null = null;
 
   for (const floor of state.floors) {
-    const field = state.floorFields[floor.id];
+    const field = floorFields[floor.id];
     if (!targetIdSet.has(floor.id)) continue;
     const cfg = configs[floor.id];
     if (!cfg) continue;
@@ -116,9 +131,8 @@ function applyFieldConfigsForFloors(state: MazeState, configs: Record<string, Fi
   // A topology is authored for one tessellation config (GitHub issue #836): a config change
   // invalidates every floor's folds. A field change keeps them; each fold's activity is recomputed
   // against the new cell set (GitHub issue #839) and the user is told when one goes inactive.
-  const configChanged =
-    tessellationFingerprint(derivedForActive.kind, derivedForActive.params) !==
-    tessellationFingerprint(state.tessellationKind, state.tessellationParams);
+  const reset = configChanged ? resetForTessellation(state, active.tessellation) : null;
+  if (reset?.positionsLost) notifyScenarioPositionsLost();
   // A floor on a standard shape holds exactly the topology that shape defines (box), or none.
   let floorTopology = configChanged ? {} : withoutFloorTopology(state.floorTopology, leftCustomIds);
   let floorCreases = configChanged ? {} : state.floorCreases;
@@ -130,6 +144,11 @@ function applyFieldConfigsForFloors(state: MazeState, configs: Record<string, Fi
     }
   }
   return {
+    ...(reset ? {
+      ...reset.patch,
+      ...buildPreviewState(active.tessellation, derivedForActive.hexOrientation, derivedForActive.triOrientation),
+      activeFieldConfig: resolveFieldConfig(active, state.smoothPrimitives),
+    } : { ...buildResetDownstreamState(), debugStale: debugStaleOf(state) }),
     floorTopology,
     floorCreases,
     tessellationKind: derivedForActive.kind,
@@ -137,9 +156,6 @@ function applyFieldConfigsForFloors(state: MazeState, configs: Record<string, Fi
     hexOrientation: derivedForActive.hexOrientation,
     triOrientation: derivedForActive.triOrientation,
     floorFields,
-    ...buildResetDownstreamState(),
-    error: null,
-    debugStale: debugStaleOf(state),
   };
 }
 

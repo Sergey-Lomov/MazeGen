@@ -263,12 +263,20 @@ describe("qcForTessellation check availability", () => {
 
 describe("selectTessellationWouldLoseData split patterns", () => {
   const clean = {
+    lockedNodes: new Map(), presetGenSource: null, defaultEdgeState: "undefined" as const,
+    elementsConfig: {}, zones: [], zoneGroups: [], zoneOverrides: [], exportZoneOverrides: [], zoneColorOverrides: {}, scenarioComponents: [],
     previewKind: "hex" as const, previewParams: {}, tessellationKind: "square" as const, tessellationParams: {}, floorFields: {},
     hexOrientation: "flat_top" as const, previewHexOrientation: "flat_top" as const,
     triOrientation: "r0" as const, previewTriOrientation: "r0" as const,
     previewFieldConfig: { tessellation: HEX, shape: { shape: "custom", points: [] } } as FieldConfig,
     presetsDirty: false, mazeDirty: false, postEditDirty: false,
   };
+
+  it("warns about a lock even when no preset edit marked the field dirty", () => {
+    expect(selectTessellationWouldLoseData({
+      ...clean, ...qcState([]), splitPatterns: [], lockedNodes: new Map([["0,0", "both"]]),
+    })).toBe(true);
+  });
 
   it("reports loss when a generation split pattern has no template in the preview kind", () => {
     expect(selectTessellationWouldLoseData({ ...clean, ...qcState([]), splitPatterns: [square] })).toBe(true);
@@ -277,9 +285,10 @@ describe("selectTessellationWouldLoseData split patterns", () => {
 
   it("reports loss on a params-only config change that drops a template", () => {
     vi.mocked(getTessellationShapes).mockReturnValueOnce({ keys: [], point_shapes: [] });
+    const previewParams = { variant: 1 };
     const sameKind = {
-      ...clean, previewKind: "hex" as const, tessellationKind: "hex" as const,
-      previewFieldConfig: { tessellation: { kind: "hex", params: { variant: 1 } }, shape: { shape: "custom", points: [] } } as FieldConfig,
+      ...clean, previewKind: "hex" as const, tessellationKind: "hex" as const, previewParams,
+      previewFieldConfig: { tessellation: { kind: "hex", params: previewParams }, shape: { shape: "custom", points: [] } } as FieldConfig,
     };
     expect(selectTessellationWouldLoseData({ ...sameKind, ...qcState([]), splitPatterns: [hex] })).toBe(true);
   });

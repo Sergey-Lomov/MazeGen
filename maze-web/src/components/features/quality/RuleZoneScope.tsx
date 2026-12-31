@@ -21,14 +21,14 @@ export function RuleZoneScope({ ruleId }: { ruleId: string }) {
   // A target that no longer exists is a warning (see `zoneScopeHasNoZones`); a group is blue, a zone its own color.
   let colors: { bg: string; text: string } = { bg: ui.bg.warning, text: ui.text.warning };
   if (target.kind === "zone") {
-    const index = zones.findIndex((z) => z.id === target.id);
+    const index = target.missingCellType !== undefined ? -1 : zones.findIndex((z) => z.id === target.id);
     if (index >= 0) {
       const chip = zoneChipColors(zoneColors(zones, colorOverrides)[index]);
       label = zoneDisplayName(zones[index], floors);
       colors = { bg: cssColor(chip.bg), text: cssColor(chip.text) };
     }
   } else {
-    const group = groups.find((g) => g.id === target.id);
+    const group = target.missingCellType !== undefined ? undefined : groups.find((g) => g.id === target.id);
     if (group) {
       label = zoneGroupDisplayName(group);
       colors = { bg: ui.bg.info, text: ui.text.info };
