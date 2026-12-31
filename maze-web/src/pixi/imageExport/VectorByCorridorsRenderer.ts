@@ -645,10 +645,8 @@ export class VectorByCorridorsRenderer implements ModeRenderer {
     ) {
       const nodeById = new Map(nodes.map((n) => [n.id, n]));
 
-      // Marker/teleport-carrying split nodes always keep their hub point (never straighten into a
-      // plain 2-passage connector) — same rationale as `VectorByWallsRenderer`'s own
-      // `specialNodeIds`: a marker/teleport line landing on a straightened connector would sit on
-      // it with nothing marking which point along it is actually special.
+      // Preserve marker hubs for ordinary splits. buildSplitPassages keeps diagonal
+      // ribbons face-to-face even when their node hosts a marker (#1192).
       const specialNodeIds = new Set<number>();
       if (effStart !== null) specialNodeIds.add(effStart);
       if (effFinish !== null) specialNodeIds.add(effFinish);

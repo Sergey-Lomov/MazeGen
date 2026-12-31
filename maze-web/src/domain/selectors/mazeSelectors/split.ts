@@ -299,7 +299,8 @@ export function buildSplitPassagesCore<Id>(
    *  own midpoint. Corridor mode has no wall geometry to visually divide a face into per-node
    *  shares in the first place, so several connections leaving the same face should read as sitting
    *  side by side within the corridor that actually runs through it, not spread across the face's
-   *  full (often much wider) span. `undefined` (every other caller) keeps the original
+   *  full (often much wider) span. Corridor mode also preserves face-to-face diagonal
+   *  connectors on nodes with markers (#1192). `undefined` (every other caller) keeps the original
    *  divide-the-whole-face behavior `computeSplitFaceLayouts` already computes. */
   corridorConnectorWidth?: number,
 ): SplitPassagesResult {
@@ -401,6 +402,7 @@ export function buildSplitPassagesCore<Id>(
     const shapeBinding = splitShapeBinding(cfg, px, py);
     const cellRenderer = selectSplitCellRenderer(cfg.tessellation.kind, shapeBinding?.shape);
     const specialShapeKind = detectSplitSpecialShapeKind(faceKindsByNode, shapeBinding);
+    const firstShapeIndex = specialShapes.length;
     // Template-specific faces below are canonical; `lc` maps one to the cell's own face.
     const lc = (canonical: number): number => shapeBinding?.localOfCanonical[canonical] ?? canonical;
     const canonicalConnectedFaces = (kinds: SplitFaceKind[]): number[] =>
@@ -617,9 +619,12 @@ export function buildSplitPassagesCore<Id>(
     faceLayouts.forEach((layout, i) => { if (layout.allWall) wallFaces.push(faceInputs[i]); });
     const hubRadius = SPLIT_HUB_RADIUS;
     const rotationRad = (getSplitCircleRotationDeg(cfg) * Math.PI) / 180;
+    // A diagonal ribbon spans two faces. Splitting it at a marker hub would draw two
+    // independent ribbons with an interior endpoint instead of a face (#1192).
+    const diagonalRibbon = corridorConnectorWidth !== undefined && specialShapes[firstShapeIndex]?.kind === "diagonal";
     const nodeConnectors = computeSplitConnectors(
       faceLayouts, count, activeIndex, center, hubRadius, rotationRad,
-      (nodeIndex) => specialNodeIds.has(pointNodes[nodeIndex].id),
+      (nodeIndex) => !diagonalRibbon && specialNodeIds.has(pointNodes[nodeIndex].id),
     );
 
     for (const { nodeIndex, lines } of nodeConnectors) {
