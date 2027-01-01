@@ -141,6 +141,8 @@ export const createScenarioSlice: StateCreator<MazeStore, [], [], ScenarioState 
     // The rendering override of a removed variable would only linger: ids are never reused.
     const overrides = get().vectorByWallsSettings.scenarioNodeEvents.variableOverrides;
     if (scenarioVariableKey(id) in overrides) get().patchVectorByWallsScenarioNodeEvents({ variableOverrides: withoutVariableOverrides(overrides, id) });
+    const corridorsOverrides = get().vectorByCorridorsSettings.scenarioNodeEvents.variableOverrides;
+    if (scenarioVariableKey(id) in corridorsOverrides) get().patchVectorByCorridorsScenarioNodeEvents({ variableOverrides: withoutVariableOverrides(corridorsOverrides, id) });
     set((s) => {
       const map = withVariableRemoved(scenarioMapOf(s), id);
       return {

@@ -1,5 +1,5 @@
 import type { FieldConfig, TessellationConfig } from "../fieldConfig";
-import type { SplitPattern } from "../wasm/types";
+import type { ElementsConfig, SplitPattern } from "../wasm/types";
 import { getTessellationCellTypes, getTessellationNodeShapes, getTessellationShapes, type CellTypeShapes } from "../wasm/mazeService";
 import { originCellOf } from "./splitPatternTile";
 
@@ -54,9 +54,25 @@ export function cellTypeKeysOf(tessellation: TessellationConfig): string[] {
   return keys;
 }
 
+/** Keep shared cell types and preserve identity when the preview would lose no settings. */
+export function elementsForTessellation(elements: ElementsConfig, tessellation: TessellationConfig): ElementsConfig {
+  const restrictions = elements.cell_type_restrictions;
+  if (!restrictions) return elements;
+  const keys = cellTypeKeysOf(tessellation);
+  const rows = Object.entries(restrictions);
+  if (rows.every(([, row]) => Object.keys(row).every((key) => keys.includes(key)))) return elements;
+
+  const kept = rows.flatMap(([kind, row]) => {
+    const entries = Object.entries(row).filter(([key]) => keys.includes(key));
+    return entries.length ? [[kind, Object.fromEntries(entries)]] : [];
+  });
+  return { ...elements, cell_type_restrictions: kept.length ? Object.fromEntries(kept) : undefined };
+}
+
 /** The patterns whose shape template `tessellation` provides — the ones that survive a switch to
  *  it (GitHub issue #758). */
 export function splitPatternsFor(patterns: SplitPattern[], tessellation: TessellationConfig): SplitPattern[] {
+  if (!patterns.length) return patterns;
   const shapes = shapeKeysOf(tessellation);
   return patterns.filter((pattern) => shapes.includes(pattern.shape));
 }

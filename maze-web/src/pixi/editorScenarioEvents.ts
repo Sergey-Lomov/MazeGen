@@ -10,7 +10,8 @@ import { placeFloorScenarioEvents, type FloorScenarioInput } from "./imageExport
 import { buildScenarioDrawables, scenarioCalloutColor, scenarioFootprintRadius } from "./imageExport/scenarioNodeEventData";
 import type { Container } from "pixi.js";
 import { resolveScenarioPassageConditions, type ScenarioPassageCondition } from "../domain/selectors/mazeSelectors/scenarioPassageConditions";
-import { conditionEventInput, layoutScenarioConditions } from "./imageExport/scenarioConditionData";
+import { conditionEventInput, layoutScenarioConditions, wallsConditionLayoutInput } from "./imageExport/scenarioConditionData";
+import { wallsOneWayObstacles } from "./imageExport/navigationObstacles";
 import { buildWallStyle } from "./imageExport/exportStyleBuilders";
 import { ScenarioConditionRenderer, type ScenarioConditionRenderData } from "./renderers/ScenarioConditionRenderer";
 import { ScenarioEventRenderer, type ScenarioNodeEventDrawable, type ScenarioNodeEventRenderData } from "./renderers/ScenarioEventRenderer";
@@ -44,7 +45,7 @@ function editorSettings(overrides: VariableOverrides | undefined): VectorByWalls
   return settings;
 }
 
-const NO_WALL = { color: 0, width: 0, cap: "round", join: "round" } as const;
+const NO_WALL = { color: 0, width: 0, cap: "round", join: "round", plateWall: true } as const;
 
 export interface EditorScenarioEvents {
   /** The markers before the marker layout (it runs together with the other markers, see `layoutEditorMarkersOnHosts`). */
@@ -86,12 +87,12 @@ export function placeEditorScenarioEvents(args: PlaceArgs & {
 export function placeEditorScenarioConditions(args: PlaceArgs, conditions: readonly ScenarioPassageCondition[]): ScenarioConditionRenderData | null {
   if (conditions.length === 0) return null;
   const settings = editorSettings(args.variableOverrides);
-  const drawables = layoutScenarioConditions({ conditions, nodeById: args.nodeById, cfg: args.cfg, settings, wallEdges: args.wallEdges });
+  const drawables = layoutScenarioConditions({ conditions, nodeById: args.nodeById, cfg: args.cfg, settings, ...wallsConditionLayoutInput(args.wallEdges) });
   if (drawables.length === 0) return null;
   const wallStyle = buildWallStyle(settings);
   return {
     drawables, style: settings.scenarioConditions, floorColor: 0,
-    wall: { color: wallStyle.color ?? settings.wallColor, width: wallStyle.width ?? settings.wallThickness, cap: wallStyle.cap ?? "round", join: wallStyle.join === "miter" ? "miter" : "round" },
+    wall: { color: wallStyle.color ?? settings.wallColor, width: wallStyle.width ?? settings.wallThickness, cap: wallStyle.cap ?? "round", join: wallStyle.join === "miter" ? "miter" : "round", plateWall: true },
   };
 }
 
@@ -100,7 +101,7 @@ export function placeResolvedEditorScenarioEvents(events: readonly ScenarioNodeE
   const settings = editorSettings(args.variableOverrides);
   const { markers } = placeFloorScenarioEvents({
     events, nodeById: args.nodeById, edges: args.edges, cfg: args.cfg, fieldCells: args.fieldCells, endpointNodes: args.endpointNodes,
-    teleportEdges: args.teleportEdges, verticalMarkers: args.verticalMarkers, wallEdges: args.wallEdges, settings, ...plates,
+    teleportEdges: args.teleportEdges, verticalMarkers: args.verticalMarkers, oneWayObstacles: wallsOneWayObstacles(args.wallEdges, args.cfg, settings), settings, ...plates,
   });
   const drawables = buildScenarioDrawables(markers, settings);
   const radii = new Map(markers.map((marker, i) => [marker, scenarioFootprintRadius(drawables[i])]));

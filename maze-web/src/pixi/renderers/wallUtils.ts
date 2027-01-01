@@ -621,3 +621,43 @@ export function drawOneWayArrow(
   path(g).stroke({ width: strokeWidth, color, cap, join });
   if (drawJointPatch) fillJointPatch(strokeWidth * 0.5, color);
 }
+
+/** How far (px) a wall one-way indicator reaches behind its center against its direction, gap ring included: the tail, the base or the chevron's back, the stroke's half width, the gap.
+ *  Where it must stand clear of something behind it (a door's symbol); unlike `oneWayIndicatorSpan` (across the wall, with highlight padding) it is exact for each pattern. */
+export function oneWayIndicatorRearReach(style?: OneWayDrawStyle): number {
+  const size = resolvedSize(style);
+  const gap = style?.gapWidth ?? 0;
+  switch (style?.pattern ?? "triangle") {
+    case "triangle":
+      // The base sits at 0.35 of the triangle's length (0.75 * size) behind the center (see `drawOneWayTriangle`).
+      return 0.35 * 0.75 * size + gap;
+    case "chevron": {
+      const width = style?.width ?? size * 0.5 * WINGSPAN_FRACTION;
+      const length = style?.width !== undefined ? size : width / 1.4;
+      return 0.6 * length + resolvedThickness(style) / 2 + gap;
+    }
+    case "arrow":
+      return size * 0.5 * WINGSPAN_FRACTION + resolvedThickness(style) / 2 + gap;
+    default:
+      return 0;
+  }
+}
+
+/** How far (px) a wall one-way indicator reaches ahead of its center, along its direction, gap ring included: the triangle's tip, the chevron's tip, the arrow's tip (see `oneWayIndicatorRearReach`). */
+export function oneWayIndicatorFrontReach(style?: OneWayDrawStyle): number {
+  const size = resolvedSize(style);
+  const gap = style?.gapWidth ?? 0;
+  switch (style?.pattern ?? "triangle") {
+    case "triangle":
+      return 0.65 * 0.75 * size + gap;
+    case "chevron": {
+      const width = style?.width ?? size * 0.5 * WINGSPAN_FRACTION;
+      const length = style?.width !== undefined ? size : width / 1.4;
+      return length + resolvedThickness(style) / 2 + gap;
+    }
+    case "arrow":
+      return size * 0.5 * WINGSPAN_FRACTION + resolvedThickness(style) / 2 + gap;
+    default:
+      return 0;
+  }
+}

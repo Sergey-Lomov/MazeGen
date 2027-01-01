@@ -108,7 +108,56 @@ describe("passage condition contrast warnings", () => {
   });
 
   it("skips the text and the plate of a door but not its arrows", () => {
-    const door = [drawable({ door: { color: WHITE, tick: 6 }, width: 0, height: 0, box: null })];
-    expect(ids(door, { ...plate, textColor: WHITE, fillColor: WHITE, arrowColor: WHITE }, [], WHITE)).toEqual(["scenario_condition_arrow_low_contrast"]);
+    const door = [drawable({ door: { color: WHITE, style: "lock", size: 10 }, width: 0, height: 0, box: null })];
+    expect(ids(door, { ...plate, textColor: WHITE, fillColor: WHITE, arrowColor: WHITE }, [], WHITE)).toEqual(["scenario_condition_arrow_low_contrast", "scenario_condition_door_low_contrast"]);
+  });
+
+  it("flags a door whose color meets the floor's", () => {
+    const door = (color: number) => [drawable({ arrows: [], door: { color, style: "lock", size: 10 }, width: 0, height: 0, box: null })];
+    expect(ids(door(WHITE), plate, [], WHITE)).toEqual(["scenario_condition_door_low_contrast"]);
+    expect(ids(door(BLACK), plate, [], WHITE)).toEqual([]);
+  });
+});
+
+describe("door symbol size warning", () => {
+  type Style = "lock" | "gap" | "swing" | "tick";
+  const doorOf = (style: Style, size: number) => [drawable({ arrows: [], door: { color: BLACK, style, size }, width: 0, height: 0, box: null })];
+  const small = (style: Style, size: number, doorThickness = 2) => ids(doorOf(style, size), { doorThickness }, [], WHITE).includes("scenario_condition_door_too_small");
+
+  it("holds a padlock to 10 px", () => {
+    expect(small("lock", 9)).toBe(true);
+    expect(small("lock", 10)).toBe(false);
+  });
+
+  it("holds a bar to one and a half wall widths (the door is 2 px thick here)", () => {
+    expect(small("tick", 2.9)).toBe(true);
+    expect(small("tick", 3)).toBe(false);
+  });
+
+  it("holds an opening and a swing to 5 px between the visible ends: the caps take the wall's width off the size", () => {
+    for (const style of ["gap", "swing"] as const) {
+      expect(small(style, 6.9)).toBe(true);
+      expect(small(style, 7)).toBe(false);
+    }
+  });
+});
+
+describe("door thickness in the size warning", () => {
+  const small = (style: "gap" | "tick", size: number, doorThickness: number) =>
+    ids([drawable({ arrows: [], door: { color: BLACK, style, size }, width: 0, height: 0, box: null })], { doorThickness }, [], WHITE).includes("scenario_condition_door_too_small");
+
+  it("takes the door's own thickness: a thicker door needs a bigger opening and a longer bar", () => {
+    expect(small("gap", 7, 2)).toBe(false);
+    expect(small("gap", 7, 3)).toBe(true);
+    expect(small("tick", 3, 2)).toBe(false);
+    expect(small("tick", 3, 4)).toBe(true);
+  });
+});
+
+describe("one-way door", () => {
+  it("does not report an unclear direction: it keeps its own indicator", () => {
+    const door = drawable({ oneWay: true, arrows: [], door: { color: BLACK, style: "lock", size: 12 }, width: 0, height: 0, box: null });
+    expect(ids([door], { doorThickness: 2 }, [], WHITE)).not.toContain("scenario_condition_one_way_unclear");
+    expect(ids([drawable({ oneWay: true, arrows: [] })], {}, [], WHITE)).toContain("scenario_condition_one_way_unclear");
   });
 });

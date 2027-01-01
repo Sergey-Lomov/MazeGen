@@ -6,6 +6,8 @@ import { baseStoreState, emptyFreePoints, freeFieldEditState, hexPredefinedState
 import { fieldOf } from "./fieldConfigFixtures";
 import { fakeTessellationShapes } from "./tessellationShapesFake";
 import { selectPresetFocusedPoint, selectPostEditFocusedPoint } from "../store/focusedPointSelectors";
+import { markersPatch } from "./presetMarkerHelpers";
+import { presetStartOf } from "../store/presetMarkers";
 import { panelEntry } from "./panelKit";
 
 vi.mock("../wasm/mazeService", async (importActual) => ({
@@ -319,12 +321,24 @@ describe("mazeStore tessellation kind/shape actions", () => {
   it("setTessellationKind clears all incompatible presets", () => {
     useMazeStore.setState({
       tessellationKind: "hex",
+      ...markersPatch({ start: { point: [1, 1] } }),
+      presetConnections: new Map([["old", { from: { point: [0, 0] }, to: { point: [1, 0] }, state: "passage", source: "user" }]]),
+      lockedNodes: new Map([["0,0", "both"]]),
+      autoLockedNodes: new Set(["0,0"]),
+      presetSplitPoints: { "0,0": [0, 1] },
+      presetGenSource: { point: [1, 0] },
       presetTeleports: [{ id: 7, from: { point: [0, 0] }, to: { point: [1, 0] }, direction: "two_way" }],
       presetVerticalPassages: [{ id: 8, from: { point: [0, 0] }, to: { point: [0, 0], level: 1 }, direction: "two_way" }],
       presetElevators: [{ id: 9, floors: [{ point: [0, 0] }, { point: [0, 0], level: 1 }] }],
     });
     useMazeStore.getState().setTessellationKind("square");
     const s = useMazeStore.getState();
+    expect(presetStartOf(s)).toBeNull();
+    expect(s.presetConnections.size).toBe(0);
+    expect(s.lockedNodes.size).toBe(0);
+    expect(s.autoLockedNodes.size).toBe(0);
+    expect(s.presetSplitPoints).toEqual({});
+    expect(s.presetGenSource).toBeNull();
     expect(s.presetTeleports).toEqual([]);
     expect(s.presetVerticalPassages).toEqual([]);
     expect(s.presetElevators).toEqual([]);

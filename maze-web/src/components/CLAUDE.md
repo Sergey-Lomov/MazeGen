@@ -23,6 +23,7 @@ All take `resetButton`, `disabled`, `info` where it makes sense.
 | Number input | `NumberInput` (not a raw `<input type="number">`): commits once on blur/Enter, clamps, never per keystroke; `onDraftChange` only for a preview that follows typing; labeled field size: `features/SizeParam` |
 | Text / search input | `TextInput`, `SearchInput` (not a raw `<input>`) |
 | Label with an info action | `LabelWithInfo` |
+| Info of a section / sub-group | `SectionHeader` / `CollapsibleSubGroup` `onOpenInfo` + `Modal`; rules in `features/CLAUDE.md` |
 | Why an input was rejected or corrected | `FieldHint` + `inputNormalization.ts` |
 | Select of a scenario pictogram (renderer symbol, scenario variable icon) | `SelectRow` over `features/scenarioPictogramOptions.pictogramOptions()`; the icon itself: `features/ScenarioPictogramIcon` |
 

@@ -291,7 +291,7 @@ export const STATIC_FIELD_DEFS: Record<StaticColorFieldKey, ColorFieldDef> = {
   floorLabelBorder: schemaField("floorLabel.borderColor", { get: (s) => s.floorLabel.borderColor, set: (s, v) => { s.floorLabel.borderColor = v; } }),
   floorLabelText: schemaField("floorLabel.textColor", { get: (s) => s.floorLabel.textColor, set: (s, v) => { s.floorLabel.textColor = v; } }),
 
-  // Scenario variable event markers (GitHub issue #1157), Vector by walls only.
+  // Scenario variable event markers (GitHub issue #1157).
   scenarioFill: schemaField("scenarioNodeEvents.fillColor", {
     get: (s) => ("scenarioNodeEvents" in s ? s.scenarioNodeEvents.fillColor : undefined),
     set: (s, v) => { if ("scenarioNodeEvents" in s) s.scenarioNodeEvents.fillColor = v; },

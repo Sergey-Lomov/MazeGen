@@ -10,7 +10,7 @@ export function CollapsibleSubGroup({ id, label, isExpanded, onToggle, onOpenInf
   label: string;
   isExpanded: (id: string) => boolean;
   onToggle: (id: string) => void;
-  /** Help of the group (the info icon beside the title). */
+  /** Shows the flat info icon next to the header; the caller opens its info `Modal`. */
   onOpenInfo?: () => void;
   /** Icon buttons right after the info icon. */
   afterInfo?: React.ReactNode;

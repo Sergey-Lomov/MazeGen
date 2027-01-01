@@ -75,7 +75,7 @@ export interface ParamActivitySettings {
     repeat: { enabled?: boolean; autoWidth?: boolean; backgroundShape: TextPlateShape; borderWidth: number };
     variableOverrides?: Record<string, { signColored?: Partial<Record<string, boolean>> }>;
   };
-  scenarioConditions?: { backgroundShape: TextPlateShape; arrows: boolean; autoWidth?: boolean };
+  scenarioConditions?: { backgroundShape: TextPlateShape; arrows: boolean; doors?: boolean; autoWidth?: boolean };
 }
 
 /** Whether `path` is currently shown in the settings panel, given `ctx` (maze-derived section

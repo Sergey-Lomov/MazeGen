@@ -241,10 +241,7 @@ export class MazeScene {
     this.postEditRenderer = new PostEditRenderer(this.postEditContainer);
     this.backgroundImageController = new BackgroundImageController(() => this.viewport);
     this.floorLabelDragController = new FloorLabelDragController(() => this.viewport);
-    const activeModeMargin = () => {
-      const mode = useMazeStore.getState().activeRenderMode;
-      return (mode ? this.imageExportRenderer.getModeRenderer(mode)?.getRequiredExportMargin() : undefined) ?? NO_MARGIN;
-    };
+    const activeModeMargin = () => this.activeModeMargin();
     this.compositionShapeController = new CompositionShapeController(() => this.viewport, {
       start: (x, y) => this.interaction.defaultPan.begin(x, y),
       move: (x, y) => this.interaction.defaultPan.move(x, y),
@@ -271,10 +268,10 @@ export class MazeScene {
       this.cutLinesContainer,
     );
     this.cutLinesOverlay = new CutLinesOverlay(this.cutLinesContainer);
-    this.creaseExportOverlay = new CreaseExportOverlay(this.cutLinesContainer, activeModeMargin);
+    this.creaseExportOverlay = new CreaseExportOverlay(this.cutLinesContainer, () => this.renderingRenderer.cutPlan);
 
     // After the crease overlay, which draws the marks the highlight frames: above them, and unclipped by the cut region.
-    this.topologyWarningHighlight = new TopologyWarningHighlight(this.cutLinesContainer, activeModeMargin);
+    this.topologyWarningHighlight = new TopologyWarningHighlight(this.cutLinesContainer, () => this.renderingRenderer.cutPlan);
 
     this.viewportListeners = [
       this.cutLinesOverlay,
@@ -825,14 +822,19 @@ export class MazeScene {
     this.fitFollowsResize = fitsOnOpen(useMazeStore.getState().openCard);
   }
 
+  private activeModeMargin() {
+    const { openCard, activeRenderMode } = useMazeStore.getState();
+    const renderer = openCard === "rendering" ? this.renderingRenderer : this.imageExportRenderer;
+    return (activeRenderMode && renderer.getModeRenderer(activeRenderMode)?.getRequiredExportMargin()) ?? NO_MARGIN;
+  }
+
   private applyFit(): void {
     if (this.exportFrameOverlay.fitLayoutToScreen()) return;
     const { nodes, previewFieldConfig, openCard, floors, floorFields, activeFloorId } = useMazeStore.getState();
     const showsMaze = (openCard === "generation" || openCard === "post_edit" || openCard === "analytics" || openCard === "rendering" || openCard === "compositions" || openCard === "image_export") && nodes.length > 0;
     const activeFloorIndex = Math.max(floors.findIndex((f) => f.id === activeFloorId), 0);
     const state = useMazeStore.getState();
-    const activeMode = state.activeRenderMode;
-    const modeMargin = () => (activeMode ? this.imageExportRenderer.getModeRenderer(activeMode)?.getRequiredExportMargin() : undefined) ?? NO_MARGIN;
+    const modeMargin = () => this.activeModeMargin();
     // The composition replaces the active floor's picture, so the fit follows all of its elements, not one floor or cut sheet.
     const compositionBox = compositionActive(state) ? compositionBounds(state, modeMargin) : null;
     const cutBounds = compositionBox ? undefined : resolveActiveCutPlan(state, modeMargin)?.bounds;

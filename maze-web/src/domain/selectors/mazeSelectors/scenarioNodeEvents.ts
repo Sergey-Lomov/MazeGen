@@ -104,6 +104,8 @@ export function buildScenarioNodeEventMarkers(
   nodeById: Map<number, NodeDto>,
   edges: EdgeDto[],
   cfg: FieldConfig,
+  /** Where a node's markers sit instead of its own position (Vector by corridors: the point its corridor passes through, GitHub issue #1174). */
+  anchors?: ReadonlyMap<number, { x: number; y: number }>,
 ): ScenarioNodeEventMarker[] {
   const onFloor = events.filter((event) => event.fromNode === undefined && nodeById.has(event.nodeId));
   if (onFloor.length === 0) return [];
@@ -111,7 +113,7 @@ export function buildScenarioNodeEventMarkers(
   const nodePos = buildNodePositions(Array.from(nodeById.values()), cfg, directedPairs);
   const markers: ScenarioNodeEventMarker[] = [];
   for (const event of onFloor) {
-    const c = nodePos.get(event.nodeId);
+    const c = anchors?.get(event.nodeId) ?? nodePos.get(event.nodeId);
     if (c) markers.push({ ...event, pos: [c.x, c.y] });
   }
   return markers;

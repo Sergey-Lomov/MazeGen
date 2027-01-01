@@ -395,11 +395,11 @@ export function ScenarioNodeEventsSection({ settings, variableIds, events, resol
  *  on over icon overrides set by hand asks first, they are replaced. */
 function SyncIconsToggle({ settings, onChange }: { settings: ScenarioNodeEventSettings; onChange: (patch: ScenarioNodeEventsPatch) => void }) {
   const variables = useMazeStore(iconSourceVariables);
-  const [confirming, setConfirming] = React.useState(false);
+  const [confirmOpen, setConfirmOpen] = React.useState(false);
   const on = settings.syncVariableIcons;
   const toggle = () => {
     if (on) onChange({ syncVariableIcons: false });
-    else if (hasManualIconOverrides(settings.variableOverrides, variables)) setConfirming(true);
+    else if (hasManualIconOverrides(settings.variableOverrides, variables)) setConfirmOpen(true);
     else onChange({ syncVariableIcons: true });
   };
   return (
@@ -412,11 +412,11 @@ function SyncIconsToggle({ settings, onChange }: { settings: ScenarioNodeEventSe
       >
         <RefreshCw size={12} />
       </FlatIconButton>
-      {confirming && (
+      {confirmOpen && (
         <ConfirmModal
           message={m["image_export.scenario.sync_icons_confirm_on"]()}
-          onConfirm={() => { setConfirming(false); onChange({ syncVariableIcons: true }); }}
-          onCancel={() => setConfirming(false)}
+          onConfirm={() => { setConfirmOpen(false); onChange({ syncVariableIcons: true }); }}
+          onCancel={() => setConfirmOpen(false)}
         />
       )}
     </>

@@ -988,6 +988,10 @@ export interface ScenarioNodeEventSettings extends ScenarioMarkerStyle {
 export const SCENARIO_CONDITION_COLOR_MODES = ["constant", "icons", "combined"] as const;
 export type ScenarioConditionColorMode = (typeof SCENARIO_CONDITION_COLOR_MODES)[number];
 
+/** How a door is drawn on its wall: "lock" a padlock on the wall, "gap" the wall broken by an opening, "swing" the same opening with the leaf standing open, "tick" a bar across the wall. */
+export const SCENARIO_DOOR_STYLES = ["lock", "gap", "swing", "tick"] as const;
+export type ScenarioDoorStyle = (typeof SCENARIO_DOOR_STYLES)[number];
+
 /** "Scenario" > "Passage conditions" (GitHub issue #1173): the plate drawn across a wall that stands for a passage's condition, drawn only by Vector
  *  by walls. Global only. See `Specs/scenario-passage-conditions.md`. */
 export type ScenarioConditionSettings = Omit<TextStyleFields, "textAlignment"> & TextPlateStyle & {
@@ -1000,6 +1004,12 @@ export type ScenarioConditionSettings = Omit<TextStyleFields, "textAlignment"> &
   upperCase: boolean;
   /** "Doors": a condition that checks one variable to be above 0 is drawn as a door in the variable's color instead of text. */
   doors: boolean;
+  /** The door's symbol, a plain row (no link type for a new enum, see `SCENARIO_DOOR_STYLES`). */
+  doorStyle: ScenarioDoorStyle;
+  /** The door symbol's size in px: the padlock's width, the opening's length, the swinging leaf's length, the bar's length. Never limited by the wall's length. */
+  doorSize: number;
+  /** The stroke width of a door: its wall, a bar, an open door's leaf (the padlock keeps its own proportions). In Vector by walls it follows `wallThickness` by a default link (switch it off to draw a door thicker or thinner than the walls); in Vector by corridors it has no link. */
+  doorThickness: number;
   /** "Abbreviation > 1": a condition that is one "above 0" check reads as its icon alone. Off: the full form with the operator and the value. */
   abbreviate: boolean;
   /** Small triangles beside the plate that point along the passage: both ways of a two-way passage, the direction of a one-way one. */
@@ -1132,6 +1142,13 @@ export interface VectorByWallsSettings extends CutLineStyleFields, CreaseStyleFi
   scenarioNodeEvents: ScenarioNodeEventSettings;
   /** "Scenario" > "Passage conditions" (GitHub issue #1173) — see `ScenarioConditionSettings`. */
   scenarioConditions: ScenarioConditionSettings;
+}
+
+/** The scenario settings both vector modes carry (GitHub issue #1174), with the links their per-variable resolution reads. */
+export interface ScenarioStyleSource {
+  scenarioNodeEvents: ScenarioNodeEventSettings;
+  scenarioConditions: ScenarioConditionSettings;
+  links: readonly ParamLink<string>[];
 }
 
 /** One-way passage indicator settings (GitHub issue #312) — a row of chevrons ("`>`" shapes with
@@ -1273,6 +1290,10 @@ export interface VectorByCorridorsSettings extends CutLineStyleFields, CreaseSty
   markerIndex: MarkerIndexSettings;
   /** "Navigation" (GitHub issue #1137) — see `NavigationSettings`. */
   navigation: NavigationSettings;
+  /** "Scenario" > "Events" (GitHub issue #1174) — the same settings as `VectorByWallsSettings.scenarioNodeEvents`, kept apart. */
+  scenarioNodeEvents: ScenarioNodeEventSettings;
+  /** "Scenario" > "Passage conditions" (GitHub issue #1174) — the same settings as `VectorByWallsSettings.scenarioConditions`, kept apart. */
+  scenarioConditions: ScenarioConditionSettings;
 }
 
 /** See `VectorByCorridorsSettings.markerWidenShape`'s own doc comment. */
@@ -1461,6 +1482,10 @@ export interface ImageExportActions {
    *  "Shared style" override to track. */
   patchVectorByCorridorsMarkerIndexSettings: (patch: Partial<MarkerIndexSettings>) => void;
   patchVectorByCorridorsNavigationSettings: (patch: Partial<NavigationSettings>) => void;
+  /** Patches "Scenario" > "Events" (GitHub issue #1174), like `patchVectorByWallsScenarioNodeEvents`. */
+  patchVectorByCorridorsScenarioNodeEvents: (patch: ScenarioNodeEventsPatch) => void;
+  /** Patches "Scenario" > "Passage conditions" (GitHub issue #1174). */
+  patchVectorByCorridorsScenarioConditions: (patch: Partial<ScenarioConditionSettings>) => void;
   patchVectorByCorridorsFloorLabelSettings: (patch: Partial<FloorLabelSettings>) => void;
   /** Sets the shared corner style and re-applies it to every non-overridden dependent field
    *  (`join`, `oneWayJoin`, `startMarker`/`finishMarker.cornerStyle`, `teleportMarker.cornerStyle`). */

@@ -43,6 +43,7 @@ export function seamArrowsShown(state: MazeState): boolean {
     case "post_edit":
     case "analytics":
       return true;
+    case "rendering":
     case "image_export":
       return selectExportTopologyOpen(state);
     case "generation":
@@ -53,10 +54,10 @@ export function seamArrowsShown(state: MazeState): boolean {
 }
 
 /// Whether the export layer's own seam arrows are shown. That layer lies above every other layer, so it covers the
-/// teleport connectors of the layers below it (GitHub issue #919): it is shown only while the export card's topology
+/// teleport connectors of the layers below it (GitHub issue #919): it is shown only while the active card's topology
 /// panel is open, and every other card shows its arrows through its feature-renderer's layer, below the teleports.
 export function exportSeamLayerShown(state: MazeState): boolean {
-  return state.openCard === "image_export" && seamArrowsShown(state);
+  return selectExportTopologyOpen(state);
 }
 
 /// Cards whose hovered face is highlighted together with its copy across the seam.

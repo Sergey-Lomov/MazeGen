@@ -30,18 +30,22 @@ export function hasManualIconOverrides(overrides: Overrides, variables: readonly
   return withSyncedVariableIcons(overrides, variables) !== overrides;
 }
 
-/** Keeps the marker symbol overrides of the scenario variables equal to their icons while `syncVariableIcons` is on, so every new variable appears with its own
- *  icon in the rendering (GitHub issue #1177). Runs when the variables change and when the switch goes on. */
+/** Keeps the marker symbol overrides of the scenario variables equal to their icons in each export renderer (walls, corridors) whose `syncVariableIcons` is on, so
+ *  every new variable appears with its own icon in the rendering (GitHub issue #1177). Runs when the variables change and when a switch goes on. */
 export function installScenarioIconSync(store: StoreApi<MazeStore>): void {
   store.subscribe((state, prev) => {
-    const events = state.vectorByWallsSettings.scenarioNodeEvents;
-    if (!events.syncVariableIcons) return;
-    const turnedOn = !prev.vectorByWallsSettings.scenarioNodeEvents.syncVariableIcons;
     const variablesChanged = state.scenarioVariables !== prev.scenarioVariables
       || state.postEditDraftScenarioVariables !== prev.postEditDraftScenarioVariables
       || state.postEditBaseline !== prev.postEditBaseline;
-    if (!turnedOn && !variablesChanged) return;
-    const next = withSyncedVariableIcons(events.variableOverrides, iconSourceVariables(state));
-    if (next !== events.variableOverrides) state.patchVectorByWallsScenarioNodeEvents({ variableOverrides: next });
+    const variables = iconSourceVariables(state);
+    const renderers = [
+      { events: state.vectorByWallsSettings.scenarioNodeEvents, was: prev.vectorByWallsSettings.scenarioNodeEvents, patch: state.patchVectorByWallsScenarioNodeEvents },
+      { events: state.vectorByCorridorsSettings.scenarioNodeEvents, was: prev.vectorByCorridorsSettings.scenarioNodeEvents, patch: state.patchVectorByCorridorsScenarioNodeEvents },
+    ];
+    for (const { events, was, patch } of renderers) {
+      if (!events.syncVariableIcons || (was.syncVariableIcons && !variablesChanged)) continue;
+      const next = withSyncedVariableIcons(events.variableOverrides, variables);
+      if (next !== events.variableOverrides) patch({ variableOverrides: next });
+    }
   });
 }

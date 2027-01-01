@@ -6,6 +6,7 @@ import {
 import { WALLS_WARNING_GROUPS, CORRIDORS_WARNING_GROUPS, type WarningGroup } from "../pixi/selectors/exportWarningGroups";
 import { getTrackedMemoStats, resetTrackedMemo, setTrackedMemoParanoid, trackedMemoMisses } from "../pixi/selectors/trackedMemo";
 import type { VectorByWallsSettings, VectorByCorridorsSettings } from "../store/storeTypes";
+import type { ScenarioConfig } from "../wasm/types";
 import { corridorsSettings, squareCfg, twoFloorMaze, wallsSettings } from "./exportWarningFixtures";
 
 // GitHub issue #928 — export warnings recompute only when their dependencies change.
@@ -270,6 +271,21 @@ describe("merged list identity", () => {
     const first = run(wallsBase);
     expect(run({ ...wallsBase, cutLinesColor: 0x100000 })).toBe(first);
     expect(run({ ...wallsBase, gridColor: 0x123456 })).not.toBe(first);
+  });
+
+  it("judges the scenario of the project in both modes (GitHub issue #1174)", () => {
+    // A condition on a passage whose variable has no icon: the plate would show a question mark.
+    const scenario = {
+      scenario: {
+        variables: [{ id: 0 }], node_events: [], passage_events: [],
+        passage_conditions: [{ from: { point: [2, 2] }, to: { point: [3, 2] }, kind: "basic", condition: { nodes: [{ type: "compare", var: 0, op: "gt", value: 1 }], root: 0 } }],
+      } as unknown as ScenarioConfig,
+      splitPoints: {},
+    };
+    const ids = (warnings: ExportWarning[]) => warnings.map((w) => w.id);
+    expect(ids(computeVectorByWallsWarningsAcrossFloors(maze.nodes, maze.edges, maze.floors, squareCfg, wallsBase, maze.start, maze.finish, NO_CUTS, true, scenario))).toContain("scenario_condition_no_icon");
+    expect(ids(computeVectorByCorridorsWarningsAcrossFloors(maze.nodes, maze.edges, maze.floors, squareCfg, corridorsBase, maze.start, maze.finish, NO_CUTS, true, scenario))).toContain("scenario_condition_no_icon");
+    expect(ids(computeVectorByCorridorsWarningsAcrossFloors(maze.nodes, maze.edges, maze.floors, squareCfg, corridorsBase, maze.start, maze.finish))).not.toContain("scenario_condition_no_icon");
   });
 
   it("keeps each mode's list apart", () => {

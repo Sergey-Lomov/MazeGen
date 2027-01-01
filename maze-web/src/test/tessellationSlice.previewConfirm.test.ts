@@ -1,7 +1,10 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { useMazeStore } from "../store/mazeStore";
 import { encodePoint } from "../domain/tessellationProjection";
-import { baseStoreState, emptyFreePoints, TEST_FLOOR_ID, baseFloorFieldConfig } from "./storeTestHelpers";
+import { makeRule, baseStoreState, emptyFreePoints, TEST_FLOOR_ID, baseFloorFieldConfig } from "./storeTestHelpers";
+import { autoGroupIdOf, autoZoneIdOf } from "../domain/autoZones";
+import { buildZoneScopesWire, zoneScopeProblem } from "../domain/qcZoneScope";
+import { validateQcRule } from "../store/projectExport/validateSections";
 import { fieldOf } from "./fieldConfigFixtures";
 import { fakeTessellationShapes } from "./tessellationShapesFake";
 import { selectTessellationWouldLoseData } from "../store/tessellationLoss";
@@ -10,6 +13,7 @@ import { presetStartOf } from "../store/presetMarkers";
 import { markersPatch } from "./presetMarkerHelpers";
 
 vi.mock("../wasm/mazeService", async (importActual) => ({
+  getTessellationCellTypes: (await importActual<typeof import("../wasm/mazeService")>()).getTessellationCellTypes,
   getFieldPreset: (await importActual<typeof import("../wasm/mazeService")>()).getFieldPreset,
   getFieldPresetTopology: (await importActual<typeof import("../wasm/mazeService")>()).getFieldPresetTopology,
   getFieldPresetCreases: (await importActual<typeof import("../wasm/mazeService")>()).getFieldPresetCreases,
@@ -33,6 +37,7 @@ vi.mock("../wasm/wasmLoader", async (importActual) => ({
 beforeEach(() => {
   useMazeStore.setState({
     ...baseStoreState(),
+    presetsDirty: false,
     mazeDirty: false,
     postEditDirty: false,
     fieldEditConfirmation: null,
@@ -58,6 +63,84 @@ function setActiveField(patch: Partial<ReturnType<typeof baseFloorFieldConfig>>)
 }
 
 describe("mazeStore preview/confirm flow", () => {
+  it("warns before dropping incompatible placement keys and preserves shared types", () => {
+    const store = useMazeStore.getState();
+    const restrictions = { start: { triangle: false, square: true }, elevator: { triangle: true }, split: { square: false } };
+    store.setElementCellTypeRestrictions(restrictions);
+    store.setPreviewKind("square_octagon");
+    expect(selectTessellationWouldLoseData(useMazeStore.getState())).toBe(true);
+    expect(useMazeStore.getState().elementsConfig.cell_type_restrictions?.elevator).toEqual({ triangle: true });
+    store.confirmTessellation();
+    expect(useMazeStore.getState().elementsConfig.cell_type_restrictions).toEqual({
+      start: { square: true }, split: { square: false },
+    });
+    expect(selectTessellationWouldLoseData(useMazeStore.getState())).toBe(false);
+  });
+
+  it("clears obsolete placement rows on a direct switch to a single cell type", () => {
+    const store = useMazeStore.getState();
+    store.setElementCellTypeRestrictions({ teleport: { triangle: false } });
+    store.setTessellationKind("hex");
+    expect(useMazeStore.getState().elementsConfig.cell_type_restrictions).toBeUndefined();
+  });
+
+  it("keeps dirty flags on reconfirmation so the next change still warns", () => {
+    const store = useMazeStore.getState();
+    store.syncPreviewToConfirmed();
+    useMazeStore.setState({ presetsDirty: true, mazeDirty: true, postEditDirty: true });
+    store.confirmTessellation();
+    expect(useMazeStore.getState()).toMatchObject({ presetsDirty: true, mazeDirty: true, postEditDirty: true });
+    store.setPreviewKind("hex");
+    expect(selectTessellationWouldLoseData(useMazeStore.getState())).toBe(true);
+  });
+
+  it("invalidates coordinates when a field config switches the maze-wide tessellation", () => {
+    const store = useMazeStore.getState();
+    store.setElementCellTypeRestrictions({ start: { triangle: false } });
+    useMazeStore.setState({
+      floorFields: { ...store.floorFields, other: baseFloorFieldConfig() },
+      presetGenSource: { point: [1, 1] },
+    });
+    store.setFieldConfig(fieldOf("hex", { shape: "hexagon", radius: 5 }, "pointy_top"));
+    const s = useMazeStore.getState();
+    expect(s.elementsConfig.cell_type_restrictions).toBeUndefined();
+    expect(s.presetGenSource).toBeNull();
+    expect(s.floorFields.other.fieldConfig).toMatchObject({ tessellation: { kind: "hex" }, orientation: "pointy_top" });
+    expect(s.floorFields[s.activeFloorId].fieldConfig.shape).toMatchObject({ radius: 5 });
+  });
+
+  it("follows type keys across reordered auto zones and blocks an index reused for another type", () => {
+    const store = useMazeStore.getState();
+    store.setTessellationKind("square_octagon");
+    const octagon = autoGroupIdOf("type", 0);
+    const square = autoZoneIdOf("type:1:1")!;
+    useMazeStore.setState({ rules: [
+      makeRule({ zoneScope: { kind: "zone", id: square } }),
+      makeRule({ id: "g2", zoneScope: { kind: "group", id: octagon, mode: "iteration" } }),
+    ] });
+    store.setTessellationKind("truncated_trihexagonal");
+    const [moved, missing] = useMazeStore.getState().rules;
+    expect(moved.zoneScope?.id).toBe(autoZoneIdOf("type:1:0"));
+    const saved = validateQcRule(JSON.parse(JSON.stringify(missing)), "rule");
+    const zones = [{ id: autoZoneIdOf("type:0:0")!, name: "square", kind: "auto" as const, cells: [[0, 1, 2] as [number, number, number]] }];
+    const groups = [{ id: octagon, name: "square", zoneIds: [zones[0].id] }];
+    expect(zoneScopeProblem(saved, zones, groups)).toBe("missing");
+    expect(buildZoneScopesWire(saved, zones, groups)).toEqual([]);
+    store.setTessellationKind("square_octagon");
+    expect(useMazeStore.getState().rules[1].zoneScope).toEqual({ kind: "group", id: octagon, mode: "iteration" });
+  });
+
+  it("keeps missing rule scopes from binding to new manual zones and groups", () => {
+    useMazeStore.setState({ rules: [
+      makeRule({ zoneScope: { kind: "zone", id: 1 } }),
+      makeRule({ id: "g2", zoneScope: { kind: "group", id: 3, mode: "union" } }),
+    ] });
+    useMazeStore.getState().setTessellationKind("hex");
+    const s = useMazeStore.getState();
+    expect(s.nextZoneId).toBeGreaterThan(1);
+    expect(s.nextZoneGroupId).toBeGreaterThan(3);
+  });
+
   it("confirmTessellation keeps only split patterns whose shape template the new kind provides", () => {
     const square = { shape: "regular:4", node_count: 1, faces: [[]], weight: 1 };
     const hex = { shape: "regular:6", node_count: 1, faces: [[]], weight: 1 };
@@ -75,12 +158,14 @@ describe("mazeStore preview/confirm flow", () => {
     expect(useMazeStore.getState().splitPatterns).toEqual([tri]);
   });
 
-  it("setTessellationKind resets manual zones", () => {
+  it("warns about manual zone loss even on a clean field and resets zones on a direct switch", () => {
     useMazeStore.setState({
       zones: [{ id: 4, name: "Old zone", kind: "manual", cells: [[0, 1, 2]] }],
       nextZoneId: 5,
     });
 
+    useMazeStore.getState().setPreviewKind("hex");
+    expect(selectTessellationWouldLoseData(useMazeStore.getState())).toBe(true);
     useMazeStore.getState().setTessellationKind("hex");
 
     const s = useMazeStore.getState();
@@ -187,6 +272,8 @@ describe("mazeStore preview/confirm flow", () => {
       edges: [{ from: 0, to: 0, kind: "basic" }],
       start: 0,
       finish: 0,
+      _generatedStart: 0, _generatedFinish: 0,
+      scenarioStageWarnings: [{ kind: "start", index: 0 }],
       pngExportSettings: {
         ...useMazeStore.getState().pngExportSettings,
         print: { ...useMazeStore.getState().pngExportSettings.print, scaleAutoFit: false },
@@ -198,6 +285,9 @@ describe("mazeStore preview/confirm flow", () => {
     expect(s.edges).toHaveLength(0);
     expect(s.start).toBeNull();
     expect(s.finish).toBeNull();
+    expect(s._generatedStart).toBeNull();
+    expect(s._generatedFinish).toBeNull();
+    expect(s.scenarioStageWarnings).toEqual([]);
     expect(s.pngExportSettings.print.scaleAutoFit).toBe(false);
   });
 

@@ -189,6 +189,10 @@ describe("grid element presentation (GitHub issue #1104)", () => {
     const el = (x: number, y: number) => ({ id: "e", type: "grid", name: "Grid", visible: true, locked: false, rotation: 0, data: { offset: { x, y } } });
     expect(elementSummary(el(0, 0), {} as never)).toBe("No offset");
     expect(elementSummary(el(3, -4), {} as never)).toBe("Offset: 3, -4");
+    const grid = el(-45.18525115314778, 57.5120);
+    expect(elementSummary(grid, {} as never)).toBe("Offset: -45, 57");
+    expect(grid.data.offset).toEqual({ x: -45.18525115314778, y: 57.5120 });
+    expect(elementSummary(el(-0.9, 0.8), {} as never)).toBe("Offset: 0, 0");
   });
 
   it("creates data that passes its own validation", async () => {

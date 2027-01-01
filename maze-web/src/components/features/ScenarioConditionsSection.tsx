@@ -9,6 +9,7 @@ import { Modal } from "../Modal";
 import { PC, type ProjectColorEntry } from "../../pixi/selectors/projectColorsSelector";
 import { conditionColorEntries, relatedConditionColors, type ConditionColorKey } from "./scenarioColorRelations";
 import { CollapsibleSubGroup } from "./CollapsibleSubGroup";
+import { useGate } from "./LinkContext";
 import { LinkedColorRow, LinkedSelectRow, LinkedSliderRow, LinkedToggleRow } from "./LinkedRows";
 import { fitConditionTextSize } from "../../pixi/imageExport/scenarioConditionData";
 import { AutoFitIcon } from "./TextFitContext";
@@ -40,6 +41,7 @@ export function ScenarioConditionsSection({ settings, onChange, baseColors, isEx
   isExpanded: (id: string) => boolean;
   onToggle: (id: string) => void;
 }): React.ReactElement {
+  const doorsOn = useGate("scenarioConditionDoors");
   const [doorsInfoOpen, setDoorsInfoOpen] = React.useState(false);
   const [abbreviateInfoOpen, setAbbreviateInfoOpen] = React.useState(false);
   const [colorInfoOpen, setColorInfoOpen] = React.useState(false);
@@ -104,6 +106,36 @@ export function ScenarioConditionsSection({ settings, onChange, baseColors, isEx
       </CollapsibleSubGroup>
       <CollapsibleSubGroup id="scenario_condition_special" label={m["image_export.scenario.condition_special_group"]()} isExpanded={isExpanded} onToggle={onToggle}>
         <LinkedToggleRow label={m["image_export.scenario.condition_doors"]()} checked={settings.doors} onChange={(doors) => onChange({ doors })} info={() => setDoorsInfoOpen(true)} linkTarget="scenarioConditions.doors" />
+        {doorsOn && (
+          <LinkedSelectRow
+            label={m["image_export.scenario.condition_door_style"]()}
+            value={settings.doorStyle}
+            options={[
+              { value: "lock", label: m["image_export.scenario.condition_door_style_lock"]() },
+              { value: "gap", label: m["image_export.scenario.condition_door_style_gap"]() },
+              { value: "swing", label: m["image_export.scenario.condition_door_style_swing"]() },
+              { value: "tick", label: m["image_export.scenario.condition_door_style_tick"]() },
+            ]}
+            onChange={(doorStyle) => onChange({ doorStyle })}
+            linkTarget={null} // The door style is a new enum with no link type: a plain row like the color mode, confirmed with the user (GitHub issue #1174)
+          />
+        )}
+        <LinkedSliderRow
+          label={m["image_export.scenario.condition_door_size"]()}
+          value={settings.doorSize}
+          onChange={(doorSize) => onChange({ doorSize })}
+          min={4} max={20} step={0.5}
+          format={(v) => String(Math.round(v * 10) / 10)}
+          linkTarget="scenarioConditions.doorSize"
+        />
+        <LinkedSliderRow
+          label={m["image_export.scenario.condition_door_thickness"]()}
+          value={settings.doorThickness}
+          onChange={(doorThickness) => onChange({ doorThickness })}
+          min={0.5} max={10} step={0.5}
+          format={(v) => String(Math.round(v * 10) / 10)}
+          linkTarget="scenarioConditions.doorThickness"
+        />
         <LinkedToggleRow label={m["image_export.scenario.condition_abbreviate"]()} checked={settings.abbreviate} onChange={(abbreviate) => onChange({ abbreviate })} info={() => setAbbreviateInfoOpen(true)} linkTarget="scenarioConditions.abbreviate" />
       </CollapsibleSubGroup>
       <CollapsibleSubGroup id="scenario_condition_plate" label={m["image_export.scenario.plate_group"]()} isExpanded={isExpanded} onToggle={onToggle}>

@@ -761,6 +761,10 @@ type QcZoneScopeTarget =
 - **Deleting a zone or a group** does not touch the rules: the binding keeps naming the vanished id (ids are never reused),
   so the rule warns instead of silently widening to the whole map. Its bubble reads `quality.zone_scope_missing` until the
   user rebinds or removes it. A vanished automatic zone behaves the same.
+- **Changing tessellations** (#1189) remaps automatic cell type zones and groups by cell type key.
+  A shared type can move to another index. If the type disappears, `zoneScope.missingCellType` saves its
+  key and the rule shows a missing target even if another type now occupies the old index. The rule sends
+  no scopes and stays out of generation until the type returns or the user changes the binding.
 - **Problem** (derived, never stored, `zoneScopeHasNoZones`, category `needs_reconfiguration`): the bound zone or group does
   not exist. Shown in the card as `quality.problem_no_zones`, counted by `problematicRuleCount` (so the Quality feature
   card gets the `status.quality_problems` warning), and such a rule is **not sent to core** (`ruleIsSendable`, in

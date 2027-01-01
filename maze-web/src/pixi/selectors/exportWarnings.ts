@@ -91,6 +91,8 @@ export type ExportWarningId =
   | "scenario_condition_border_floor_low_contrast"
   | "scenario_condition_border_fill_low_contrast"
   | "scenario_condition_arrow_low_contrast"
+  | "scenario_condition_door_low_contrast"
+  | "scenario_condition_door_too_small"
   | "scenario_condition_icon_low_contrast"
   | "scenario_condition_icon_floor_low_contrast"
   | "scenario_marker_low_contrast"
@@ -482,10 +484,11 @@ export function computeVectorByCorridorsWarningsAcrossFloors(
   settings: VectorByCorridorsSettings, start: number | null, finish: number | null,
   cutFloorIds: ReadonlySet<string> = NO_CUT_FLOORS,
   hasGlues = true,
+  scenario?: ScenarioWarningInput,
 ): ExportWarning[] {
   return computeGroupsAcrossFloors(
     "corridors", CORRIDORS_WARNING_GROUPS, nodes, edges, floors, cfg, settings, start, finish, cutFloorIds, hasGlues,
-    projectCorridorFaceLimit(nodes, edges, floors, cfg),
+    projectCorridorFaceLimit(nodes, edges, floors, cfg), scenario,
   );
 }
 

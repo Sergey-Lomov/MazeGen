@@ -453,6 +453,10 @@ const buildImageExportSlice = (set: GuardedSet): ImageExportState & ImageExportA
     set(corridorsPatch({ markerIndex: patch }, corridorsPatchPaths("markerIndex"), (c) => ({ ...c, markerIndex: { ...c.markerIndex, ...patch } }))),
   patchVectorByCorridorsNavigationSettings: (patch) =>
     set(corridorsPatch({ navigation: patch }, corridorsPatchPaths("navigation"), (c) => ({ ...c, navigation: effectiveNavigation({ ...c.navigation, ...patch }) }))),
+  patchVectorByCorridorsScenarioNodeEvents: (patch) =>
+    set((s) => corridorsPatch(pruneUnchanged(s.vectorByCorridorsSettings, { scenarioNodeEvents: patch }), corridorsPatchPaths("scenarioNodeEvents"), (c) => ({ ...c, scenarioNodeEvents: mergeScenarioNodeEvents(c.scenarioNodeEvents, patch) }))(s)),
+  patchVectorByCorridorsScenarioConditions: (patch) =>
+    set(corridorsPatch({ scenarioConditions: patch }, corridorsPatchPaths("scenarioConditions"), (c) => ({ ...c, scenarioConditions: { ...c.scenarioConditions, ...patch } }))),
   patchVectorByCorridorsFloorLabelSettings: (patch) =>
     set(corridorsPatch({ floorLabel: patch }, corridorsPatchPaths("floorLabel"), (c) => ({ ...c, floorLabel: { ...c.floorLabel, ...patch } }))),
   setVectorByCorridorsElevatorBadgesCornerStyle: (style) => set(corridorsParam("elevatorBadges.cornerStyle", style)),

@@ -1,4 +1,5 @@
 import type { MazeState, QcRuleState, CheckInstance, NestedStrategyState, QcProblem, QcProblemCode } from "../storeTypes";
+import { autoZoneKindOf, autoZoneIndexOf } from "../../domain/autoZones";
 import { QC_PROBLEM_CATEGORY } from "../storeTypes";
 import type { ParamDescriptor, ParamKind } from "../../wasm/types";
 import type { TessellationConfig } from "../../fieldConfig";
@@ -9,6 +10,19 @@ import { checkUnavailableReason } from "../../components/features/checkAvailabil
 
 type QcState = Pick<MazeState, "rules" | "availableChecks" | "availableStrategies" | "availableRuleParams">;
 export type QcTessellationResult = Pick<MazeState, "rules">;
+
+/** Automatic type ids encode an index, which can refer to a different type after a switch. */
+function remapTypeScope(scope: QcRuleState["zoneScope"], previous: TessellationConfig | undefined, keys: () => readonly string[]) {
+  if (!scope || !previous || autoZoneKindOf(scope.id) !== "type") return scope;
+  const index = autoZoneIndexOf(scope.id);
+  const key = scope.missingCellType ?? cellTypeKeysOf(previous)[index];
+  if (key === undefined) return scope;
+  const next = keys().indexOf(key);
+  if (next < 0) return scope.missingCellType === key ? scope : { ...scope, missingCellType: key };
+  if (index === next && scope.missingCellType === undefined) return scope;
+  const { missingCellType: _, ...target } = scope;
+  return { ...target, id: scope.id - index + next };
+}
 
 /** A JSON pattern list filtered by shape. `kept` lists the surviving indices of the original list;
  *  `null` means the raw value is not a pattern list (left untouched, same "invalid reads as empty"
@@ -210,7 +224,8 @@ function sameProblems(a: readonly QcProblem[], b: readonly QcProblem[]): boolean
  *  tessellation supports the check again.
  *  Returns the input `rules` reference unchanged when nothing is affected, so
  *  callers can detect data loss by identity. */
-export function qcForTessellation(state: QcState, tessellation: TessellationConfig): QcTessellationResult {
+export function qcForTessellation(state: QcState, tessellation: TessellationConfig, previous?: TessellationConfig): QcTessellationResult {
+  if (!state.rules.length) return { rules: state.rules };
   const shapes = shapeKeysOf(tessellation);
   // Lazy: only asked from core when some param is `cell_type`-scoped.
   let cellTypeKeys: readonly string[] | undefined;
@@ -218,6 +233,7 @@ export function qcForTessellation(state: QcState, tessellation: TessellationConf
   const nodeShapes = () => nodeShapesOf(tessellation);
   let rulesChanged = false;
   const rules = state.rules.map((rule): QcRuleState => {
+    const zoneScope = remapTypeScope(rule.zoneScope, previous, cellTypes);
     let ruleParams = rule.params;
     let strategyParams = rule.strategyParams;
     const strategyDescriptor = rule.strategyId
@@ -285,11 +301,12 @@ export function qcForTessellation(state: QcState, tessellation: TessellationConf
     }
     const problemsChanged = !sameProblems(before, merged);
 
-    if (ruleParams === rule.params && strategyParams === rule.strategyParams && !checksChanged && nestedStrategies === rule.nestedStrategies && !problemsChanged) return rule;
+    if (zoneScope === rule.zoneScope && ruleParams === rule.params && strategyParams === rule.strategyParams && !checksChanged && nestedStrategies === rule.nestedStrategies && !problemsChanged) return rule;
     rulesChanged = true;
     const { problems: _before, ...rest } = rule;
     return {
       ...rest,
+      ...(zoneScope ? { zoneScope } : {}),
       params: ruleParams,
       strategyParams,
       checks: checksChanged ? checks : rule.checks,

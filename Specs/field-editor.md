@@ -340,8 +340,17 @@ When `setTessellationKind` or `confirmTessellation` runs without an explicit sha
 | `tri` | `triangle` |
 | `cairo` | `rect` |
 
-When either action changes the tessellation kind, it also clears all tessellation-dependent presets,
-including teleports, vertical passages, and elevators.
+Confirming unchanged settings preserves dirty flags. Before a change, the preview also checks for manual
+zones and groups, zone overrides and colours, scenario positions and zone targets, locks, the generation
+source, the default edge setting and incompatible generation or quality settings (#1189).
+
+Confirmation, a direct kind switch and a field configuration that replaces the maze-wide tessellation
+share `resetForTessellation`. The editor discards the old topology, creases, connections, locks, source,
+split points, teleports, vertical passages, elevators, pending edits, zones and overrides. Scenario components
+keep their definitions and return to automatic placement. The editor cancels pending generation and clears
+its results, warnings and timing. Split-node panels close on parameter changes too. A field configuration
+can supply new shapes and topology for the edited floors. Other floors start with the new default field.
+See `generation.md` for placement settings and `quality-feature.md` for scoped rules.
 
 Predefined circle and hexagon configurations use a default radius of `10` cells when no saved
 radius exists, except Cairo circle and hexagon configurations, which default to `12` cells, and
