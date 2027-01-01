@@ -84,6 +84,12 @@ pub enum PlacedKind {
 }
 
 impl PlacedKind {
+    /// Whether the kind is placed through the scenario model (and rolled back with it), unlike a
+    /// waypoint.
+    pub fn is_scenario_component(self) -> bool {
+        !matches!(self, PlacedKind::Start | PlacedKind::Finish)
+    }
+
     /// The wire name of the kind (`ScenarioWarningKindDto`).
     pub fn as_str(self) -> &'static str {
         match self {
@@ -120,6 +126,101 @@ pub struct ComponentPlacements {
     pub node_events: Vec<Option<NodeId>>,
     pub passage_events: Vec<Option<EdgeKey>>,
     pub passage_conditions: Vec<Option<EdgeKey>>,
+}
+
+/// How the position of a component is found (GitHub issue #1178).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Selection {
+    /// The request names the position.
+    Fixed,
+    /// A random position among a region.
+    Region,
+    /// A random position anywhere.
+    Random,
+}
+
+impl Selection {
+    /// The wire name of the selection (`QcEvent::ScenarioPlacementAttempted`).
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Selection::Fixed => "fixed",
+            Selection::Region => "region",
+            Selection::Random => "random",
+        }
+    }
+
+    fn of(fixed: bool, region: bool) -> Self {
+        if fixed {
+            Selection::Fixed
+        } else if region {
+            Selection::Region
+        } else {
+            Selection::Random
+        }
+    }
+}
+
+/// Why a component was skipped (GitHub issue #1178).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SkipReason {
+    /// The fixed node or passage is not in the maze.
+    PositionMissing,
+    /// A random choice found no node or passage to pick.
+    NoCandidate,
+    /// The scenario model refused the run's placements (a limit, a clash).
+    Refused,
+}
+
+impl SkipReason {
+    /// The wire name of the reason (`QcEvent::ScenarioPlacementSkipped`).
+    pub fn as_str(self) -> &'static str {
+        match self {
+            SkipReason::PositionMissing => "position_missing",
+            SkipReason::NoCandidate => "no_candidate",
+            SkipReason::Refused => "refused",
+        }
+    }
+}
+
+/// Where a component went.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum PlacedAt {
+    Node(NodeId),
+    Passage(EdgeKey),
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum PlacementOutcome {
+    Placed(PlacedAt),
+    Skipped(SkipReason),
+}
+
+/// One attempt of a run: a component the stage tried to place, and what came of it (GitHub issue
+/// #1178). A component an earlier stage placed is not tried again and has no record.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct PlacementRecord {
+    pub kind: PlacedKind,
+    pub index: usize,
+    pub selection: Selection,
+    pub outcome: PlacementOutcome,
+}
+
+/// What one run of the stage did: the waypoints it placed and every attempt, in order (start,
+/// finish, node events, passage events, passage conditions).
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct PlacementRun {
+    pub waypoints: PlacedWaypoints,
+    pub records: Vec<PlacementRecord>,
+}
+
+/// The wire name of an edge kind (`PresetConnection.kind` on the web).
+pub fn edge_kind_wire(kind: EdgeKind) -> &'static str {
+    match kind {
+        EdgeKind::Basic => "basic",
+        EdgeKind::Teleport => "teleport",
+        EdgeKind::VerticalPassage => "vertical_passage",
+        EdgeKind::Elevator => "elevator",
+    }
 }
 
 #[derive(Default)]
@@ -183,13 +284,14 @@ impl ScenarioPlan {
     }
 
     /// Places everything no earlier stage has placed. Deterministic for one graph and one `rng`.
-    pub fn run<T: Tessellation>(&self, maze: &mut Maze<T>, rng: &mut dyn RngCore) -> PlacedWaypoints {
+    pub fn run<T: Tessellation>(&self, maze: &mut Maze<T>, rng: &mut dyn RngCore) -> PlacementRun {
         let mut progress = self.progress.borrow_mut();
         let progress = &mut *progress;
         // A warning from an earlier stage is dropped: this stage retries the component.
         progress.warnings.clear();
+        let mut records = Vec::new();
 
-        let placed = self.place_waypoints(maze, rng, progress);
+        let placed = self.place_waypoints(maze, rng, progress, &mut records);
 
         let before = Flags::of(progress);
         let graph = &maze.graph;
@@ -209,6 +311,7 @@ impl ScenarioPlan {
             if progress.node_events[i] {
                 continue;
             }
+            let selection = Selection::of(request.at.is_some(), request.region.is_some());
             let node = match request.at {
                 Some(node) => graph.contains_node(node).then_some(node),
                 None => self.random_node(graph, request.region.as_ref(), rng),
@@ -219,11 +322,15 @@ impl ScenarioPlan {
                     progress.placements.node_events[i] = Some(node);
                     progress.node_events[i] = true;
                     changed = true;
+                    records.push(placed_record(PlacedKind::NodeEvent, i, selection, PlacedAt::Node(node)));
                 }
-                None => progress.warnings.push(PlacementWarning {
-                    kind: PlacedKind::NodeEvent,
-                    index: i,
-                }),
+                None => {
+                    progress.warnings.push(PlacementWarning {
+                        kind: PlacedKind::NodeEvent,
+                        index: i,
+                    });
+                    records.push(skipped_record(PlacedKind::NodeEvent, i, selection));
+                }
             }
         }
 
@@ -231,17 +338,22 @@ impl ScenarioPlan {
             if progress.passage_events[i] {
                 continue;
             }
+            let selection = Selection::of(request.at.is_some(), request.region.is_some());
             match self.passage_for(graph, request.at, &request.kinds, request.one_way, request.region.as_ref(), rng) {
                 Some(key) => {
                     progress.placements.passage_events[i] = Some(key);
                     spec.edge_events.push((key, request.events.clone()));
                     progress.passage_events[i] = true;
                     changed = true;
+                    records.push(placed_record(PlacedKind::PassageEvent, i, selection, PlacedAt::Passage(key)));
                 }
-                None => progress.warnings.push(PlacementWarning {
-                    kind: PlacedKind::PassageEvent,
-                    index: i,
-                }),
+                None => {
+                    progress.warnings.push(PlacementWarning {
+                        kind: PlacedKind::PassageEvent,
+                        index: i,
+                    });
+                    records.push(skipped_record(PlacedKind::PassageEvent, i, selection));
+                }
             }
         }
 
@@ -249,6 +361,7 @@ impl ScenarioPlan {
             if progress.passage_conditions[i] {
                 continue;
             }
+            let selection = Selection::of(request.at.is_some(), request.region.is_some());
             match self.passage_for(graph, request.at, &request.kinds, request.one_way, request.region.as_ref(), rng) {
                 Some(key) => {
                     // One restriction per passage: an earlier one stays, and the newcomer joins it
@@ -271,11 +384,15 @@ impl ScenarioPlan {
                     progress.placements.passage_conditions[i] = Some(key);
                     progress.passage_conditions[i] = true;
                     changed = true;
+                    records.push(placed_record(PlacedKind::PassageCondition, i, selection, PlacedAt::Passage(key)));
                 }
-                None => progress.warnings.push(PlacementWarning {
-                    kind: PlacedKind::PassageCondition,
-                    index: i,
-                }),
+                None => {
+                    progress.warnings.push(PlacementWarning {
+                        kind: PlacedKind::PassageCondition,
+                        index: i,
+                    });
+                    records.push(skipped_record(PlacedKind::PassageCondition, i, selection));
+                }
             }
         }
 
@@ -289,9 +406,17 @@ impl ScenarioPlan {
                 // counts as placed, and each component of it gets a warning.
                 before.warn_unplaced(progress);
                 before.restore(progress);
+                for record in &mut records {
+                    if matches!(record.outcome, PlacementOutcome::Placed(_)) && record.kind.is_scenario_component() {
+                        record.outcome = PlacementOutcome::Skipped(SkipReason::Refused);
+                    }
+                }
             }
         }
-        placed
+        PlacementRun {
+            waypoints: placed,
+            records,
+        }
     }
 
     fn place_waypoints<T: Tessellation>(
@@ -299,9 +424,11 @@ impl ScenarioPlan {
         maze: &mut Maze<T>,
         rng: &mut dyn RngCore,
         progress: &mut Progress,
+        records: &mut Vec<PlacementRecord>,
     ) -> PlacedWaypoints {
         let mut placed = PlacedWaypoints::default();
         if let (Some(request), false) = (&self.input.start, progress.start) {
+            let selection = waypoint_selection(request);
             let node = match request {
                 WaypointRequest::At(node) => {
                     maze.graph.contains_node(*node).then_some(*node)
@@ -315,14 +442,19 @@ impl ScenarioPlan {
                     placed.start = Some(node);
                     progress.placements.start = Some(node);
                     progress.start = true;
+                    records.push(placed_record(PlacedKind::Start, 0, selection, PlacedAt::Node(node)));
                 }
-                None => progress.warnings.push(PlacementWarning {
-                    kind: PlacedKind::Start,
-                    index: 0,
-                }),
+                None => {
+                    progress.warnings.push(PlacementWarning {
+                        kind: PlacedKind::Start,
+                        index: 0,
+                    });
+                    records.push(skipped_record(PlacedKind::Start, 0, selection));
+                }
             }
         }
         if let (Some(request), false) = (&self.input.finish, progress.finish) {
+            let selection = waypoint_selection(request);
             let node = match request {
                 WaypointRequest::At(node) => {
                     maze.graph.contains_node(*node).then_some(*node)
@@ -340,11 +472,15 @@ impl ScenarioPlan {
                     placed.finish = Some(node);
                     progress.placements.finish = Some(node);
                     progress.finish = true;
+                    records.push(placed_record(PlacedKind::Finish, 0, selection, PlacedAt::Node(node)));
                 }
-                None => progress.warnings.push(PlacementWarning {
-                    kind: PlacedKind::Finish,
-                    index: 0,
-                }),
+                None => {
+                    progress.warnings.push(PlacementWarning {
+                        kind: PlacedKind::Finish,
+                        index: 0,
+                    });
+                    records.push(skipped_record(PlacedKind::Finish, 0, selection));
+                }
             }
         }
         placed
@@ -434,6 +570,39 @@ impl ScenarioPlan {
         // directions, so it must not weigh double against a one-way one and its direction is moot.
         let passages = one_key_per_passage(keys);
         passages.get(pick_index(passages.len(), rng)?).cloned()
+    }
+}
+
+fn waypoint_selection(request: &WaypointRequest) -> Selection {
+    match request {
+        WaypointRequest::At(_) => Selection::Fixed,
+        WaypointRequest::Anywhere => Selection::Random,
+        WaypointRequest::In(_) => Selection::Region,
+    }
+}
+
+fn placed_record(kind: PlacedKind, index: usize, selection: Selection, at: PlacedAt) -> PlacementRecord {
+    PlacementRecord {
+        kind,
+        index,
+        selection,
+        outcome: PlacementOutcome::Placed(at),
+    }
+}
+
+/// A fixed position that is not there is `PositionMissing`; a random pick with nothing to pick
+/// from is `NoCandidate`.
+fn skipped_record(kind: PlacedKind, index: usize, selection: Selection) -> PlacementRecord {
+    let reason = if selection == Selection::Fixed {
+        SkipReason::PositionMissing
+    } else {
+        SkipReason::NoCandidate
+    };
+    PlacementRecord {
+        kind,
+        index,
+        selection,
+        outcome: PlacementOutcome::Skipped(reason),
     }
 }
 

@@ -1,4 +1,5 @@
 import type { ScenarioCell, ScenarioComponent, ScenarioComponentSettingsPatch, ScenarioPassageKind } from "./scenarioModel";
+import { WHOLE_MAZE_TARGET } from "../domain/wholeMazeZone";
 import { positionPatch, type PickedScenarioPosition } from "./scenarioPositionPick";
 
 /** Placing scenario components from the presets (GitHub issue #1176). A component with no position keeps its settings: it only becomes `unplaced`
@@ -20,8 +21,8 @@ export function newKindsFor(target: PickedScenarioPosition["target"]): readonly 
   return target === "cell" ? ["node_event"] : ["passage_event", "passage_condition"];
 }
 
-/** The settings patch that takes the position away. */
-export const UNPLACE_PATCH: ScenarioComponentSettingsPatch = { unplaced: true, zone: undefined };
+/** The settings patch that takes the position away: the component may land anywhere in the maze again. */
+export const UNPLACE_PATCH: ScenarioComponentSettingsPatch = { unplaced: true, zone: WHOLE_MAZE_TARGET };
 
 /** `components` with every placed component that `isHere` selects (by one of its cells) left without a position. */
 export function withComponentsUnplacedWhere(components: readonly ScenarioComponent[], isHere: (c: ScenarioComponent) => boolean): ScenarioComponent[] {

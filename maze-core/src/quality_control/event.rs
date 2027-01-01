@@ -86,6 +86,26 @@ pub enum QcEvent {
     /// which strategy failed.
     #[wire(tag = 41)]
     StrategyFailed { strategy_id: &'static str },
+    /// The scenario stage (GitHub issue #1178) is about to place one component: `component` is
+    /// `PlacedKind::as_str`, `index` counts within that kind in input order, `selection` says how the
+    /// position is found: `"fixed"` (the request names it), `"region"` (a random one among a region)
+    /// or `"random"` (a random one anywhere). Followed by the component's outcome: `StartSet` /
+    /// `FinishSet` / `ScenarioNodeEventsPlaced` / `ScenarioPassageEventsPlaced` /
+    /// `ScenarioPassageConditionPlaced`, or `ScenarioPlacementSkipped`.
+    #[wire(tag = 57)]
+    ScenarioPlacementAttempted {
+        component: &'static str,
+        index: u32,
+        selection: &'static str,
+    },
+    /// The attempt of the same `component` / `index` found nothing to put the component on, or the
+    /// scenario model refused the whole run. `reason` is `SkipReason::as_str`.
+    #[wire(tag = 58)]
+    ScenarioPlacementSkipped {
+        component: &'static str,
+        index: u32,
+        reason: &'static str,
+    },
 
     // --- proposed: exact mirror of `repair::MutationCommand`'s 10 variants, emitted for every
     // command a strategy's `apply()` returned, in the `"strategy <id>"` scope, before any of them
@@ -211,6 +231,27 @@ pub enum QcEvent {
     StartSet(NodeId),
     #[wire(tag = 14, mutating, name = "id")]
     FinishSet(NodeId),
+    /// The scenario stage put the `index`th node-event request of the plan on `node` (GitHub issue
+    /// #1178). The events themselves are in the final scenario; this marks when they appear.
+    #[wire(tag = 59, mutating)]
+    ScenarioNodeEventsPlaced { index: u32, node: NodeId },
+    /// The `index`th passage-event request went on the passage `from` -> `to` of `edge_kind` (the
+    /// `EdgeKind` wire name). The key is the direction the graph has an edge for.
+    #[wire(tag = 60, mutating)]
+    ScenarioPassageEventsPlaced {
+        index: u32,
+        from: NodeId,
+        to: NodeId,
+        edge_kind: &'static str,
+    },
+    /// The `index`th passage-condition request went on the passage `from` -> `to` of `edge_kind`.
+    #[wire(tag = 61, mutating)]
+    ScenarioPassageConditionPlaced {
+        index: u32,
+        from: NodeId,
+        to: NodeId,
+        edge_kind: &'static str,
+    },
     /// `MutationCommand::RemoveNode` actually applied — carries the removed node's own id.
     #[wire(tag = 38, mutating, name = "id")]
     NodeRemoved(NodeId),

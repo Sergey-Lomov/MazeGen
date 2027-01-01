@@ -5,7 +5,9 @@ use crate::Maze;
 use crate::event_log::EventLog;
 use crate::generation::PresetState;
 use crate::generation::pipeline::{GenerationTiming, RepairLimits};
-use crate::scenario_placement::ScenarioPlan;
+use crate::scenario_placement::{
+    PlacedAt, PlacedKind, PlacementOutcome, PlacementRecord, ScenarioPlan, edge_kind_wire,
+};
 use crate::quality_control::issue_kinds::{
     IndeterminateDistanceIssue, RepairLimitKind, RepairLimitReachedIssue, ScenarioPlacementSkippedIssue,
 };
@@ -21,6 +23,32 @@ type RepairStagesResult = (
     HashMap<String, HashMap<String, RuleTimingAcc>>,
     HashMap<String, u32>,
 );
+
+/// The event for what became of one scenario component (GitHub issue #1178): the start and the
+/// finish keep `StartSet` / `FinishSet`, a skip is a trace event with its reason.
+fn scenario_outcome_event(record: &PlacementRecord) -> QcEvent {
+    let index = record.index as u32;
+    match record.outcome {
+        PlacementOutcome::Skipped(reason) => QcEvent::ScenarioPlacementSkipped {
+            component: record.kind.as_str(),
+            index,
+            reason: reason.as_str(),
+        },
+        PlacementOutcome::Placed(PlacedAt::Node(node)) => match record.kind {
+            PlacedKind::Start => QcEvent::StartSet(node),
+            PlacedKind::Finish => QcEvent::FinishSet(node),
+            _ => QcEvent::ScenarioNodeEventsPlaced { index, node },
+        },
+        PlacementOutcome::Placed(PlacedAt::Passage(key)) => {
+            let (from, to, edge_kind) = (key.from, key.to, edge_kind_wire(key.kind));
+            if record.kind == PlacedKind::PassageCondition {
+                QcEvent::ScenarioPassageConditionPlaced { index, from, to, edge_kind }
+            } else {
+                QcEvent::ScenarioPassageEventsPlaced { index, from, to, edge_kind }
+            }
+        }
+    }
+}
 
 /// Shared repair budget across every stage in one `QualityControlEngine::run_full` call —
 /// `iterations_done`/`start_ms` are NOT reset per stage (see `Specs/repair.md`'s "Stages and the
@@ -223,13 +251,15 @@ impl<T: Tessellation> QualityControlEngine<T> {
                     let mut scope = event_log
                         .as_deref_mut()
                         .map(|log| log.enter(format!("stage {}", stage.id)));
-                    let placed = plan.run(maze, rng);
+                    let run = plan.run(maze, rng);
                     if let Some(scope) = scope.as_mut() {
-                        if let Some(start) = placed.start {
-                            scope.emit(QcEvent::StartSet(start));
-                        }
-                        if let Some(finish) = placed.finish {
-                            scope.emit(QcEvent::FinishSet(finish));
+                        for record in &run.records {
+                            scope.emit(QcEvent::ScenarioPlacementAttempted {
+                                component: record.kind.as_str(),
+                                index: record.index as u32,
+                                selection: record.selection.as_str(),
+                            });
+                            scope.emit(scenario_outcome_event(record));
                         }
                     }
                 }

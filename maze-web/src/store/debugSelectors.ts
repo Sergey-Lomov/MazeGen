@@ -1,9 +1,25 @@
 import type { NodeDto, EdgeDto } from "../wasm/types";
 import type { DebugArenaHandle } from "./storeTypes";
 import { nearestCheckpointFromAtOrBefore, sourceContentStart, nodeView } from "../debug/eventTape";
-import type { ApplyFrom, PresetSetupApplyResult, KruskalApplyResult, WilsonApplyResult, VertexBasedApplyResult, QcApplyResult } from "../debug/eventTape";
+import type { ApplyFrom, PresetSetupApplyResult, KruskalApplyResult, WilsonApplyResult, VertexBasedApplyResult, QcApplyResult, ScenarioPlacements } from "../debug/eventTape";
+import { collectScenarioPlacements, emptyScenarioPlacements } from "../debug/eventTape";
 import { adapterFor, adapterForNode, type Token, type BaseAlgorithmAdapter } from "../debug/algorithmRegistry";
 import { buildStepIndex, nodeIndexForStep } from "../debug/debugTreeSelectors";
+
+/** The scenario components the scenario stage places that a replay has not reached yet (GitHub
+ *  issue #1178): the renderer leaves them out of the final scenario until their placement step. A
+ *  component an earlier source (a preset) put there is never pending. Passage keys are the
+ *  unordered node pair, `passageKey`. */
+export interface DebugScenarioPending {
+  nodeEvents: ReadonlySet<number>;
+  passageEvents: ReadonlySet<string>;
+  passageConditions: ReadonlySet<string>;
+}
+
+/** The key of a passage in `DebugScenarioPending`: one passage is one key in either direction. */
+export function passageKey(a: number, b: number): string {
+  return a < b ? `${a}:${b}` : `${b}:${a}`;
+}
 
 export interface DebugMazeView {
   nodes: NodeDto[];
@@ -43,6 +59,9 @@ export interface DebugMazeView {
    *  above but for `DebugValueKind.Vertex` — a single reassignable slot, not a set or a map. Always
    *  empty for algorithms that declare no vertex-shaped debug values. */
   debugVertices: Map<string, number | null>;
+  /** Scenario components not placed yet at this step (GitHub issue #1178); `null` when the run has
+   *  no scenario placement to wait for. */
+  scenarioPending: DebugScenarioPending | null;
 }
 
 /** One source's own reconstructed contribution toward a `DebugMazeView`, before merging (Contract
@@ -72,10 +91,13 @@ interface DebugMazeViewContribution {
    *  ever sets this. Must gate `DebugMazeView.nodes` the same way `createdNodes` does, or a
    *  removed split node keeps rendering as a stray, edgeless dot for the rest of the replay. */
   removedNodes: bigint[];
+  /** Scenario components the scenario stage placed by this contribution's step (GitHub issue
+   *  #1178) — only `quality_control` sets it. */
+  scenario: ScenarioPlacements;
 }
 
 function emptyContribution(): DebugMazeViewContribution {
-  return { edges: [], removedEdges: [], start: null, finish: null, debugValues: new Map(), dsuGroups: null, debugMaps: new Map(), debugVertices: new Map(), createdNodes: [], removedNodes: [] };
+  return { edges: [], removedEdges: [], start: null, finish: null, debugValues: new Map(), dsuGroups: null, debugMaps: new Map(), debugVertices: new Map(), createdNodes: [], removedNodes: [], scenario: emptyScenarioPlacements() };
 }
 
 /** Prefixes every debug-value/-map/-vertex name in a contribution with `"{scopeName}:"`, mirroring
@@ -162,6 +184,7 @@ function qcContribution(arena: DebugArenaHandle, source: DebugArenaHandle["sourc
   contribution.createdNodes = result.createdNodes;
   contribution.start = result.start;
   contribution.finish = result.finish;
+  contribution.scenario = result.scenario;
   return contribution;
 }
 
@@ -185,6 +208,7 @@ function mergeDebugMazeView(contributions: DebugMazeViewContribution[]): {
   debugVertices: Map<string, bigint | null>;
   createdNodes: bigint[];
   removedNodes: bigint[];
+  scenario: ScenarioPlacements;
 } {
   let edges: { from: bigint; to: bigint; kind?: "basic" | "teleport" | "vertical_passage" | "elevator" }[] = [];
   let start: bigint | null = null;
@@ -195,6 +219,7 @@ function mergeDebugMazeView(contributions: DebugMazeViewContribution[]): {
   let debugVertices: Map<string, bigint | null> = new Map();
   let createdNodes: bigint[] = [];
   let removedNodes: bigint[] = [];
+  let scenario: ScenarioPlacements = emptyScenarioPlacements();
 
   for (const contribution of contributions) {
     if (contribution.removedEdges.length > 0) {
@@ -214,9 +239,10 @@ function mergeDebugMazeView(contributions: DebugMazeViewContribution[]): {
     if (contribution.debugVertices.size > 0) debugVertices = contribution.debugVertices;
     if (contribution.createdNodes.length > 0) createdNodes = createdNodes.concat(contribution.createdNodes);
     if (contribution.removedNodes.length > 0) removedNodes = removedNodes.concat(contribution.removedNodes);
+    scenario = contribution.scenario;
   }
 
-  return { edges, start, finish, debugValues, dsuGroups, debugMaps, debugVertices, createdNodes, removedNodes };
+  return { edges, start, finish, debugValues, dsuGroups, debugMaps, debugVertices, createdNodes, removedNodes, scenario };
 }
 
 // Single-slot memo, keyed on (arena, debugStep) identity — every consumer (currently just
@@ -263,6 +289,36 @@ function allSplitNodeIdsOf(arena: DebugArenaHandle): ReadonlySet<bigint> {
 
   allSplitNodeIdsByArena.set(arena, ids);
   return ids;
+}
+
+// Per-arena memo of every scenario component the scenario stage places over the whole tape (GitHub
+// issue #1178), regardless of `debugStep` — the "ever placed" side of `scenarioPendingOf`. `null`
+// when the arena has no repair source (nothing places scenario components then).
+const allScenarioPlacementsByArena = new WeakMap<DebugArenaHandle, ScenarioPlacements | null>();
+
+function allScenarioPlacementsOf(arena: DebugArenaHandle): ScenarioPlacements | null {
+  if (allScenarioPlacementsByArena.has(arena)) return allScenarioPlacementsByArena.get(arena) ?? null;
+  const source = arena.sources.find((s) => s.kind === "quality_control");
+  const all = source && source.endStep > source.startStep
+    ? collectScenarioPlacements(arena.tape, sourceContentStart(arena.tape, source.nodeIndex))
+    : null;
+  allScenarioPlacementsByArena.set(arena, all);
+  return all;
+}
+
+/** The scenario components that are placed somewhere in the run but not yet by `placed` (GitHub
+ *  issue #1178); `null` when the run places none. */
+function scenarioPendingOf(all: ScenarioPlacements | null, placed: ScenarioPlacements): DebugScenarioPending | null {
+  if (!all || (all.nodeEvents.length === 0 && all.passageEvents.length === 0 && all.passageConditions.length === 0)) return null;
+  const done = new Set(placed.nodeEvents.map(Number));
+  const passages = (list: ScenarioPlacements["passageEvents"]) => new Set(list.map((p) => passageKey(Number(p.from), Number(p.to))));
+  const doneEvents = passages(placed.passageEvents);
+  const doneConditions = passages(placed.passageConditions);
+  return {
+    nodeEvents: new Set(all.nodeEvents.map(Number).filter((id) => !done.has(id))),
+    passageEvents: new Set([...passages(all.passageEvents)].filter((key) => !doneEvents.has(key))),
+    passageConditions: new Set([...passages(all.passageConditions)].filter((key) => !doneConditions.has(key))),
+  };
 }
 
 /** Reconstructs maze state at `debugStep` from `debugArena` via the replay engine (GitHub issue
@@ -383,6 +439,7 @@ export function selectDebugMazeView(arena: DebugArenaHandle | null, debugStep: n
     dsuGroups,
     debugMaps: numberKeyedDebugMaps,
     debugVertices: numberKeyedDebugVertices,
+    scenarioPending: scenarioPendingOf(allScenarioPlacementsOf(arena), merged.scenario),
   };
 
   lastArena = arena;

@@ -41,6 +41,45 @@ fn mutating_split_matches_mutation_mirror_variants() {
     assert!(QcEvent::StartSet(1).is_mutating());
     assert!(QcEvent::FinishSet(1).is_mutating());
     assert!(QcEvent::NodeRemoved(1).is_mutating());
+    assert!(QcEvent::ScenarioNodeEventsPlaced { index: 0, node: 1 }.is_mutating());
+    assert!(
+        QcEvent::ScenarioPassageEventsPlaced {
+            index: 0,
+            from: 1,
+            to: 2,
+            edge_kind: "basic"
+        }
+        .is_mutating()
+    );
+    assert!(
+        QcEvent::ScenarioPassageConditionPlaced {
+            index: 0,
+            from: 1,
+            to: 2,
+            edge_kind: "basic"
+        }
+        .is_mutating()
+    );
+}
+
+#[test]
+fn scenario_attempt_and_skip_are_not_mutating() {
+    assert!(
+        !QcEvent::ScenarioPlacementAttempted {
+            component: "node_event",
+            index: 0,
+            selection: "random"
+        }
+        .is_mutating()
+    );
+    assert!(
+        !QcEvent::ScenarioPlacementSkipped {
+            component: "node_event",
+            index: 0,
+            reason: "no_candidate"
+        }
+        .is_mutating()
+    );
 }
 
 #[test]
@@ -209,6 +248,29 @@ fn every_variant_has_a_unique_nonzero_wire_tag() {
         QcEvent::NodeRemoveProposed(0),
         QcEvent::StrategyFailed {
             strategy_id: "remove_split",
+        },
+        QcEvent::ScenarioPlacementAttempted {
+            component: "start",
+            index: 0,
+            selection: "fixed",
+        },
+        QcEvent::ScenarioPlacementSkipped {
+            component: "start",
+            index: 0,
+            reason: "refused",
+        },
+        QcEvent::ScenarioNodeEventsPlaced { index: 0, node: 0 },
+        QcEvent::ScenarioPassageEventsPlaced {
+            index: 0,
+            from: 0,
+            to: 0,
+            edge_kind: "basic",
+        },
+        QcEvent::ScenarioPassageConditionPlaced {
+            index: 0,
+            from: 0,
+            to: 0,
+            edge_kind: "basic",
         },
     ];
     let mut tags = HashSet::new();

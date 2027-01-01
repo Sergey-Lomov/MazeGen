@@ -2,7 +2,10 @@ import { describe, expect, it } from "vitest";
 import { buildScenarioGenerationInput } from "../scenario/scenarioPresets";
 import { defaultComponentSettings, defaultScenarioMap, withComponentAdded, withComponentPatched, type ScenarioComponent } from "../scenario/scenarioModel";
 import { scenarioProjectState } from "../store/slices/scenarioSlice";
-import { WHOLE_MAZE_ZONE_ID, resolveScenarioZone, scenarioZoneTarget } from "../domain/scenarioZones";
+import { WHOLE_MAZE_ZONE_ID, WHOLE_MAZE_TARGET, resolveScenarioZone } from "../domain/scenarioZones";
+import { autoZoneIdOf } from "../domain/autoZones";
+import { UNPLACE_PATCH, withComponentsUnplacedWhere } from "../scenario/scenarioPlacement";
+import { withWaypointMarker } from "../scenario/scenarioWaypoints";
 import { parseAndValidate } from "../store/projectExport";
 import { makeState, toJson } from "./projectExportKit";
 import type { Zone } from "../wasm/mazeService";
@@ -18,7 +21,7 @@ function free(kind: ScenarioComponent["kind"], over: Partial<ScenarioComponent> 
   const settings = defaultComponentSettings(kind);
   const event = settings.event ? { event: { ...settings.event, variable: 0 } } : {};
   const condition = settings.condition ? { condition: { type: "compare" as const, variable: 0, op: "ge" as const, value: 1 } } : {};
-  return { id: "c", kind, name: "c", x: 0, y: 0, ...settings, ...event, ...condition, unplaced: true, ...over };
+  return { id: "c", kind, name: "c", x: 0, y: 0, ...settings, ...event, ...condition, unplaced: true, zone: WHOLE_MAZE_TARGET, ...over };
 }
 
 const vars = [{ id: 0, name: "v", initial: 0, icon: "none" as const }];
@@ -27,10 +30,10 @@ describe("scenario zones (GitHub issue #1165)", () => {
   const resolve = (t: Parameters<typeof resolveScenarioZone>[0]) => resolveScenarioZone(t, zones, groups);
   const whole = { kind: "zone" as const, id: WHOLE_MAZE_ZONE_ID };
 
-  it("places anywhere without a zone", () => {
-    expect(resolve(undefined)).toBe("all");
+  it("places anywhere in the whole maze zone, even when the automatic zone is not listed", () => {
+    expect(resolve(whole)).toBe("all");
     expect(resolveScenarioZone(whole, [zone(WHOLE_MAZE_ZONE_ID, [])], [])).toBe("all");
-    expect(resolveScenarioZone(whole, [], [])).toBe("deleted");
+    expect(resolveScenarioZone(whole, [], [])).toBe("all");
   });
 
   it("takes the cells of a zone, or of the zones of a group without repeats", () => {
@@ -43,12 +46,32 @@ describe("scenario zones (GitHub issue #1165)", () => {
     expect(resolve({ kind: "group", id: 8 })).toBe("deleted");
   });
 
-  it("stores the whole maze as no zone", () => {
-    expect(scenarioZoneTarget(whole)).toBeUndefined();
-    expect(scenarioZoneTarget({ kind: "group", id: 7 })).toEqual({ kind: "group", id: 7 });
+  it("keeps the whole maze zone id in step with the automatic zone", () => {
+    expect(WHOLE_MAZE_ZONE_ID).toBe(autoZoneIdOf("maze"));
   });
 
-  it("sends the zone cells of an unplaced component and nothing without a zone", () => {
+  it("gives every unplaced component the whole maze zone by default", () => {
+    const { map, id } = withComponentAdded(defaultScenarioMap(), "node_event", "Gold", 5, 5);
+    expect(map.components.find((c) => c.id === id)?.zone).toEqual(WHOLE_MAZE_TARGET);
+    expect(defaultScenarioMap().components.filter((c) => c.unplaced).every((c) => c.zone !== undefined)).toBe(true);
+  });
+
+  it("keeps the whole maze zone on every way a component loses its position", () => {
+    const placed = { ...free("node_event", { unplaced: undefined, zone: undefined }), cell: { x: 1, y: 1, level: 0 } };
+    expect({ ...placed, ...UNPLACE_PATCH }).toMatchObject({ unplaced: true, zone: WHOLE_MAZE_TARGET });
+    expect(withComponentsUnplacedWhere([placed], () => true)[0]).toMatchObject({ unplaced: true, zone: WHOLE_MAZE_TARGET });
+    const start = { ...placed, kind: "start" as const };
+    expect(withWaypointMarker([start], "start", null)[0]).toMatchObject({ unplaced: true, zone: WHOLE_MAZE_TARGET });
+  });
+
+  it("reads an unplaced component of an older project file as the whole maze zone", () => {
+    const { map, id } = withComponentAdded(defaultScenarioMap(), "node_event", "Gold", 5, 5);
+    const state = scenarioProjectState({ ...map, components: map.components.map((c) => (c.id === id ? { ...c, zone: undefined } : c)) });
+    const loaded = parseAndValidate(toJson(makeState({ ...state })));
+    expect(loaded.scenarioMap?.components.find((c) => c.id === id)?.zone).toEqual(WHOLE_MAZE_TARGET);
+  });
+
+  it("sends the zone cells of an unplaced component and nothing for the whole maze", () => {
     const input = buildScenarioGenerationInput(
       [free("node_event", { id: "n", zone: { kind: "zone", id: 1 } }), free("passage_event", { id: "p", zone: { kind: "zone", id: 2 } }), free("passage_condition", { id: "r" })],
       () => true, vars, resolve,

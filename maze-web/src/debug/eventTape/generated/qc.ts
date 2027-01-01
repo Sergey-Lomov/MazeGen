@@ -10,6 +10,8 @@ export const QC_EVENT_TAG = {
   ISSUES_MERGED: 24,
   ITERATION_LIMIT_REACHED: 5,
   STRATEGY_FAILED: 41,
+  SCENARIO_PLACEMENT_ATTEMPTED: 57,
+  SCENARIO_PLACEMENT_SKIPPED: 58,
   DIRECTED_EDGE_PROPOSED: 25,
   BIDIRECTIONAL_EDGE_PROPOSED: 26,
   DIRECTED_TELEPORT_PROPOSED: 27,
@@ -40,6 +42,9 @@ export const QC_EVENT_TAG = {
   VERTICAL_PASSAGE_REMOVED_WITH_REVERSE: 50,
   START_SET: 13,
   FINISH_SET: 14,
+  SCENARIO_NODE_EVENTS_PLACED: 59,
+  SCENARIO_PASSAGE_EVENTS_PLACED: 60,
+  SCENARIO_PASSAGE_CONDITION_PLACED: 61,
   NODE_REMOVED: 38,
   POINT_NODES_REPLACED: 42,
   DIRECTED_EDGE_DECLINED: 15,
@@ -66,6 +71,8 @@ export type QcEvent =
   | { kind: "IssuesMerged"; issueKind: string; payload: IssuePayload; details: Map<string, Map<string, string>> }
   | { kind: "IterationLimitReached"; limit: RepairLimitKind }
   | { kind: "StrategyFailed"; strategyId: string }
+  | { kind: "ScenarioPlacementAttempted"; component: string; index: number; selection: string }
+  | { kind: "ScenarioPlacementSkipped"; component: string; index: number; reason: string }
   | { kind: "DirectedEdgeProposed"; from: bigint; to: bigint }
   | { kind: "BidirectionalEdgeProposed"; a: bigint; b: bigint }
   | { kind: "DirectedTeleportProposed"; from: bigint; to: bigint }
@@ -96,6 +103,9 @@ export type QcEvent =
   | { kind: "VerticalPassageRemovedWithReverse"; from: bigint; to: bigint; reverseRemoved: boolean }
   | { kind: "StartSet"; id: bigint }
   | { kind: "FinishSet"; id: bigint }
+  | { kind: "ScenarioNodeEventsPlaced"; index: number; node: bigint }
+  | { kind: "ScenarioPassageEventsPlaced"; index: number; from: bigint; to: bigint; edgeKind: string }
+  | { kind: "ScenarioPassageConditionPlaced"; index: number; from: bigint; to: bigint; edgeKind: string }
   | { kind: "NodeRemoved"; id: bigint }
   | { kind: "PointNodesReplaced"; at: bigint; oldNodes: bigint[]; newNodes: bigint[]; nodes: SplitNodeEdge[][] }
   | { kind: "DirectedEdgeDeclined"; from: bigint; to: bigint }
@@ -140,6 +150,18 @@ export function decodeQcEvent(tag: number, bytes: Uint8Array): QcEvent {
     case QC_EVENT_TAG.STRATEGY_FAILED: {
       const __f0Res = readStr(bytes, 0); const __f0 = __f0Res.value;
       return { kind: "StrategyFailed", strategyId: __f0 };
+    }
+    case QC_EVENT_TAG.SCENARIO_PLACEMENT_ATTEMPTED: {
+      const __f0Res = readStr(bytes, 0); const __f0 = __f0Res.value;
+      const __f1 = readU32(bytes, __f0Res.next);
+      const __f2Res = readStr(bytes, __f0Res.next + 4); const __f2 = __f2Res.value;
+      return { kind: "ScenarioPlacementAttempted", component: __f0, index: __f1, selection: __f2 };
+    }
+    case QC_EVENT_TAG.SCENARIO_PLACEMENT_SKIPPED: {
+      const __f0Res = readStr(bytes, 0); const __f0 = __f0Res.value;
+      const __f1 = readU32(bytes, __f0Res.next);
+      const __f2Res = readStr(bytes, __f0Res.next + 4); const __f2 = __f2Res.value;
+      return { kind: "ScenarioPlacementSkipped", component: __f0, index: __f1, reason: __f2 };
     }
     case QC_EVENT_TAG.DIRECTED_EDGE_PROPOSED: {
       expectLen(tag, bytes, 16);
@@ -319,6 +341,26 @@ export function decodeQcEvent(tag: number, bytes: Uint8Array): QcEvent {
       const __f0 = readNodeId(bytes, 0);
       return { kind: "FinishSet", id: __f0 };
     }
+    case QC_EVENT_TAG.SCENARIO_NODE_EVENTS_PLACED: {
+      expectLen(tag, bytes, 12);
+      const __f0 = readU32(bytes, 0);
+      const __f1 = readNodeId(bytes, 0 + 4);
+      return { kind: "ScenarioNodeEventsPlaced", index: __f0, node: __f1 };
+    }
+    case QC_EVENT_TAG.SCENARIO_PASSAGE_EVENTS_PLACED: {
+      const __f0 = readU32(bytes, 0);
+      const __f1 = readNodeId(bytes, 0 + 4);
+      const __f2 = readNodeId(bytes, 0 + 4 + 8);
+      const __f3Res = readStr(bytes, 0 + 4 + 8 + 8); const __f3 = __f3Res.value;
+      return { kind: "ScenarioPassageEventsPlaced", index: __f0, from: __f1, to: __f2, edgeKind: __f3 };
+    }
+    case QC_EVENT_TAG.SCENARIO_PASSAGE_CONDITION_PLACED: {
+      const __f0 = readU32(bytes, 0);
+      const __f1 = readNodeId(bytes, 0 + 4);
+      const __f2 = readNodeId(bytes, 0 + 4 + 8);
+      const __f3Res = readStr(bytes, 0 + 4 + 8 + 8); const __f3 = __f3Res.value;
+      return { kind: "ScenarioPassageConditionPlaced", index: __f0, from: __f1, to: __f2, edgeKind: __f3 };
+    }
     case QC_EVENT_TAG.NODE_REMOVED: {
       expectLen(tag, bytes, 8);
       const __f0 = readNodeId(bytes, 0);
@@ -448,6 +490,9 @@ export function isMutatingQcEvent(event: QcEvent): boolean {
     event.kind === "VerticalPassageRemovedWithReverse" ||
     event.kind === "StartSet" ||
     event.kind === "FinishSet" ||
+    event.kind === "ScenarioNodeEventsPlaced" ||
+    event.kind === "ScenarioPassageEventsPlaced" ||
+    event.kind === "ScenarioPassageConditionPlaced" ||
     event.kind === "NodeRemoved" ||
     event.kind === "PointNodesReplaced"
   );

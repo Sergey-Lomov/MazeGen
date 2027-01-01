@@ -4,6 +4,7 @@ import { parseAndValidate } from "../store/projectExport";
 import { openScenarioComponentId, scenarioProjectState, scenarioTransientUi } from "../store/slices/scenarioSlice";
 import { defaultScenarioMap, canAddComponent, componentPictogram, NO_VARIABLE, defaultComponentSettings, withComponentAdded, type ScenarioComponent, type ScenarioCondition } from "../scenario/scenarioModel";
 import { buildScenarioGenerationInput, conditionToDto, scenarioPresetOf } from "../scenario/scenarioPresets";
+import { WHOLE_MAZE_TARGET } from "../domain/scenarioZones";
 import { makeState, toJson } from "./projectExportKit";
 import { presetStartOf } from "../store/presetMarkers";
 import { markersPatch } from "./presetMarkerHelpers";
@@ -14,7 +15,9 @@ function component(id: string, kind: ScenarioComponent["kind"], over: Partial<Sc
   // A component of a test names variable 0 unless it says otherwise: a new one has none chosen.
   const settings = defaultComponentSettings(kind);
   const chosen = { ...settings, ...(settings.event ? { event: { ...settings.event, variable: 0 } } : {}), ...(settings.condition ? { condition: { type: "compare" as const, variable: 0, op: "ge" as const, value: 1 } } : {}) };
-  return { id, kind, name: id, x: 0, y: 0, ...chosen, ...over };
+  const merged = { id, kind, name: id, x: 0, y: 0, ...chosen, ...over };
+  // An unplaced component always has a zone: the whole maze unless the test names one.
+  return merged.unplaced && !("zone" in over) ? { ...merged, zone: WHOLE_MAZE_TARGET } : merged;
 }
 
 const everywhere = () => true;
@@ -27,6 +30,26 @@ describe("scenario presets", () => {
     expect(scenarioPresetOf(component("c", "node_event"))?.kind).toBe("node_event");
     expect(scenarioPresetOf(component("d", "passage_event"))?.kind).toBe("passage");
     expect(scenarioPresetOf(component("e", "passage_condition"))?.kind).toBe("passage");
+  });
+
+  it("lists the components behind each request in the order the stage tries them (GitHub issue #1178)", () => {
+    const input = buildScenarioGenerationInput([
+      component("free-a", "node_event", { unplaced: true }),
+      component("fixed-a", "node_event", { cell: cell(1, 1) }),
+      component("fixed-b", "node_event", { cell: cell(1, 1) }),
+      component("free-b", "node_event", { unplaced: true }),
+      component("s", "start", { unplaced: true }),
+      component("f", "finish", { cell: cell(2, 2) }),
+      component("cond", "passage_condition", { unplaced: true }),
+    ], everywhere, defined(0));
+    // Fixed entries come first, each holding every component merged into it, then the free ones.
+    expect(input.sources.nodeEvents).toEqual([["fixed-a", "fixed-b"], ["free-a"], ["free-b"]]);
+    expect(input.components?.node_events).toHaveLength(3);
+    expect(input.sources.passageConditions).toEqual([["cond"]]);
+    expect(input.sources.passageEvents).toEqual([]);
+    // A start left to the stage still names its component.
+    expect(input.sources.start).toBe("s");
+    expect(input.sources.finish).toBe("f");
   });
 
   it("asks for the start and finish at their cell, in a zone, or nowhere in particular (GitHub issue #1172)", () => {

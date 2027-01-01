@@ -264,6 +264,14 @@ fn golden_round_trip_finish_set() {
 }
 
 #[test]
+fn golden_round_trip_scenario_node_events_placed() {
+    let event = QcEvent::ScenarioNodeEventsPlaced { index: 7, node: 7 };
+    let mut bytes = Vec::new();
+    event.encode_payload(&mut bytes);
+    assert_eq!(bytes, vec![7, 0, 0, 0, 7, 0, 0, 0, 0, 0, 0, 0]);
+}
+
+#[test]
 fn golden_round_trip_node_removed() {
     let event = QcEvent::NodeRemoved(7);
     let mut bytes = Vec::new();

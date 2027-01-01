@@ -1,5 +1,6 @@
 import { DEFAULT_SCENARIO_PICTOGRAM, type ScenarioPictogram } from "../domain/scenarioPictograms";
 import type { ZoneOverrideTarget } from "../store/zonesTypes";
+import { WHOLE_MAZE_TARGET } from "../domain/wholeMazeZone";
 
 /** Scenario map (GitHub issue #1158): a directed graph of scenario components. Pure model, no store or UI. */
 
@@ -53,7 +54,7 @@ export interface ScenarioComponent {
   variableIds?: number[];
   /** Node event, passage event and passage condition: no fixed position, the scenario stage chooses one at generation (GitHub issue #1164). */
   unplaced?: boolean;
-  /** Unplaced component: the one zone or group it may land in; absent means the whole maze (GitHub issue #1165). Exact coordinates and a zone exclude each other. */
+  /** Unplaced component: the one zone or group it may land in, the automatic "Whole maze" zone by default; always set while `unplaced` (GitHub issues #1165, #1178). Exact coordinates and a zone exclude each other. */
   zone?: ZoneOverrideTarget;
   /** Node event: the cell it is placed in. */
   cell?: ScenarioCell;
@@ -157,8 +158,8 @@ export function isDefaultWaypointLayout(map: ScenarioMap): boolean {
 export function defaultScenarioMap(labelOf: (kind: ScenarioComponentKind) => string = (kind) => (kind === "start" ? "Start" : "Finish")): ScenarioMap {
   return {
     components: [
-      { id: "sc1", kind: "start", name: `${labelOf("start")} 1`, x: DEFAULT_WAYPOINT_POSITIONS.start.x, y: DEFAULT_WAYPOINT_POSITIONS.start.y, unplaced: true, cell: { x: 0, y: 0, level: 0 } },
-      { id: "sc2", kind: "finish", name: `${labelOf("finish")} 1`, x: DEFAULT_WAYPOINT_POSITIONS.finish.x, y: DEFAULT_WAYPOINT_POSITIONS.finish.y, unplaced: true, cell: { x: 0, y: 0, level: 0 } },
+      { id: "sc1", kind: "start", name: `${labelOf("start")} 1`, x: DEFAULT_WAYPOINT_POSITIONS.start.x, y: DEFAULT_WAYPOINT_POSITIONS.start.y, unplaced: true, zone: WHOLE_MAZE_TARGET, cell: { x: 0, y: 0, level: 0 } },
+      { id: "sc2", kind: "finish", name: `${labelOf("finish")} 1`, x: DEFAULT_WAYPOINT_POSITIONS.finish.x, y: DEFAULT_WAYPOINT_POSITIONS.finish.y, unplaced: true, zone: WHOLE_MAZE_TARGET, cell: { x: 0, y: 0, level: 0 } },
     ],
     // The way from the start to the finish exists from the beginning.
     routeConstraints: [{ id: "r1", from: "sc1", to: "sc2" }],
@@ -184,7 +185,7 @@ export function withComponentAdded(map: ScenarioMap, kind: ScenarioComponentKind
   const id = `${COMPONENT_ID_PREFIX}${map.nextComponentNumber}`;
   return {
     id,
-    map: { ...map, components: [...map.components, { id, kind, name, x, y, ...defaultComponentSettings(kind), unplaced: true }], nextComponentNumber: map.nextComponentNumber + 1 },
+    map: { ...map, components: [...map.components, { id, kind, name, x, y, ...defaultComponentSettings(kind), unplaced: true, zone: WHOLE_MAZE_TARGET }], nextComponentNumber: map.nextComponentNumber + 1 },
   };
 }
 

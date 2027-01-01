@@ -25,6 +25,7 @@ import {
   resolveDebugArenaMetadata, countMutatingEvents, type DebugArenaMetadata, type TopLevelSourceScope,
 } from "./eventTape";
 import type { EventedEventKind } from "../wasm/mazeService";
+import type { ZoneOverrideTarget } from "../store/zonesTypes";
 import { resolveStrategyLabel } from "../components/features/qualityI18n";
 import * as m from "~/paraglide/messages";
 import { quoted, narrationTokensForPresetSetup, narrationTokensForRb, narrationTokensForKruskal, narrationTokensForWilson, narrationTokensForVertexBased, narrationTokensForQc, numberedScopeIndex, QC_STAGE_SCOPE_RE, QC_ITERATION_SCOPE_RE, QC_RULE_SCOPE_RE, QC_STRATEGY_SCOPE_RE, IssueHighlightTarget } from "./algorithmNarration";
@@ -38,7 +39,10 @@ export type Token =
   | { kind: "edge"; from: bigint; to: bigint; bidirectional: boolean }
   | { kind: "cycle"; edges: [bigint, bigint][] }
   | { kind: "region"; nodes: bigint[] }
-  | { kind: "issue"; issueKind: string; target: IssueHighlightTarget | null; reasons: string[] };
+  /** The zone or group a scenario component is limited to (GitHub issue #1178): the standard zone bubble. */
+  | { kind: "zone"; target: ZoneOverrideTarget }
+  /** `label` replaces the issue kind's registry label (GitHub issue #1178: a skipped placement names its component and why). */
+  | { kind: "issue"; issueKind: string; target: IssueHighlightTarget | null; reasons: string[]; label?: string };
 
 /** Shape shared by every algorithm's adapter. Parameterized by the concrete event type `E`
  *  (`RecursiveBacktrackerEvent`/`KruskalEvent`/`WilsonEvent`) so `decodeEvent`/`isMutatingEvent`/
@@ -100,6 +104,8 @@ export interface BaseAlgorithmAdapter<E, TResult extends { step: number; nodeInd
  *  — e.g. the check was removed after this tape was generated) falls back to showing the raw
  *  instance id. */
 export interface ScopeTitleLookup {
+  /** The scenario component a `ScenarioPlacement*` event names by kind and 0-based index (GitHub issue #1178): its name on the scenario map and, for an unplaced one, the zone it is limited to. `undefined` for a component the map no longer holds. */
+  scenarioComponent?(kind: string, index: number): { name: string; zone?: ZoneOverrideTarget } | undefined;
   stageTitle(stageId: string): string | undefined;
   ruleTitle(ruleId: string): string | undefined;
   checkTypeId(instanceId: string): string | undefined;

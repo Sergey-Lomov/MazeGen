@@ -9,6 +9,7 @@ import { DEFAULT_VECTOR_BY_WALLS_SETTINGS } from "../store/slices/imageExportDef
 import { placeFloorScenarioEvents, type FloorScenarioInput } from "./imageExport/scenarioPassageData";
 import { buildScenarioDrawables, scenarioCalloutColor, scenarioFootprintRadius } from "./imageExport/scenarioNodeEventData";
 import type { Container } from "pixi.js";
+import { passageKey, type DebugScenarioPending } from "../store/debugSelectors";
 import { resolveScenarioPassageConditions, type ScenarioPassageCondition } from "../domain/selectors/mazeSelectors/scenarioPassageConditions";
 import { conditionEventInput, layoutScenarioConditions, wallsConditionLayoutInput } from "./imageExport/scenarioConditionData";
 import { wallsOneWayObstacles } from "./imageExport/navigationObstacles";
@@ -73,13 +74,20 @@ interface PlaceArgs {
 
 export function placeEditorScenarioEvents(args: PlaceArgs & {
   scenario: ScenarioConfig | null | undefined;
+  /** The components the scenario stage has not placed yet at the debug step being shown (GitHub issue #1178); they are left out. */
+  pending?: DebugScenarioPending | null;
   /** Every node of the maze (all floors): the events are resolved across them. */
   allNodes: readonly NodeDto[];
   splitPoints: Readonly<Record<string, number[]>>;
 }): EditorScenarioEvents {
   // The plates go first: the passage events keep clear of them.
-  const conditions = placeEditorScenarioConditions(args, resolveScenarioPassageConditions(args.scenario, args.allNodes, args.splitPoints));
-  const events = placeResolvedEditorScenarioEvents(resolveScenarioNodeEvents(args.scenario, args.allNodes, args.splitPoints), args, conditions ? conditionEventInput(conditions.drawables) : {});
+  const { pending } = args;
+  const placedConditions = resolveScenarioPassageConditions(args.scenario, args.allNodes, args.splitPoints)
+    .filter((c) => !pending?.passageConditions.has(passageKey(c.fromNode, c.nodeId)));
+  const placedEvents = resolveScenarioNodeEvents(args.scenario, args.allNodes, args.splitPoints)
+    .filter((e) => !pending || !(e.fromNode === undefined ? pending.nodeEvents.has(e.nodeId) : pending.passageEvents.has(passageKey(e.fromNode, e.nodeId))));
+  const conditions = placeEditorScenarioConditions(args, placedConditions);
+  const events = placeResolvedEditorScenarioEvents(placedEvents, args, conditions ? conditionEventInput(conditions.drawables) : {});
   return { ...events, conditions };
 }
 

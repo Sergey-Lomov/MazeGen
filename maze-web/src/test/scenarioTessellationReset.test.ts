@@ -6,6 +6,7 @@ import { fakeTessellationShapes } from "./tessellationShapesFake";
 import { scenarioProjectState, scenarioTransientUi } from "../store/slices/scenarioSlice";
 import { defaultScenarioMap, withComponentAdded, withComponentPatched, NO_VARIABLE } from "../scenario/scenarioModel";
 import { withPositionsReset } from "../scenario/scenarioTessellationReset";
+import { WHOLE_MAZE_ZONE_ID } from "../domain/scenarioZones";
 import { buildScenarioGenerationInput } from "../scenario/scenarioPresets";
 import { presetScenarioEventsOf, markUndefinedVariables, withScenarioPassages } from "../pixi/presetScenarioEvents";
 import { scenarioEditedComponentId } from "../store/scenarioMazeView";
@@ -39,7 +40,7 @@ describe("withPositionsReset (GitHub issue #1166)", () => {
     const { components, lost } = withPositionsReset(zoned.components);
     expect(lost).toBe(true);
     for (const id of [nodeId, passageId]) {
-      expect(components.find((c) => c.id === id)).toMatchObject({ unplaced: true, zone: undefined, cell: undefined, from: undefined, to: undefined });
+      expect(components.find((c) => c.id === id)).toMatchObject({ unplaced: true, zone: { kind: "zone", id: WHOLE_MAZE_ZONE_ID }, cell: undefined, from: undefined, to: undefined });
     }
   });
 

@@ -5,6 +5,7 @@ import { fieldOf } from "./fieldConfigFixtures";
 import { placeEditorScenarioEvents, variableIconOverrides } from "../pixi/editorScenarioEvents";
 import { placePresetScenarioEvents } from "../pixi/presetScenarioEvents";
 import { layoutEditorMarkersOnHosts } from "../pixi/editorMarkerLayout";
+import { passageKey, type DebugScenarioPending } from "../store/debugSelectors";
 import type { ScenarioPictogram } from "../domain/scenarioPictograms";
 import { DEFAULT_SCENARIO_NODE_EVENT_SETTINGS, DEFAULT_VECTOR_BY_WALLS_SETTINGS } from "../store/slices/imageExportDefaults";
 
@@ -88,6 +89,27 @@ describe("editor scenario events", () => {
     expect(placePresetScenarioEvents([component({ condition: { type: "compare", variable: -1, op: "ge", value: 1 } })], 0, args, new Set([0]), undefined).conditions?.drawables).toHaveLength(1);
     expect(placePresetScenarioEvents([component({ unplaced: true })], 0, args, new Set([0]), undefined).conditions).toBeNull();
     expect(placePresetScenarioEvents([component({ from: { x: 0, y: 0, level: 1 }, to: { x: 1, y: 0, level: 1 } })], 0, args, new Set([0]), undefined).conditions).toBeNull();
+  });
+
+  it("leaves out the components the scenario stage has not placed yet at the debug step (#1178)", () => {
+    const full = {
+      ...scenario,
+      passage_events: [{ from: { point: [0, 0] }, to: { point: [1, 0] }, kind: "basic", events: [{ var: 0, delta: 1 }] }],
+      passage_conditions: [{ from: { point: [0, 0] }, to: { point: [1, 0] }, kind: "basic", condition: { nodes: [{ type: "compare", var: 0, op: "gt", value: 1 }], root: 0 } }],
+    } as ScenarioConfig;
+    const pend = (over: Partial<DebugScenarioPending>): DebugScenarioPending => ({ nodeEvents: new Set(), passageEvents: new Set(), passageConditions: new Set(), ...over });
+    const placed = (pending: DebugScenarioPending | null) => placeEditorScenarioEvents({
+      scenario: full, pending, allNodes: nodes, splitPoints: {}, nodeById, edges: [], cfg, fieldCells: cells,
+      endpointNodes: [0, 2], teleportEdges: [], verticalMarkers: [], wallEdges: [],
+    });
+    expect(placed(null).markers).toHaveLength(2);
+    expect(placed(null).conditions?.drawables).toHaveLength(1);
+    expect(placed(pend({})).markers).toHaveLength(2);
+    expect(placed(pend({ nodeEvents: new Set([1]) })).markers).toHaveLength(1);
+    // The passage key ignores the direction.
+    expect(placed(pend({ passageEvents: new Set([passageKey(1, 0)]) })).markers).toHaveLength(1);
+    expect(placed(pend({ passageConditions: new Set([passageKey(0, 1)]) })).conditions).toBeNull();
+    expect(placed(pend({ nodeEvents: new Set([1]), passageEvents: new Set([passageKey(0, 1)]) })).markers).toHaveLength(0);
   });
 
   it("has no markers without a scenario", () => {

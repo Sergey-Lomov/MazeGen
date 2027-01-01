@@ -29,6 +29,7 @@
   { "variant": "VerticalPassageRemovedWithReverse", "value": {"kind":"VerticalPassageRemovedWithReverse","from":7,"to":7,"reverse_removed":true}, "bytes": [7,0,0,0,0,0,0,0,7,0,0,0,0,0,0,0,1] },
   { "variant": "StartSet", "value": {"kind":"StartSet","id":7}, "bytes": [7,0,0,0,0,0,0,0] },
   { "variant": "FinishSet", "value": {"kind":"FinishSet","id":7}, "bytes": [7,0,0,0,0,0,0,0] },
+  { "variant": "ScenarioNodeEventsPlaced", "value": {"kind":"ScenarioNodeEventsPlaced","index":7,"node":7}, "bytes": [7,0,0,0,7,0,0,0,0,0,0,0] },
   { "variant": "NodeRemoved", "value": {"kind":"NodeRemoved","id":7}, "bytes": [7,0,0,0,0,0,0,0] },
   { "variant": "DirectedEdgeDeclined", "value": {"kind":"DirectedEdgeDeclined","from":7,"to":7}, "bytes": [7,0,0,0,0,0,0,0,7,0,0,0,0,0,0,0] },
   { "variant": "BidirectionalEdgeDeclined", "value": {"kind":"BidirectionalEdgeDeclined","a":7,"b":7}, "bytes": [7,0,0,0,0,0,0,0,7,0,0,0,0,0,0,0] },

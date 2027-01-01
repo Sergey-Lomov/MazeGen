@@ -17,6 +17,8 @@ mod wire_tags {
     pub const ISSUES_MERGED: u16 = 24;
     pub const ITERATION_LIMIT_REACHED: u16 = 5;
     pub const STRATEGY_FAILED: u16 = 41;
+    pub const SCENARIO_PLACEMENT_ATTEMPTED: u16 = 57;
+    pub const SCENARIO_PLACEMENT_SKIPPED: u16 = 58;
     pub const DIRECTED_EDGE_PROPOSED: u16 = 25;
     pub const BIDIRECTIONAL_EDGE_PROPOSED: u16 = 26;
     pub const DIRECTED_TELEPORT_PROPOSED: u16 = 27;
@@ -47,6 +49,9 @@ mod wire_tags {
     pub const VERTICAL_PASSAGE_REMOVED_WITH_REVERSE: u16 = 50;
     pub const START_SET: u16 = 13;
     pub const FINISH_SET: u16 = 14;
+    pub const SCENARIO_NODE_EVENTS_PLACED: u16 = 59;
+    pub const SCENARIO_PASSAGE_EVENTS_PLACED: u16 = 60;
+    pub const SCENARIO_PASSAGE_CONDITION_PLACED: u16 = 61;
     pub const NODE_REMOVED: u16 = 38;
     pub const POINT_NODES_REPLACED: u16 = 42;
     pub const DIRECTED_EDGE_DECLINED: u16 = 15;
@@ -75,6 +80,8 @@ impl EncodeEventPayload for QcEvent {
             QcEvent::IssuesMerged { .. } => wire_tags::ISSUES_MERGED,
             QcEvent::IterationLimitReached(..) => wire_tags::ITERATION_LIMIT_REACHED,
             QcEvent::StrategyFailed { .. } => wire_tags::STRATEGY_FAILED,
+            QcEvent::ScenarioPlacementAttempted { .. } => wire_tags::SCENARIO_PLACEMENT_ATTEMPTED,
+            QcEvent::ScenarioPlacementSkipped { .. } => wire_tags::SCENARIO_PLACEMENT_SKIPPED,
             QcEvent::DirectedEdgeProposed { .. } => wire_tags::DIRECTED_EDGE_PROPOSED,
             QcEvent::BidirectionalEdgeProposed { .. } => wire_tags::BIDIRECTIONAL_EDGE_PROPOSED,
             QcEvent::DirectedTeleportProposed { .. } => wire_tags::DIRECTED_TELEPORT_PROPOSED,
@@ -125,6 +132,13 @@ impl EncodeEventPayload for QcEvent {
             }
             QcEvent::StartSet(..) => wire_tags::START_SET,
             QcEvent::FinishSet(..) => wire_tags::FINISH_SET,
+            QcEvent::ScenarioNodeEventsPlaced { .. } => wire_tags::SCENARIO_NODE_EVENTS_PLACED,
+            QcEvent::ScenarioPassageEventsPlaced { .. } => {
+                wire_tags::SCENARIO_PASSAGE_EVENTS_PLACED
+            }
+            QcEvent::ScenarioPassageConditionPlaced { .. } => {
+                wire_tags::SCENARIO_PASSAGE_CONDITION_PLACED
+            }
             QcEvent::NodeRemoved(..) => wire_tags::NODE_REMOVED,
             QcEvent::PointNodesReplaced { .. } => wire_tags::POINT_NODES_REPLACED,
             QcEvent::DirectedEdgeDeclined { .. } => wire_tags::DIRECTED_EDGE_DECLINED,
@@ -183,6 +197,24 @@ impl EncodeEventPayload for QcEvent {
             }
             QcEvent::StrategyFailed { strategy_id } => {
                 write_str(out, *strategy_id);
+            }
+            QcEvent::ScenarioPlacementAttempted {
+                component,
+                index,
+                selection,
+            } => {
+                write_str(out, *component);
+                write_u32(out, *index);
+                write_str(out, *selection);
+            }
+            QcEvent::ScenarioPlacementSkipped {
+                component,
+                index,
+                reason,
+            } => {
+                write_str(out, *component);
+                write_u32(out, *index);
+                write_str(out, *reason);
             }
             QcEvent::DirectedEdgeProposed { from, to } => {
                 write_node_id(out, *from);
@@ -319,6 +351,32 @@ impl EncodeEventPayload for QcEvent {
             QcEvent::FinishSet(__field0) => {
                 write_node_id(out, *__field0);
             }
+            QcEvent::ScenarioNodeEventsPlaced { index, node } => {
+                write_u32(out, *index);
+                write_node_id(out, *node);
+            }
+            QcEvent::ScenarioPassageEventsPlaced {
+                index,
+                from,
+                to,
+                edge_kind,
+            } => {
+                write_u32(out, *index);
+                write_node_id(out, *from);
+                write_node_id(out, *to);
+                write_str(out, *edge_kind);
+            }
+            QcEvent::ScenarioPassageConditionPlaced {
+                index,
+                from,
+                to,
+                edge_kind,
+            } => {
+                write_u32(out, *index);
+                write_node_id(out, *from);
+                write_node_id(out, *to);
+                write_str(out, *edge_kind);
+            }
             QcEvent::NodeRemoved(__field0) => {
                 write_node_id(out, *__field0);
             }
@@ -436,6 +494,9 @@ impl DebugEvent for QcEvent {
                 | QcEvent::VerticalPassageRemovedWithReverse { .. }
                 | QcEvent::StartSet(..)
                 | QcEvent::FinishSet(..)
+                | QcEvent::ScenarioNodeEventsPlaced { .. }
+                | QcEvent::ScenarioPassageEventsPlaced { .. }
+                | QcEvent::ScenarioPassageConditionPlaced { .. }
                 | QcEvent::NodeRemoved(..)
                 | QcEvent::PointNodesReplaced { .. }
         )

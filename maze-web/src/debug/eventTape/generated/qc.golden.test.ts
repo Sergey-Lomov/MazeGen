@@ -154,6 +154,11 @@ describe("QcEvent golden round trip", () => {
     const decoded = decodeQcEvent(QC_EVENT_TAG.FINISH_SET, bytes);
     expect(decoded).toEqual({ kind: "FinishSet", id: 7n });
   });
+  it("ScenarioNodeEventsPlaced", () => {
+    const bytes = new Uint8Array([7, 0, 0, 0, 7, 0, 0, 0, 0, 0, 0, 0]);
+    const decoded = decodeQcEvent(QC_EVENT_TAG.SCENARIO_NODE_EVENTS_PLACED, bytes);
+    expect(decoded).toEqual({ kind: "ScenarioNodeEventsPlaced", index: 7, node: 7n });
+  });
   it("NodeRemoved", () => {
     const bytes = new Uint8Array([7, 0, 0, 0, 0, 0, 0, 0]);
     const decoded = decodeQcEvent(QC_EVENT_TAG.NODE_REMOVED, bytes);
