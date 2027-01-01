@@ -31,6 +31,7 @@ const ALL_POST_EDIT_TOOLS: Record<PostEditTool, true> = {
   manage_split_nodes: true,
   move: true,
   settings: true,
+  place_scenario: true,
 };
 
 const ALL_PRESET_TOOLS: Record<PresetConnectionTool, true> = {

@@ -1,3 +1,4 @@
+import { postEditScenarioOf } from "../store/postEditScenario";
 import { Container, Graphics } from "pixi.js";
 import { useMazeStore } from "../store/mazeStore";
 import { SeamArrowLayer } from "./seamArrowSync";
@@ -19,7 +20,7 @@ import { NodeEdgeHighlightRenderer } from "./renderers/NodeEdgeHighlightRenderer
 import { RegionHighlightRenderer } from "./renderers/RegionHighlightRenderer";
 import { SplitJunctionRenderer, collectSplitWallPaths } from "./renderers/SplitJunctionRenderer";
 import { buildSplitHostKeys } from "../domain/selectors/mazeSelectors/markerLayout";
-import { placeEditorScenarioEvents } from "./editorScenarioEvents";
+import { placeEditorScenarioEvents, variableIconOverrides } from "./editorScenarioEvents";
 import { IssueHighlightOverlay } from "./IssueHighlightOverlay";
 import { CoordinateWarningHighlight } from "./CoordinateWarningHighlight";
 import { buildMazeWalls, buildMazeMarkers, buildTeleportEdges, buildTeleportFloorInputs, postEditEdgesToDto, buildClosedCells, buildSplitPassages, buildHoveredEntityHighlight, selectFloorScopedMaze, selectNodeLevelResolver, selectVerticalPassagePairSet, buildVerticalConnectionMarkers } from "../domain/selectors/mazeSelectors";
@@ -81,6 +82,7 @@ export class PostEditRenderer extends BaseFieldRenderer {
   private readonly markerScene: EditorMarkerScene;
   private readonly hover: EdgeHighlightRenderer;
   private readonly cellHover: CellFillRenderer;
+  private multiCellHover = false;
   private readonly splitPanelTarget: CellFillRenderer;
   private readonly teleportPreview: Graphics;
   private readonly splitJunctions: SplitJunctionRenderer;
@@ -255,12 +257,22 @@ export class PostEditRenderer extends BaseFieldRenderer {
    * #221's follow-up: highlighting a wall there was misleading about what a click would do).
    * `danger` — see `updateHover`'s doc comment. */
   updateCellHover(cell: [number, number] | null, danger = false): void {
-    // Same per-move dedup as `updateHover` (GitHub issue #739).
-    if (this.cfg && sameHoverCell(this.hoverState.cell, cell) && this.hoverState.cellDanger === danger) return;
+    // Same per-move dedup as `updateHover` (GitHub issue #739); a multi-cell highlight is not in the dedup state, so it always gives way.
+    if (this.cfg && !this.multiCellHover && sameHoverCell(this.hoverState.cell, cell) && this.hoverState.cellDanger === danger) return;
+    this.multiCellHover = false;
     this.hoverState.cell = cell;
     this.hoverState.cellDanger = danger;
     if (!this.cfg) return;
     this.cellHover.render({ cells: cell ? [cell] : [], color: danger ? canvas.fieldEditor.danger : canvas.fieldEditor.hover, alpha: 0.35 }, this.cfg);
+  }
+
+  /** Highlights several cells at once (the two ends of a passage a scenario component is carried to, GitHub issue #1177). */
+  updateCellsHover(cells: [number, number][], danger = false): void {
+    this.multiCellHover = cells.length > 0;
+    this.hoverState.cell = null;
+    this.hoverState.cellDanger = danger;
+    if (!this.cfg) return;
+    this.cellHover.render({ cells, color: danger ? canvas.fieldEditor.danger : canvas.fieldEditor.hover, alpha: 0.35 }, this.cfg);
   }
 
   /** Renders the pending teleport's fixed endpoint marker + a connector line to the cursor, so the
@@ -290,7 +302,8 @@ export class PostEditRenderer extends BaseFieldRenderer {
       state.postEditDraftMeta !== prev.postEditDraftMeta ||
       state.postEditDraftSplitPoints !== prev.postEditDraftSplitPoints ||
       state.scenario !== prev.scenario ||
-      state.vectorByWallsSettings.scenarioNodeEvents.variableOverrides !== prev.vectorByWallsSettings.scenarioNodeEvents.variableOverrides ||
+      state.postEditDraftScenarioComponents !== prev.postEditDraftScenarioComponents ||
+      state.postEditDraftScenarioVariables !== prev.postEditDraftScenarioVariables ||
       state.postEditActiveSplitNode !== prev.postEditActiveSplitNode ||
       state.panelStacks !== prev.panelStacks ||
       state.openCard !== prev.openCard ||
@@ -338,7 +351,7 @@ export class PostEditRenderer extends BaseFieldRenderer {
     postEditDraftElevators: PostEditElevatorEntry[];
   } {
     const override = state.postEditDragOverride;
-    if (override === null) {
+    if (override === null || override.kind === "scenarioComponent") {
       return {
         postEditDraftMeta: state.postEditDraftMeta,
         postEditDraftTeleports: state.postEditDraftTeleports,
@@ -693,10 +706,10 @@ export class PostEditRenderer extends BaseFieldRenderer {
     // Also avoid vertical passage/elevator markers and one-way wall indicators (GitHub issue #518).
     // Scenario variable events: the default look of the export (see `editorScenarioEvents.ts`), laid out with the other markers.
     const scenarioEvents = placeEditorScenarioEvents({
-      scenario: state.scenario, allNodes: state.nodes, splitPoints: state.postEditDraftSplitPoints, nodeById, edges: activeEdges, cfg,
+      scenario: postEditScenarioOf(state, state.postEditDragOverride), allNodes: state.nodes, splitPoints: state.postEditDraftSplitPoints, nodeById, edges: activeEdges, cfg,
       fieldCells: nodes.map((n): [number, number] => [n.x, n.y]), endpointNodes: [start, finish],
       teleportEdges, verticalMarkers: verticalConnectionMarkers, wallEdges,
-      variableOverrides: state.vectorByWallsSettings.scenarioNodeEvents.variableOverrides,
+      variableOverrides: variableIconOverrides(state.postEditDraftScenarioVariables),
     });
     // Click-to-switch-floor (GitHub issue #341 follow-up): withheld while the reset tool is
     // active (its own click means "delete this connection", not "navigate") and, for a one-way

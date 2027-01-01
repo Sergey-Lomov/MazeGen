@@ -37,6 +37,16 @@ export interface ScenarioGenerationInput {
   verticalPassages: PresetVerticalPassageDto[];
   elevators: PresetElevatorDto[];
   warnings: ScenarioPresetWarning[];
+  /** The components behind each entry of `components`, in the order of its lists (GitHub issue #1177): the scenario stage reports where it
+   *  put an entry by its index, and an entry holds several components when they name one position. */
+  sources: ScenarioEntrySources;
+}
+
+/** The ids of the components behind every entry of `ScenarioComponentsConfig`, by kind and entry index. */
+export interface ScenarioEntrySources {
+  nodeEvents: string[][];
+  passageEvents: string[][];
+  passageConditions: string[][];
 }
 
 /** What an unplaced passage component lets the stage choose among: its kinds (the first is the wire `kind`) and whether a one-way passage counts (GitHub issue #1169). */
@@ -130,11 +140,15 @@ export function buildScenarioGenerationInput(
   /** What the zone of an unplaced component reaches; every component may land anywhere while it is left out. */
   zoneOf: (target: ZoneOverrideTarget | undefined) => ScenarioZoneResolution = () => "all",
 ): ScenarioGenerationInput {
-  const out: ScenarioGenerationInput = { scenario: undefined, components: undefined, start: undefined, finish: undefined, connections: [], verticalPassages: [], elevators: [], warnings: [] };
+  const out: ScenarioGenerationInput = { scenario: undefined, components: undefined, start: undefined, finish: undefined, connections: [], verticalPassages: [], elevators: [], warnings: [], sources: { nodeEvents: [], passageEvents: [], passageConditions: [] } };
   const nodeEvents = new Map<string, NodeEventsRequestDto>();
   const passageEvents = new Map<string, PassageEventsRequestDto>();
   const passageConditions = new Map<string, { entry: Omit<PassageConditionRequestDto, "condition">; conditions: ScenarioCondition[] }>();
   const free = { nodeEvents: [] as NodeEventsRequestDto[], passageEvents: [] as PassageEventsRequestDto[], passageConditions: [] as PassageConditionRequestDto[] };
+  // The components behind the fixed entries (keyed like the maps) and the free ones (in the order of `free`).
+  const fixedIds = { nodeEvents: new Map<string, string[]>(), passageEvents: new Map<string, string[]>(), passageConditions: new Map<string, string[]>() };
+  const freeIds = { nodeEvents: [] as string[], passageEvents: [] as string[], passageConditions: [] as string[] };
+  const joinId = (ids: Map<string, string[]>, key: string, id: string) => ids.set(key, [...(ids.get(key) ?? []), id]);
   const defined = new Set(variables.map((v) => v.id));
   const seenPassages = new Set<string>();
   for (const component of components) {
@@ -161,18 +175,26 @@ export function buildScenarioGenerationInput(
     if (p.kind === "node_event") {
       if (!p.cell) {
         free.nodeEvents.push({ ...zoneCells, events: [eventDto(p.event)] });
+        freeIds.nodeEvents.push(p.componentId);
         continue;
       }
       const key = endpointKeyOf(p.cell);
       const entry = nodeEvents.get(key) ?? { node: endpointOf(p.cell), events: [] };
       entry.events.push(eventDto(p.event));
       nodeEvents.set(key, entry);
+      joinId(fixedIds.nodeEvents, key, p.componentId);
       continue;
     }
     if (!p.from || !p.to) {
       const random = { kind: p.passageKinds?.[0] ?? p.passageKind, kinds: p.passageKinds ?? [p.passageKind], one_way: p.oneWay === true };
-      if (p.event) free.passageEvents.push({ ...zoneCells, ...random, events: [eventDto(p.event)] });
-      if (p.condition) free.passageConditions.push({ ...zoneCells, ...random, condition: conditionToDto(p.condition) });
+      if (p.event) {
+        free.passageEvents.push({ ...zoneCells, ...random, events: [eventDto(p.event)] });
+        freeIds.passageEvents.push(p.componentId);
+      }
+      if (p.condition) {
+        free.passageConditions.push({ ...zoneCells, ...random, condition: conditionToDto(p.condition) });
+        freeIds.passageConditions.push(p.componentId);
+      }
       continue;
     }
     passagePresets(p, out, seenPassages);
@@ -182,14 +204,21 @@ export function buildScenarioGenerationInput(
       const entry = passageEvents.get(key) ?? { from: endpointOf(p.from), to: endpointOf(p.to), kind: p.passageKind, events: [] };
       entry.events.push(eventDto(p.event));
       passageEvents.set(key, entry);
+      joinId(fixedIds.passageEvents, key, p.componentId);
     }
     if (p.condition) {
       const entry = passageConditions.get(key) ?? { entry: { from: endpointOf(p.from), to: endpointOf(p.to), kind: p.passageKind }, conditions: [] };
       entry.conditions.push(p.condition);
       passageConditions.set(key, entry);
+      joinId(fixedIds.passageConditions, key, p.componentId);
     }
   }
   if (variables.length > 0) out.scenario = { variables: variables.map((v) => ({ id: v.id, initial: v.initial })) };
+  out.sources = {
+    nodeEvents: [...nodeEvents.keys()].map((k) => fixedIds.nodeEvents.get(k) ?? []).concat(freeIds.nodeEvents.map((id) => [id])),
+    passageEvents: [...passageEvents.keys()].map((k) => fixedIds.passageEvents.get(k) ?? []).concat(freeIds.passageEvents.map((id) => [id])),
+    passageConditions: [...passageConditions.keys()].map((k) => fixedIds.passageConditions.get(k) ?? []).concat(freeIds.passageConditions.map((id) => [id])),
+  };
   const fixedCount = nodeEvents.size + passageEvents.size + passageConditions.size;
   if (!out.start && !out.finish && fixedCount + free.nodeEvents.length + free.passageEvents.length + free.passageConditions.length === 0) return out;
   out.components = {

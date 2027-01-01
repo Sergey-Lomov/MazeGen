@@ -5,8 +5,7 @@ import { topEntryOfKind } from "../sidePanelSelectors";
 import type { ScenarioState, ScenarioActions } from "../scenarioTypes";
 import * as m from "~/paraglide/messages";
 import { notifyDuplicateRouteConstraint } from "../../notifications/scenarioNotifications";
-import { scenarioVariableKey, withVariablePictogram, withoutVariableOverrides } from "../scenarioNodeEventStyle";
-import type { ScenarioPictogram } from "../../domain/scenarioPictograms";
+import { scenarioVariableKey, withoutVariableOverrides } from "../scenarioNodeEventStyle";
 import { SCENARIO_KIND_UI } from "../../scenario/scenarioKindUi";
 import { placementPatch } from "../../scenario/scenarioPlacement";
 import {
@@ -64,12 +63,6 @@ function withoutDanglingReferences(s: ScenarioState, map: ScenarioMap): Pick<Sce
     scenarioSelection: gone ? null : sel,
     scenarioRouteConstraintSource: s.scenarioRouteConstraintSource !== null && !components.has(s.scenarioRouteConstraintSource) ? null : s.scenarioRouteConstraintSource,
   };
-}
-
-/** The icon of a scenario variable reaches the renderer through its override of the marker symbol (GitHub issue #1162): an icon sets the override, no icon
- *  removes it. The override stays an ordinary one afterwards (the user can change or remove it in the rendering settings). */
-function syncVariableIconOverride(get: () => MazeStore, id: number, icon: ScenarioPictogram): void {
-  get().patchVectorByWallsScenarioNodeEvents({ variableOverrides: withVariablePictogram(get().vectorByWallsSettings.scenarioNodeEvents.variableOverrides, id, icon) });
 }
 
 /** The component whose settings panel is open: the one the map shows as focused. */
@@ -171,7 +164,6 @@ export const createScenarioSlice: StateCreator<MazeStore, [], [], ScenarioState 
     if (!current) return;
     if (patch.name !== undefined && variableNameProblem(map.variables, patch.name, id) !== null) return;
     set(scenarioProjectState(withVariablePatched(map, id, patch.name === undefined ? patch : { ...patch, name: patch.name.trim() })));
-    if (patch.icon !== undefined && patch.icon !== current.icon) syncVariableIconOverride(get, id, patch.icon);
   },
   endScenarioVariableEdit: (reason) => {
     const base = get().scenarioVariableEditBase;

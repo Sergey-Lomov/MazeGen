@@ -20,6 +20,9 @@ import type { EdgeDto } from "../wasm/types";
 /** Baseline nodes/edges a log's endpoints resolve against, plus the split-slot resolver built from
  * the latest confirmed snapshot — never live confirmed `state.nodes`/`state.edges` (see plan
  * section 3/4). Mirrors `PostEditController`'s own resolver contract (`postEditEndpoint.ts`). */
+import type { PostEditScenarioComponent } from "../scenario/scenarioPostEdit";
+import type { ScenarioVariable } from "../scenario/scenarioModel";
+
 export interface PostEditReplayContext {
   nodes: NodeDto[];
   edges: EdgeDto[];
@@ -41,6 +44,10 @@ export interface PostEditDerivedState {
   splitPointIds: Record<string, string>;
   verticalPassages: PostEditVerticalPassageEntry[];
   elevators: PostEditElevatorEntry[];
+  /** The scenario components in the maze, with their settings and positions (GitHub issue #1177). */
+  scenarioComponents: PostEditScenarioComponent[];
+  /** The variables of the scenario: the post-edit copy of the map's (GitHub issue #1177). */
+  scenarioVariables: ScenarioVariable[];
 }
 
 export interface PostEditBaseline {
@@ -71,6 +78,26 @@ export function endpointResolves(context: PostEditReplayContext, ep: PostEditEnd
 const ok = (state: PostEditDerivedState): PostEditApplyResult => ({ state, applied: true });
 const fail = (state: PostEditDerivedState): PostEditApplyResult => ({ state, applied: false });
 
+/** A wall on the side of a scenario component takes the component out of the derived state, as it takes a one-way edge. The state is rebuilt from
+ *  the commands, so deleting the wall command brings the component back. A side with an edge in either direction keeps its components. */
+function dropWalledScenarioComponents(context: PostEditReplayContext, state: PostEditDerivedState): PostEditDerivedState {
+  if (state.scenarioComponents.length === 0) return state;
+  const endpointOf = (cell: { x: number; y: number; level: number; slot?: number }): PostEditEndpoint | null => {
+    if (cell.slot !== undefined) return splitEndpoint([cell.x, cell.y], cell.slot, cell.level === 0 ? undefined : cell.level);
+    const node = context.nodes.find((n) => n.x === cell.x && n.y === cell.y && (n.level ?? 0) === cell.level && n.i === 0)
+      ?? context.nodes.find((n) => n.x === cell.x && n.y === cell.y && (n.level ?? 0) === cell.level);
+    return node ? nodeEndpoint(node.id) : null;
+  };
+  const kept = state.scenarioComponents.filter((c) => {
+    if (c.position.target !== "passage" || c.position.passageKind !== "basic") return true;
+    const a = endpointOf(c.position.from);
+    const b = endpointOf(c.position.to);
+    if (!a || !b) return true;
+    return state.edges[edgeKey(a, b)] !== undefined || state.edges[edgeKey(b, a)] !== undefined;
+  });
+  return kept.length === state.scenarioComponents.length ? state : { ...state, scenarioComponents: kept };
+}
+
 /** Single primitive every command funnels through — `replayPostEditCommands` and incremental
  * `appendPostEditCommand` both call this, never duplicate its logic (plan section 3's mandatory
  * parity contract). Never mutates `state`/`context` or any nested Record/array. */
@@ -85,7 +112,7 @@ export function applyPostEditCommand(
       const next = { ...state.edges };
       if (command.edge.kind === "wall") delete next[key];
       else next[key] = command.edge;
-      return ok({ ...state, edges: next });
+      return ok(dropWalledScenarioComponents(context, { ...state, edges: next }));
     }
     case "setEdgePair": {
       const abKey = edgeKey(command.a, command.b);
@@ -95,7 +122,7 @@ export function applyPostEditCommand(
       else next[abKey] = command.aToB;
       if (command.bToA.kind === "wall") delete next[baKey];
       else next[baKey] = command.bToA;
-      return ok({ ...state, edges: next });
+      return ok(dropWalledScenarioComponents(context, { ...state, edges: next }));
     }
     case "addTeleport": {
       if (state.teleports.some((t) => t.id === command.id)) return fail(state);
@@ -365,6 +392,34 @@ export function applyPostEditCommand(
       if (!state.elevators.some((e) => e.id === command.id)) return fail(state);
       const elevators = state.elevators.map((e) => (e.id === command.id ? { ...e, floors: command.floors } : e));
       return ok({ ...state, elevators });
+    }
+    case "addScenarioComponent": {
+      if (state.scenarioComponents.some((c) => c.id === command.id)) return fail(state);
+      return ok({ ...state, scenarioComponents: [...state.scenarioComponents, { id: command.id, kind: command.component.kind, settings: command.component.settings, position: command.to }] });
+    }
+    case "configureScenarioComponent": {
+      if (!state.scenarioComponents.some((c) => c.id === command.id)) return fail(state);
+      return ok({ ...state, scenarioComponents: state.scenarioComponents.map((c) => (c.id === command.id ? { ...c, settings: command.to } : c)) });
+    }
+    case "addScenarioVariable": {
+      if (state.scenarioVariables.some((v) => v.id === command.variable.id)) return fail(state);
+      return ok({ ...state, scenarioVariables: [...state.scenarioVariables, command.variable] });
+    }
+    case "patchScenarioVariable": {
+      if (!state.scenarioVariables.some((v) => v.id === command.id)) return fail(state);
+      return ok({ ...state, scenarioVariables: state.scenarioVariables.map((v) => (v.id === command.id ? command.to : v)) });
+    }
+    case "removeScenarioVariable": {
+      if (!state.scenarioVariables.some((v) => v.id === command.variable.id)) return fail(state);
+      return ok({ ...state, scenarioVariables: state.scenarioVariables.filter((v) => v.id !== command.variable.id) });
+    }
+    case "moveScenarioComponent": {
+      if (!state.scenarioComponents.some((c) => c.id === command.id)) return fail(state);
+      return ok({ ...state, scenarioComponents: state.scenarioComponents.map((c) => (c.id === command.id ? { ...c, position: command.to } : c)) });
+    }
+    case "removeScenarioComponent": {
+      if (!state.scenarioComponents.some((c) => c.id === command.id)) return fail(state);
+      return ok({ ...state, scenarioComponents: state.scenarioComponents.filter((c) => c.id !== command.id) });
     }
     case "removeElevator": {
       if (!state.elevators.some((e) => e.id === command.id)) return fail(state);

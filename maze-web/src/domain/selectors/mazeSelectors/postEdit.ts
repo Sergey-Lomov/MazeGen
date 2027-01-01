@@ -147,6 +147,14 @@ export function buildHoveredEntityHighlight(
   seam?: SeamPairsContext,
 ): { link: NodeEdgeHighlight[]; regionGroups: number[][]; boundaryLinks?: PostEditBoundaryLink[] } {
   if (!entity) return { link: [], regionGroups: [] };
+  if (entity.kind === "group") {
+    const parts = entity.items.map((item) => buildHoveredEntityHighlight(item, nodes, activeLevel, cfg, seam));
+    return {
+      link: parts.flatMap((p) => p.link),
+      regionGroups: parts.flatMap((p) => p.regionGroups),
+      boundaryLinks: parts.flatMap((p) => p.boundaryLinks ?? []),
+    };
+  }
   if (entity.kind === "link") {
     if (entity.highlightStyle === "one_way" || entity.highlightStyle === "boundary") {
       const fromNode = nodes.find((n) => pointMatchesNode(entity.from, n));

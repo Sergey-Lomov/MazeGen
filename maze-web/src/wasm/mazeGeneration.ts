@@ -2,7 +2,7 @@
  *  comes back. Worker entry points import this module (not `mazeService.ts`), so a worker does not
  *  load the main-thread worker clients. */
 import { getWasm } from "./wasmLoader";
-import type { NodeDto, EdgeDto, NavNodeDto, NavEdgeDto, IssueDto, MazeSnapshot, GenerateConfig, ComputeAnalyticsConfig, ScenarioConfig, ScenarioStageWarning } from "./types";
+import type { NodeDto, EdgeDto, NavNodeDto, NavEdgeDto, IssueDto, MazeSnapshot, GenerateConfig, ComputeAnalyticsConfig, ScenarioConfig, ScenarioStageWarning, ScenarioStagePlacement } from "./types";
 import type { DebugValueDescriptor, DebugValueKind } from "../debug/eventTape";
 
 function isNodeDto(v: unknown): v is NodeDto {
@@ -102,6 +102,8 @@ export interface GenerateMazeResult {
   scenario?: ScenarioConfig;
   /** Components the scenario stage skipped for lack of a suitable cell or passage (GitHub issue #1164). */
   scenarioWarnings?: ScenarioStageWarning[];
+  /** Where the scenario stage put each component (GitHub issue #1177). */
+  scenarioPlacements?: ScenarioStagePlacement[];
 }
 
 /** Zips `GenerateResult::debugValueNames()`/`debugValueKinds()`'s parallel arrays (see
@@ -150,6 +152,13 @@ function readScenarioWarnings(result: object): ScenarioStageWarning[] {
   return raw.filter((w): w is ScenarioStageWarning => typeof w === "object" && w !== null && typeof (w as ScenarioStageWarning).kind === "string" && typeof (w as ScenarioStageWarning).index === "number");
 }
 
+/** Where the scenario stage put each component; `[]` for a build that predates the getter or an unexpected shape. */
+function readScenarioPlacements(result: object): ScenarioStagePlacement[] {
+  const raw = (result as { scenarioPlacements?: () => unknown }).scenarioPlacements?.();
+  if (!Array.isArray(raw)) return [];
+  return raw.filter((p): p is ScenarioStagePlacement => typeof p === "object" && p !== null && typeof (p as ScenarioStagePlacement).kind === "string" && typeof (p as ScenarioStagePlacement).index === "number");
+}
+
 function validateScenario(raw: unknown): ScenarioConfig {
   if (typeof raw !== "object" || raw === null) throw new Error("WASM returned invalid scenario");
   const c = raw as Record<string, unknown>;
@@ -194,7 +203,7 @@ export function generateMaze(seed: number, config: GenerateConfig, onProgress?: 
       };
     }
 
-    return { snapshot, debugTape, scenario: validateScenario(result.scenario()), scenarioWarnings: readScenarioWarnings(result) };
+    return { snapshot, debugTape, scenario: validateScenario(result.scenario()), scenarioWarnings: readScenarioWarnings(result), scenarioPlacements: readScenarioPlacements(result) };
   } finally {
     // `GenerateResult` is a wasm-bindgen class — its Rust-side allocation (including the debug
     // tape buffers) is only released on an explicit `free()`, not by JS garbage collection.

@@ -4,7 +4,7 @@ use super::{
 };
 use crate::config::{GenerateConfig, ScenarioConfigDto, build_repair_limits, nodes_of_cells};
 use crate::scenario_components::{
-    PlanContext, ScenarioWarningDto, ScenarioWarningKindDto, build_scenario_plan,
+    PlanContext, ScenarioPlacementDto, ScenarioWarningDto, ScenarioWarningKindDto, build_scenario_plan,
 };
 use maze_core::{
     GenerationTiming, Maze, MazeScenario,
@@ -241,6 +241,50 @@ pub fn scenario_warnings(plan: &ScenarioPlan) -> Vec<ScenarioWarningDto> {
         .collect()
 }
 
+/// Where the scenario stages put each component, as the wire names it (GitHub issue #1177). A node
+/// with no wire endpoint (it cannot be named again) leaves its component out, like a skipped one.
+pub fn scenario_placements(
+    plan: &ScenarioPlan,
+    endpoints: &HashMap<NodeId, crate::config::PresetEndpointDto>,
+) -> Vec<ScenarioPlacementDto> {
+    let placed = plan.placements();
+    let node = |id: NodeId| endpoints.get(&id).cloned();
+    let at_node = |kind, index, id: NodeId| {
+        node(id).map(|endpoint| ScenarioPlacementDto {
+            kind,
+            index,
+            node: Some(endpoint),
+            from: None,
+            to: None,
+            passage_kind: None,
+        })
+    };
+    let at_passage = |kind, index, key: maze_core::EdgeKey| {
+        let (from, to) = (node(key.from)?, node(key.to)?);
+        Some(ScenarioPlacementDto {
+            kind,
+            index,
+            node: None,
+            from: Some(from),
+            to: Some(to),
+            passage_kind: Some(crate::scenario_dto::edge_kind_dto(key.kind)),
+        })
+    };
+    let mut out = Vec::new();
+    out.extend(placed.start.and_then(|id| at_node(ScenarioWarningKindDto::Start, 0, id)));
+    out.extend(placed.finish.and_then(|id| at_node(ScenarioWarningKindDto::Finish, 0, id)));
+    for (i, id) in placed.node_events.iter().enumerate() {
+        out.extend(id.and_then(|id| at_node(ScenarioWarningKindDto::NodeEvent, i, id)));
+    }
+    for (i, key) in placed.passage_events.iter().enumerate() {
+        out.extend(key.and_then(|key| at_passage(ScenarioWarningKindDto::PassageEvent, i, key)));
+    }
+    for (i, key) in placed.passage_conditions.iter().enumerate() {
+        out.extend(key.and_then(|key| at_passage(ScenarioWarningKindDto::PassageCondition, i, key)));
+    }
+    out
+}
+
 /// The wire endpoint of every node a condition may name, taken from `field` as it is before repair
 /// touches it (see `PresetState::node_endpoints`). Empty, and free, when `conditions` references
 /// nothing.
@@ -289,6 +333,8 @@ pub struct Repaired<T: Tessellation> {
     pub scenario_config: ScenarioConfigDto,
     /// Components the scenario stages skipped (GitHub issue #1164).
     pub scenario_warnings: Vec<ScenarioWarningDto>,
+    /// Where the scenario stages put each component (GitHub issue #1177).
+    pub scenario_placements: Vec<ScenarioPlacementDto>,
 }
 
 /// Runs the configured QC stages with repair on `seeded`'s graph (`build_maze`).
@@ -360,6 +406,10 @@ pub fn run_repair<T: Tessellation + 'static>(
         None,
     );
     let scenario_config = scenario_output(&maze.meta.scenario, &maze.graph, &endpoints)?;
+    let scenario_placements = plan
+        .as_deref()
+        .map(|plan| scenario_placements(plan, &endpoints))
+        .unwrap_or_default();
     Ok(Repaired {
         maze,
         remaining_issues,
@@ -367,6 +417,7 @@ pub fn run_repair<T: Tessellation + 'static>(
         preset_state,
         scenario_config,
         scenario_warnings: plan.as_deref().map(scenario_warnings).unwrap_or_default(),
+        scenario_placements,
     })
 }
 

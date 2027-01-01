@@ -18,6 +18,7 @@ import { PostEditSplitTargetDialog } from "../dialogs/PostEditSplitTargetDialog"
 import { PostEditEntityDeleteDialog } from "../dialogs/PostEditEntityDeleteDialog";
 import { PostEditEntityPickDialog } from "../dialogs/PostEditEntityPickDialog";
 import { PostEditConnectionSettingsDialog } from "../dialogs/PostEditConnectionSettingsDialog";
+import { PostEditScenarioPlaceDialog } from "../dialogs/PostEditScenarioPlaceDialog";
 import { PostEditResetDialog } from "../dialogs/PostEditResetDialog";
 import type { ToolGlyphKey } from "../../pixi/renderers/toolGlyphs";
 import * as m from "~/paraglide/messages";
@@ -65,6 +66,8 @@ function glyphKeyFor(t: PostEditTool): ToolGlyphKey {
 const DANGER_TOOLS = new Set<PostEditTool>(["reset", "delete"]);
 
 export function PostEditFeature() {
+  const postEditScenarioPlacePrompt = useMazeStore((s) => s.postEditScenarioPlacePrompt);
+  const cancelPostEditScenarioPlacePrompt = useMazeStore((s) => s.cancelPostEditScenarioPlacePrompt);
   const tool                = useMazeStore((s) => s.postEditTool);
   const setTool             = useMazeStore((s) => s.setPostEditTool);
   const autoConfirm         = useMazeStore((s) => s.postEditAutoConfirm);
@@ -93,6 +96,7 @@ export function PostEditFeature() {
   const postEditResetPrompt = useMazeStore((s) => s.postEditResetPrompt);
   const cancelPostEditReset = useMazeStore((s) => s.cancelPostEditReset);
   const postEditChangesOpen = useMazeStore((s) => hasPanelOfKind(s, "post-edit-changes", "post_edit"));
+  const postEditVariablesOpen = useMazeStore((s) => hasPanelOfKind(s, "post-edit-scenario-variables", "post_edit"));
   const pushPanel = useMazeStore((s) => s.pushPanel);
 
   // A deferred split-target prompt (GitHub issue #474) has no meaning once the user leaves the
@@ -116,9 +120,10 @@ export function PostEditFeature() {
   useEffect(() => {
     if (openCard !== "post_edit") {
       if (postEditEntityPickPrompt !== null) cancelPostEditEntityPick();
+      if (postEditScenarioPlacePrompt !== null) cancelPostEditScenarioPlacePrompt();
       if (postEditConnectionSettingsPrompt !== null) cancelPostEditConnectionSettings();
     }
-  }, [openCard, postEditEntityPickPrompt, cancelPostEditEntityPick, postEditConnectionSettingsPrompt, cancelPostEditConnectionSettings]);
+  }, [openCard, postEditEntityPickPrompt, cancelPostEditEntityPick, postEditScenarioPlacePrompt, cancelPostEditScenarioPlacePrompt, postEditConnectionSettingsPrompt, cancelPostEditConnectionSettings]);
 
   // Same reasoning as the entity-delete picker above — the reset picker (GitHub issue #549) has no
   // meaning once the user leaves the post-edit card.
@@ -150,6 +155,7 @@ export function PostEditFeature() {
             ...getTeleportTools(),
             ["manage_split_nodes", m["post_edit.manage_split_nodes_tool"]()],
             ...(floors.length > 1 ? getVerticalTools() : []),
+            ["place_scenario", m["preset.place_scenario_tool"](), m["post_edit.place_scenario_tooltip"]()],
             ["move", m["tools.move"]()],
             ["settings", m["tools.settings"]()],
             ["reset", m["post_edit.reset_tool"](), m["post_edit.reset_tooltip"](), ["shift"]],
@@ -173,6 +179,10 @@ export function PostEditFeature() {
 
       {postEditSplitTargetPrompt && (
         <PostEditSplitTargetDialog onClose={cancelPostEditSplitTarget} />
+      )}
+
+      {postEditScenarioPlacePrompt && (
+        <PostEditScenarioPlaceDialog onClose={cancelPostEditScenarioPlacePrompt} />
       )}
 
       {postEditEntityDeletePrompt && (
@@ -202,6 +212,14 @@ export function PostEditFeature() {
             }}
           >
             {m["post_edit.changes_tool"]()}
+          </Button>
+
+          <Button
+            variant={postEditVariablesOpen ? "toggle-selected" : "toggle"}
+            layoutStyle={{ width: "100%" }}
+            onClick={() => pushPanel("post-edit-scenario-variables", {})}
+          >
+            {m["scenario_map.variables_title"]()}
           </Button>
 
           <Button

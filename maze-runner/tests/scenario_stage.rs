@@ -449,3 +449,21 @@ fn a_fixed_passage_on_a_one_way_side_keeps_the_direction() {
         .count();
     assert_eq!(holding, 1, "one edge holds the event: the passage stays one-way");
 }
+
+/// GitHub issue #1177: the stage reports where it put every component, by kind and index.
+#[test]
+fn placements_name_the_position_of_every_placed_component() {
+    use maze_runner::scenario_components::ScenarioWarningKindDto as Kind;
+    let mut config = base_config();
+    config.scenario_components.node_events = node_events(2);
+    config.scenario_components.node_events[0].node = Some(at([1, 1]));
+    let result = run_from_config(11, &config).expect("generation must succeed");
+    let placed = &result.scenario_placements;
+    let node_event = |i: usize| placed.iter().find(|p| p.kind == Kind::NodeEvent && p.index == i);
+    assert_eq!(node_event(0).and_then(|p| p.node.clone()), Some(at([1, 1])));
+    assert!(node_event(1).is_some_and(|p| p.node.is_some()));
+    let start = placed.iter().find(|p| p.kind == Kind::Start).expect("start is placed");
+    assert!(start.node.is_some());
+    let again = run_from_config(11, &config).expect("generation must succeed");
+    assert_eq!(placed, &again.scenario_placements);
+}

@@ -17,6 +17,7 @@ const SHARED_TOOL_SHORTCUTS: Partial<Record<PresetConnectionTool | PostEditTool,
   manage_split_nodes: ["N"],
   move: ["M"],
   settings: ["C"],
+  place_scenario: ["Q"],
   reset: ["R"],
 };
 

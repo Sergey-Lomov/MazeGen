@@ -3,6 +3,8 @@ import type { FieldConfig } from "../fieldConfig";
 import type { TeleportEdge, VerticalConnectionMarker, WallEdge } from "../domain/renderers/types";
 import { resolveScenarioNodeEvents, type ScenarioNodeEvent, type ScenarioNodeEventMarker } from "../domain/selectors/mazeSelectors/scenarioNodeEvents";
 import type { ScenarioVariableOverride, VectorByWallsSettings } from "../store/imageExportTypes";
+import type { ScenarioVariable } from "../scenario/scenarioModel";
+import { scenarioVariableKey } from "../store/scenarioNodeEventStyle";
 import { DEFAULT_VECTOR_BY_WALLS_SETTINGS } from "../store/slices/imageExportDefaults";
 import { placeFloorScenarioEvents, type FloorScenarioInput } from "./imageExport/scenarioPassageData";
 import { buildScenarioDrawables, scenarioCalloutColor, scenarioFootprintRadius } from "./imageExport/scenarioNodeEventData";
@@ -18,13 +20,24 @@ import { ScenarioEventRenderer, type ScenarioNodeEventDrawable, type ScenarioNod
  *  and drawables as the Vector by walls export. */
 const EDITOR_SCENARIO_SETTINGS = DEFAULT_VECTOR_BY_WALLS_SETTINGS;
 
-/** The marker symbol of a variable (its icon) is project data kept as an override of the export settings, not a look: it is the one thing taken from them. */
+/** The marker symbol of a variable (its icon) is the one thing the editor canvases take from the scenario; they always show the icons of the variables
+ *  (GitHub issue #1177), whatever the rendering settings override. */
 type VariableOverrides = Record<string, ScenarioVariableOverride>;
+const iconOverridesOf = new WeakMap<readonly ScenarioVariable[], VariableOverrides>();
+/** The icon overrides of `variables`, the same object for the same array (the renderers compare them by identity). */
+export function variableIconOverrides(variables: readonly ScenarioVariable[]): VariableOverrides {
+  let icons = iconOverridesOf.get(variables);
+  if (!icons) {
+    icons = {};
+    for (const v of variables) if (v.icon !== "none") icons[scenarioVariableKey(v.id)] = { pictogram: v.icon };
+    iconOverridesOf.set(variables, icons);
+  }
+  return icons;
+}
 let settingsFor: { overrides: VariableOverrides | undefined; settings: VectorByWallsSettings } = { overrides: undefined, settings: EDITOR_SCENARIO_SETTINGS };
 function editorSettings(overrides: VariableOverrides | undefined): VectorByWallsSettings {
   if (settingsFor.overrides === overrides) return settingsFor.settings;
-  const icons: VariableOverrides = {};
-  for (const [key, override] of Object.entries(overrides ?? {})) if (override.pictogram !== undefined) icons[key] = { pictogram: override.pictogram };
+  const icons: VariableOverrides = overrides ?? {};
   const { scenarioNodeEvents } = EDITOR_SCENARIO_SETTINGS;
   const settings = { ...EDITOR_SCENARIO_SETTINGS, scenarioNodeEvents: { ...scenarioNodeEvents, variableOverrides: { ...scenarioNodeEvents.variableOverrides, ...icons } } };
   settingsFor = { overrides, settings };
@@ -53,7 +66,7 @@ interface PlaceArgs {
   teleportEdges: readonly Pick<TeleportEdge, "from" | "to">[];
   verticalMarkers: readonly Pick<VerticalConnectionMarker, "pos">[];
   wallEdges: WallEdge[];
-  /** `vectorByWallsSettings.scenarioNodeEvents.variableOverrides`: where the variables' icons are kept. */
+  /** The icon overrides of the variables (`variableIconOverrides`). */
   variableOverrides?: VariableOverrides;
 }
 

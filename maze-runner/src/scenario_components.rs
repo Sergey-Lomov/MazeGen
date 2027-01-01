@@ -119,6 +119,24 @@ pub struct ScenarioWarningDto {
     pub index: usize,
 }
 
+/// Where the scenario stage put one component (GitHub issue #1177): `index` counts within its kind
+/// exactly like `ScenarioWarningDto`. A node event, start and finish carry `node`; a passage event or
+/// restriction carries `from` / `to` / `kind` of the passage the stage chose (either direction).
+/// A component the stage skipped has no entry.
+#[derive(Serialize, Deserialize, Clone, PartialEq, Debug)]
+pub struct ScenarioPlacementDto {
+    pub kind: ScenarioWarningKindDto,
+    pub index: usize,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub node: Option<PresetEndpointDto>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub from: Option<PresetEndpointDto>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub to: Option<PresetEndpointDto>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub passage_kind: Option<EdgeKindDto>,
+}
+
 impl ScenarioComponentsDto {
     pub fn is_empty(&self) -> bool {
         self.start.is_none()

@@ -12,13 +12,15 @@ const CHEVRON_SIZE = 14;
  *  collapsible settings sections (Analytics, image-export render mode settings panels) at every
  *  nesting level, so the expand/collapse row reads identically everywhere. `disabled` renders it
  *  greyed out and non-interactive (e.g. a vertical-passage sub-group with nothing to configure). */
-export function SectionHeader({ label, expanded, disabled, onToggle, onOpenInfo, actions }: {
+export function SectionHeader({ label, expanded, disabled, onToggle, onOpenInfo, afterInfo, actions }: {
   label: React.ReactNode;
   expanded: boolean;
   disabled?: boolean;
   onToggle: () => void;
   /** Optional help for this section. Clicking it does not change the expanded state. */
   onOpenInfo?: () => void;
+  /** Icon buttons right after the info icon, next to the title; clicking them does not change the expanded state. */
+  afterInfo?: React.ReactNode;
   /** Icon buttons at the row's right end; clicking them does not change the expanded state. */
   actions?: React.ReactNode;
 }) {
@@ -36,6 +38,11 @@ export function SectionHeader({ label, expanded, disabled, onToggle, onOpenInfo,
       {onOpenInfo && (
         <span style={styles.infoWrap} onClick={(event) => event.stopPropagation()}>
           <InfoIconButton onClick={onOpenInfo} />
+        </span>
+      )}
+      {afterInfo && (
+        <span style={styles.infoWrap} onClick={(event) => event.stopPropagation()}>
+          {afterInfo}
         </span>
       )}
       {actions && (

@@ -1,6 +1,7 @@
 import type React from "react";
 import { Modal } from "../Modal";
 import { Button } from "../Button";
+import { Tooltip } from "../Tooltip";
 import { Bubble, BubbleArrow } from "../Bubble";
 import { ui, radius, dialogSpacing, spacing, typography, inset } from "../../styles/theme";
 import * as m from "~/paraglide/messages";
@@ -14,6 +15,8 @@ export interface EntityChoiceRow {
   arrow?: string;
   /** The row that creates something new: the primary button, its text centered. */
   primary?: boolean;
+  /** Why the row cannot be chosen: the row is disabled and the text is its tooltip. */
+  disabledReason?: string;
 }
 
 interface Props {
@@ -39,8 +42,9 @@ export function EntityChoiceDialog({ title, hint, rows, deleteAllLabel, onSelect
     <Modal title={title} size={compact ? "fit" : "approveWide"} onClose={onClose}>
       {hint && <p style={compact ? { ...styles.hint, ...styles.compactHint } : styles.hint}>{hint}</p>}
       <div style={styles.list}>
-        {rows.map((row) => (
-          <Button key={row.key} variant={row.primary ? "primary" : "secondary"} layoutStyle={{ ...styles.item, ...(compact ? styles.compactItem : {}), ...(row.primary ? styles.primaryItem : {}) }} onClick={() => onSelect(row)}>
+        {rows.map((row) => {
+          const button = (
+          <Button key={row.key} variant={row.primary ? "primary" : "secondary"} disabled={row.disabledReason !== undefined} layoutStyle={{ ...styles.item, ...(compact ? styles.compactItem : {}), ...(row.primary ? styles.primaryItem : {}) }} onClick={() => onSelect(row)}>
             <span style={styles.action}>{row.title}</span>
             {row.entityId !== undefined && <Bubble variant="success">id: {row.entityId}</Bubble>}
             <div style={compact ? { ...styles.bubbles, ...styles.compactBubbles } : styles.bubbles}>
@@ -52,7 +56,9 @@ export function EntityChoiceDialog({ title, hint, rows, deleteAllLabel, onSelect
               ))}
             </div>
           </Button>
-        ))}
+          );
+          return row.disabledReason === undefined ? button : <Tooltip key={row.key} content={row.disabledReason} block><span style={styles.disabledWrap}>{button}</span></Tooltip>;
+        })}
       </div>
       {!bare && <div style={styles.footer}>
         <Button variant="secondary" layoutStyle={styles.footerButton} onClick={onClose}>{m["common.cancel"]()}</Button>
@@ -68,6 +74,7 @@ const styles: Record<string, React.CSSProperties> = {
   hint: { ...typography.control, color: ui.text.secondary, margin: 0, paddingBottom: dialogSpacing.paddingY },
   // `width: 0` + `minWidth: 100%` keeps the hint out of the dialog's shrink-to-fit width.
   compactHint: { width: 0, minWidth: "100%" },
+  disabledWrap: { display: "block" },
   list: { display: "flex", flexDirection: "column", gap: dialogSpacing.gap },
   item: {
     ...typography.control, display: "flex", alignItems: "center", flexWrap: "wrap", gap: spacing.rowGap,

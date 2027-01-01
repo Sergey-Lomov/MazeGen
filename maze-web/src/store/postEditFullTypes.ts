@@ -6,6 +6,10 @@ import type { PostEditCommand } from "./postEditCommandTypes";
 import type { PostEditResetLifelineDescriptor } from "../domain/postEditResetLifelines";
 import type { PostEditBaseline, PostEditDerivedState } from "../domain/postEditReplay";
 import type { PostEditPointEntityDescriptor } from "../domain/postEditPointEntities";
+import type { PostEditScenarioComponent, PostEditScenarioKind, PostEditScenarioPosition, PostEditScenarioSettings } from "../scenario/scenarioPostEdit";
+import type { ScenarioVariable } from "../scenario/scenarioModel";
+import type { PanelCloseReason } from "./sidePanelTypes";
+import type { PickedScenarioPosition } from "../scenario/scenarioPositionPick";
 import type { EntityToolPurpose } from "../domain/entityToolKinds";
 import type {
   PostEditTool,
@@ -198,6 +202,10 @@ export interface PostEditState {
   _nextPostEditVerticalPassageId: number;
   /** User-editable elevators (GitHub issue #341) — mirrors `presetElevators`. */
   postEditDraftElevators: PostEditElevatorEntry[];
+  /** The scenario components in the maze, with their settings and positions (GitHub issue #1177); mirrored from `postEditDerived` like the other draft fields. */
+  postEditDraftScenarioComponents: PostEditScenarioComponent[];
+  /** The variables of the scenario in post-edit: the copy of the map's taken at the generation, edited by commands (GitHub issue #1177). */
+  postEditDraftScenarioVariables: ScenarioVariable[];
   /** In-progress elevator placement — mirrors `presetElevatorPending`. `editingId` is set when
    * editing an existing draft entry (generation-baked or user-created — both are full draft
    * entries with a stable id since GitHub issue #564) and unset when placing a fresh one. */
@@ -318,7 +326,14 @@ export interface PostEditState {
   /** Point whose elements the move or settings tool must disambiguate (GitHub issue #748) — set by
    *  `requestPostEditEntityPick` when the cell carries more than one element relevant to `purpose`.
    *  `PostEditEntityPickDialog` lists every node's elements of a split tile at once. */
-  postEditEntityPickPrompt: { point: [number, number]; level?: number; purpose: EntityToolPurpose } | null;
+  /** Where the "Place scenario element" tool was clicked (GitHub issue #1177); its dialog offers the kinds of component that fit it. */
+  postEditScenarioPlacePrompt: PickedScenarioPosition | null;
+  /** The log as it was when the settings panel of a scenario component opened (GitHub issue #1177): closing the panel without Confirm restores it,
+   *  Confirm folds the configure commands made meanwhile into one record. `null` while no such panel is open. */
+  /** The log when the first variable edit of an open variables panel began (GitHub issue #1177): the edits after it fold into one record per variable. */
+  postEditScenarioVariableBase: PostEditCommand[] | null;
+  postEditScenarioEditBase: { id: string; commands: PostEditCommand[] } | null;
+  postEditEntityPickPrompt: { point: [number, number]; level?: number; purpose: EntityToolPurpose; side?: [number, number] } | null;
   /** Element chosen for the move tool from `postEditEntityPickPrompt`. `PostEditController` takes it
    *  on the next pointer event and starts carrying it (click-to-drop). */
   postEditMoveRequest: PostEditPointEntityDescriptor | null;
@@ -333,9 +348,38 @@ export type PostEditDragOverride =
   | { kind: "marker"; marker: "start" | "finish"; endpoint: PostEditEndpoint }
   | { kind: "teleportEndpoint"; id: string; end: "from" | "to"; endpoint: PostEditEndpoint }
   | { kind: "verticalPassageEndpoint"; id: string; end: "from" | "to"; endpoint: PostEditEndpoint }
-  | { kind: "elevatorEndpoint"; id: string; level: number; endpoint: PostEditEndpoint };
+  | { kind: "elevatorEndpoint"; id: string; level: number; endpoint: PostEditEndpoint }
+  // A scenario component carried over the maze (GitHub issue #1177); drawn at `position`, written on the drop.
+  | { kind: "scenarioComponent"; id: string; position: PostEditScenarioPosition };
 
 export interface PostEditActions {
+  openPostEditScenarioPlacePrompt: (position: PickedScenarioPosition) => void;
+  cancelPostEditScenarioPlacePrompt: () => void;
+  /** Adds a new component of `kind` at the clicked position of `postEditScenarioPlacePrompt` and opens its settings. */
+  choosePostEditScenarioKind: (kind: PostEditScenarioKind) => void;
+  /** Puts the start or the finish into the clicked cell of `postEditScenarioPlacePrompt` (a slot already set is refused: the dialog disables it). */
+  /** Ends the edit session of the variables panel. */
+  editPostEditScenarioVariable: (id: number) => void;
+  endPostEditScenarioVariableEdit: (reason?: "done" | "cancel" | "replace" | "trim" | "stale" | "leave") => void;
+  choosePostEditMarker: (slot: "start" | "finish") => void;
+  /** Changes the settings of a component in the maze (one `configureScenarioComponent` command per change; a no-op change adds none). */
+  configurePostEditScenarioComponent: (id: string, settings: PostEditScenarioSettings) => void;
+  /** Opens the post-edit settings panel of a component. */
+  /** Ends the settings session of a scenario component (GitHub issue #1177): "cancel" drops the commands the session made for it (the add of a new
+   *  component included), any other reason folds the session's configure commands into one record (into the add, for a new component). */
+  endPostEditScenarioComponentEdit: (reason: PanelCloseReason) => void;
+  /** `logBefore`: the log to restore on cancel, when it is older than now (a new component's panel: the log before its add). */
+  openPostEditScenarioComponentPanel: (id: string, logBefore?: PostEditCommand[]) => void;
+  /** Adds a variable to the scenario of the maze and returns its id. */
+  addPostEditScenarioVariable: () => number | null;
+  /** Changes a variable of the scenario of the maze. A taken or empty name is refused. */
+  patchPostEditScenarioVariable: (id: number, patch: Partial<Omit<ScenarioVariable, "id">>) => void;
+  /** Removes a variable and the components that use it. */
+  removePostEditScenarioVariable: (id: number) => void;
+  /** Takes a component in the maze to another position (a move of a carried component). */
+  movePostEditScenarioComponent: (id: string, position: PickedScenarioPosition) => void;
+  /** Deletes a component from the maze; the map keeps it (GitHub issue #1177). */
+  removePostEditScenarioComponent: (id: string) => void;
   setPostEditAutoConfirm: (v: boolean) => void;
   setPostEditAutoCompact: (v: boolean) => void;
   setPostEditTool: (tool: PostEditTool) => void;
@@ -462,6 +506,8 @@ export interface PostEditActions {
    *  elements relevant to `purpose` across every node of a split tile. 0 is a no-op, exactly 1 is
    *  acted on directly, more than 1 opens `postEditEntityPickPrompt`. */
   requestPostEditEntityPick: (point: [number, number], level: number | undefined, purpose: EntityToolPurpose) => void;
+  /** The same for a side, `from` to `to` (GitHub issue #1177): lists the scenario passage events and restrictions standing on it. A prompt carries the other end in `side`. */
+  requestPostEditSidePick: (from: [number, number], to: [number, number], level: number | undefined, purpose: EntityToolPurpose) => void;
   /** Acts on the element picked in `PostEditEntityPickDialog` and closes the prompt. */
   choosePostEditEntityPick: (descriptor: PostEditPointEntityDescriptor) => void;
   cancelPostEditEntityPick: () => void;

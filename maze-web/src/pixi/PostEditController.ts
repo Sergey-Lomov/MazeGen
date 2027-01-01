@@ -15,8 +15,11 @@ import { createFloorNodesSelector, selectNodeLevelResolver } from "../domain/sel
 import { activeFloorLevel } from "../store/storeHelpers";
 import { recordOnLevel } from "../domain/fieldEditUtils";
 import { resolveDragTargets } from "../store/slices/postEditSliceHelpers";
-import { resolveNodeIdToEndpoint, buildMultiFloorPointNodeMap, buildPostEditPointEntitiesAt } from "../store/slices/postEditBaselineBuilders";
+import { resolveNodeIdToEndpoint, buildMultiFloorPointNodeMap, buildPostEditPointEntitiesAt, buildPostEditSideEntitiesAt } from "../store/slices/postEditBaselineBuilders";
 import { postEditEntitiesForPurpose } from "../domain/entityToolKinds";
+import { resolvePostEditScenarioPosition } from "./postEditScenarioPick";
+import type { PositionResolution } from "./scenarioPositionResolve";
+import type { PostEditScenarioPosition } from "../scenario/scenarioPostEdit";
 import type { PostEditPointEntityDescriptor } from "../domain/postEditPointEntities";
 import type { FieldEdge } from "../domain/fieldEditUtils";
 import { cancelPendingPointerAction, isPointerModalOpen, resetPointerHover } from "../domain/pointerInteraction";
@@ -53,6 +56,7 @@ function isPostEditModalOpen(state: ReturnType<typeof useMazeStore.getState>): b
     state.postEditResetPrompt !== null,
     state.postEditEntityPickPrompt !== null,
     state.postEditConnectionSettingsPrompt !== null,
+    state.postEditScenarioPlacePrompt !== null,
   );
 }
 
@@ -79,6 +83,9 @@ export class PostEditController extends BaseController {
   private verticalPassageDragMoved = false;
   private draggingElevatorEndpoint: PostEditElevatorEndpointHit | null = null;
   private elevatorDragMoved = false;
+  // A scenario component picked up by the move tool (GitHub issue #1177).
+  private draggingScenario: string | null = null;
+  private scenarioDragMoved = false;
   // Node of the press that armed an element drag. A placement tool adds its own element there when
   // the press is released without moving (GitHub issue #748): every click adds an element, and a
   // press-drag moves the element under the cursor.
@@ -127,10 +134,11 @@ export class PostEditController extends BaseController {
       || state.postEditConnectionSettingsPrompt !== null || state.postEditTeleportPendingFrom !== null
       || state.postEditVerticalPassagePending !== null || state.postEditElevatorPending !== null
       || state.postEditSplitTargetPrompt !== null || state.postEditEntityDeletePrompt !== null
-      || state.postEditResetPrompt !== null;
+      || state.postEditResetPrompt !== null || state.postEditScenarioPlacePrompt !== null;
     if (!pending) return false;
     if (this.hasArmedElement) this.cancelPointerGesture();
     state.cancelPostEditEntityPick();
+    state.cancelPostEditScenarioPlacePrompt();
     state.cancelPostEditConnectionSettings();
     this.cancelPendingTeleport();
     state.cancelPostEditVerticalPassagePlacement();
@@ -210,7 +218,8 @@ export class PostEditController extends BaseController {
     return this.draggingMarker !== null
       || this.draggingTeleportEndpoint !== null
       || this.draggingVerticalPassageEndpoint !== null
-      || this.draggingElevatorEndpoint !== null;
+      || this.draggingElevatorEndpoint !== null
+      || this.draggingScenario !== null;
   }
 
   private get armedElementMoved(): boolean {
@@ -218,7 +227,7 @@ export class PostEditController extends BaseController {
       const override = useMazeStore.getState().postEditDragOverride;
       return override?.kind === "marker" && (this.markerDragOrigin === null || !endpointsEqual(override.endpoint, this.markerDragOrigin));
     }
-    return this.teleportDragMoved || this.verticalPassageDragMoved || this.elevatorDragMoved;
+    return this.teleportDragMoved || this.verticalPassageDragMoved || this.elevatorDragMoved || this.scenarioDragMoved;
   }
 
   /** Arms a drag of exactly the element `descriptor` names — the move tool's counterpart of the
@@ -256,10 +265,48 @@ export class PostEditController extends BaseController {
         this.elevatorDragMoved = false;
         break;
       }
+      case "scenario_component":
+        this.draggingScenario = descriptor.id;
+        this.scenarioDragMoved = false;
+        break;
       default:
         return;
     }
     this.renderer.updateCellHover(null);
+  }
+
+  /** What the "Place scenario element" tool lights and a click of it picks (GitHub issue #1177): the side under the pointer, else the cell (none near a
+   *  vertex, where the side is not clear). */
+  private scenarioPlaceTargetAt(state: State, vpX: number, vpY: number): PositionResolution | null {
+    const side = resolvePostEditScenarioPosition(state, this.renderer, vpX, vpY, false, "passage", "basic", true);
+    if (side.position) return side;
+    const cfg = state.floorFields[state.activeFloorId].fieldConfig;
+    if (isInEdgeVertexDeadZone(vpX, vpY, cfg, this.renderer.getCachedCells(), this.renderer.getCachedCellSet())) return null;
+    const cell = resolvePostEditScenarioPosition(state, this.renderer, vpX, vpY, false, "cell", undefined);
+    return cell.position ? cell : null;
+  }
+
+  /** Live preview of a dragged or carried scenario component (GitHub issue #1177): drawn at the position under the pointer; the move is written on
+   *  release. The pointer over nothing it fits keeps the last position. */
+  private dragScenarioTo(state: State, vpX: number, vpY: number): void {
+    const id = this.draggingScenario;
+    const current = state.postEditDraftScenarioComponents.find((c) => c.id === id);
+    if (!id || !current) return;
+    const passageKind = current.position.target === "passage" ? current.position.passageKind : undefined;
+    const resolution = resolvePostEditScenarioPosition(state, this.renderer, vpX, vpY, false, current.position.target, passageKind, true);
+    this.renderer.updateHover(resolution.edge);
+    this.renderer.updateCellHover(null);
+    this.renderer.updateCellsHover(resolution.cells);
+    if (!resolution.position) return;
+    const position: PostEditScenarioPosition = resolution.position.target === "cell"
+      ? resolution.position
+      : { ...resolution.position, passageKind: passageKind ?? "basic" };
+    if (JSON.stringify(position) === JSON.stringify(current.position)) {
+      if (this.scenarioDragMoved) state.setPostEditDragOverride(null);
+      return;
+    }
+    this.scenarioDragMoved = true;
+    state.setPostEditDragOverride({ kind: "scenarioComponent", id, position });
   }
 
   /** An element picked in the move tool's dialog starts being carried right away. */
@@ -270,6 +317,14 @@ export class PostEditController extends BaseController {
     this.armElement(request, state);
     this.carrying = this.hasArmedElement;
     this.pressPlacement = null;
+  }
+
+  /** The side under the pointer when it holds scenario passage events or restrictions (GitHub issue #1177): the move, settings and delete tools pick them
+   *  by the side, and the cell lists only what stands in the cell itself. */
+  private componentSideAt(state: State, vpX: number, vpY: number, level: number | undefined): FieldEdge | null {
+    const edge = pickEdgeAtPosition(vpX, vpY, state.floorFields[state.activeFloorId].fieldConfig, this.renderer.getCachedCells(), this.renderer.getCachedCellSet(), true);
+    if (!edge) return null;
+    return buildPostEditSideEntitiesAt(state, edge.from, edge.to, level).length > 0 ? edge : null;
   }
 
   /** Whether the settings tool can configure anything in the cell at `point`. Cached per store
@@ -339,6 +394,11 @@ export class PostEditController extends BaseController {
       // A press that leaves its cell (even off the field) is a drag, never a placement click.
       const [x, y] = pointerCellAtConfig(state.floorFields[state.activeFloorId].fieldConfig, vpX, vpY);
       if (x !== this.pressPlacement.cell[0] || y !== this.pressPlacement.cell[1]) this.pressPlacement = null;
+    }
+
+    if (this.draggingScenario) {
+      this.dragScenarioTo(state, vpX, vpY);
+      return;
     }
 
     if (this.draggingMarker) {
@@ -473,10 +533,25 @@ export class PostEditController extends BaseController {
       this.renderer.updateTeleportPreview(null, 0, 0);
     }
 
+    if (state.postEditTool === "place_scenario") {
+      // Lights the cell or the side under the pointer, whose click opens the dialog of the components that fit (GitHub issue #1177).
+      const target = this.scenarioPlaceTargetAt(state, vpX, vpY);
+      this.renderer.updateCellHover(null);
+      this.renderer.updateHover(target?.edge ?? null);
+      this.renderer.updateCellsHover(target?.cells ?? []);
+      return;
+    }
+
     if (state.postEditTool === "settings") {
       // Highlights only what the settings tool can configure: a one-way edge near the cursor, else
       // the cell when it holds a configurable element (GitHub issue #748).
       const nodeMap = this.getNodeMap(floorNodes);
+      const componentSide = this.componentSideAt(state, vpX, vpY, level);
+      if (componentSide) {
+        this.renderer.updateCellHover(null);
+        this.renderer.updateHover(componentSide);
+        return;
+      }
       const target = this.settingsEdgeAt(state, vpX, vpY, nodeMap, level);
       if (target) {
         this.renderer.updateCellHover(null);
@@ -492,6 +567,16 @@ export class PostEditController extends BaseController {
       const [x, y] = pointerCellAtConfig(cfg, vpX, vpY);
       this.renderer.updateCellHover(this.isConfigurableCell(state, [x, y], level) ? [x, y] : null);
       return;
+    }
+
+    if (state.postEditTool === "move" || state.postEditTool === "delete") {
+      // A side holding a passage event or a restriction is picked by the side, not by its cells (GitHub issue #1177).
+      const componentSide = this.componentSideAt(state, vpX, vpY, level);
+      if (componentSide) {
+        this.renderer.updateCellHover(null);
+        this.renderer.updateHover(componentSide);
+        return;
+      }
     }
 
     if (state.postEditTool === "manage_split_nodes" || state.postEditTool === "delete" || state.postEditTool === "move" || VERTEX_TOOLS.has(state.postEditTool)) {
@@ -635,8 +720,25 @@ export class PostEditController extends BaseController {
       return;
     }
 
+    if (tool === "place_scenario") {
+      if (button !== 0) return;
+      const target = this.scenarioPlaceTargetAt(state, vpX, vpY);
+      if (target?.position) state.openPostEditScenarioPlacePrompt(target.position);
+      return;
+    }
+
     if (tool === "move") {
       if (button !== 0) return;
+      // A passage event or a restriction is picked up by its side; a side with several of them asks which (GitHub issue #1177).
+      const componentSide = this.componentSideAt(state, vpX, vpY, level);
+      if (componentSide) {
+        state.requestPostEditSidePick(componentSide.from, componentSide.to, level, "move");
+        const sideRequest = useMazeStore.getState().takePostEditMoveRequest();
+        if (sideRequest) this.armElement(sideRequest, useMazeStore.getState());
+        this.pressPlacement = null;
+        this.renderer.updateCellHover(null);
+        return;
+      }
       const [x, y] = pointerCellAtConfig(state.floorFields[state.activeFloorId].fieldConfig, vpX, vpY);
       if (!nodeMap.has(`${x},${y}`)) return;
       // A single element is picked up by this press (drag it, or release to carry it); several
@@ -652,6 +754,11 @@ export class PostEditController extends BaseController {
 
     if (tool === "settings") {
       if (button !== 0) return;
+      const componentSide = this.componentSideAt(state, vpX, vpY, level);
+      if (componentSide) {
+        state.requestPostEditSidePick(componentSide.from, componentSide.to, level, "settings");
+        return;
+      }
       const target = this.settingsEdgeAt(state, vpX, vpY, nodeMap, level);
       if (target) {
         state.applyPostEditToolAt("one_way_flip", target.key, target.from, target.to);
@@ -677,6 +784,12 @@ export class PostEditController extends BaseController {
 
     if (tool === "delete") {
       if (button !== 0) return;
+      // A side takes all its passage events and restrictions out of the maze at once (GitHub issue #1177).
+      const componentSide = this.componentSideAt(state, vpX, vpY, level);
+      if (componentSide) {
+        for (const entity of buildPostEditSideEntitiesAt(state, componentSide.from, componentSide.to, level)) state.removePostEditScenarioComponent(entity.id);
+        return;
+      }
       const [x, y] = pointerCellAtConfig(state.floorFields[state.activeFloorId].fieldConfig, vpX, vpY);
       const cell = { x, y };
       const key = `${cell.x},${cell.y}`;
@@ -952,6 +1065,17 @@ export class PostEditController extends BaseController {
     if (button === 0) {
       this.endEdgeDrag();
 
+      if (this.draggingScenario) {
+        const override = useMazeStore.getState().postEditDragOverride;
+        if (this.scenarioDragMoved && override?.kind === "scenarioComponent" && override.id === this.draggingScenario) {
+          const position = override.position;
+          useMazeStore.getState().movePostEditScenarioComponent(override.id, position.target === "cell" ? position : { target: "passage", from: position.from, to: position.to });
+        }
+        useMazeStore.getState().setPostEditDragOverride(null);
+        this.draggingScenario = null;
+        this.scenarioDragMoved = false;
+      }
+
       if (this.draggingTeleportEndpoint) {
         if (this.teleportDragMoved) {
           // Commits the whole gesture as a single `moveTeleportEndpoint` command (GitHub issue
@@ -1114,7 +1238,8 @@ export class PostEditController extends BaseController {
       || this.draggingMarker !== null
       || this.draggingTeleportEndpoint !== null
       || this.draggingVerticalPassageEndpoint !== null
-      || this.draggingElevatorEndpoint !== null;
+      || this.draggingElevatorEndpoint !== null
+      || this.draggingScenario !== null;
     if (this.dragDidApply && state.postEditAutoConfirm) {
       this.scheduleConfirm();
     }
@@ -1131,6 +1256,8 @@ export class PostEditController extends BaseController {
     this.verticalPassageDragMoved = false;
     this.draggingElevatorEndpoint = null;
     this.elevatorDragMoved = false;
+    this.draggingScenario = null;
+    this.scenarioDragMoved = false;
     this.pressPlacement = null;
     this.carrying = false;
     this.dropPressed = false;

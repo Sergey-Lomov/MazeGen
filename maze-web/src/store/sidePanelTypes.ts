@@ -27,6 +27,12 @@ export interface PanelParamsMap {
   debug: NoParams;
   "post-edit-changes": NoParams;
   "post-edit-split-nodes": { point: [number, number] };
+  /** The settings of a scenario component in post-edit (GitHub issue #1177). */
+  "post-edit-scenario-component": { componentId: string };
+  /** The variables of the scenario in post-edit (GitHub issue #1177). */
+  "post-edit-scenario-variables": NoParams;
+  /** The edit panel of one variable in post-edit (GitHub issue #1177). */
+  "post-edit-scenario-variable-edit": { variableId: number };
   "image-export-render-mode": { mode: RenderModeId };
   "image-export-teleport-connectors": NoParams;
   "export-zone-context": NoParams;

@@ -5,7 +5,7 @@ import type { FieldConfig } from "../fieldConfig";
 import { presetViewShown, scenarioEditedComponentId } from "../store/scenarioMazeView";
 import { placementPatch } from "../scenario/scenarioPlacement";
 import { placePresetScenarioEvents, scenarioWaypointMarkers, withScenarioPassages } from "./presetScenarioEvents";
-import { type EditorScenarioEvents } from "./editorScenarioEvents";
+import { type EditorScenarioEvents, variableIconOverrides } from "./editorScenarioEvents";
 import type { ScenarioNodeEventMarker } from "../domain/selectors/mazeSelectors/scenarioNodeEvents";
 import { ui } from "../styles/theme";
 import { hexToNumber } from "../styles/palette";
@@ -298,7 +298,6 @@ export class PresetConnectionsRenderer extends BaseFieldRenderer {
       state.presetConnections !== prev.presetConnections ||
       state.scenarioComponents !== prev.scenarioComponents ||
       state.scenarioVariables !== prev.scenarioVariables ||
-      state.vectorByWallsSettings.scenarioNodeEvents.variableOverrides !== prev.vectorByWallsSettings.scenarioNodeEvents.variableOverrides ||
       state.presetGenSource !== prev.presetGenSource ||
       state.lockedNodes !== prev.lockedNodes ||
       state.autoLockedNodes !== prev.autoLockedNodes ||
@@ -449,7 +448,7 @@ export class PresetConnectionsRenderer extends BaseFieldRenderer {
     // The scenario's events (GitHub issue #1166): the placed components of the floor, placed with the other markers in mind.
     const scenarioEvents = placePresetScenarioEvents(
       scenarioComponents, level ?? 0, { cfg, fieldCells: cells, teleportEdges, verticalMarkers: presetVerticalMarkers, wallEdges: preset },
-      new Set(state.scenarioVariables.map((v) => v.id)), state.vectorByWallsSettings.scenarioNodeEvents.variableOverrides,
+      new Set(state.scenarioVariables.map((v) => v.id)), variableIconOverrides(state.scenarioVariables),
     );
     // The scenario map picks on this view (GitHub issue #1166): a click there chooses, it never switches the floor.
     const embedded = state.openCard !== "preset_connections";

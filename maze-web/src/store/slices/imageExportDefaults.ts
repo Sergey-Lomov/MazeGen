@@ -391,6 +391,7 @@ export const DEFAULT_SCENARIO_NODE_EVENT_SETTINGS: ScenarioNodeEventSettings = {
     lineColor: 0x3d9be9,
   },
   variableOverrides: {},
+  syncVariableIcons: true,
 };
 
 const CONDITION_COLOR = 0x6366f1;

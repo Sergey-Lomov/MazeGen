@@ -1,3 +1,4 @@
+import type { PostEditScenarioComponent } from "../../scenario/scenarioPostEdit";
 import type { StateCreator } from "zustand";
 import { computeAnalyticsAsync } from "../../wasm/mazeService";
 import type { NodeDto, PostEditEdgeWasmDto } from "../../wasm/types";
@@ -23,15 +24,20 @@ import { fieldConfigToWasm, buildValidPresetConnections } from "./generationSlic
 import { ruleStrategyToConfig } from "./generateConfigBuilder";
 import { relevantRuleParams, activeFloorLevel, floorTessellationOf, resolveFieldAtOf } from "../storeHelpers";
 import { configAllCells } from "../../domain/tessellationCells";
+import { entityIdOf } from "../../domain/postEditCommandLabels";
 import { toWasmEndpoint, commitPostEditVerticalPassage, dispatchPostEditElevatorPlacement, appendPostEditCommand, replacePostEditCommands, derivedStateToLegacyFields as legacyFieldsFor, nextPostEditIdCounters, nextSplitSlotIdCounters, removePostEditSplitSlots, postEditDragOverridesEqual } from "./postEditSliceHelpers";
-import { buildMultiFloorPointNodeMap, buildPostEditBaseline, buildPostEditPointEntitiesAt, resolveNodeIdToEndpoint, buildPostEditResetLifelinesAt } from "./postEditBaselineBuilders";
-import { formatPostEditId } from "../../domain/postEditIdFormat";
+import { buildMultiFloorPointNodeMap, buildPostEditBaseline, buildPostEditPointEntitiesAt, buildPostEditSideEntitiesAt, resolveNodeIdToEndpoint, buildPostEditResetLifelinesAt } from "./postEditBaselineBuilders";
+import { formatPostEditId, parsePostEditIdNumber } from "../../domain/postEditIdFormat";
 import { registerNotificationCode } from "../../notifications/notificationRegistry";
 import { notify } from "../../notifications/notificationStore";
 import * as m from "~/paraglide/messages";
 import { topologyKey } from "../topologyWire";
 import { createPostEditSplitActions } from "./postEditSplitActions";
 import { createPostEditVerticalActions } from "./postEditVerticalActions";
+import { settingsWithoutVariable, defaultPostEditSettings, endpointOfScenarioCell, indexedPostEditComponentName, postEditKindsFor, settingsUseVariable, type PostEditScenarioPosition } from "../../scenario/scenarioPostEdit";
+import { SCENARIO_KIND_UI } from "../../scenario/scenarioKindUi";
+import { DEFAULT_SCENARIO_PICTOGRAM } from "../../domain/scenarioPictograms";
+import { variableNameProblem, type ScenarioVariable } from "../../scenario/scenarioModel";
 import { presetStartOf, presetFinishOf } from "../presetMarkers";
 
 const REFRESH_FAILED = "post_edit.refresh_failed";
@@ -145,10 +151,32 @@ export const postEditTransientUi = {
   postEditResetPrompt: null,
   postEditChangesEntityFilter: null,
   postEditDragOverride: null,
+  postEditScenarioPlacePrompt: null,
+  postEditScenarioEditBase: null,
+  postEditScenarioVariableBase: null,
   postEditEntityPickPrompt: null,
   postEditMoveRequest: null,
   postEditConnectionSettingsPrompt: null,
 } satisfies Partial<PostEditState>;
+
+/** Opens the wall under a passage target as its own command tagged `passage:<id>:<n>` (a related change of the add/move that follows) and returns the tag, or undefined when nothing was opened. */
+function openWallUnder(get: () => MazeStore, set: (p: Partial<MazeStore>) => void, to: PostEditScenarioPosition, id: string): string | undefined {
+  if (to.target !== "passage" || to.passageKind !== "basic") return undefined;
+  const nodes = get().nodes;
+  const a = endpointOfScenarioCell(nodes, to.from);
+  const b = endpointOfScenarioCell(nodes, to.to);
+  const edges = get().postEditDraftEdges ?? {};
+  const open = (e: PostEditEdge | undefined) => e !== undefined && e.kind !== "wall";
+  if (!a || !b || open(edges[edgeKey(a, b)]) || open(edges[edgeKey(b, a)])) return undefined;
+  const before = get().postEditCommands.length;
+  get().applyPostEditToolAt("passage", "", a, b);
+  const log = get().postEditCommands;
+  const last = log[log.length - 1];
+  if (log.length <= before || last?.kind !== "setEdgePair") return undefined;
+  const key = `passage:${id}:${before}`;
+  set({ postEditCommands: [...log.slice(0, -1), { ...last, group: key }] });
+  return key;
+}
 
 export const createPostEditSlice: StateCreator<MazeStore, [], [], PostEditState & PostEditActions> = (set, get) => ({
   postEditAutoConfirm: true,
@@ -179,6 +207,8 @@ export const createPostEditSlice: StateCreator<MazeStore, [], [], PostEditState 
   postEditDraftVerticalPassages: [] as PostEditVerticalPassageEntry[],
   _nextPostEditVerticalPassageId: 1,
   postEditDraftElevators: [] as PostEditElevatorEntry[],
+  postEditDraftScenarioComponents: [] as PostEditScenarioComponent[],
+  postEditDraftScenarioVariables: [] as ScenarioVariable[],
   _nextPostEditElevatorId: 1,
 
   setPostEditAutoConfirm: (v) => set({ postEditAutoConfirm: v }),
@@ -575,6 +605,8 @@ export const createPostEditSlice: StateCreator<MazeStore, [], [], PostEditState 
       const revision = state.postEditBaseline?.revision ?? 0;
       const baseline = buildPostEditBaseline(
         state._generatedNodes, state._generatedEdges, revision, state._generatedStart, state._generatedFinish,
+        state.postEditBaseline?.derived.scenarioComponents ?? [],
+        state.postEditBaseline?.derived.scenarioVariables ?? [],
       );
       // Every baseline-seeded entity (teleport/one-way/split-point/vertical-passage/elevator, GitHub
       // issue #564) occupies ids 1..N of its own category — the next user-created one must start
@@ -757,6 +789,16 @@ export const createPostEditSlice: StateCreator<MazeStore, [], [], PostEditState 
     set({ postEditEntityPickPrompt: { point, level, purpose }, postEditSplitTargetPrompt: null, postEditEntityDeletePrompt: null });
   },
 
+  requestPostEditSidePick: (from, to, level, purpose) => {
+    const entities = buildPostEditSideEntitiesAt(get(), from, to, level);
+    if (entities.length === 0) return;
+    if (entities.length === 1) {
+      actOnPostEditEntity(get, set, purpose, entities[0]);
+      return;
+    }
+    set({ postEditEntityPickPrompt: { point: from, level, purpose, side: to }, postEditSplitTargetPrompt: null, postEditEntityDeletePrompt: null });
+  },
+
   choosePostEditEntityPick: (descriptor) => {
     const prompt = get().postEditEntityPickPrompt;
     if (!prompt) return;
@@ -765,6 +807,169 @@ export const createPostEditSlice: StateCreator<MazeStore, [], [], PostEditState 
   },
 
   cancelPostEditEntityPick: () => set({ postEditEntityPickPrompt: null }),
+
+  openPostEditScenarioPlacePrompt: (position) => set({ postEditScenarioPlacePrompt: position }),
+  cancelPostEditScenarioPlacePrompt: () => set({ postEditScenarioPlacePrompt: null }),
+  choosePostEditMarker: (slot) => {
+    const picked = get().postEditScenarioPlacePrompt;
+    set({ postEditScenarioPlacePrompt: null });
+    if (picked?.target !== "cell" || get().postEditDerived?.meta[slot]) return;
+    const endpoint = endpointOfScenarioCell(get().nodes, picked.cell);
+    if (endpoint) get().setPostEditEndpoint(slot, endpoint);
+  },
+  choosePostEditScenarioKind: (kind) => {
+    const picked = get().postEditScenarioPlacePrompt;
+    set({ postEditScenarioPlacePrompt: null });
+    if (!picked || !postEditKindsFor(picked.target).includes(kind)) return;
+    const state = get();
+    const ids = [
+      ...state.postEditDraftScenarioComponents.map((c) => c.id),
+      ...(state.postEditBaseline?.derived.scenarioComponents ?? []).map((c) => c.id),
+      ...state.postEditCommands.flatMap((c) => (c.kind === "addScenarioComponent" ? [c.id] : [])),
+    ];
+    const id = formatPostEditId("scenarioComponent", Math.max(0, ...ids.map((x) => parsePostEditIdNumber("scenarioComponent", x))) + 1);
+    const name = indexedPostEditComponentName(state.postEditDraftScenarioComponents, SCENARIO_KIND_UI[kind].label());
+    const to: PostEditScenarioPosition = picked.target === "cell" ? picked : { ...picked, passageKind: "basic" };
+    const logBefore = state.postEditCommands;
+    const opens = openWallUnder(get, set, to, id);
+    const added = appendPostEditCommand(get, set, { kind: "addScenarioComponent", id, component: { kind, settings: defaultPostEditSettings(kind, name) }, to, ...(opens ? { opens } : {}) });
+    if (added) get().openPostEditScenarioComponentPanel(id, logBefore);
+  },
+  configurePostEditScenarioComponent: (id, settings) => {
+    const current = get().postEditDraftScenarioComponents.find((c) => c.id === id);
+    if (!current || JSON.stringify(current.settings) === JSON.stringify(settings)) return;
+    appendPostEditCommand(get, set, { kind: "configureScenarioComponent", id, componentKind: current.kind, position: current.position, from: current.settings, to: settings });
+  },
+  openPostEditScenarioComponentPanel: (id, logBefore) => {
+    if (!get().postEditDraftScenarioComponents.some((c) => c.id === id)) return;
+    if (get().postEditScenarioEditBase?.id !== id) set({ postEditScenarioEditBase: { id, commands: logBefore ?? get().postEditCommands } });
+    get().pushOrRetargetPanel("post-edit-scenario-component", { componentId: id });
+  },
+  endPostEditScenarioComponentEdit: (reason) => {
+    const base = get().postEditScenarioEditBase;
+    set({ postEditScenarioEditBase: null });
+    if (!base) return;
+    const known = new Set(base.commands);
+    const current = get().postEditCommands;
+    const mine = (c: PostEditCommand) => entityIdOf(c) === base.id;
+    if (reason === "cancel") {
+      // The commands made before the add of a new component (the wall it opened) belong to the session too.
+      const addIndex = current.findIndex((c) => c.kind === "addScenarioComponent" && c.id === base.id && !known.has(c));
+      const kept = current.filter((c, i) => known.has(c) || !(mine(c) || i < addIndex));
+      const restored = [...base.commands, ...kept.filter((c) => !known.has(c))];
+      if (restored.length !== current.length || restored.some((c, i) => c !== current[i])) replacePostEditCommands(get, set, restored, get().postEditDirty);
+      return;
+    }
+    const session = current.filter((c) => !known.has(c) && mine(c));
+    const configures = session.filter((c): c is Extract<PostEditCommand, { kind: "configureScenarioComponent" }> => c.kind === "configureScenarioComponent");
+    if (configures.length === 0 || session.some((c) => c.kind === "removeScenarioComponent")) return;
+    const from = configures[0].from;
+    const to = configures[configures.length - 1].to;
+    const merged: PostEditCommand[] = [];
+    let wrote = false;
+    for (const c of current) {
+      if (c.kind === "configureScenarioComponent" && configures.includes(c)) {
+        if (!wrote && JSON.stringify(from) !== JSON.stringify(to)) { merged.push({ ...c, from, to }); wrote = true; }
+        continue;
+      }
+      merged.push(c);
+    }
+    const added = merged.findIndex((c) => c.kind === "addScenarioComponent" && c.id === base.id && !known.has(c));
+    if (added !== -1) {
+      const add = merged[added] as Extract<PostEditCommand, { kind: "addScenarioComponent" }>;
+      merged.splice(added, 1, { ...add, component: { ...add.component, settings: to } });
+      const folded = merged.filter((c) => !(c.kind === "configureScenarioComponent" && c.id === base.id && !known.has(c)));
+      replacePostEditCommands(get, set, folded, get().postEditDirty);
+      return;
+    }
+    replacePostEditCommands(get, set, merged, get().postEditDirty);
+  },
+  addPostEditScenarioVariable: () => {
+    const state = get();
+    const ids = [
+      ...state.postEditDraftScenarioVariables.map((v) => v.id),
+      ...(state.postEditBaseline?.derived.scenarioVariables ?? []).map((v) => v.id),
+      ...state.postEditCommands.flatMap((c) => (c.kind === "addScenarioVariable" ? [c.variable.id] : [])),
+    ];
+    const id = Math.max(-1, ...ids) + 1;
+    const label = m["scenario_map.variable_default_name"]();
+    const taken = new Set(state.postEditDraftScenarioVariables.map((v) => v.name));
+    let n = 1;
+    while (taken.has(`${label} ${n}`)) n++;
+    const variable: ScenarioVariable = { id, name: `${label} ${n}`, initial: 0, icon: DEFAULT_SCENARIO_PICTOGRAM };
+    if (get().postEditScenarioVariableBase === null) set({ postEditScenarioVariableBase: state.postEditCommands });
+    return appendPostEditCommand(get, set, { kind: "addScenarioVariable", variable }) ? id : null;
+  },
+  patchPostEditScenarioVariable: (id, patch) => {
+    const variables = get().postEditDraftScenarioVariables;
+    const current = variables.find((v) => v.id === id);
+    if (!current) return;
+    if (patch.name !== undefined && variableNameProblem(variables, patch.name, id) !== null) return;
+    const to: ScenarioVariable = { ...current, ...patch, ...(patch.name !== undefined ? { name: patch.name.trim() } : {}) };
+    if (JSON.stringify(to) === JSON.stringify(current)) return;
+    // Edits made while the variables panel is open fold into the record of the variable they started: one add, one reconfigure.
+    const base = get().postEditScenarioVariableBase ?? get().postEditCommands;
+    if (get().postEditScenarioVariableBase === null) set({ postEditScenarioVariableBase: base });
+    const known = new Set(base);
+    const log = get().postEditCommands;
+    const key = `scenarioVariable:${id}`;
+    let at = -1;
+    log.forEach((c, i) => {
+      if (!known.has(c) && (c.kind === "addScenarioVariable" || c.kind === "patchScenarioVariable") && lifelineKeysOf(c)[0] === key) at = i;
+    });
+    if (at === -1) {
+      appendPostEditCommand(get, set, { kind: "patchScenarioVariable", id, from: current, to });
+      return;
+    }
+    const earlier = log[at];
+    const merged: PostEditCommand | null = earlier.kind === "addScenarioVariable"
+      ? { ...earlier, variable: to }
+      : earlier.kind === "patchScenarioVariable" && JSON.stringify(earlier.from) !== JSON.stringify(to) ? { ...earlier, to } : null;
+    replacePostEditCommands(get, set, log.flatMap((c, i) => (i !== at ? [c] : merged ? [merged] : [])), true);
+  },
+  editPostEditScenarioVariable: (id) => {
+    if (!get().postEditDraftScenarioVariables.some((v) => v.id === id)) return;
+    get().pushPanel("post-edit-scenario-variable-edit", { variableId: id });
+    // Set after the push: a panel it replaces ends first and clears the base. A variable just added already holds the log from before its add.
+    if (get().postEditScenarioVariableBase === null) set({ postEditScenarioVariableBase: get().postEditCommands });
+  },
+  endPostEditScenarioVariableEdit: (reason = "done") => {
+    const base = get().postEditScenarioVariableBase;
+    set({ postEditScenarioVariableBase: null });
+    // The cross takes the edits back (a variable just added goes with them), "Confirm" keeps the one folded record (GitHub issue #1177).
+    if (reason === "cancel" && base) replacePostEditCommands(get, set, base, get().postEditDirty);
+  },
+  removePostEditScenarioVariable: (id) => {
+    const state = get();
+    const variable = state.postEditDraftScenarioVariables.find((v) => v.id === id);
+    if (!variable) return;
+    // The elements that read the variable go with it or lose the checks of it, as on the scenario map. All of it is one group headed by the removal:
+    // the Changes panel shows the removal, deleting it takes the group (GitHub issue #1177).
+    const group = `variable:${id}`;
+    for (const component of state.postEditDraftScenarioComponents) {
+      if (!settingsUseVariable(component.settings, id)) continue;
+      const settings = settingsWithoutVariable(component.settings, id);
+      appendPostEditCommand(get, set, settings === null
+        ? { kind: "removeScenarioComponent", id: component.id, componentKind: component.kind, from: component.position, group }
+        : { kind: "configureScenarioComponent", id: component.id, componentKind: component.kind, position: component.position, from: component.settings, to: settings, group });
+    }
+    appendPostEditCommand(get, set, { kind: "removeScenarioVariable", variable });
+  },
+  movePostEditScenarioComponent: (id, picked) => {
+    const current = get().postEditDraftScenarioComponents.find((c) => c.id === id);
+    if (!current || picked.target !== current.position.target) return;
+    const to: PostEditScenarioPosition = picked.target === "cell"
+      ? picked
+      : { ...picked, passageKind: current.position.target === "passage" ? current.position.passageKind : "basic" };
+    if (JSON.stringify(to) === JSON.stringify(current.position)) return;
+    const opens = openWallUnder(get, set, to, id);
+    appendPostEditCommand(get, set, { kind: "moveScenarioComponent", id, componentKind: current.kind, from: current.position, to, ...(opens ? { opens } : {}) });
+  },
+  removePostEditScenarioComponent: (id) => {
+    const current = get().postEditDraftScenarioComponents.find((c) => c.id === id);
+    if (!current) return;
+    appendPostEditCommand(get, set, { kind: "removeScenarioComponent", id, componentKind: current.kind, from: current.position });
+  },
 
   takePostEditMoveRequest: () => {
     const request = get().postEditMoveRequest;
@@ -780,6 +985,9 @@ export const createPostEditSlice: StateCreator<MazeStore, [], [], PostEditState 
         break;
       case "elevator":
         get().editPostEditElevator(descriptor.id, descriptor.endpoint);
+        break;
+      case "scenario_component":
+        get().openPostEditScenarioComponentPanel(descriptor.id);
         break;
       case "split_point": {
         // The row's endpoint is the point's original node. The split-node panel is only shown
@@ -815,6 +1023,10 @@ export const createPostEditSlice: StateCreator<MazeStore, [], [], PostEditState 
         break;
       case "elevator":
         get().removePostEditElevator(descriptor.id);
+        break;
+      case "scenario_component":
+        // A deletion in post-edit removes the component from the maze; the scenario map keeps it (GitHub issue #1177).
+        get().removePostEditScenarioComponent(descriptor.id);
         break;
       case "split_point": {
         // GitHub issue #550 follow-up: one row for the whole tile, not one per slot — per-slot

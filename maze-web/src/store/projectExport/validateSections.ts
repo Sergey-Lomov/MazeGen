@@ -1,5 +1,8 @@
 import type { NodeLockKind } from "../../wasm/types";
 import type { PresetConnectionEntry, PresetTeleportEntry, PresetVerticalPassageEntry, PresetElevatorEntry } from "../../domain/fieldEditUtils";
+import type { PostEditScenarioKind, PostEditScenarioPosition, PostEditScenarioSettings } from "../../scenario/scenarioPostEdit";
+import { validateCondition, validateEvent, validateVariable } from "./validateScenarioMap";
+import type { ScenarioCell, ScenarioPassageKind } from "../../scenario/scenarioModel";
 import type { PostEditEndpoint } from "../../domain/postEditEndpoint";
 import type { PresetEndpoint } from "../../domain/presetEndpoint";
 import type { PostEditCommand, ResolvedRotateNode, ResolvedSplitEdgeFace, ResolvedSplitFace, ResolvedSplitSlot } from "../postEditCommandTypes";
@@ -261,6 +264,7 @@ export function validatePostEditCommand(v: unknown, path: string): PostEditComma
       return {
         kind, a: validatePostEditEndpoint(obj.a, `${path}.a`), b: validatePostEditEndpoint(obj.b, `${path}.b`),
         aToB: validatePostEditEdgeState(obj.aToB, `${path}.aToB`), bToA: validatePostEditEdgeState(obj.bToA, `${path}.bToA`),
+        ...validateGroup(obj.group, path),
       };
     case "addTeleport":
       return {
@@ -370,9 +374,85 @@ export function validatePostEditCommand(v: unknown, path: string): PostEditComma
         kind, id: assertString(obj.id, `${path}.id`),
         floors: assertArray(obj.floors, `${path}.floors`).map((f, i) => validatePostEditEndpoint(f, `${path}.floors[${i}]`)),
       };
+    case "addScenarioComponent": {
+      const component = assertObject(obj.component, `${path}.component`);
+      const componentKind = POST_EDIT_SCENARIO_KINDS.find((k) => k === component.kind);
+      if (!componentKind) throw new Error(`Invalid scenario component kind at ${path}.component.kind`);
+      return {
+        kind, id: assertString(obj.id, `${path}.id`),
+        component: { kind: componentKind, settings: validateScenarioSettings(component.settings, `${path}.component.settings`) },
+        to: validateScenarioPosition(obj.to, `${path}.to`), ...validateOpens(obj.opens, path),
+      };
+    }
+    case "configureScenarioComponent":
+      return {
+        kind, id: assertString(obj.id, `${path}.id`), componentKind: validateScenarioKind(obj.componentKind, `${path}.componentKind`),
+        position: validateScenarioPosition(obj.position, `${path}.position`), ...validateGroup(obj.group, path),
+        from: validateScenarioSettings(obj.from, `${path}.from`), to: validateScenarioSettings(obj.to, `${path}.to`),
+      };
+    case "addScenarioVariable": case "removeScenarioVariable":
+      return { kind, variable: validateVariable(obj.variable, `${path}.variable`) };
+    case "patchScenarioVariable":
+      return { kind, id: assertNumber(obj.id, `${path}.id`), from: validateVariable(obj.from, `${path}.from`), to: validateVariable(obj.to, `${path}.to`) };
+    case "moveScenarioComponent":
+      return {
+        kind, id: assertString(obj.id, `${path}.id`), componentKind: validateScenarioKind(obj.componentKind, `${path}.componentKind`),
+        from: validateScenarioPosition(obj.from, `${path}.from`), to: validateScenarioPosition(obj.to, `${path}.to`),
+        ...validateOpens(obj.opens, path),
+      };
+    case "removeScenarioComponent":
+      return { kind, id: assertString(obj.id, `${path}.id`), componentKind: validateScenarioKind(obj.componentKind, `${path}.componentKind`), from: validateScenarioPosition(obj.from, `${path}.from`), ...validateGroup(obj.group, path) };
     default:
       throw new Error(`Invalid PostEditCommand kind at ${path}.kind: ${kind}`);
   }
+}
+
+const SCENARIO_PASSAGE_KINDS: readonly ScenarioPassageKind[] = ["basic", "teleport", "vertical_passage", "elevator"];
+
+function validateScenarioCell(v: unknown, path: string): ScenarioCell {
+  const obj = assertObject(v, path);
+  return {
+    x: assertNumber(obj.x, `${path}.x`), y: assertNumber(obj.y, `${path}.y`), level: assertNumber(obj.level, `${path}.level`),
+    ...(obj.slot === undefined ? {} : { slot: assertNumber(obj.slot, `${path}.slot`) }),
+  };
+}
+
+const POST_EDIT_SCENARIO_KINDS: readonly PostEditScenarioKind[] = ["node_event", "passage_event", "passage_condition"];
+
+function validateOpens(v: unknown, path: string): { opens?: string } {
+  return v === undefined ? {} : { opens: assertString(v, `${path}.opens`) };
+}
+
+function validateGroup(v: unknown, path: string): { group?: string } {
+  return v === undefined ? {} : { group: assertString(v, `${path}.group`) };
+}
+
+function validateScenarioKind(v: unknown, path: string): PostEditScenarioKind {
+  const kind = POST_EDIT_SCENARIO_KINDS.find((k) => k === v);
+  if (!kind) throw new Error(`Invalid scenario component kind at ${path}`);
+  return kind;
+}
+
+/** Validates the settings of a scenario component in a post-edit command (GitHub issue #1177). Format only. */
+function validateScenarioSettings(v: unknown, path: string): PostEditScenarioSettings {
+  const obj = assertObject(v, path);
+  return {
+    name: assertString(obj.name, `${path}.name`),
+    ...(obj.event !== undefined ? { event: validateEvent(obj.event, `${path}.event`) } : {}),
+    ...(obj.condition !== undefined ? { condition: validateCondition(obj.condition, `${path}.condition`) } : {}),
+  };
+}
+
+/** Validates a scenario component position of a post-edit command (GitHub issue #1177). Format only. */
+function validateScenarioPosition(v: unknown, path: string): PostEditScenarioPosition {
+  const obj = assertObject(v, path);
+  if (obj.target === "cell") return { target: "cell", cell: validateScenarioCell(obj.cell, `${path}.cell`) };
+  if (obj.target === "passage") {
+    const passageKind = SCENARIO_PASSAGE_KINDS.find((k) => k === obj.passageKind);
+    if (!passageKind) throw new Error(`Invalid passage kind at ${path}.passageKind`);
+    return { target: "passage", from: validateScenarioCell(obj.from, `${path}.from`), to: validateScenarioCell(obj.to, `${path}.to`), passageKind };
+  }
+  throw new Error(`Invalid scenario position target at ${path}.target`);
 }
 
 /** Validates `postEdit.nextSplitSlotId` (GitHub issue #543) — per-point high-water mark record,

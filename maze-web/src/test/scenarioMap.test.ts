@@ -12,7 +12,7 @@ import { ROUTE_CONSTRAINT_DUPLICATE } from "../notifications/scenarioNotificatio
 describe("scenario model", () => {
   it("constrains the route from the start to the finish from the beginning", () => {
     const map = defaultScenarioMap();
-    expect(map.routeConstraints).toEqual([{ id: "scenario_route_constraint_1", from: map.components[0].id, to: map.components[1].id }]);
+    expect(map.routeConstraints).toEqual([{ id: "r1", from: map.components[0].id, to: map.components[1].id }]);
     expect(withRouteConstraintAdded(map, map.components[0].id, map.components[1].id)).toBe(map);
   });
 
@@ -161,7 +161,7 @@ describe("scenario in the project file", () => {
 
   it("rejects a route constraint to an unknown component", () => {
     const raw = toJson(makeState());
-    raw.scenarioMap.routeConstraints = [{ id: "scenario_route_constraint_1", from: "x", to: raw.scenarioMap.components[0].id }];
+    raw.scenarioMap.routeConstraints = [{ id: "r1", from: "x", to: raw.scenarioMap.components[0].id }];
     expect(() => parseAndValidate(raw)).toThrow(/unknown component/);
   });
 });
@@ -216,19 +216,19 @@ describe("scenario validation details", () => {
   it("raises counters above the saved ids and drops self and repeated route constraints", () => {
     const raw = toJson(makeState());
     const [a, b] = raw.scenarioMap.components.map((c: { id: string }) => c.id);
-    raw.scenarioMap.components.push({ id: "scenario_component_9", kind: "node_event", name: "N", x: 1, y: 1 });
+    raw.scenarioMap.components.push({ id: "sc9", kind: "node_event", name: "N", x: 1, y: 1 });
     raw.scenarioMap.routeConstraints = [
-      { id: "scenario_route_constraint_7", from: a, to: b },
-      { id: "scenario_route_constraint_8", from: a, to: b },
-      { id: "scenario_route_constraint_3", from: b, to: b },
-      { id: "scenario_route_constraint_4", from: b, to: a },
+      { id: "r7", from: a, to: b },
+      { id: "r8", from: a, to: b },
+      { id: "r3", from: b, to: b },
+      { id: "r4", from: b, to: a },
     ];
     raw.scenarioMap.nextComponentNumber = 2;
     raw.scenarioMap.nextRouteConstraintNumber = 2;
     const loaded = parseAndValidate(raw).scenarioMap!;
     expect(loaded.nextComponentNumber).toBe(10);
     expect(loaded.nextRouteConstraintNumber).toBe(9);
-    expect(loaded.routeConstraints.map((l) => l.id)).toEqual(["scenario_route_constraint_7"]);
+    expect(loaded.routeConstraints.map((l) => l.id)).toEqual(["r7"]);
   });
 
   it("rejects an unknown kind, a duplicate id and a bad counter", () => {

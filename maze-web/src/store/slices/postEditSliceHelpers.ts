@@ -17,7 +17,9 @@ import { buildMultiFloorPointNodeMap, resolveNodeIdToEndpoint } from "./postEdit
  * one cell neither notifies every store subscriber nor triggers a full `PostEditRenderer` redraw. */
 export function postEditDragOverridesEqual(a: PostEditDragOverride | null, b: PostEditDragOverride | null): boolean {
   if (a === b) return true;
-  if (a === null || b === null || a.kind !== b.kind || !endpointsEqual(a.endpoint, b.endpoint)) return false;
+  if (a === null || b === null || a.kind !== b.kind) return false;
+  if (a.kind === "scenarioComponent") return a.id === (b as typeof a).id && JSON.stringify(a.position) === JSON.stringify((b as typeof a).position);
+  if (b.kind === "scenarioComponent" || !endpointsEqual(a.endpoint, b.endpoint)) return false;
   switch (a.kind) {
     case "marker":
       return a.marker === (b as typeof a).marker;
@@ -109,6 +111,8 @@ export function derivedStateToLegacyFields(derived: PostEditDerivedState): {
   postEditDraftSplitPointIds: Record<string, string>;
   postEditDraftVerticalPassages: PostEditVerticalPassageEntry[];
   postEditDraftElevators: import("../postEditTypes").PostEditElevatorEntry[];
+  postEditDraftScenarioComponents: import("../../scenario/scenarioPostEdit").PostEditScenarioComponent[];
+  postEditDraftScenarioVariables: import("../../scenario/scenarioModel").ScenarioVariable[];
 } {
   return {
     postEditDraftEdges: derived.edges,
@@ -118,6 +122,8 @@ export function derivedStateToLegacyFields(derived: PostEditDerivedState): {
     postEditDraftSplitPointIds: derived.splitPointIds,
     postEditDraftVerticalPassages: derived.verticalPassages,
     postEditDraftElevators: derived.elevators,
+    postEditDraftScenarioComponents: derived.scenarioComponents,
+    postEditDraftScenarioVariables: derived.scenarioVariables,
   };
 }
 

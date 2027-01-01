@@ -1,3 +1,4 @@
+import { postEditScenarioOf } from "../../store/postEditScenario";
 import React from "react";
 import { useMazeStore } from "../../store/mazeStore";
 import type { OneWayPattern, VerticalArrowStyle, RandomWallColorMode } from "../../domain/renderers/types";
@@ -112,7 +113,7 @@ export function VectorByWallsSettingsPanel({ settingsOpen = false, onSettingsClo
   const patchNavigation = useMazeStore((s) => s.patchVectorByWallsNavigationSettings);
   const patchScenarioNodeEvents = useMazeStore((s) => s.patchVectorByWallsScenarioNodeEvents);
   const patchScenarioConditions = useMazeStore((s) => s.patchVectorByWallsScenarioConditions);
-  const scenario = useMazeStore((s) => s.scenario);
+  const scenario = useMazeStore((s) => postEditScenarioOf(s));
   const scenarioEventList = React.useMemo(() => listScenarioEvents(scenario), [scenario]);
   const scenarioVariableIds = React.useMemo(() => (scenario?.variables ?? []).map((v) => v.id), [scenario]);
   const setNavigationSizeDraft = useMazeStore((s) => s.setNavigationSizeDraft);

@@ -950,6 +950,7 @@ export type ScenarioNodeEventsPatch = Partial<ScenarioMarkerStyle> & {
   repeat?: Partial<ScenarioRepeatSettings>;
   passage?: Partial<ScenarioPassageEventSettings>;
   variableOverrides?: ScenarioNodeEventSettings["variableOverrides"];
+  syncVariableIcons?: boolean;
 };
 
 /** The look of a label (value or repeatability) a variable can override (GitHub issue #1157): its position, text style and backplate. What decides whether and what
@@ -977,6 +978,9 @@ export interface ScenarioNodeEventSettings extends ScenarioMarkerStyle {
   repeat: ScenarioRepeatSettings;
   passage: ScenarioPassageEventSettings;
   variableOverrides: Record<string, ScenarioVariableOverride>;
+  /** While on, the marker symbol override of every scenario variable is kept equal to the variable's icon, new variables included (GitHub issue #1177).
+   *  The editor canvases always show the variables' icons. Changing an icon override by hand turns it off. */
+  syncVariableIcons: boolean;
 }
 
 /** How the icon of a variable in a passage condition is colored: its own pictogram color (the per-variable override included) or the text color. */

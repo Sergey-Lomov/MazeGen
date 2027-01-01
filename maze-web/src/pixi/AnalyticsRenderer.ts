@@ -1,4 +1,5 @@
-﻿import { Container } from "pixi.js";
+﻿import { postEditScenarioOf } from "../store/postEditScenario";
+import { Container } from "pixi.js";
 import { useMazeStore } from "../store/mazeStore";
 import { SeamArrowLayer } from "./seamArrowSync";
 import { selectSeamHopContext } from "./selectors/seamHop";
@@ -6,6 +7,7 @@ import { selectIssueHighlightData } from "./selectors/issueHighlight";
 import { RegionsRenderer } from "./RegionsRenderer";
 import { RegionClassesRenderer } from "./RegionClassesRenderer";
 import { MazeOverlayRenderer } from "./MazeOverlayRenderer";
+import { variableIconOverrides } from "./editorScenarioEvents";
 import { GridRenderer } from "./renderers/GridRenderer";
 import { MazeGraphRenderer } from "./MazeGraphRenderer";
 import { NavGraphRenderer } from "./NavGraphRenderer";
@@ -165,7 +167,8 @@ export class AnalyticsRenderer {
         state.navEdges !== prev.navEdges ||
         state.routeInfo !== prev.routeInfo ||
         state.scenario !== prev.scenario ||
-        state.vectorByWallsSettings.scenarioNodeEvents.variableOverrides !== prev.vectorByWallsSettings.scenarioNodeEvents.variableOverrides ||
+        state.postEditDraftScenarioComponents !== prev.postEditDraftScenarioComponents ||
+        state.postEditDraftScenarioVariables !== prev.postEditDraftScenarioVariables ||
         state.start !== prev.start ||
         state.finish !== prev.finish ||
         state.activeFieldConfig !== prev.activeFieldConfig ||
@@ -313,7 +316,7 @@ export class AnalyticsRenderer {
 
     if (showMaze) {
       this.mazeOverlay.render({ nodes, edges, start, finish, cfg, teleportFloorContext, teleportBadgeSpread, teleportFloorNavigable: true, allEdges: state.edges, verticalMarkers: verticalConnectionMarkers,
-        scenario: { config: state.scenario, allNodes: state.nodes, splitPoints: state.postEditDraftSplitPoints, variableOverrides: state.vectorByWallsSettings.scenarioNodeEvents.variableOverrides } });
+        scenario: { config: postEditScenarioOf(state), allNodes: state.nodes, splitPoints: state.postEditDraftSplitPoints, variableOverrides: variableIconOverrides(state.postEditDraftScenarioVariables) } });
     }
 
     // Components list shared by both Regions and Region classes overlays — built from

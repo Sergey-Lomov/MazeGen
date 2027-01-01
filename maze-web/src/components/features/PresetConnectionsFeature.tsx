@@ -127,6 +127,9 @@ export function PresetConnectionsFeature() {
   const presetLockSettingsPrompt = useMazeStore((s) => s.presetLockSettingsPrompt);
   const cancelPresetLockSettings = useMazeStore((s) => s.cancelPresetLockSettings);
   const presetEditConfirmation = useMazeStore((s) => s.presetEditConfirmation);
+  const scenarioEditConfirmation = useMazeStore((s) => s.scenarioEditConfirmation);
+  const confirmScenarioEdit = useMazeStore((s) => s.confirmScenarioEdit);
+  const cancelScenarioEdit = useMazeStore((s) => s.cancelScenarioEdit);
   const confirmPresetEdit = useMazeStore((s) => s.confirmPresetEdit);
   const cancelPresetEdit = useMazeStore((s) => s.cancelPresetEdit);
   const floors = useMazeStore((s) => s.floors);
@@ -368,6 +371,10 @@ export function PresetConnectionsFeature() {
           onConfirm={confirmPresetEdit}
           onCancel={cancelPresetEdit}
         />
+      )}
+
+      {scenarioEditConfirmation !== null && (
+        <ConfirmModal message={m["scenario_map.reset_generation_warning"]()} onConfirm={confirmScenarioEdit} onCancel={cancelScenarioEdit} />
       )}
 
       <span style={styles.sectionLabel}>{m["preset.control"]()}</span>

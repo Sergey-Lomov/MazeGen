@@ -490,6 +490,18 @@ export interface ScenarioStageWarning {
   index: number;
 }
 
+/** Where the scenario stage put one component (GitHub issue #1177). `index` counts within its kind like `ScenarioStageWarning`; a skipped component has no entry. */
+export interface ScenarioStagePlacement {
+  kind: "start" | "finish" | "node_event" | "passage_event" | "passage_condition";
+  index: number;
+  /** Start, finish and node event. */
+  node?: PresetEndpointDto;
+  /** Passage event and condition: the passage the stage chose (either direction) and its link type. */
+  from?: PresetEndpointDto;
+  to?: PresetEndpointDto;
+  passage_kind?: "basic" | "teleport" | "vertical_passage" | "elevator";
+}
+
 export interface ScenarioConfig {
   variables?: ScenarioVarDto[];
   node_events?: NodeEventsDto[];

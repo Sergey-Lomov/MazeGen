@@ -138,6 +138,10 @@ export function indexedComponentName(map: ScenarioMap, label: string): string {
   return `${label} ${n}`;
 }
 
+/** The ids of the map are type-prefixed strings like the ones of post-edit (`domain/postEditIdFormat.ts`): a component is `sc12`, a route constraint `r3`. */
+export const COMPONENT_ID_PREFIX = "sc";
+export const ROUTE_CONSTRAINT_ID_PREFIX = "r";
+
 /** Where the start and the finish of a new map stand before the canvas is known; the canvas moves such a pair to its center on first show. */
 export const DEFAULT_WAYPOINT_POSITIONS = { start: { x: 130, y: 120 }, finish: { x: 450, y: 120 } } as const;
 
@@ -153,11 +157,11 @@ export function isDefaultWaypointLayout(map: ScenarioMap): boolean {
 export function defaultScenarioMap(labelOf: (kind: ScenarioComponentKind) => string = (kind) => (kind === "start" ? "Start" : "Finish")): ScenarioMap {
   return {
     components: [
-      { id: "scenario_component_1", kind: "start", name: `${labelOf("start")} 1`, x: DEFAULT_WAYPOINT_POSITIONS.start.x, y: DEFAULT_WAYPOINT_POSITIONS.start.y, unplaced: true, cell: { x: 0, y: 0, level: 0 } },
-      { id: "scenario_component_2", kind: "finish", name: `${labelOf("finish")} 1`, x: DEFAULT_WAYPOINT_POSITIONS.finish.x, y: DEFAULT_WAYPOINT_POSITIONS.finish.y, unplaced: true, cell: { x: 0, y: 0, level: 0 } },
+      { id: "sc1", kind: "start", name: `${labelOf("start")} 1`, x: DEFAULT_WAYPOINT_POSITIONS.start.x, y: DEFAULT_WAYPOINT_POSITIONS.start.y, unplaced: true, cell: { x: 0, y: 0, level: 0 } },
+      { id: "sc2", kind: "finish", name: `${labelOf("finish")} 1`, x: DEFAULT_WAYPOINT_POSITIONS.finish.x, y: DEFAULT_WAYPOINT_POSITIONS.finish.y, unplaced: true, cell: { x: 0, y: 0, level: 0 } },
     ],
     // The way from the start to the finish exists from the beginning.
-    routeConstraints: [{ id: "scenario_route_constraint_1", from: "scenario_component_1", to: "scenario_component_2" }],
+    routeConstraints: [{ id: "r1", from: "sc1", to: "sc2" }],
     variables: [],
     nextComponentNumber: 3,
     nextRouteConstraintNumber: 2,
@@ -177,7 +181,7 @@ export function canRemoveComponent(map: ScenarioMap, id: string): boolean {
 }
 
 export function withComponentAdded(map: ScenarioMap, kind: ScenarioComponentKind, name: string, x: number, y: number): { map: ScenarioMap; id: string } {
-  const id = `scenario_component_${map.nextComponentNumber}`;
+  const id = `${COMPONENT_ID_PREFIX}${map.nextComponentNumber}`;
   return {
     id,
     map: { ...map, components: [...map.components, { id, kind, name, x, y, ...defaultComponentSettings(kind), unplaced: true }], nextComponentNumber: map.nextComponentNumber + 1 },
@@ -254,7 +258,7 @@ export function withRouteConstraintAdded(map: ScenarioMap, from: string, to: str
   if (hasRouteConstraintBetween(map, from, to)) return map;
   return {
     ...map,
-    routeConstraints: [...map.routeConstraints, { id: `scenario_route_constraint_${map.nextRouteConstraintNumber}`, from, to }],
+    routeConstraints: [...map.routeConstraints, { id: `${ROUTE_CONSTRAINT_ID_PREFIX}${map.nextRouteConstraintNumber}`, from, to }],
     nextRouteConstraintNumber: map.nextRouteConstraintNumber + 1,
   };
 }

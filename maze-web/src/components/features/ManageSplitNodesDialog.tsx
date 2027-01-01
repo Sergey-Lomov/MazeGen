@@ -144,6 +144,7 @@ export function ManageSplitNodesDialog({ point }: Props) {
       postEditDraftSplitPoints: splitPoints,
       postEditDraftMeta: draftMeta, postEditDraftTeleports: draftTeleports,
       postEditDraftVerticalPassages: draftVerticalPassages, postEditDraftElevators: draftElevators,
+      postEditDraftScenarioComponents: [],
       nodeLevel: (ep) => ep.kind === "node" ? (nodeById.get(ep.id)?.level ?? 0) : (ep.level ?? 0),
       nodeById, multiFloor: new Set(nodes.map((n) => n.level ?? 0)).size > 1, splitCtx: splitLabelContext,
     },

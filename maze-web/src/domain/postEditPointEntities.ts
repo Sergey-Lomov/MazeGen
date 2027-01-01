@@ -3,9 +3,12 @@ import { endpointsEqual, splitEndpoint, nodeEndpoint, type PostEditEndpoint } fr
 import type { PostEditTeleportEntry, PostEditVerticalPassageEntry, PostEditElevatorEntry, PostEditMeta } from "../store/postEditTypes";
 import { endpointBubble, splitPointBubble, type PostEditEntityBubble } from "./postEditCommandLabels";
 import type { SplitLabelContext } from "./postEditSplitLabels";
+import type { ScenarioCell } from "../scenario/scenarioModel";
+import { asScenarioComponent, type PostEditScenarioComponent } from "../scenario/scenarioPostEdit";
+import { isSidePassageComponent } from "../scenario/scenarioPlacement";
 import * as m from "~/paraglide/messages";
 
-export type PostEditPointEntityKind = "start" | "finish" | "teleport" | "vertical_passage" | "elevator" | "split_point";
+export type PostEditPointEntityKind = "start" | "finish" | "teleport" | "vertical_passage" | "elevator" | "split_point" | "scenario_component";
 
 /** A single removable entity anchored on a post-edit point, built for the delete-tool picker dialog
  *  (GitHub issue #550, mirroring the preset-side dialog from #540). Pure data — no mutation here; the
@@ -61,6 +64,8 @@ export interface PostEditPointEntitiesInput {
   postEditDraftTeleports: PostEditTeleportEntry[];
   postEditDraftVerticalPassages: PostEditVerticalPassageEntry[];
   postEditDraftElevators: PostEditElevatorEntry[];
+  /** The scenario components in the maze (GitHub issue #1177). */
+  postEditDraftScenarioComponents: readonly PostEditScenarioComponent[];
   /** Resolves any `PostEditEndpoint` (node or split) to its own floor level (0-based, matching
    *  `activeFloorLevel`'s "undefined = floor 0" convention) — a `node` endpoint needs a lookup
    *  against the confirmed snapshot; a `split` endpoint carries its own `level` field directly. */
@@ -90,8 +95,9 @@ export function buildPostEditPointEntities(
 ): PostEditPointEntityDescriptor[] {
   const {
     postEditDraftMeta, postEditDraftTeleports, postEditDraftVerticalPassages, postEditDraftElevators, nodeLevel,
-    nodeById, multiFloor, splitCtx,
+    nodeById, multiFloor, splitCtx, postEditDraftScenarioComponents,
   } = input;
+  const allNodes = [...nodeById.values()];
   const out: PostEditPointEntityDescriptor[] = [];
   const seen = new Set<string>();
   for (const endpoint of nodesHere) {
@@ -144,6 +150,20 @@ export function buildPostEditPointEntities(
       out.push({ kind: "elevator", id: e.id, endpoint, title: m["post_edit.entity_delete_label_elevator"](), entityId: e.id, bubbles, showArrow: false, arrow: "->" });
     }
 
+    // Scenario components in the maze (GitHub issue #1177): a node event at its cell, a passage event or restriction at either end.
+    for (const placed of postEditDraftScenarioComponents) {
+      const cells = placed.position.target === "cell" ? [placed.position.cell] : [placed.position.from, placed.position.to];
+      const hereIndex = cells.findIndex((cell) => cellIsEndpoint(cell, endpoint, nodeById));
+      // A passage event or restriction on a side belongs to the side, never to the cells it joins (GitHub issue #1177).
+      if (hereIndex === -1 || isSidePassageComponent(asScenarioComponent(placed))) continue;
+      const dedupKey = `scenario_component:${placed.id}`;
+      if (seen.has(dedupKey)) continue;
+      seen.add(dedupKey);
+      const other = cells.length === 2 ? cells[1 - hereIndex] : undefined;
+      const bubbles = [endpointBubble(endpoint, nodeById, multiFloor, splitCtx), ...(other ? [endpointBubble(endpointOfCell(other, allNodes), nodeById, multiFloor, splitCtx)] : [])];
+      out.push({ kind: "scenario_component", id: placed.id, endpoint, title: placed.settings.name, entityId: placed.id, bubbles, showArrow: other !== undefined, arrow: "<->" });
+    }
+
   }
 
   // One row for the whole split tile (GitHub issue #550 follow-up), not one per slot — `endpoint` is
@@ -169,6 +189,22 @@ export function buildPostEditPointEntities(
   }
 
   return out;
+}
+
+/** Whether the scenario cell is the node `endpoint` names. */
+export function cellIsEndpoint(cell: ScenarioCell, endpoint: PostEditEndpoint, nodeById: ReadonlyMap<number, NodeDto>): boolean {
+  if (endpoint.kind === "split") {
+    return cell.slot === endpoint.slotId && cell.x === endpoint.point[0] && cell.y === endpoint.point[1] && cell.level === (endpoint.level ?? 0);
+  }
+  const node = nodeById.get(endpoint.id);
+  return node !== undefined && cell.slot === undefined && node.x === cell.x && node.y === cell.y && (node.level ?? 0) === cell.level;
+}
+
+/** The endpoint a scenario cell names: its split slot, else the original node of the cell (`undefined` level for floor 0). */
+export function endpointOfCell(cell: ScenarioCell, nodes: readonly NodeDto[]): PostEditEndpoint {
+  if (cell.slot !== undefined) return splitEndpoint([cell.x, cell.y], cell.slot, cell.level === 0 ? undefined : cell.level);
+  const node = nodes.find((n) => n.x === cell.x && n.y === cell.y && (n.level ?? 0) === cell.level && n.i === 0) ?? nodes.find((n) => n.x === cell.x && n.y === cell.y && (n.level ?? 0) === cell.level);
+  return nodeEndpoint(node?.id ?? -1);
 }
 
 /** Convenience for callers that only have real node ids (no split-shape awareness) — wraps

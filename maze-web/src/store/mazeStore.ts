@@ -24,6 +24,7 @@ import { matchesAutoCompositions } from "../composition/floorCompositions";
 import { TRANSIENT_UI_STATE } from "./transientUiState";
 import { installTopologySync } from "./topologySync";
 import { installAutoCompositionsSync } from "./autoCompositionsSync";
+import { installScenarioIconSync } from "./scenarioIconSync";
 import { installAutoZoneSync } from "./autoZoneSync";
 import { installFieldClipboardSync } from "./fieldClipboardSync";
 import { installTeleportConnectorPathSync, retainLiveTeleportConnectorPaths } from "./teleportConnectorPathSync";
@@ -448,3 +449,4 @@ installPanelStaleSync(useMazeStore);
 installTeleportConnectorPathSync(useMazeStore);
 
 installAutoCompositionsSync(useMazeStore);
+installScenarioIconSync(useMazeStore);

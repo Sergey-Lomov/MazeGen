@@ -54,7 +54,7 @@ const styles: Record<string, React.CSSProperties> = {
     flexWrap: "wrap",
     gap: spacing.itemGap / 2,
   },
-  // With an arrow, spacing lives in the arrow's own padding so the hover zones of bubble and arrow touch.
-  bubblesTight: { display: "flex", flexWrap: "wrap", gap: 0 },
+  // With an arrow, the link never breaks between its bubbles: it moves to the next line as a whole. Spacing lives in the arrow's own padding so the hover zones of bubble and arrow touch.
+  bubblesTight: { display: "flex", flexWrap: "nowrap", gap: 0 },
   arrowZone: { padding: `0 ${spacing.itemGap}px`, alignSelf: "stretch", display: "inline-flex", alignItems: "center" },
 };

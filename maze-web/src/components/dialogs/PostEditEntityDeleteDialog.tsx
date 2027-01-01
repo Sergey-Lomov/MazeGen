@@ -33,20 +33,21 @@ export function PostEditEntityDeleteDialog({ onClose }: Props) {
   const postEditActiveSplitNode = useMazeStore((s) => s.postEditActiveSplitNode);
   const activeFieldConfig = useMazeStore((s) => s.activeFieldConfig);
   const floorFields = useMazeStore((s) => s.floorFields);
+  const postEditDraftScenarioComponents = useMazeStore((s) => s.postEditDraftScenarioComponents);
 
   const entities = useMemo(() => {
     if (!prompt) return [];
     return buildPostEditPointEntitiesAt(
       {
         nodes, postEditDraftSplitPoints, postEditDraftMeta, postEditDraftTeleports, postEditDraftVerticalPassages, postEditDraftElevators,
-        postEditDraftEdges, floors, floorFields, activeFieldConfig, postEditActiveSplitNode,
+        postEditDraftEdges, floors, floorFields, activeFieldConfig, postEditActiveSplitNode, postEditDraftScenarioComponents,
       },
       prompt.point,
       prompt.level,
     );
   }, [
     prompt, nodes, postEditDraftSplitPoints, postEditDraftMeta, postEditDraftTeleports, postEditDraftVerticalPassages, postEditDraftElevators,
-    postEditDraftEdges, floors, floorFields, activeFieldConfig, postEditActiveSplitNode,
+    postEditDraftEdges, floors, floorFields, activeFieldConfig, postEditActiveSplitNode, postEditDraftScenarioComponents,
   ]);
 
   if (!prompt) return null;

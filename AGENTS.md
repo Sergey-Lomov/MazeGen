@@ -28,7 +28,7 @@ A **maze editor and generator** with a Rust core (`maze-core`). Cargo workspace;
 ## Core and WASM Workflow
 
 - Finish all related `maze-core` / `maze-wasm` source changes before building WASM.
-- Run one final `wasm-pack build maze-wasm --target web`, sync the package into `maze-web/src/wasm/pkg`, and verify the WASM artifact hashes match.
+- Rebuild with the script, never by calling `wasm-pack` directly: `scripts/windows/wasm-rebuild.ps1` on Windows, `scripts/wasm-rebuild.sh` elsewhere (see `scripts/README.md`). It builds (dev profile by default; `-Release` for an optimized build), syncs the package into `maze-web/src/wasm/pkg`, and verifies the WASM artifact hashes match (`scripts/wasm-state.mjs --verify`). The full-test scripts (`scripts/windows/test.ps1`, `scripts/test.sh`) trigger one rebuild themselves when Rust/WASM sources changed.
 - Don't rebuild earlier or repeatedly unless a failed build or a later core/WASM edit requires it. Test-only or docs-only changes after a successful build need no rebuild.
 
 ## Testing

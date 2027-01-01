@@ -1,5 +1,7 @@
 import type { PostEditEndpoint } from "../domain/postEditEndpoint";
 import type { PostEditEdgeState, PostEditTeleportDirection, PostEditVerticalPassageDirection } from "./postEditTypes";
+import type { PostEditScenarioKind, PostEditScenarioPosition, PostEditScenarioSettings } from "../scenario/scenarioPostEdit";
+import type { ScenarioVariable } from "../scenario/scenarioModel";
 
 /** One resolved slot of an `applySplitBlueprint` command — `slotId` and `faces`' neighbor
  * endpoints are pre-resolved at command-construction time (see `postEditCommandTypes.ts`'s module
@@ -59,7 +61,7 @@ export type PostEditCommand =
   // stays for the rare single-direction case (`applySplitBlueprint`'s per-face wiring, GitHub issue
   // #235, which sets one direction from a freshly-minted slot and its own reverse as two
   // independently-timed commands against different lifelines).
-  | { kind: "setEdgePair"; a: PostEditEndpoint; b: PostEditEndpoint; aToB: PostEditEdgeState; bToA: PostEditEdgeState }
+  | { kind: "setEdgePair"; a: PostEditEndpoint; b: PostEditEndpoint; aToB: PostEditEdgeState; bToA: PostEditEdgeState; group?: string }
   | { kind: "addTeleport"; id: string; from: PostEditEndpoint; to: PostEditEndpoint; direction: PostEditTeleportDirection }
   // `from`/`to` (GitHub issue #564 follow-up) are this teleport's own endpoints, denormalized onto
   // the command at construction time — same fix already applied to every vertical-passage command;
@@ -191,4 +193,21 @@ export type PostEditCommand =
   // above; `live` can't answer for an entity no longer in `postEditDraftElevators`. Covers a
   // generation-baked elevator's removal too (GitHub issue #564 follow-up) — same "full baseline
   // draft entry with its own id" reasoning as `removeVerticalPassage`.
-  | { kind: "removeElevator"; id: string; floors: PostEditEndpoint[] };
+  | { kind: "removeElevator"; id: string; floors: PostEditEndpoint[] }
+  // Scenario components (GitHub issue #1177), elements of the maze like teleports: `id` is the post-edit id (`sc3`), minted off
+  // `_nextPostEditScenarioComponentId` or assigned by the baseline. `addScenarioComponent` carries the whole component, `configureScenarioComponent`
+  // swaps its settings (`from` denormalized like the other commands, so the Changes panel can say what changed), `moveScenarioComponent` takes it to
+  // another position and `removeScenarioComponent` deletes it (`from` is where it stood). A wall set on the side of a component takes it out of the
+  // derived state as it takes a one-way edge, and the component is back when the wall command is deleted.
+  | { kind: "addScenarioComponent"; id: string; component: { kind: PostEditScenarioKind; settings: PostEditScenarioSettings }; to: PostEditScenarioPosition; opens?: string }
+  | { kind: "configureScenarioComponent"; id: string; componentKind: PostEditScenarioKind; position: PostEditScenarioPosition; from: PostEditScenarioSettings; to: PostEditScenarioSettings; group?: string }
+  | { kind: "moveScenarioComponent"; id: string; componentKind: PostEditScenarioKind; from: PostEditScenarioPosition; to: PostEditScenarioPosition; opens?: string }
+  | { kind: "removeScenarioComponent"; id: string; componentKind: PostEditScenarioKind; from: PostEditScenarioPosition; group?: string }
+  // The variables of the scenario (GitHub issue #1177): the post-edit copy of the map's, with the id the core knows them by. A removed variable is
+  // carried whole, a patch carries both states, like the other remove and edit commands.
+  // `group` (GitHub issue #1177): the effects of removing a variable (the components removed with it, the conditions cut down) carry the group key of
+  // that removal, `variable:<id>`, and the `removeScenarioVariable` command is the head of the group. The Changes panel shows the head only, and
+  // deleting or resetting it takes the whole group; deleting a member by its own entity (the add of a component) just shrinks the group.
+  | { kind: "addScenarioVariable"; variable: ScenarioVariable }
+  | { kind: "patchScenarioVariable"; id: number; from: ScenarioVariable; to: ScenarioVariable }
+  | { kind: "removeScenarioVariable"; variable: ScenarioVariable };

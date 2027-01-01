@@ -84,6 +84,9 @@ pub struct GenerateResult {
     /// The components the scenario stages skipped (GitHub issue #1164): a `ScenarioWarningDto[]`,
     /// pre-serialized by the caller. `UNDEFINED` until `with_scenario_warnings` sets it.
     scenario_warnings: JsValue,
+    /// Where the scenario stages put each component (GitHub issue #1177): a `ScenarioPlacementDto[]`,
+    /// pre-serialized by the caller. `UNDEFINED` until `with_scenario_placements` sets it.
+    scenario_placements: JsValue,
 }
 
 impl GenerateResult {
@@ -99,6 +102,7 @@ impl GenerateResult {
             debug_all_nodes: JsValue::UNDEFINED,
             scenario: JsValue::UNDEFINED,
             scenario_warnings: JsValue::UNDEFINED,
+            scenario_placements: JsValue::UNDEFINED,
         }
     }
 
@@ -111,6 +115,12 @@ impl GenerateResult {
     /// Attaches what the scenario stages skipped (see the `scenario_warnings` field).
     pub fn with_scenario_warnings(mut self, warnings: JsValue) -> Self {
         self.scenario_warnings = warnings;
+        self
+    }
+
+    /// Attaches where the scenario stages put each component (see the `scenario_placements` field).
+    pub fn with_scenario_placements(mut self, placements: JsValue) -> Self {
+        self.scenario_placements = placements;
         self
     }
 
@@ -146,6 +156,7 @@ impl GenerateResult {
             debug_all_nodes,
             scenario: JsValue::UNDEFINED,
             scenario_warnings: JsValue::UNDEFINED,
+            scenario_placements: JsValue::UNDEFINED,
         }
     }
 }
@@ -283,6 +294,12 @@ impl GenerateResult {
     #[wasm_bindgen(js_name = scenarioWarnings)]
     pub fn scenario_warnings(&self) -> JsValue {
         self.scenario_warnings.clone()
+    }
+
+    /// Where the scenario stages put each component (GitHub issue #1177), `ScenarioPlacementDto[]`.
+    #[wasm_bindgen(js_name = scenarioPlacements)]
+    pub fn scenario_placements(&self) -> JsValue {
+        self.scenario_placements.clone()
     }
 }
 

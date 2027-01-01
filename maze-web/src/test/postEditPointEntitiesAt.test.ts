@@ -55,6 +55,7 @@ describe("buildPostEditPointEntitiesAt", () => {
       postEditDraftTeleports: [],
       postEditDraftVerticalPassages: [],
       postEditDraftElevators: [],
+      postEditDraftScenarioComponents: [],
       postEditDraftEdges,
       floors: [{ id: floor0Id, title: "Floor 1" }, { id: floor1Id, title: "Floor 2" }],
       floorFields: {

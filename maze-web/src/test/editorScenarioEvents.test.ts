@@ -2,7 +2,7 @@ import { describe, it, expect } from "vitest";
 import type { NodeDto, ScenarioConfig } from "../wasm/types";
 import { warmCartesianCache } from "../domain/cartesianCache";
 import { fieldOf } from "./fieldConfigFixtures";
-import { placeEditorScenarioEvents } from "../pixi/editorScenarioEvents";
+import { placeEditorScenarioEvents, variableIconOverrides } from "../pixi/editorScenarioEvents";
 import { placePresetScenarioEvents } from "../pixi/presetScenarioEvents";
 import { layoutEditorMarkersOnHosts } from "../pixi/editorMarkerLayout";
 import type { ScenarioPictogram } from "../domain/scenarioPictograms";
@@ -33,10 +33,16 @@ describe("editor scenario events", () => {
     expect(events.radius(events.markers[0])).toBeGreaterThan(0);
   });
 
-  it("takes the icon of a variable from the export overrides, and nothing else of them", () => {
-    const events = place(scenario, { "0": { pictogram: "lock", fillColor: 0x123456 } });
+  it("takes the icon of a variable from the variable itself", () => {
+    const events = place(scenario, variableIconOverrides([{ id: 0, name: "Gold", initial: 0, icon: "lock" }]));
     expect(events.drawables[0].style.pictogram).toBe("lock");
-    expect(events.drawables[0].style.fillColor).not.toBe(0x123456);
+    expect(variableIconOverrides([])).toEqual({});
+  });
+
+  it("gives the same overrides for the same variables, and none for a variable without an icon", () => {
+    const variables = [{ id: 0, name: "Gold", initial: 0, icon: "lock" as const }, { id: 1, name: "Gem", initial: 0, icon: "none" as const }];
+    expect(variableIconOverrides(variables)).toBe(variableIconOverrides(variables));
+    expect(variableIconOverrides(variables)).toEqual({ "0": { pictogram: "lock" } });
   });
 
   it("lays the passage conditions out with the default look of the export", () => {

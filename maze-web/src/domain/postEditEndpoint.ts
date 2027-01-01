@@ -65,7 +65,9 @@ export type PostEditHoveredEntity =
   // entities, whose highlight must expand beyond the cell rather than shrink inside it).
   | ({ kind: "point" } & PostEditHoverPoint & { danger?: boolean; highlightMode?: "inset" | "outset" })
   | { kind: "link"; from: PostEditHoverPoint; to: PostEditHoverPoint; highlightStyle?: "line" | "one_way" | "boundary"; color?: number; danger?: boolean; highlightMode?: "inset" | "outset" }
-  | { kind: "points"; points: PostEditHoverPoint[]; danger?: boolean; highlightMode?: "inset" | "outset" };
+  | { kind: "points"; points: PostEditHoverPoint[]; danger?: boolean; highlightMode?: "inset" | "outset" }
+  // Several entities lit at once (GitHub issue #1177: the scenario elements that read a variable); each item draws as it would alone.
+  | { kind: "group"; items: PostEditHoveredEntity[]; danger?: boolean; highlightMode?: "inset" | "outset" };
 
 /** Resolves a `PostEditEndpoint` to the `PostEditHoverPoint` `PostEditHoveredEntity` needs — a
  * `split` endpoint already carries its own `point`/`level` directly; a `node` endpoint is looked up

@@ -138,12 +138,27 @@ describe("scenario variable icons in rendering", () => {
     expect(overrides()["0"]).toBeUndefined();
   });
 
-  it("leaves the rendering override alone while the icon is unchanged", () => {
+  it("leaves the rendering override alone while the synchronization is off", () => {
+    s().patchVectorByWallsScenarioNodeEvents({ syncVariableIcons: false });
     s().addScenarioVariable();
     s().patchScenarioVariable(0, { icon: "key" });
+    expect(overrides()["0"]).toBeUndefined();
     s().patchVectorByWallsScenarioNodeEvents({ variableOverrides: { "0": { pictogram: "star" } } });
     s().patchScenarioVariable(0, { initial: 4 });
     expect(overrides()["0"]).toEqual({ pictogram: "star" });
+    // Turning it on replaces the icon set by hand with the icon of the variable.
+    s().patchVectorByWallsScenarioNodeEvents({ syncVariableIcons: true });
+    expect(overrides()["0"]).toEqual({ pictogram: "key" });
+  });
+
+  it("gives every new variable its own icon override while the synchronization is on", () => {
+    s().patchVectorByWallsScenarioNodeEvents({ syncVariableIcons: true });
+    s().addScenarioVariable();
+    s().addScenarioVariable();
+    s().patchScenarioVariable(1, { icon: "star" });
+    expect(overrides()["1"]).toEqual({ pictogram: "star" });
+    s().removeScenarioVariable(1);
+    expect(overrides()["1"]).toBeUndefined();
   });
 });
 

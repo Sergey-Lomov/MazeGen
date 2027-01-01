@@ -110,6 +110,18 @@ pub struct PlacementWarning {
     pub index: usize,
 }
 
+/// Where the stage put each component of the plan (GitHub issue #1177), by index within its kind, the
+/// way `PlacementWarning` names a skipped one. A component skipped or not yet placed is `None`. A
+/// passage is the key the stage chose: either direction of the passage may come back.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct ComponentPlacements {
+    pub start: Option<NodeId>,
+    pub finish: Option<NodeId>,
+    pub node_events: Vec<Option<NodeId>>,
+    pub passage_events: Vec<Option<EdgeKey>>,
+    pub passage_conditions: Vec<Option<EdgeKey>>,
+}
+
 #[derive(Default)]
 struct Progress {
     start: bool,
@@ -117,6 +129,8 @@ struct Progress {
     node_events: Vec<bool>,
     passage_events: Vec<bool>,
     passage_conditions: Vec<bool>,
+    /// Valid only where the matching flag above is set (a rolled-back run clears the flag, not this).
+    placements: ComponentPlacements,
     variables: bool,
     warnings: Vec<PlacementWarning>,
 }
@@ -134,6 +148,12 @@ impl ScenarioPlan {
             node_events: vec![false; input.node_events.len()],
             passage_events: vec![false; input.passage_events.len()],
             passage_conditions: vec![false; input.passage_conditions.len()],
+            placements: ComponentPlacements {
+                node_events: vec![None; input.node_events.len()],
+                passage_events: vec![None; input.passage_events.len()],
+                passage_conditions: vec![None; input.passage_conditions.len()],
+                ..ComponentPlacements::default()
+            },
             ..Progress::default()
         };
         Self {
@@ -145,6 +165,21 @@ impl ScenarioPlan {
     /// Warnings of every stage that ran so far, one per skipped component.
     pub fn warnings(&self) -> Vec<PlacementWarning> {
         self.progress.borrow().warnings.clone()
+    }
+
+    /// Where every component placed so far went (GitHub issue #1177); `None` for the ones no stage placed.
+    pub fn placements(&self) -> ComponentPlacements {
+        let progress = self.progress.borrow();
+        fn kept<K: Copy>(placed: &[Option<K>], flags: &[bool]) -> Vec<Option<K>> {
+            placed.iter().zip(flags).map(|(p, &f)| if f { *p } else { None }).collect()
+        }
+        ComponentPlacements {
+            start: if progress.start { progress.placements.start } else { None },
+            finish: if progress.finish { progress.placements.finish } else { None },
+            node_events: kept(&progress.placements.node_events, &progress.node_events),
+            passage_events: kept(&progress.placements.passage_events, &progress.passage_events),
+            passage_conditions: kept(&progress.placements.passage_conditions, &progress.passage_conditions),
+        }
     }
 
     /// Places everything no earlier stage has placed. Deterministic for one graph and one `rng`.
@@ -181,6 +216,7 @@ impl ScenarioPlan {
             match node {
                 Some(node) => {
                     spec.node_events.push((node, request.events.clone()));
+                    progress.placements.node_events[i] = Some(node);
                     progress.node_events[i] = true;
                     changed = true;
                 }
@@ -197,6 +233,7 @@ impl ScenarioPlan {
             }
             match self.passage_for(graph, request.at, &request.kinds, request.one_way, request.region.as_ref(), rng) {
                 Some(key) => {
+                    progress.placements.passage_events[i] = Some(key);
                     spec.edge_events.push((key, request.events.clone()));
                     progress.passage_events[i] = true;
                     changed = true;
@@ -231,6 +268,7 @@ impl ScenarioPlan {
                     if !joined {
                         spec.edge_conditions.push((key, request.condition.clone()));
                     }
+                    progress.placements.passage_conditions[i] = Some(key);
                     progress.passage_conditions[i] = true;
                     changed = true;
                 }
@@ -275,6 +313,7 @@ impl ScenarioPlan {
                 Some(node) => {
                     maze.meta.start = Some(node);
                     placed.start = Some(node);
+                    progress.placements.start = Some(node);
                     progress.start = true;
                 }
                 None => progress.warnings.push(PlacementWarning {
@@ -299,6 +338,7 @@ impl ScenarioPlan {
                 Some(node) => {
                     maze.meta.finish = Some(node);
                     placed.finish = Some(node);
+                    progress.placements.finish = Some(node);
                     progress.finish = true;
                 }
                 None => progress.warnings.push(PlacementWarning {

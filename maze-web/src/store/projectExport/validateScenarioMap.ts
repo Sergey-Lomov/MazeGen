@@ -1,6 +1,6 @@
 import type { ProjectFileScenarioMap } from "./types";
 import {
-  SCENARIO_COMPARE_OPS, SCENARIO_COMPONENT_KINDS, SCENARIO_EVENT_APPLIES, SCENARIO_PASSAGE_KINDS, NO_VARIABLE, componentCountOfKind, defaultComponentSettings,
+  SCENARIO_COMPARE_OPS, SCENARIO_COMPONENT_KINDS, SCENARIO_EVENT_APPLIES, SCENARIO_PASSAGE_KINDS, NO_VARIABLE, COMPONENT_ID_PREFIX, ROUTE_CONSTRAINT_ID_PREFIX, componentCountOfKind, defaultComponentSettings,
   type ScenarioCell, type ScenarioComponent, type ScenarioComponentKind, type ScenarioCondition, type ScenarioEventSettings, type ScenarioRouteConstraint, type ScenarioVariable,
 } from "../../scenario/scenarioModel";
 import type { ZoneOverrideTarget } from "../zonesTypes";
@@ -34,7 +34,7 @@ function nextFreeNumber(items: readonly { id: string }[], prefix: string): numbe
   return max + 1;
 }
 
-function validateVariable(raw: unknown, path: string): ScenarioVariable {
+export function validateVariable(raw: unknown, path: string): ScenarioVariable {
   const obj = assertObject(raw, path);
   const id = assertIntegerFrom(obj.id, 0, `${path}.id`);
   const initial = assertInteger(obj.initial, `${path}.initial`);
@@ -57,12 +57,12 @@ function validateCell(raw: unknown, path: string): ScenarioCell {
   return { x: assertInteger(obj.x, `${path}.x`), y: assertInteger(obj.y, `${path}.y`), level: assertIntegerFrom(obj.level, 0, `${path}.level`) };
 }
 
-function validateEvent(raw: unknown, path: string): ScenarioEventSettings {
+export function validateEvent(raw: unknown, path: string): ScenarioEventSettings {
   const obj = assertObject(raw, path);
   return { variable: assertVariableRef(obj.variable, `${path}.variable`), delta: assertInteger(obj.delta, `${path}.delta`), apply: assertOneOf(obj.apply, SCENARIO_EVENT_APPLIES, `${path}.apply`) };
 }
 
-function validateCondition(raw: unknown, path: string, depth = 1): ScenarioCondition {
+export function validateCondition(raw: unknown, path: string, depth = 1): ScenarioCondition {
   if (depth > MAX_CONDITION_NESTING) throw new Error(`Expected ${path} to nest at most ${MAX_CONDITION_NESTING} levels`);
   const obj = assertObject(raw, path);
   const type = assertOneOf(obj.type, ["compare", "all", "any", "not"] as const, `${path}.type`);
@@ -145,7 +145,7 @@ export function validateScenarioMap(raw: unknown, path: string): ProjectFileScen
     routeConstraints: kept,
     variables,
     nextVariableId: Math.max(obj.nextVariableId === undefined ? 0 : assertIntegerFrom(obj.nextVariableId, 0, `${path}.nextVariableId`), ...variables.map((v) => v.id + 1)),
-    nextComponentNumber: Math.max(assertIntegerFrom(obj.nextComponentNumber, 1, `${path}.nextComponentNumber`), nextFreeNumber(components, "scenario_component_")),
-    nextRouteConstraintNumber: Math.max(assertIntegerFrom(obj.nextRouteConstraintNumber, 1, `${path}.nextRouteConstraintNumber`), nextFreeNumber(constraints, "scenario_route_constraint_")),
+    nextComponentNumber: Math.max(assertIntegerFrom(obj.nextComponentNumber, 1, `${path}.nextComponentNumber`), nextFreeNumber(components, COMPONENT_ID_PREFIX)),
+    nextRouteConstraintNumber: Math.max(assertIntegerFrom(obj.nextRouteConstraintNumber, 1, `${path}.nextRouteConstraintNumber`), nextFreeNumber(constraints, ROUTE_CONSTRAINT_ID_PREFIX)),
   };
 }

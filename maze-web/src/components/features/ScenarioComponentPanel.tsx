@@ -182,7 +182,7 @@ const locationStyles: Record<string, React.CSSProperties> = {
   label: { flex: 1, display: "flex", alignItems: "center", ...typography.body },
 };
 
-function EventRows({ event, onChange }: { event: ScenarioEventSettings; onChange: (event: ScenarioEventSettings) => void }) {
+export function EventRows({ event, onChange }: { event: ScenarioEventSettings; onChange: (event: ScenarioEventSettings) => void }) {
   return (
     <>
       <ScenarioVariableSelectRow value={event.variable} onChange={(variable) => onChange({ ...event, variable })} />

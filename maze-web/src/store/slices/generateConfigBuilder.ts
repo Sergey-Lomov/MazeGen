@@ -9,6 +9,9 @@ import { computeInvalidKeys, computeInvalidTeleportIds, computeInvalidLockedNode
 import { buildZoneOverrideWire } from "../../domain/zoneOverrides";
 import { presetEndpointFromKey, presetEndpointToDto } from "../../domain/presetEndpoint";
 import { scenarioGenerationInputOf } from "../scenarioGenerationInput";
+import { scenarioBaselineComponents } from "../../scenario/scenarioPostEdit";
+import type { ScenarioEntrySources } from "../../scenario/scenarioPresets";
+import type { ScenarioComponent, ScenarioVariable } from "../../scenario/scenarioModel";
 import { configAllCells, resolveFieldConfig } from "../../domain/tessellationCells";
 import { postEditTeleportsToDto } from "../../domain/postEditUtils";
 import { derivedStateToLegacyFields as legacyFieldsFor, nextPostEditIdCounters, nextSplitSlotIdCounters } from "./postEditSliceHelpers";
@@ -306,7 +309,16 @@ function prepareGeneration(get: StoreGet, set: StoreSet, qcExperiment: boolean) 
   } else if (debugMode) {
     config.debug_events = true;
   }
-  return { activeTessellation, debugMode, config };
+  // The components behind each entry of the config, kept with it: the stage reports where it put them by entry index (GitHub issue #1177).
+  const scenarioPlan = { sources: scenarioGenerationInputOf(state).sources, components: state.scenarioComponents, variables: state.scenarioVariables };
+  return { activeTessellation, debugMode, config, scenarioPlan };
+}
+
+/** What `applyGenerationResult` needs to tell which scenario component the stage put where. */
+interface ScenarioPlanSnapshot {
+  sources: ScenarioEntrySources;
+  components: readonly ScenarioComponent[];
+  variables: readonly ScenarioVariable[];
 }
 
 function applyGenerationResult(
@@ -315,8 +327,9 @@ function applyGenerationResult(
   set: StoreSet,
   activeTessellation: ReturnType<typeof activeFloorTessellationOf>,
   debugMode: boolean,
+  scenarioPlan: ScenarioPlanSnapshot,
 ): void {
-  const { snapshot, debugTape, scenario, scenarioWarnings } = result;
+  const { snapshot, debugTape, scenario, scenarioWarnings, scenarioPlacements } = result;
   {
     warmCartesianCache(activeTessellation, get().floorTopology[get().activeFloorId] ?? null);
     let debugArena: DebugArenaHandle | null = null;
@@ -376,7 +389,7 @@ function applyGenerationResult(
     // the one case that changes the revision; every other post-edit mutation replays on top of the
     // same one. Command log resets to empty (no draft edits survive a fresh generate()).
     const revision = (get().postEditBaseline?.revision ?? 0) + 1;
-    const baseline = buildPostEditBaseline(snapshot.nodes, snapshot.edges, revision, snapshot.start, snapshot.finish);
+    const baseline = buildPostEditBaseline(snapshot.nodes, snapshot.edges, revision, snapshot.start, snapshot.finish, scenarioBaselineComponents(scenarioPlacements ?? [], scenarioPlan.sources, scenarioPlan.components), [...scenarioPlan.variables]);
     const draftEdges = baseline.derived.edges;
     const draftMeta = baseline.derived.meta;
     set({
@@ -453,7 +466,7 @@ export function generateWithSeed(seed: number, get: StoreGet, set: StoreSet, qcE
   const prepared = prepareGeneration(get, set, qcExperiment);
   if (!prepared) return;
   try {
-    applyGenerationResult(generateMaze(seed, prepared.config), get, set, prepared.activeTessellation, prepared.debugMode);
+    applyGenerationResult(generateMaze(seed, prepared.config), get, set, prepared.activeTessellation, prepared.debugMode, prepared.scenarioPlan);
   } catch (err) {
     const msg = err instanceof Error ? err.message : String(err);
     set({ error: { kind: "run_failed", message: msg }, generationStatus: "error" });
@@ -475,7 +488,7 @@ export async function generateWithSeedAsync(seed: number, get: StoreGet, set: St
   try {
     const result = await job.promise;
     if (activeGeneration !== job) return;
-    applyGenerationResult(result, get, set, prepared.activeTessellation, prepared.debugMode);
+    applyGenerationResult(result, get, set, prepared.activeTessellation, prepared.debugMode, prepared.scenarioPlan);
   } catch (err) {
     const msg = err instanceof Error ? err.message : String(err);
     if (msg === "Generation cancelled") {

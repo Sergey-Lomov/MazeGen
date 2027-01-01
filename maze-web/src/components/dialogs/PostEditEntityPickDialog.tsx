@@ -1,7 +1,7 @@
 import { useMemo } from "react";
 import { useMazeStore } from "../../store/mazeStore";
 import { EntityChoiceDialog, type EntityChoiceRow } from "./EntityChoiceDialog";
-import { buildPostEditPointEntitiesAt } from "../../store/slices/postEditBaselineBuilders";
+import { buildPostEditPointEntitiesAt, buildPostEditSideEntitiesAt } from "../../store/slices/postEditBaselineBuilders";
 import { postEditEntitiesForPurpose } from "../../domain/entityToolKinds";
 import { formatTargetLabel } from "../../domain/targetLabel";
 import * as m from "~/paraglide/messages";
@@ -27,20 +27,20 @@ export function PostEditEntityPickDialog({ onClose }: Props) {
   const postEditActiveSplitNode = useMazeStore((s) => s.postEditActiveSplitNode);
   const activeFieldConfig = useMazeStore((s) => s.activeFieldConfig);
   const floorFields = useMazeStore((s) => s.floorFields);
+  const postEditDraftScenarioComponents = useMazeStore((s) => s.postEditDraftScenarioComponents);
 
   const entities = useMemo(() => {
     if (!prompt) return [];
-    return postEditEntitiesForPurpose(prompt.purpose, buildPostEditPointEntitiesAt(
-      {
-        nodes, postEditDraftSplitPoints, postEditDraftMeta, postEditDraftTeleports, postEditDraftVerticalPassages, postEditDraftElevators,
-        postEditDraftEdges, floors, floorFields, activeFieldConfig, postEditActiveSplitNode,
-      },
-      prompt.point,
-      prompt.level,
-    ));
+    const source = {
+      nodes, postEditDraftSplitPoints, postEditDraftMeta, postEditDraftTeleports, postEditDraftVerticalPassages, postEditDraftElevators,
+      postEditDraftEdges, floors, floorFields, activeFieldConfig, postEditActiveSplitNode, postEditDraftScenarioComponents,
+    };
+    // A side holds passage events and restrictions only, and both tools act on all of them (GitHub issue #1177).
+    if (prompt.side) return buildPostEditSideEntitiesAt(source, prompt.point, prompt.side, prompt.level);
+    return postEditEntitiesForPurpose(prompt.purpose, buildPostEditPointEntitiesAt(source, prompt.point, prompt.level));
   }, [
     prompt, nodes, postEditDraftSplitPoints, postEditDraftMeta, postEditDraftTeleports, postEditDraftVerticalPassages, postEditDraftElevators,
-    postEditDraftEdges, floors, floorFields, activeFieldConfig, postEditActiveSplitNode,
+    postEditDraftEdges, floors, floorFields, activeFieldConfig, postEditActiveSplitNode, postEditDraftScenarioComponents,
   ]);
 
   if (!prompt) return null;
@@ -48,7 +48,8 @@ export function PostEditEntityPickDialog({ onClose }: Props) {
     onClose();
     return null;
   }
-  const coords = formatTargetLabel(prompt.point, prompt.level ?? 0, floors.length > 1, undefined);
+  const coordsOf = (point: [number, number]) => formatTargetLabel(point, prompt.level ?? 0, floors.length > 1, undefined);
+  const coords = prompt.side ? `${coordsOf(prompt.point)} / ${coordsOf(prompt.side)}` : coordsOf(prompt.point);
   const rows: EntityChoiceRow[] = entities.map((e) => ({
     key: `${e.kind}:${e.id}`,
     title: e.title,

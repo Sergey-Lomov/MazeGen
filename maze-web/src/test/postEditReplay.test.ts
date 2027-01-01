@@ -22,6 +22,7 @@ function emptyDerived(): PostEditDerivedState {
     splitPointIds: {},
     verticalPassages: [],
     elevators: [],
+    scenarioComponents: [], scenarioVariables: [],
   };
 }
 

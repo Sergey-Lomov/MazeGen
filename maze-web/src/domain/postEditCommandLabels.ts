@@ -7,6 +7,8 @@ import { splitNodeLabelShort } from "./splitNodeLabels";
 import { resolveSplitNodeShortLabel, type SplitLabelContext } from "./postEditSplitLabels";
 import { formatTargetLabel } from "./targetLabel";
 import * as m from "~/paraglide/messages";
+import { postEditSettingsApplicable, type PostEditScenarioKind, type PostEditScenarioPosition, type PostEditScenarioSettings } from "../scenario/scenarioPostEdit";
+import type { ScenarioCell } from "../scenario/scenarioModel";
 
 /** One entity bubble in a "Changes" panel row (GitHub issue #546) — `text` is the same `Lf x:y`/
  *  `x:y` coordinate convention the debug event tree's own bubbles use (`bubbleLabel`,
@@ -30,6 +32,8 @@ export interface PostEditEntityBubble {
  *  the arrow (it still has a direction) but highlights per-point, not as one connecting line. */
 export interface PostEditCommandLabel {
   action: string;
+  /** Tooltip of the warning icon next to the title: set when the settings this change gives a scenario element cannot be applied (GitHub issue #1177). */
+  warning?: string;
   bubbles: PostEditEntityBubble[];
   /** `true` draws a plain text arrow glyph between `bubbles[0]` and `bubbles[1]` (always exactly
    *  two bubbles when set) — purely cosmetic, independent of `rowHighlight`. */
@@ -251,6 +255,10 @@ export function entityIdOf(command: PostEditCommand): string | undefined {
       return command.pointId;
     case "addMeta": case "setMeta": case "removeMeta": case "rotateSplitPoint":
       return command.kind === "rotateSplitPoint" ? undefined : command.id;
+    case "addScenarioComponent": case "configureScenarioComponent": case "moveScenarioComponent": case "removeScenarioComponent":
+      return command.id;
+    case "addScenarioVariable": case "patchScenarioVariable": case "removeScenarioVariable":
+      return undefined;
   }
 }
 
@@ -443,5 +451,61 @@ export function postEditCommandLabel(
         const bubbles = dangerBubbles(elevatorBubbles(command.floors, nodeById, multiFloor, splitCtx));
         return withEntityId(elevatorRow(m["post_edit.changes_action_remove_elevator"](), bubbles, true));
       }
+    case "addScenarioComponent":
+      return withEntityId(scenarioRow(scenarioTitle("add", command.component.kind), scenarioBubbles(command.to, multiFloor), command.to, false, command.component.settings));
+    case "configureScenarioComponent":
+      return withEntityId(scenarioRow(scenarioTitle("configure", command.componentKind), scenarioBubbles(command.position, multiFloor), command.position, false, command.to));
+    case "addScenarioVariable":
+      return withEntityId(scenarioRow(m["post_edit.changes_action_add_scenario_variable"](), [{ text: command.variable.name, highlight: null }], undefined));
+    case "patchScenarioVariable":
+      return withEntityId(scenarioRow(m["post_edit.changes_action_patch_scenario_variable"](), [{ text: command.to.name, highlight: null }], undefined));
+    case "removeScenarioVariable":
+      return withEntityId(scenarioRow(m["post_edit.changes_action_remove_scenario_variable"](), [{ text: command.variable.name, highlight: null }], undefined, true));
+    case "moveScenarioComponent":
+      return withEntityId(scenarioRow(scenarioTitle("move", command.componentKind), scenarioBubbles(command.to, multiFloor), command.to));
+    case "removeScenarioComponent":
+      return withEntityId(scenarioRow(scenarioTitle("remove", command.componentKind), dangerBubbles(scenarioBubbles(command.from, multiFloor)), command.from, true));
   }
+}
+
+/** Bubbles of a scenario component position (GitHub issue #1177): one for a cell, two for a passage. */
+function scenarioBubbles(position: PostEditScenarioPosition, multiFloor: boolean): PostEditEntityBubble[] {
+  const bubble = (cell: ScenarioCell): PostEditEntityBubble => {
+    const point: [number, number] = [cell.x, cell.y];
+    return { text: formatPoint({ point, level: cell.level }, multiFloor), highlight: { kind: "point", point, level: cell.level } };
+  };
+  return position.target === "cell" ? [bubble(position.cell)] : [bubble(position.from), bubble(position.to)];
+}
+
+/** The change title of a scenario component command, by what it does and the kind of the component ("Reconfigured node event"). */
+function scenarioTitle(action: "add" | "configure" | "move" | "remove", kind: PostEditScenarioKind): string {
+  return SCENARIO_TITLES[action][kind]();
+}
+
+const SCENARIO_TITLES: Record<"add" | "configure" | "move" | "remove", Record<PostEditScenarioKind, () => string>> = {
+  add: {
+    node_event: m["post_edit.changes_add_node_event"], passage_event: m["post_edit.changes_add_passage_event"], passage_condition: m["post_edit.changes_add_passage_condition"],
+  },
+  configure: {
+    node_event: m["post_edit.changes_configure_node_event"], passage_event: m["post_edit.changes_configure_passage_event"], passage_condition: m["post_edit.changes_configure_passage_condition"],
+  },
+  move: {
+    node_event: m["post_edit.changes_move_node_event"], passage_event: m["post_edit.changes_move_passage_event"], passage_condition: m["post_edit.changes_move_passage_condition"],
+  },
+  remove: {
+    node_event: m["post_edit.changes_remove_node_event"], passage_event: m["post_edit.changes_remove_passage_event"], passage_condition: m["post_edit.changes_remove_passage_condition"],
+  },
+};
+
+/** A scenario component row (GitHub issue #1177). A passage shows its two cells with an arrow and lights the side as a rectangle, like the one-way
+ *  edges of the analytics warnings; a cell shows its coordinates. `settings` of an add or a configure carry the warning when they cannot be applied. */
+function scenarioRow(action: string, bubbles: PostEditEntityBubble[], position: PostEditScenarioPosition | undefined, danger = false, settings?: PostEditScenarioSettings): PostEditCommandLabel {
+  const isPassage = position?.target === "passage";
+  const rowHighlight = isPassage ? linkRowHighlight(bubbles, "one_way") : plainRowHighlight(bubbles);
+  return {
+    action, bubbles, showArrow: isPassage, arrow: "<->",
+    rowHighlight: danger && rowHighlight ? { ...rowHighlight, danger: true } : rowHighlight,
+    entityId: undefined,
+    ...(settings && !postEditSettingsApplicable(settings) ? { warning: m["post_edit.changes_settings_inapplicable"]() } : {}),
+  };
 }

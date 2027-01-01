@@ -1,6 +1,6 @@
 /** Post-edit entity id formatting (GitHub issue #564 second follow-up) — every stable post-edit
  *  entity id (one-way edge, split point, teleport, vertical passage, elevator) is a type-prefixed
- *  string (`"t3"`, `"s1"`, `"o5"`, `"v2"`, `"e7"`), not a bare number, so an id string alone
+ *  string (`"t3"`, `"s1"`, `"o5"`, `"v2"`, `"e7"`, `"sc4"`), not a bare number, so an id string alone
  *  already says what kind of entity it names — useful in logs, exported files, and the "Changes"
  *  panel's own id bubble (GitHub issue #573, `PostEditCommandLabel.entityId`). The underlying
  *  counter (`_nextPostEdit*Id`) stays a plain
@@ -10,7 +10,7 @@
  *  they always have been — a one-way edge and a split point can both be "id 3" without colliding,
  *  since their formatted ids (`"o3"` vs `"s3"`) never compare equal. */
 
-export type PostEditIdCategory = "teleport" | "oneWay" | "splitPoint" | "verticalPassage" | "elevator";
+export type PostEditIdCategory = "teleport" | "oneWay" | "splitPoint" | "verticalPassage" | "elevator" | "scenarioComponent";
 
 const PREFIX: Record<PostEditIdCategory, string> = {
   teleport: "t",
@@ -18,6 +18,7 @@ const PREFIX: Record<PostEditIdCategory, string> = {
   splitPoint: "s",
   verticalPassage: "v",
   elevator: "e",
+  scenarioComponent: "sc",
 };
 
 /** Formats a category's raw numeric counter value into its stable string id. */

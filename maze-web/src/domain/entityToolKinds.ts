@@ -12,8 +12,8 @@ const PRESET_KINDS: Record<EntityToolPurpose, ReadonlySet<PresetPointEntityKind>
 };
 
 const POST_EDIT_KINDS: Record<EntityToolPurpose, ReadonlySet<PostEditPointEntityKind>> = {
-  move: new Set(["start", "finish", "teleport", "vertical_passage", "elevator"]),
-  settings: new Set(["teleport", "vertical_passage", "elevator", "split_point"]),
+  move: new Set(["start", "finish", "teleport", "vertical_passage", "elevator", "scenario_component"]),
+  settings: new Set(["teleport", "vertical_passage", "elevator", "split_point", "scenario_component"]),
 };
 
 /** Preset point entities the move or settings tool can act on, in the descriptor list's order. */

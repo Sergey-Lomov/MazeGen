@@ -584,7 +584,7 @@ export function validateScenarioNodeEventSettings(v: unknown, path: string, fall
       lineColor: optNumber(o, "lineColor", fallback.passage.lineColor),
     };
   } catch { /* keeps the default */ }
-  return { ...marker, value, repeat, passage, variableOverrides };
+  return { ...marker, value, repeat, passage, variableOverrides, syncVariableIcons: optBool(obj, "syncVariableIcons", fallback.syncVariableIcons) };
 }
 
 /** "Scenario" > "Passage conditions" (GitHub issue #1173), read leniently: an absent or unusable field keeps its default. */

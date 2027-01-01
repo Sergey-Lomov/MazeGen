@@ -1,15 +1,18 @@
 import { useMemo, useState } from "react";
-import { RotateCcw } from "lucide-react";
+import { WarningIcon } from "../WarningIcon";
+import { ChevronDown, ChevronRight, RotateCcw } from "lucide-react";
 import { useMazeStore } from "../../store/mazeStore";
 import { SidePanel } from "../SidePanel";
 import { ConfirmModal } from "../ConfirmModal";
 import { Button } from "../Button";
 import { EntityBubbleRow } from "./EntityBubbleRow";
-import { IdBubble } from "../Bubble";
+import { Bubble, IdBubble } from "../Bubble";
 import { ListCell, ListCellAction } from "../ListCell";
 import { usePostEditSplitLabelContext } from "./usePostEditSplitLabelContext";
 import { entityIdOf, postEditCommandLabel, type PostEditEntityBubble } from "../../domain/postEditCommandLabels";
-import { isCreateCommand, affectedIndicesForReset, affectedIndicesForDelete } from "../../domain/postEditLifelines";
+import type { PostEditCommand } from "../../store/postEditCommandTypes";
+import { isCreateCommand, affectedIndicesForReset, affectedIndicesForDelete, groupKeyOf, isGroupHead } from "../../domain/postEditLifelines";
+import { scenarioNamesOf } from "../../domain/postEditScenarioNames";
 import { navigateToFloor } from "../../pixi/renderers/floorNavigation";
 import { typography, muted, spacing, ui } from "../../styles/theme";
 import * as m from "~/paraglide/messages";
@@ -60,6 +63,13 @@ const ROW_ACTION_ICON_SIZE = 16;
  *  entries is out of scope for this ticket. Docks via the shared `SidePanel`, same as "Manage split
  *  nodes" — the two never show at once (`setPostEditChangesOpen`/`setPostEditFocusedPoint` close each
  *  other). */
+/** The members of the group `command` heads (none for any other command). */
+function groupMembersOf(commands: readonly PostEditCommand[], command: PostEditCommand): PostEditCommand[] {
+  if (!isGroupHead(command)) return [];
+  const key = groupKeyOf(command);
+  return commands.filter((c) => c !== command && groupKeyOf(c) === key);
+}
+
 export function PostEditChangesPanel() {
   // Which entity id bubble is currently hovered (GitHub issue #573) — highlights every OTHER row
   // referencing the same entity id, purely within this panel's own list (never the canvas — that's
@@ -85,14 +95,39 @@ export function PostEditChangesPanel() {
   // exactly, never a text search over the row's rendered label — a command kind with no id of its
   // own (wall/basic `setEdge`/`setEdgePair`, `setMeta`, `rotateSplitPoint`) never matches and is
   // hidden whenever a filter is active.
+  // The name each scenario component carried at each command (GitHub issue #1177): from the baseline, then the add and configure commands. A name
+  // search matches the rows of every component that ever carried the name, as the id search matches the rows of its id.
+  const baseline = useMazeStore((s) => s.postEditBaseline);
+  const { nameAt, namesOf } = useMemo(() => scenarioNamesOf(commands, baseline?.derived.scenarioComponents ?? []), [baseline, commands]);
+  const matchesFilter = (c: PostEditCommand): boolean => {
+    if (entityFilter === null) return true;
+    const id = entityIdOf(c);
+    return id === entityFilter || (id !== undefined && namesOf.get(id)?.has(entityFilter) === true);
+  };
+
+  const rowOf = (c: PostEditCommand, commandIndex: number) => ({
+    ...postEditCommandLabel(c, nodeById, multiFloor, splitCtx), commandIndex, cascade: isCreateCommand(c), name: nameAt.get(commandIndex),
+  });
   const rows = useMemo(
-    () => commands
-      .map((c, commandIndex) => ({ c, commandIndex }))
-      .filter(({ c }) => entityFilter === null || entityIdOf(c) === entityFilter)
-      .map(({ c, commandIndex }) => ({ ...postEditCommandLabel(c, nodeById, multiFloor, splitCtx), commandIndex, cascade: isCreateCommand(c) }))
-      .reverse(),
-    [commands, nodeById, multiFloor, splitCtx, entityFilter],
+    () => {
+      const headKeys = new Set(commands.filter(isGroupHead).map(groupKeyOf));
+      return commands
+        .map((c, commandIndex) => ({ c, commandIndex }))
+        // A group is one row, its head's; the members are listed inside it, folded (GitHub issue #1177). A member whose head is gone stays a row of its own.
+        .filter(({ c }) => groupKeyOf(c) === undefined || isGroupHead(c) || !headKeys.has(groupKeyOf(c)))
+        .filter(({ c }) => matchesFilter(c) || groupMembersOf(commands, c).some(matchesFilter))
+        .map(({ c, commandIndex }) => rowOf(c, commandIndex))
+        .reverse();
+    },
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [commands, nodeById, multiFloor, splitCtx, entityFilter, nameAt, namesOf],
   );
+  const [expanded, setExpanded] = useState<ReadonlySet<number>>(new Set());
+  const toggleExpanded = (index: number) => setExpanded((prev) => {
+    const next = new Set(prev);
+    if (!next.delete(index)) next.add(index);
+    return next;
+  });
 
   // Blast-radius preview (GitHub issue #547 second follow-up) — every command index the currently
   // hovered Reset/Delete button would also remove, computed through the exact same functions the
@@ -116,6 +151,91 @@ export function PostEditChangesPanel() {
     if (bubble.highlight?.kind === "point") navigateToFloor(bubble.highlight.level ?? 0);
   };
 
+  /** One row of the list. A nested row (a member of a group) is the full row too, with Reset and Delete off: it is managed through its head. */
+  const renderRow = (row: ReturnType<typeof rowOf>, nested: boolean, last = false): React.ReactNode => {
+    const isDeletePreviewed = previewIndices !== null
+      && (row.commandIndex === hoveredPreview!.commandIndex || previewIndices.has(row.commandIndex));
+    const rowStyle = isDeletePreviewed
+      ? styles.rowDeletePreview
+      : row.entityId !== undefined && row.entityId === hoveredEntityId
+        ? styles.rowEntityHighlight
+        : undefined;
+    const command = commands[row.commandIndex];
+    const members = nested ? [] : groupMembersOf(commands, command);
+    const isOpen = expanded.has(row.commandIndex);
+    const lockedTitle = m["post_edit.changes_nested_locked"]();
+    return (
+      <ListCell
+        key={row.commandIndex}
+        style={nested ? { ...rowStyle, ...styles.nestedCell, ...(last ? { borderBottom: "none" } : {}) } : rowStyle}
+        onMouseEnter={row.rowHighlight ? () => setPostEditHoveredEntity(row.rowHighlight!) : undefined}
+        onMouseLeave={clearHover}
+        title={row.action}
+        titleAddon={row.warning ? <WarningIcon title={row.warning} /> : undefined}
+        badge={row.entityId !== undefined && (
+          <ToolTooltip title={m["post_edit.changes_id_bubble_primary"]()}>
+            <IdBubble
+              id={row.entityId}
+              interactive
+              className="hoverable"
+              onMouseEnter={() => setHoveredEntityId(row.entityId!)}
+              onMouseLeave={() => setHoveredEntityId(null)}
+              onClick={() => setEntityFilter(row.entityId!)}
+            />
+          </ToolTooltip>
+        )}
+        details={(
+          <div style={styles.detailsFlow}>
+            {row.name !== undefined && (
+              <ToolTooltip title={m["post_edit.changes_name_bubble_primary"]()}>
+                <Bubble variant="success" interactive className="hoverable" style={styles.nameBubble} onClick={() => setEntityFilter(row.name!)}>{row.name}</Bubble>
+              </ToolTooltip>
+            )}
+            <EntityBubbleRow
+              bubbles={row.bubbles}
+              arrow={row.showArrow ? row.arrow : undefined}
+              onBubbleEnter={hoverBubble}
+              onBubbleLeave={() => (row.rowHighlight ? setPostEditHoveredEntity(row.rowHighlight) : clearHover())}
+              onBubbleClick={clickBubble}
+            />
+          </div>
+        )}
+        actions={(
+          <>
+            <ListCellAction
+              title={nested ? lockedTitle : m["post_edit.changes_reset_title"]()}
+              disabled={nested}
+              onAction={() => setPendingRowAction({ kind: "reset", commandIndex: row.commandIndex })}
+              onMouseEnter={nested ? undefined : () => setHoveredPreview({ kind: "reset", commandIndex: row.commandIndex })}
+              onMouseLeave={() => setHoveredPreview(null)}
+            >
+              <RotateCcw size={ROW_ACTION_ICON_SIZE} />
+            </ListCellAction>
+            <ListCellAction
+              action="delete"
+              title={nested ? lockedTitle : m["post_edit.changes_delete_title"]()}
+              disabled={nested}
+              danger
+              onAction={() => setPendingRowAction({ kind: "delete", commandIndex: row.commandIndex, cascade: row.cascade })}
+              onMouseEnter={nested ? undefined : () => setHoveredPreview({ kind: "delete", commandIndex: row.commandIndex })}
+              onMouseLeave={() => setHoveredPreview(null)}
+            />
+          </>
+        )}
+      >
+        {members.length > 0 && (
+          <>
+            <button type="button" className="hoverable" style={styles.nestedToggle} onClick={() => toggleExpanded(row.commandIndex)}>
+              {isOpen ? <ChevronDown size={ROW_ACTION_ICON_SIZE} /> : <ChevronRight size={ROW_ACTION_ICON_SIZE} />}
+              {m["post_edit.changes_related"]({ count: members.length })}
+            </button>
+            {isOpen && members.map((member, i) => renderRow(rowOf(member, commands.indexOf(member)), true, i === members.length - 1))}
+          </>
+        )}
+      </ListCell>
+    );
+  };
+
   return (
     <SidePanel title={m["post_edit.changes_title"]()}>
       <div style={styles.filterRow}>
@@ -135,65 +255,7 @@ export function PostEditChangesPanel() {
         <div style={styles.empty}>{m["post_edit.changes_filter_empty"]({ id: entityFilter ?? "" })}</div>
       ) : (
         <div style={styles.list}>
-          {rows.map((row) => {
-            const isDeletePreviewed = previewIndices !== null
-              && (row.commandIndex === hoveredPreview!.commandIndex || previewIndices.has(row.commandIndex));
-            const rowStyle = isDeletePreviewed
-              ? styles.rowDeletePreview
-              : row.entityId !== undefined && row.entityId === hoveredEntityId
-                ? styles.rowEntityHighlight
-                : undefined;
-            return (
-              <ListCell
-                key={row.commandIndex}
-                style={rowStyle}
-                onMouseEnter={row.rowHighlight ? () => setPostEditHoveredEntity(row.rowHighlight!) : undefined}
-                onMouseLeave={clearHover}
-                title={row.action}
-                badge={row.entityId !== undefined && (
-                  <ToolTooltip title={m["post_edit.changes_id_bubble_primary"]()}>
-                    <IdBubble
-                      id={row.entityId}
-                      interactive
-                      className="hoverable"
-                      onMouseEnter={() => setHoveredEntityId(row.entityId!)}
-                      onMouseLeave={() => setHoveredEntityId(null)}
-                      onClick={() => setEntityFilter(row.entityId!)}
-                    />
-                  </ToolTooltip>
-                )}
-                details={(
-                  <EntityBubbleRow
-                    bubbles={row.bubbles}
-                    arrow={row.showArrow ? row.arrow : undefined}
-                    onBubbleEnter={hoverBubble}
-                    onBubbleLeave={() => (row.rowHighlight ? setPostEditHoveredEntity(row.rowHighlight) : clearHover())}
-                    onBubbleClick={clickBubble}
-                  />
-                )}
-                actions={(
-                  <>
-                    <ListCellAction
-                      title={m["post_edit.changes_reset_title"]()}
-                      onAction={() => setPendingRowAction({ kind: "reset", commandIndex: row.commandIndex })}
-                      onMouseEnter={() => setHoveredPreview({ kind: "reset", commandIndex: row.commandIndex })}
-                      onMouseLeave={() => setHoveredPreview(null)}
-                    >
-                      <RotateCcw size={ROW_ACTION_ICON_SIZE} />
-                    </ListCellAction>
-                    <ListCellAction
-                      action="delete"
-                      title={m["post_edit.changes_delete_title"]()}
-                      danger
-                      onAction={() => setPendingRowAction({ kind: "delete", commandIndex: row.commandIndex, cascade: row.cascade })}
-                      onMouseEnter={() => setHoveredPreview({ kind: "delete", commandIndex: row.commandIndex })}
-                      onMouseLeave={() => setHoveredPreview(null)}
-                    />
-                  </>
-                )}
-              />
-            );
-          })}
+          {rows.map((row) => renderRow(row, false))}
         </div>
       )}
       {commands.length > 0 && (
@@ -228,6 +290,12 @@ export function PostEditChangesPanel() {
 }
 
 const styles: Record<string, React.CSSProperties> = {
+  // The head cell already pads the right edge: a nested cell keeps the left inset only.
+  nestedCell: { paddingRight: 0 },
+  // Name and coordinates share lines: the coordinates (a link as a whole) drop below the name when they do not fit, a long name wraps itself.
+  detailsFlow: { display: "flex", flexWrap: "wrap", alignItems: "center", gap: spacing.itemGap / 2, minWidth: 0, flex: 1 },
+  nameBubble: { whiteSpace: "normal", overflowWrap: "anywhere", maxWidth: "100%" },
+  nestedToggle: { ...typography.body, display: "flex", alignItems: "center", gap: spacing.itemGap, background: "none", border: "none", padding: 0, cursor: "pointer", color: ui.text.secondary, alignSelf: "flex-start" },
   filterRow: {
     position: "sticky",
     top: 0,

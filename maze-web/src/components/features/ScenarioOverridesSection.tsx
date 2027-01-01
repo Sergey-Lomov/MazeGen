@@ -1,4 +1,5 @@
 import * as React from "react";
+import { ConfirmModal } from "../ConfirmModal";
 import type { ScenarioNodeEventSettings, ScenarioNodeEventsPatch, ScenarioVariableOverride } from "../../store/imageExportTypes";
 import {
   commonOverrideValue, isScenarioOverrideEmpty, overriddenScenarioFields, scenarioOverrideGroup, scenarioOverrideValue, scenarioVariableKey,
@@ -169,11 +170,27 @@ export function ScenarioOverridesSection({ settings, variableIds, resolveLook, o
   /** Colors every picker lists as priority beside its own group's (the floor and the background). */
   baseColors: ProjectColorEntry[];
 }) {
+  // Changing an icon override by hand while the icons follow the variables turns that off, after a confirmation (GitHub issue #1177).
+  const [pending, setPending] = React.useState<ScenarioNodeEventsPatch | null>(null);
+  const guarded = (patch: ScenarioNodeEventsPatch) => {
+    const next = patch.variableOverrides;
+    const keys = next === undefined ? [] : [...new Set([...Object.keys(next), ...Object.keys(settings.variableOverrides)])];
+    const iconChanged = next !== undefined && settings.syncVariableIcons && keys.some((k) => next[k]?.pictogram !== settings.variableOverrides[k]?.pictogram);
+    if (iconChanged) setPending(patch);
+    else onChange(patch);
+  };
   return (
     <>
       {variableIds.map((id) => (
-        <VariableOverrides key={id} id={id} settings={settings} look={resolveLook(id)} onChange={onChange} baseColors={baseColors} />
+        <VariableOverrides key={id} id={id} settings={settings} look={resolveLook(id)} onChange={guarded} baseColors={baseColors} />
       ))}
+      {pending && (
+        <ConfirmModal
+          message={m["image_export.scenario.sync_icons_confirm_manual"]()}
+          onConfirm={() => { onChange({ ...pending, syncVariableIcons: false }); setPending(null); }}
+          onCancel={() => setPending(null)}
+        />
+      )}
     </>
   );
 }

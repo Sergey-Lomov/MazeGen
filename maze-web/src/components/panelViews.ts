@@ -10,6 +10,7 @@ import { ZoneCombinePanel } from "./features/ZoneCombinePanel";
 import { ZoneGroupsPanel, ZoneGroupEditPanel } from "./features/ZoneGroupsPanel";
 import { ScenarioZoneTargetView } from "./features/ScenarioZoneRows";
 import { ScenarioPositionPickView } from "./features/ScenarioPositionPickPanel";
+import { PostEditScenarioComponentView, PostEditScenarioVariablesPanel, PostEditScenarioVariableEditPanel } from "./features/PostEditScenarioPanels";
 import { ScenarioVariablesPanel, ScenarioVariableEditPanel } from "./features/ScenarioVariablesPanel";
 import { PresetList } from "./features/PresetList";
 import { PresetSplitNodesView } from "./features/PresetSplitNodesDialog";
@@ -45,6 +46,9 @@ function buildViews(): Partial<Record<PanelKind, ComponentType>> {
     "preset-list": PresetList,
     "preset-split-nodes": PresetSplitNodesView,
     "post-edit-changes": PostEditChangesPanel,
+    "post-edit-scenario-component": PostEditScenarioComponentView,
+    "post-edit-scenario-variables": PostEditScenarioVariablesPanel,
+    "post-edit-scenario-variable-edit": PostEditScenarioVariableEditPanel,
     "post-edit-split-nodes": ManageSplitNodesView,
     "vertex-based-settings": VertexBasedSettingsPanel,
     "zone-override-target": ZoneOverrideTargetView,

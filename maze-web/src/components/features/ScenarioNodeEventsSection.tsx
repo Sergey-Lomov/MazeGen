@@ -12,6 +12,11 @@ import { maxFittingFontSize, UNBOUNDED_PLATE_WIDTH, type TextFitItem } from "../
 import { TILE_SIZE } from "../../domain/constants";
 import { indent, spacing, typography } from "../../styles/theme";
 import { Modal } from "../Modal";
+import { ConfirmModal } from "../ConfirmModal";
+import { FlatIconButton } from "../FlatIconButton";
+import { RefreshCw } from "lucide-react";
+import { useMazeStore } from "../../store/mazeStore";
+import { iconSourceVariables, hasManualIconOverrides } from "../../store/scenarioIconSync";
 import { Tooltip } from "../Tooltip";
 import { CollapsibleSubGroup } from "./CollapsibleSubGroup";
 import { StaticSubGroup } from "./StaticSubGroup";
@@ -97,6 +102,7 @@ export function ScenarioNodeEventsSection({ settings, variableIds, events, resol
   const several = useGate("scenarioSeveralVariables");
   const [passageInfo, setPassageInfo] = React.useState<PassageInfoKind | null>(null);
   const passageInfoOpen = passageInfo !== null;
+  const [overridesInfoOpen, setOverridesInfoOpen] = React.useState(false);
   const { value, repeat, passage } = settings;
   const setPassage = (patch: Partial<ScenarioPassageEventSettings>) => onChange({ passage: patch });
   const setValue = (patch: Partial<ScenarioValueSettings>) => onChange({ value: patch });
@@ -368,12 +374,66 @@ export function ScenarioNodeEventsSection({ settings, variableIds, events, resol
       </CollapsibleSubGroup>
 
       {several && (
-        <CollapsibleSubGroup id="scenario_overrides" label={m["image_export.scenario.overrides_group"]()} isExpanded={isExpanded} onToggle={onToggle}>
+        <CollapsibleSubGroup
+          id="scenario_overrides"
+          label={m["image_export.scenario.overrides_group"]()}
+          isExpanded={isExpanded}
+          onToggle={onToggle}
+          onOpenInfo={() => setOverridesInfoOpen(true)}
+          afterInfo={<SyncIconsToggle settings={settings} onChange={onChange} />}
+        >
           <ScenarioOverridesSection settings={settings} variableIds={variableIds} resolveLook={resolveLook} onChange={onChange} baseColors={baseColors} />
         </CollapsibleSubGroup>
       )}
       {passageInfoOpen && <PassageInfoModal kind={passageInfo} onClose={() => setPassageInfo(null)} />}
+      {overridesInfoOpen && <OverridesInfoModal onClose={() => setOverridesInfoOpen(false)} />}
     </div>
+  );
+}
+
+/** The switch beside the info icon of "Overrides" (GitHub issue #1177): while on, the icon override of every variable follows the icon of the variable. Turning it
+ *  on over icon overrides set by hand asks first, they are replaced. */
+function SyncIconsToggle({ settings, onChange }: { settings: ScenarioNodeEventSettings; onChange: (patch: ScenarioNodeEventsPatch) => void }) {
+  const variables = useMazeStore(iconSourceVariables);
+  const [confirming, setConfirming] = React.useState(false);
+  const on = settings.syncVariableIcons;
+  const toggle = () => {
+    if (on) onChange({ syncVariableIcons: false });
+    else if (hasManualIconOverrides(settings.variableOverrides, variables)) setConfirming(true);
+    else onChange({ syncVariableIcons: true });
+  };
+  return (
+    <>
+      <FlatIconButton
+        title={on ? m["image_export.scenario.sync_icons_on"]() : m["image_export.scenario.sync_icons_off"]()}
+        active={on}
+        size="compact"
+        onClick={toggle}
+      >
+        <RefreshCw size={12} />
+      </FlatIconButton>
+      {confirming && (
+        <ConfirmModal
+          message={m["image_export.scenario.sync_icons_confirm_on"]()}
+          onConfirm={() => { setConfirming(false); onChange({ syncVariableIcons: true }); }}
+          onCancel={() => setConfirming(false)}
+        />
+      )}
+    </>
+  );
+}
+
+function OverridesInfoModal({ onClose }: { onClose: () => void }) {
+  return (
+    <Modal title={m["image_export.scenario.overrides_group"]()} onClose={onClose}>
+      <div style={infoStyles.info}>
+        <div style={infoStyles.text}>{m["image_export.scenario.overrides_info"]()}</div>
+        <div style={infoStyles.item}>
+          <div style={typography.body}>{m["image_export.scenario.overrides_info_sync_title"]()}</div>
+          <div style={infoStyles.text}>{m["image_export.scenario.overrides_info_sync"]()}</div>
+        </div>
+      </div>
+    </Modal>
   );
 }
 

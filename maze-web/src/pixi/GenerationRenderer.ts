@@ -7,7 +7,7 @@ import { WallRenderer } from "./renderers/WallRenderer";
 import { EditorMarkerScene } from "./EditorMarkerScene";
 import { GridRenderer } from "./renderers/GridRenderer";
 import { SplitJunctionRenderer, collectSplitWallPaths } from "./renderers/SplitJunctionRenderer";
-import { placeEditorScenarioEvents } from "./editorScenarioEvents";
+import { placeEditorScenarioEvents, variableIconOverrides } from "./editorScenarioEvents";
 import { DebugRefHighlightOverlay } from "./DebugRefHighlightOverlay";
 import { DebugValueHighlightOverlay } from "./DebugValueHighlightOverlay";
 import { KruskalDsuHighlightOverlay } from "./KruskalDsuHighlightOverlay";
@@ -153,7 +153,7 @@ export class GenerationRenderer {
         state._generatedNodes !== prev._generatedNodes ||
         state._generatedEdges !== prev._generatedEdges ||
         state.scenario !== prev.scenario ||
-        state.vectorByWallsSettings.scenarioNodeEvents.variableOverrides !== prev.vectorByWallsSettings.scenarioNodeEvents.variableOverrides ||
+        state.scenarioVariables !== prev.scenarioVariables ||
         state.start !== prev.start ||
         state.finish !== prev.finish ||
         state.activeFloorId !== prev.activeFloorId ||
@@ -334,7 +334,7 @@ export class GenerationRenderer {
       scenario: state.scenario, allNodes: unscopedNodes, splitPoints: {}, nodeById, edges: view.edges, cfg, fieldCells: cells,
       endpointNodes: [view.start, view.finish], teleportEdges: this.geometryCache.teleportEdges,
       verticalMarkers: this.geometryCache.verticalConnectionMarkers, wallEdges: this.geometryCache.wallEdges,
-      variableOverrides: state.vectorByWallsSettings.scenarioNodeEvents.variableOverrides,
+      variableOverrides: variableIconOverrides(state.scenarioVariables),
     });
     this.markerScene.render({
       cfg,

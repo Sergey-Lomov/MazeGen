@@ -1,3 +1,4 @@
+import { postEditScenarioOf } from "../../store/postEditScenario";
 import { useCallback, useMemo } from "react";
 import { useMazeStore } from "../../store/mazeStore";
 import { floorIdsWithCut } from "../../pixi/imageExport/exportContent";
@@ -62,7 +63,7 @@ export function useWarningInputs() {
   // Text overflow is judged against the loaded fonts: a font that lands after the first measurement re-runs the warnings.
   const metricsKey = useTextMetricsKey();
   // The scenario variables the effect marker warnings are judged with (GitHub issue #1157).
-  const scenario = useMazeStore((s) => s.scenario);
+  const scenario = useMazeStore((s) => postEditScenarioOf(s));
   const scenarioInput = useMemo(() => ({ scenario, splitPoints: postEditDraftSplitPoints }), [scenario, postEditDraftSplitPoints]);
   return { rawNodes, rawEdges, floors, cfg, rawEffectiveEndpoints, cutFloorIds, hasGlues, metricsKey, scenarioInput };
 }

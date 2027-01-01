@@ -1,6 +1,6 @@
 import React, { useMemo, useState } from "react";
 import { useMazeStore } from "../../store/mazeStore";
-import { variableNameProblem, variableUsage, type ScenarioVariable } from "../../scenario/scenarioModel";
+import { variableNameProblem, variableUsage, type ScenarioVariable, type ScenarioVariableUsage } from "../../scenario/scenarioModel";
 import { Button } from "../Button";
 import { ConfirmModal } from "../ConfirmModal";
 import { EditIconButton } from "../EditIconButton";
@@ -25,14 +25,23 @@ import * as m from "~/paraglide/messages";
 export function ScenarioVariablesPanel() {
   const variables = useMazeStore((s) => s.scenarioVariables);
   const add = useMazeStore((s) => s.addScenarioVariable);
+  return <ScenarioVariablesList variables={variables} onAdd={add} renderCell={(variable) => <VariableCell key={variable.id} variable={variable} />} />;
+}
+
+/** The frame of a variables list (GitHub issues #1162, #1177), shared by the scenario map and post-edit: the cells and the "Add" button. */
+export function ScenarioVariablesList({ variables, onAdd, renderCell }: {
+  variables: readonly ScenarioVariable[];
+  onAdd: () => void;
+  renderCell: (variable: ScenarioVariable) => React.ReactNode;
+}) {
   return (
     <SidePanel title={m["scenario_map.variables_title"]()}>
       <div style={styles.list}>
         {variables.length === 0 && <div style={styles.empty}>{m["scenario_map.variables_empty"]()}</div>}
-        {variables.map((variable) => <VariableCell key={variable.id} variable={variable} />)}
+        {variables.map(renderCell)}
       </div>
       <Stack gap="groupGap" style={styles.body}>
-        <Button variant="primary" onClick={add}>{m["scenario_map.variable_add"]()}</Button>
+        <Button variant="primary" onClick={onAdd}>{m["scenario_map.variable_add"]()}</Button>
       </Stack>
     </SidePanel>
   );
@@ -45,21 +54,38 @@ function VariableCell({ variable }: { variable: ScenarioVariable }) {
   const select = useMazeStore((s) => s.selectScenarioVariable);
   const edit = useMazeStore((s) => s.editScenarioVariable);
   const remove = useMazeStore((s) => s.removeScenarioVariable);
+  return <ScenarioVariableCell variable={variable} usage={usage} current={selected} onClick={() => select(variable.id)} onEdit={() => edit(variable.id)} onRemove={() => remove(variable.id)} />;
+}
+
+/** One variable of a variables list (GitHub issues #1162, #1177): shared by the scenario map and post-edit. The pencil opens the edit panel, the trash
+ *  removes the variable after a confirmation; hover and click are the host's. */
+export function ScenarioVariableCell({ variable, usage, current = false, onClick, onMouseEnter, onMouseLeave, onEdit, onRemove }: {
+  variable: ScenarioVariable;
+  usage: ScenarioVariableUsage;
+  current?: boolean;
+  onClick?: () => void;
+  onMouseEnter?: () => void;
+  onMouseLeave?: () => void;
+  onEdit: () => void;
+  onRemove: () => void;
+}) {
   const [confirmingRemove, setConfirmingRemove] = useState(false);
   return (
     <>
       <ListCell
         data-testid="scenario-variable-cell"
-        current={selected}
-        style={{ cursor: "pointer" }}
-        onClick={() => select(variable.id)}
+        current={current}
+        style={onClick ? { cursor: "pointer" } : undefined}
+        onClick={onClick}
+        onMouseEnter={onMouseEnter}
+        onMouseLeave={onMouseLeave}
         title={<span style={styles.titleRow}><ScenarioPictogramIcon pictogram={variable.icon} /><span style={styles.name}>{variable.name}</span></span>}
         truncateTitle
         titleAddon={usage.total === 0 && <WarningIcon messages={[m["scenario_map.variable_unused_warning"]()]} />}
         actionsPlacement="title"
         actions={(
           <>
-            <EditIconButton title={m["scenario_map.variable_edit"]()} onClick={() => edit(variable.id)} />
+            <EditIconButton title={m["scenario_map.variable_edit"]()} onClick={onEdit} />
             <ListCellAction action="delete" title={m["scenario_map.variable_delete"]()} danger onAction={() => setConfirmingRemove(true)} />
           </>
         )}
@@ -88,7 +114,7 @@ function VariableCell({ variable }: { variable: ScenarioVariable }) {
           message={usage.total === 0
             ? m["scenario_map.variable_delete_confirm_unused"]({ name: variable.name })
             : m["scenario_map.variable_delete_confirm"]({ name: variable.name, count: usage.total })}
-          onConfirm={() => { setConfirmingRemove(false); remove(variable.id); }}
+          onConfirm={() => { setConfirmingRemove(false); onRemove(); }}
           onCancel={() => setConfirmingRemove(false)}
         />
       )}
@@ -103,23 +129,47 @@ export function ScenarioVariableEditPanel() {
   const variable = useMazeStore((s) => s.scenarioVariables.find((v) => v.id === params.variableId));
   const variables = useMazeStore((s) => s.scenarioVariables);
   const patch = useMazeStore((s) => s.patchScenarioVariable);
-  const hint = useFieldHint();
   const finishPanel = useMazeStore((s) => s.finishPanel);
   const closePanel = useMazeStore((s) => s.closePanel);
   const remove = useMazeStore((s) => s.removeScenarioVariable);
   const isNew = useMazeStore((s) => s.scenarioVariableEditBase?.isNew === true);
   const components = useMazeStore((s) => s.scenarioComponents);
-  const [confirmingRemove, setConfirmingRemove] = useState(false);
-  const [name, setName] = useState(variable?.name ?? "");
   const usage = useMemo(() => variableUsage(components, params.variableId), [components, params.variableId]);
   if (!variable) return null;
+  return (
+    <ScenarioVariableEditForm
+      variable={variable}
+      variables={variables}
+      usage={usage}
+      isNew={isNew}
+      onPatch={(change) => patch(variable.id, change)}
+      onConfirm={() => finishPanel(uid)}
+      onRemove={() => { closePanel(uid, "done"); remove(variable.id); }}
+    />
+  );
+}
+
+/** The form of the variable edit panel (GitHub issues #1162, #1177), shared by the scenario map and post-edit: name, initial value and icon, changed live.
+ *  An empty or a taken name is refused by a field hint and not stored; leaving the field restores the stored name. */
+export function ScenarioVariableEditForm({ variable, variables, usage, isNew, onPatch, onConfirm, onRemove }: {
+  variable: ScenarioVariable;
+  variables: readonly ScenarioVariable[];
+  usage: ScenarioVariableUsage;
+  isNew: boolean;
+  onPatch: (patch: Partial<Omit<ScenarioVariable, "id">>) => void;
+  onConfirm: () => void;
+  onRemove: () => void;
+}) {
+  const hint = useFieldHint();
+  const [confirmingRemove, setConfirmingRemove] = useState(false);
+  const [name, setName] = useState(variable.name);
 
   const onName = (text: string) => {
     setName(text);
     const next = variableNameProblem(variables, text, variable.id);
     if (next === null) {
       hint.dismiss();
-      patch(variable.id, { name: text });
+      onPatch({ name: text });
     } else hint.show({
       key: `scenario-variable-name-${next}`,
       tone: "error",
@@ -156,11 +206,11 @@ export function ScenarioVariableEditPanel() {
             min={-2147483648}
             max={2147483647}
             style={{ ...sharedStyles.textFieldSm, width: 80, flexShrink: 0 }}
-            onChange={(value) => patch(variable.id, { initial: Number(value) })}
+            onChange={(value) => onPatch({ initial: Number(value) })}
           />
         </Inline>
-        <SelectRow label={m["scenario_map.variable_icon"]()} value={variable.icon} options={pictogramOptions()} onChange={(icon) => patch(variable.id, { icon })} />
-        <Button variant="primary" layoutStyle={{ width: "100%", marginTop: spacing.groupGap }} onClick={() => finishPanel(uid)}>{m["common.confirm"]()}</Button>
+        <SelectRow label={m["scenario_map.variable_icon"]()} value={variable.icon} options={pictogramOptions()} onChange={(icon) => onPatch({ icon })} />
+        <Button variant="primary" layoutStyle={{ width: "100%", marginTop: spacing.groupGap }} onClick={onConfirm}>{m["common.confirm"]()}</Button>
         {!isNew && <Button variant="destructive" layoutStyle={{ width: "100%" }} onClick={() => setConfirmingRemove(true)}>{m["scenario_map.remove_button"]()}</Button>}
       </Stack>
       {hint.hint}
@@ -169,7 +219,7 @@ export function ScenarioVariableEditPanel() {
           message={usage.total === 0
             ? m["scenario_map.variable_delete_confirm_unused"]({ name: variable.name })
             : m["scenario_map.variable_delete_confirm"]({ name: variable.name, count: usage.total })}
-          onConfirm={() => { setConfirmingRemove(false); closePanel(uid, "done"); remove(variable.id); }}
+          onConfirm={() => { setConfirmingRemove(false); onRemove(); }}
           onCancel={() => setConfirmingRemove(false)}
         />
       )}

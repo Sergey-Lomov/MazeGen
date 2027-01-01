@@ -5,9 +5,13 @@ import { buildPostEditDraftEdgesFromGenerated, extractPostEditTeleports, pruneRe
 import type { PostEditBaseline, PostEditDerivedState, PostEditReplayContext } from "../../domain/postEditReplay";
 import type { MazeStore, PostEditVerticalPassageEntry } from "../storeTypes";
 import type { PostEditEdge, PostEditElevatorEntry, PostEditTeleportEntry } from "../postEditTypes";
+import type { PostEditScenarioComponent } from "../../scenario/scenarioPostEdit";
+import type { ScenarioVariable } from "../../scenario/scenarioModel";
+import { asScenarioComponent } from "../../scenario/scenarioPostEdit";
 import { formatPostEditId } from "../../domain/postEditIdFormat";
-import { buildPostEditPointEntities, type PostEditPointEntityDescriptor } from "../../domain/postEditPointEntities";
-import { buildNodeByIdMap } from "../../domain/postEditCommandLabels";
+import { buildPostEditPointEntities, endpointOfCell, type PostEditPointEntityDescriptor } from "../../domain/postEditPointEntities";
+import { isSidePassageComponent } from "../../scenario/scenarioPlacement";
+import { buildNodeByIdMap, endpointBubble } from "../../domain/postEditCommandLabels";
 import { buildPostEditResetLifelines, type PostEditResetLifelineDescriptor } from "../../domain/postEditResetLifelines";
 import type { SplitLabelContext } from "../../domain/postEditSplitLabels";
 import { buildActiveCells } from "../../domain/selectors/fieldSelectors";
@@ -183,6 +187,8 @@ export function buildPostEditBaseline(
   revision: number,
   generatedStart: number | null,
   generatedFinish: number | null,
+  scenarioComponents: PostEditScenarioComponent[] = [],
+  scenarioVariables: ScenarioVariable[] = [],
 ): PostEditBaseline {
   const { draftEdges, draftTeleports, splitPoints, splitPointIds, draftVerticalPassages, draftElevators, endpointFor } =
     buildMultiFloorPostEditDraft(nodes, edges);
@@ -197,6 +203,8 @@ export function buildPostEditBaseline(
     splitPointIds,
     verticalPassages: draftVerticalPassages,
     elevators: draftElevators,
+    scenarioComponents,
+    scenarioVariables,
   };
   const prunedNodes = pruneRemovedSplitNodes(nodes, splitPoints, (n) => {
     const level = n.level ?? 0;
@@ -221,6 +229,7 @@ export type PostEditPointEntitiesSourceState = Pick<
   | "nodes" | "postEditDraftSplitPoints" | "postEditDraftMeta" | "postEditDraftTeleports"
   | "postEditDraftVerticalPassages" | "postEditDraftElevators" | "postEditDraftEdges"
   | "floors" | "floorFields" | "activeFieldConfig" | "postEditActiveSplitNode"
+  | "postEditDraftScenarioComponents"
 >;
 
 /** The `SplitLabelContext` both point-scoped pickers label their rows with, resolved from live state. */
@@ -281,9 +290,40 @@ export function buildPostEditPointEntitiesAt(
     postEditDraftTeleports: state.postEditDraftTeleports,
     postEditDraftVerticalPassages: state.postEditDraftVerticalPassages,
     postEditDraftElevators: state.postEditDraftElevators,
+    postEditDraftScenarioComponents: state.postEditDraftScenarioComponents,
     nodeLevel,
     nodeById, multiFloor, splitCtx,
   });
+}
+
+
+/** The elements the move and settings tools can pick on the side `from` to `to` of floor `level` (GitHub issue #1177): the passage events and
+ *  restrictions of the scenario that stand in the maze there, in either direction. Like the cell list, it is built from the post-edit positions. */
+export function buildPostEditSideEntitiesAt(
+  state: PostEditPointEntitiesSourceState,
+  from: [number, number],
+  to: [number, number],
+  level: number | undefined,
+): PostEditPointEntityDescriptor[] {
+  const floor = level ?? 0;
+  const at = (cell: { x: number; y: number; level: number }, point: [number, number]) => cell.x === point[0] && cell.y === point[1] && cell.level === floor;
+  const nodeById = buildNodeByIdMap(state.nodes);
+  const multiFloor = state.floors.length > 1;
+  const splitCtx = buildSplitLabelContext(state);
+  const out: PostEditPointEntityDescriptor[] = [];
+  for (const placed of state.postEditDraftScenarioComponents) {
+    const position = placed.position;
+    if (!isSidePassageComponent(asScenarioComponent(placed)) || position.target !== "passage") continue;
+    if (!((at(position.from, from) && at(position.to, to)) || (at(position.from, to) && at(position.to, from)))) continue;
+    const first = endpointOfCell(position.from, state.nodes);
+    const second = endpointOfCell(position.to, state.nodes);
+    out.push({
+      kind: "scenario_component", id: placed.id, endpoint: first, title: placed.settings.name, entityId: placed.id,
+      bubbles: [endpointBubble(first, nodeById, multiFloor, splitCtx), endpointBubble(second, nodeById, multiFloor, splitCtx)],
+      showArrow: true, arrow: "<->",
+    });
+  }
+  return out;
 }
 
 /** The slice of `MazeStore` `buildPostEditResetLifelinesAt` reads — same narrowing reasoning as

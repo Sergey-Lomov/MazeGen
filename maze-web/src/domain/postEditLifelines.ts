@@ -1,6 +1,7 @@
 import type { PostEditEdge } from "../store/postEditTypes";
 import type { PostEditCommand } from "../store/postEditCommandTypes";
 import { type PostEditEndpoint, splitEndpoint, endpointsEqual, edgeKey, endpointKey } from "./postEditEndpoint";
+import type { PostEditScenarioPosition } from "../scenario/scenarioPostEdit";
 import { pointKeyOf, endpointResolves, applyPostEditCommand, replayPostEditCommands, type PostEditReplayContext, type PostEditDerivedState, type PostEditBaseline } from "./postEditReplay";
 
 /** Stable key(s) identifying which logical entit(y/ies) a command belongs to (plan section 9) —
@@ -54,6 +55,12 @@ export function lifelineKeysOf(command: PostEditCommand): string[] {
     }
     case "addMeta": case "setMeta": case "removeMeta":
       return [`meta:${command.slot}`];
+    case "addScenarioComponent": case "configureScenarioComponent": case "moveScenarioComponent": case "removeScenarioComponent":
+      return [`scenario:${command.id}`];
+    case "addScenarioVariable": case "removeScenarioVariable":
+      return [`scenarioVariable:${command.variable.id}`];
+    case "patchScenarioVariable":
+      return [`scenarioVariable:${command.id}`];
   }
 }
 
@@ -114,9 +121,28 @@ export function commandTouchesPoint(
       const e = before.elevators.find((x) => x.id === command.id);
       return e !== undefined && e.floors.some(epTouches);
     }
+    case "addScenarioComponent":
+      return scenarioPositionTouches(command.to, point, level);
+    case "configureScenarioComponent": {
+      return scenarioPositionTouches(command.position, point, level);
+    }
+    case "addScenarioVariable": case "patchScenarioVariable": case "removeScenarioVariable":
+      return false;
+    case "moveScenarioComponent":
+      return scenarioPositionTouches(command.to, point, level) || scenarioPositionTouches(command.from, point, level);
+    case "removeScenarioComponent": {
+      const c = before.scenarioComponents.find((x) => x.id === command.id);
+      return scenarioPositionTouches(c?.position ?? command.from, point, level);
+    }
     default:
       return false;
   }
+}
+
+/** True when a scenario component position (GitHub issue #1177) has a cell at `point` / `level`. */
+function scenarioPositionTouches(position: PostEditScenarioPosition, point: [number, number], level: number | undefined): boolean {
+  const cells = position.target === "cell" ? [position.cell] : [position.from, position.to];
+  return cells.some((c) => c.x === point[0] && c.y === point[1] && c.level === (level ?? 0));
 }
 
 /** Every `PostEditEndpoint` a command's own payload references (`from`/`to`/`floors`/`endpoint`)
@@ -275,7 +301,7 @@ export function filterCommandsForPoint(
 export function isCreateCommand(command: PostEditCommand): boolean {
   switch (command.kind) {
     case "addTeleport": case "addVerticalPassage": case "addElevator": case "addMeta":
-    case "addSplitNode": case "applySplitBlueprint":
+    case "addSplitNode": case "applySplitBlueprint": case "addScenarioComponent": case "addScenarioVariable":
       return true;
     case "removeMeta":
     default:
@@ -339,6 +365,14 @@ export function renormalizeCommand(before: PostEditDerivedState, command: PostEd
     case "removeElevator": {
       const e = before.elevators.find((x) => x.id === command.id);
       return e ? { ...command, floors: e.floors } : command;
+    }
+    case "moveScenarioComponent": case "removeScenarioComponent": {
+      const c = before.scenarioComponents.find((x) => x.id === command.id);
+      return c ? { ...command, from: c.position } : command;
+    }
+    case "configureScenarioComponent": {
+      const c = before.scenarioComponents.find((x) => x.id === command.id);
+      return c ? { ...command, position: c.position } : command;
     }
     default:
       return command;
@@ -437,12 +471,34 @@ export function affectedIndicesForDelete(commands: PostEditCommand[], index: num
     const toRemove = cascadeLifelineKeys(commands, new Set(lifelineKeysOf(target)));
     const indices = new Set<number>();
     commands.forEach((cmd, i) => { if (lifelineKeysOf(cmd).some((k) => toRemove.has(k))) indices.add(i); });
-    return indices;
+    return withGroupMembers(commands, indices);
   }
   const indices = new Set<number>([index]);
   const pairIndex = nextDirectionCommandIndex(commands, index);
   if (pairIndex !== undefined) indices.add(pairIndex);
-  return indices;
+  return withGroupMembers(commands, indices);
+}
+
+/** The group key of a command (GitHub issue #1177): the effects of a variable removal carry `variable:<id>`, the removal itself heads the group; the passage a component add/move opened carries `passage:<id>:<n>` and that add/move heads it. */
+export function groupKeyOf(command: PostEditCommand): string | undefined {
+  if (command.kind === "removeScenarioVariable") return `variable:${command.variable.id}`;
+  if (command.kind === "addScenarioComponent" || command.kind === "moveScenarioComponent") return command.opens;
+  return command.kind === "configureScenarioComponent" || command.kind === "removeScenarioComponent" || command.kind === "setEdgePair" ? command.group : undefined;
+}
+
+/** True for the command that heads a group, the one the Changes panel shows a row for. */
+export function isGroupHead(command: PostEditCommand): boolean {
+  return command.kind === "removeScenarioVariable"
+    || ((command.kind === "addScenarioComponent" || command.kind === "moveScenarioComponent") && command.opens !== undefined);
+}
+
+/** `indices` plus every member of the group of each head in it: removing a head removes its whole group, removing a member alone shrinks the group. */
+function withGroupMembers(commands: PostEditCommand[], indices: Set<number>): Set<number> {
+  const heads = new Set([...indices].filter((i) => isGroupHead(commands[i])).map((i) => groupKeyOf(commands[i])));
+  if (heads.size === 0) return indices;
+  const all = new Set(indices);
+  commands.forEach((cmd, i) => { if (heads.has(groupKeyOf(cmd))) all.add(i); });
+  return all;
 }
 
 /** "Delete" action on one Changes-panel row (GitHub issue #547) — removes exactly the command(s)
@@ -491,7 +547,7 @@ export function deleteCommandAt(
 export function affectedIndicesForReset(commands: PostEditCommand[], index: number): Set<number> | undefined {
   if (index < 0 || index >= commands.length) return undefined;
   const indices = new Set<number>();
-  for (let i = index + 1; i < commands.length; i++) indices.add(i);
+  for (let i = groupEnd(commands, index) + 1; i < commands.length; i++) indices.add(i);
   return indices;
 }
 
@@ -502,7 +558,16 @@ export function affectedIndicesForReset(commands: PostEditCommand[], index: numb
  * command. Returns `commands` unchanged if `index` is out of range. */
 export function resetCommandsAt(commands: PostEditCommand[], index: number): PostEditCommand[] {
   if (index < 0 || index >= commands.length) return commands;
-  return commands.slice(0, index + 1);
+  return commands.slice(0, groupEnd(commands, index) + 1);
+}
+
+/** The last index of the group `commands[index]` belongs to, or `index` itself: a reset never cuts a group in two. */
+function groupEnd(commands: PostEditCommand[], index: number): number {
+  const key = groupKeyOf(commands[index]);
+  if (key === undefined) return index;
+  let end = index;
+  commands.forEach((cmd, i) => { if (groupKeyOf(cmd) === key) end = Math.max(end, i); });
+  return end;
 }
 
 export { endpointResolves };

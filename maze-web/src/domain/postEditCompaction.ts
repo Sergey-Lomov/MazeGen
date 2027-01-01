@@ -56,6 +56,11 @@ function compactionGroupsOf(command: PostEditCommand): string[] {
   if (command.kind === "addElevator" || command.kind === "updateElevatorFloors" || command.kind === "removeElevator") {
     return [`elevator:${command.id}`];
   }
+  if (command.kind === "addScenarioComponent" || command.kind === "configureScenarioComponent" || command.kind === "moveScenarioComponent" || command.kind === "removeScenarioComponent") {
+    return [`scenario:${command.id}`];
+  }
+  if (command.kind === "addScenarioVariable" || command.kind === "removeScenarioVariable") return [`scenarioVariable:${command.variable.id}`];
+  if (command.kind === "patchScenarioVariable") return [`scenarioVariable:${command.id}`];
   if (command.kind === "addMeta" || command.kind === "setMeta" || command.kind === "removeMeta") return [`meta:${command.slot}`];
   return [];
 }
@@ -252,6 +257,10 @@ function collectSuperseded(baseline: PostEditBaseline, commands: PostEditCommand
       collapseMetaGroup(commands, indices, superseded);
       continue;
     }
+    if (group.startsWith("scenario:") || group.startsWith("scenarioVariable:")) {
+      collapseScenarioGroup(commands, indices, superseded);
+      continue;
+    }
     if (group.startsWith("slot:") || group.startsWith("originalNode:")) {
       // A point-level rebuild already marked everything before it superseded (handled above); here
       // we only add the slot's own create/remove/move/flip collapsing among whatever's left
@@ -269,6 +278,31 @@ function collectSuperseded(baseline: PostEditBaseline, commands: PostEditCommand
   }
 
   return superseded;
+}
+
+/** Compacts one scenario component or variable lifeline (GitHub issue #1177). A move or a configure supersedes the one of its own kind right before
+ *  it (a configure keeps the last `to`); a removal supersedes everything before it in the group, and itself too when the entity was added by this log
+ *  (created and destroyed within the log). A removal of an entity that was there before the log stays, as the explicit deletion. */
+function collapseScenarioGroup(commands: PostEditCommand[], indices: number[], superseded: Set<number>): void {
+  const lastOfKind = new Map<string, number>();
+  let added: number | undefined;
+  const live: number[] = [];
+  for (const i of indices) {
+    if (superseded.has(i)) continue;
+    const kind = commands[i].kind;
+    if (kind === "moveScenarioComponent" || kind === "configureScenarioComponent" || kind === "patchScenarioVariable") {
+      const previous = lastOfKind.get(kind);
+      if (previous !== undefined) superseded.add(previous);
+      lastOfKind.set(kind, i);
+    } else if (kind === "addScenarioComponent" || kind === "addScenarioVariable") {
+      added = i;
+    } else if (kind === "removeScenarioComponent" || kind === "removeScenarioVariable") {
+      for (const earlier of live) superseded.add(earlier);
+      if (added !== undefined) superseded.add(i);
+      return;
+    }
+    live.push(i);
+  }
 }
 
 /** Shared collapsing pass for an entity group (teleport/vertical passage/elevator/split-slot) —

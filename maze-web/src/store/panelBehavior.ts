@@ -93,6 +93,17 @@ export const PANEL_BEHAVIOR: Registry = {
   }),
   debug: durable({ isValid: (_entry, s) => s.debugMode }),
   "post-edit-changes": durable(),
+  // Post-edit scenario panels last while their component exists, and while post-edit has a baseline (GitHub issue #1177).
+  "post-edit-scenario-component": durable({
+    isValid: (entry, s) => s.postEditDraftScenarioComponents.some((c) => c.id === (entry as PanelEntryOf<"post-edit-scenario-component">).params.componentId),
+    onClosed: (_entry, reason, s) => s.endPostEditScenarioComponentEdit(reason),
+  }),
+  // The list owns the map highlight of the hovered variable; the editor changes its variable live, the cross takes the edits back.
+  "post-edit-scenario-variables": durable({ isValid: (_entry, s) => s.postEditBaseline !== null, onClosed: (_entry, _reason, s) => s.setPostEditHoveredEntity(null) }),
+  "post-edit-scenario-variable-edit": durable({
+    isValid: (entry, s) => s.postEditDraftScenarioVariables.some((v) => v.id === (entry as PanelEntryOf<"post-edit-scenario-variable-edit">).params.variableId),
+    onClosed: (_entry, reason, s) => s.endPostEditScenarioVariableEdit(reason),
+  }),
   "post-edit-split-nodes": durable({
     multiple: true,
     isValid: (_entry, s) => s.postEditTool === "manage_split_nodes" && s.postEditDraftEdges !== null,

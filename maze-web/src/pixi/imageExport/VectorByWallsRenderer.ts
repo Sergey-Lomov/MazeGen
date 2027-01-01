@@ -1,3 +1,4 @@
+import { postEditScenarioOf } from "../../store/postEditScenario";
 import { CoordinateWarningHighlight } from "../CoordinateWarningHighlight";
 import { AlphaFilter, Container, Graphics } from "pixi.js";
 import { floorIdsWithCut } from "./exportContent";
@@ -571,6 +572,7 @@ export class VectorByWallsRenderer {
         state.postEditMeta !== prev.postEditMeta ||
         state.postEditDraftSplitPoints !== prev.postEditDraftSplitPoints ||
         state.scenario !== prev.scenario ||
+        state.postEditDraftScenarioComponents !== prev.postEditDraftScenarioComponents ||
         state.activeFieldConfig !== prev.activeFieldConfig ||
         state.activeFloorId !== prev.activeFloorId ||
         state.floors !== prev.floors ||
@@ -698,7 +700,7 @@ export class VectorByWallsRenderer {
     return [
       state.nodes, state.edges, state.start, state.finish, state.postEditMeta, state.postEditDraftSplitPoints, state.activeFieldConfig,
       state.activeFloorId, state.floors, state.floorFields, state.floorTopology, state.smoothPrimitives, state.pngExportSettings?.cuts,
-      state.exportZoneOverrides, state.zones, state.zoneGroups, state.vectorByWallsSettings, state.scenario,
+      state.exportZoneOverrides, state.zones, state.zoneGroups, state.vectorByWallsSettings, postEditScenarioOf(state),
     ];
   }
 
@@ -889,7 +891,7 @@ export class VectorByWallsRenderer {
     // Passage conditions (GitHub issue #1173): a wall with a plate across the passage's side. Laid out before the walls: a one-way passage with a condition draws no indicator
     // (its direction arrows stand for it), and the navigation labels and the teleport connectors keep clear of the plates.
     const conditionDrawables = layoutScenarioConditions({
-      conditions: resolveScenarioPassageConditions(state.scenario, state.nodes, state.postEditDraftSplitPoints), nodeById, cfg, settings: global, wallEdges: cache.wallEdges,
+      conditions: resolveScenarioPassageConditions(postEditScenarioOf(state), state.nodes, state.postEditDraftSplitPoints), nodeById, cfg, settings: global, wallEdges: cache.wallEdges,
     });
     const wallEdges = withoutConditionedOneWays(cache.wallEdges, conditionDrawables);
     // A wall belongs to the cells on both its sides; a one-way wall to the cell it leads out of.
@@ -935,7 +937,7 @@ export class VectorByWallsRenderer {
     // zone changes how an element looks, not where it sits.
     // Scenario variable events (GitHub issue #1157): every node event of the maze counts for what is single across it (the sign, the value);
     // the ones on this floor become markers, laid out like the other markers. Global, never per zone.
-    const scenarioNodeEventList = resolveScenarioNodeEvents(state.scenario, state.nodes, state.postEditDraftSplitPoints);
+    const scenarioNodeEventList = resolveScenarioNodeEvents(postEditScenarioOf(state), state.nodes, state.postEditDraftSplitPoints);
     // The events on passages (GitHub issue #1159) sit on their sides or in free cells; what is free is judged over the markers already on the floor.
     // The navigation labels are laid out after the markers, so the passage events judge their sides on a pass over the unlaid-out markers (the labels barely move).
     const passageEventsOn = global.scenarioNodeEvents.passage.calloutMode !== "never" && scenarioNodeEventList.some((event) => event.fromNode !== undefined);
@@ -1168,7 +1170,7 @@ export class VectorByWallsRenderer {
     const warnings = [...computeVectorByWallsWarningsAcrossFloors(
       state.nodes, state.edges, state.floors, state.activeFieldConfig, state.vectorByWallsSettings,
       rawEndpoints.start, rawEndpoints.finish, floorIdsWithCut(state.floors, state.activeFieldConfig, state.floorTopology, state.pngExportSettings.cuts),
-      hasAnyGlue(state.floorTopology), { scenario: state.scenario, splitPoints: state.postEditDraftSplitPoints },
+      hasAnyGlue(state.floorTopology), { scenario: postEditScenarioOf(state), splitPoints: state.postEditDraftSplitPoints },
     ), ...computeTopologyWarnings(state, state.vectorByWallsSettings, rawEndpoints)];
     const wallInset = getCellHighlightInset(state.vectorByWallsSettings.wallThickness);
     this.warningHighlight.render(hoveredExportWarningKey, warnings, nodes, state.activeFieldConfig, state.vectorByWallsSettings, wallInset,

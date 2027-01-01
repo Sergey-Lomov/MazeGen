@@ -450,6 +450,13 @@ pub fn run_generate<T: Tessellation + 'static>(
         .serialize(&serde_wasm_bindgen::Serializer::json_compatible())
         .map_err(|e| JsValue::from_str(&e.to_string()))?;
 
+    let scenario_placements_js = scenario_plan
+        .as_deref()
+        .map(|plan| maze_runner::runner::stages::scenario_placements(plan, &scenario_endpoints))
+        .unwrap_or_default()
+        .serialize(&serde_wasm_bindgen::Serializer::json_compatible())
+        .map_err(|e| JsValue::from_str(&e.to_string()))?;
+
     let qc_tape = qc_log.map(|log| log.finish().encode());
     let (debug_tape, debug_value_names, sources) = merge_debug_sources(
         preset_setup_source,
@@ -467,7 +474,8 @@ pub fn run_generate<T: Tessellation + 'static>(
         debug_all_nodes_js,
     )
     .with_scenario(scenario_js)
-    .with_scenario_warnings(scenario_warnings_js);
+    .with_scenario_warnings(scenario_warnings_js)
+    .with_scenario_placements(scenario_placements_js);
     progress(100);
     Ok(result)
 }
