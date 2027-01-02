@@ -157,6 +157,16 @@ describe("scenario variable icons in rendering", () => {
     expect(overrides()["0"]).toEqual({ pictogram: "key" });
   });
 
+  it("keeps a separate switch per export renderer", () => {
+    s().patchVectorByCorridorsScenarioNodeEvents({ syncVariableIcons: false });
+    s().addScenarioVariable();
+    s().patchScenarioVariable(0, { icon: "key" });
+    expect(overrides()["0"]).toEqual({ pictogram: "key" });
+    expect(corridorsOverrides()["0"]).toBeUndefined();
+    s().patchVectorByCorridorsScenarioNodeEvents({ syncVariableIcons: true });
+    expect(corridorsOverrides()["0"]).toEqual({ pictogram: "key" });
+  });
+
   it("gives every new variable its own icon override while the synchronization is on", () => {
     s().patchVectorByWallsScenarioNodeEvents({ syncVariableIcons: true });
     s().addScenarioVariable();
