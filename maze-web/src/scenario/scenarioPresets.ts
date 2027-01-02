@@ -42,8 +42,10 @@ export interface ScenarioGenerationInput {
   sources: ScenarioEntrySources;
 }
 
-/** The ids of the components behind every entry of `ScenarioComponentsConfig`, by kind and entry index. */
+/** The ids of the components behind every entry of `ScenarioComponentsConfig`, by kind and entry index; the debug log names a placement by them (GitHub issue #1178). */
 export interface ScenarioEntrySources {
+  start?: string;
+  finish?: string;
   nodeEvents: string[][];
   passageEvents: string[][];
   passageConditions: string[][];
@@ -137,8 +139,8 @@ export function buildScenarioGenerationInput(
   components: readonly ScenarioComponent[],
   cellExists: (cell: ScenarioCell) => boolean,
   variables: readonly ScenarioVariable[] = [],
-  /** What the zone of an unplaced component reaches; every component may land anywhere while it is left out. */
-  zoneOf: (target: ZoneOverrideTarget | undefined) => ScenarioZoneResolution = () => "all",
+  /** What the zone of an unplaced component reaches. */
+  zoneOf: (target: ZoneOverrideTarget) => ScenarioZoneResolution = () => "all",
 ): ScenarioGenerationInput {
   const out: ScenarioGenerationInput = { scenario: undefined, components: undefined, start: undefined, finish: undefined, connections: [], verticalPassages: [], elevators: [], warnings: [], sources: { nodeEvents: [], passageEvents: [], passageConditions: [] } };
   const nodeEvents = new Map<string, NodeEventsRequestDto>();
@@ -160,7 +162,8 @@ export function buildScenarioGenerationInput(
     const named = presetVariables(p);
     if (named.includes(NO_VARIABLE)) problems.push("no_variable");
     if (!named.filter((id) => id !== NO_VARIABLE).every((id) => defined.has(id))) problems.push("unknown_variable");
-    const zone = !presetCells(p).length ? zoneOf(p.zone) : "all";
+    // An unplaced component always has a zone (GitHub issue #1178); without one the preset is not valid.
+    const zone = presetCells(p).length ? "all" : p.zone ? zoneOf(p.zone) : "deleted";
     if (zone === "deleted") problems.push("zone_deleted");
     if (problems.length > 0 || zone === "deleted") {
       for (const code of problems) out.warnings.push({ componentId: component.id, code });
@@ -168,6 +171,7 @@ export function buildScenarioGenerationInput(
     }
     const zoneCells = zone === "all" ? {} : { zone_cells: zone };
     if (p.kind === "waypoint") {
+      out.sources[p.waypoint] ??= p.componentId;
       // A start or finish without a position or zone is left to the stage, anywhere: no request.
       out[p.waypoint] = p.cell ? { node: endpointOf(p.cell) } : "zone_cells" in zoneCells ? zoneCells : undefined;
       continue;
@@ -215,6 +219,7 @@ export function buildScenarioGenerationInput(
   }
   if (variables.length > 0) out.scenario = { variables: variables.map((v) => ({ id: v.id, initial: v.initial })) };
   out.sources = {
+    ...out.sources,
     nodeEvents: [...nodeEvents.keys()].map((k) => fixedIds.nodeEvents.get(k) ?? []).concat(freeIds.nodeEvents.map((id) => [id])),
     passageEvents: [...passageEvents.keys()].map((k) => fixedIds.passageEvents.get(k) ?? []).concat(freeIds.passageEvents.map((id) => [id])),
     passageConditions: [...passageConditions.keys()].map((k) => fixedIds.passageConditions.get(k) ?? []).concat(freeIds.passageConditions.map((id) => [id])),

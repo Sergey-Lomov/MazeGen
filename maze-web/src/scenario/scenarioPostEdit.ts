@@ -1,6 +1,7 @@
 import type { PresetEndpointDto, ScenarioConfig, ScenarioStagePlacement } from "../wasm/types";
 import { cellOfPresetEndpoint } from "./scenarioWaypoints";
 import { buildScenarioGenerationInput, type ScenarioEntrySources } from "./scenarioPresets";
+import { sourceIdsOf } from "./scenarioSources";
 import {
   defaultComponentSettings, NO_VARIABLE,
   type ScenarioCell, type ScenarioComponent, type ScenarioCondition, type ScenarioEventSettings, type ScenarioPassageKind, type ScenarioVariable,
@@ -102,11 +103,7 @@ export function scenarioBaselineComponents(
       out.set(mapId, { id: formatPostEditId("scenarioComponent", out.size + 1), kind: component.kind, settings: settingsOfMapComponent(component), position });
     }
   };
-  for (const placement of placements) {
-    if (placement.kind === "node_event") place(sources.nodeEvents[placement.index], placement);
-    else if (placement.kind === "passage_event") place(sources.passageEvents[placement.index], placement);
-    else if (placement.kind === "passage_condition") place(sources.passageConditions[placement.index], placement);
-  }
+  for (const placement of placements) place(sourceIdsOf(sources, placement.kind, placement.index), placement);
   return [...out.values()];
 }
 

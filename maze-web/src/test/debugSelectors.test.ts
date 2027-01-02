@@ -287,6 +287,7 @@ describe("selectDebugMazeView", () => {
       dsuGroups: null,
       debugMaps: new Map(),
       debugVertices: new Map(),
+      scenarioPending: null,
     });
   });
 
@@ -307,6 +308,7 @@ describe("selectDebugMazeView", () => {
       dsuGroups: null,
       debugMaps: new Map(),
       debugVertices: new Map(),
+      scenarioPending: null,
     });
   });
 

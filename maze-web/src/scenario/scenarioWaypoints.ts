@@ -1,3 +1,4 @@
+import { WHOLE_MAZE_TARGET } from "../domain/wholeMazeZone";
 import { presetEndpoint, type PresetEndpoint } from "../domain/presetEndpoint";
 import type { ScenarioCell, ScenarioComponent, ScenarioComponentKind } from "./scenarioModel";
 
@@ -38,12 +39,12 @@ export function waypointMarkerOf(components: readonly ScenarioComponent[], kind:
   return marker;
 }
 
-/** `components` with the waypoint set at `endpoint`, or without a position (no zone either) for `null`. */
+/** `components` with the waypoint set at `endpoint`, or without a position (anywhere in the whole maze) for `null`. */
 export function withWaypointMarker(components: readonly ScenarioComponent[], kind: WaypointKind, endpoint: PresetEndpoint | null): ScenarioComponent[] {
   return components.map((c) => {
     if (c.kind !== kind) return c;
     const { cell: _cell, zone: _zone, unplaced: _unplaced, ...rest } = c;
-    return endpoint === null ? { ...rest, unplaced: true } : { ...rest, cell: cellOfPresetEndpoint(endpoint) };
+    return endpoint === null ? { ...rest, unplaced: true, zone: WHOLE_MAZE_TARGET } : { ...rest, cell: cellOfPresetEndpoint(endpoint) };
   });
 }
 

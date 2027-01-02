@@ -4,6 +4,7 @@ import {
   type ScenarioCell, type ScenarioComponent, type ScenarioComponentKind, type ScenarioCondition, type ScenarioEventSettings, type ScenarioRouteConstraint, type ScenarioVariable,
 } from "../../scenario/scenarioModel";
 import type { ZoneOverrideTarget } from "../zonesTypes";
+import { WHOLE_MAZE_TARGET } from "../../domain/wholeMazeZone";
 import { DEFAULT_SCENARIO_PICTOGRAM, isScenarioPictogram } from "../../domain/scenarioPictograms";
 import { assertArray, assertNumber, assertObject, assertString, assertUniqueIds } from "../../validation/validatePrimitives";
 
@@ -95,7 +96,8 @@ function validateComponent(raw: unknown, path: string, variableIds: ReadonlySet<
     ...(known.length > 0 ? { variableIds: known } : {}),
     ...defaultComponentSettings(kind),
     ...(obj.unplaced === true ? { unplaced: true } : {}),
-    ...(obj.zone != null ? { zone: validateZoneTarget(obj.zone, `${path}.zone`) } : {}),
+    // A file saved before the whole maze was a zone of its own (GitHub issue #1178) has no zone on an unplaced component.
+    ...(obj.zone != null ? { zone: validateZoneTarget(obj.zone, `${path}.zone`) } : obj.unplaced === true ? { zone: WHOLE_MAZE_TARGET } : {}),
     ...(obj.cell != null ? { cell: validateCell(obj.cell, `${path}.cell`) } : {}),
     ...(obj.from != null ? { from: validateCell(obj.from, `${path}.from`) } : {}),
     ...(obj.to != null ? { to: validateCell(obj.to, `${path}.to`) } : {}),

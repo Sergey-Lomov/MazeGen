@@ -467,3 +467,171 @@ fn placements_name_the_position_of_every_placed_component() {
     let again = run_from_config(11, &config).expect("generation must succeed");
     assert_eq!(placed, &again.scenario_placements);
 }
+
+/// GitHub issue #1178: the stage narrates every attempt and every outcome.
+mod debug_events {
+    use super::*;
+    use maze_core::event_log::DebugEvent;
+    use maze_core::quality_control::QcEvent;
+
+    fn scenario_events(mut config: GenerateConfig, seed: u64) -> (maze_runner::MazeRunResult, Vec<QcEvent>) {
+        config.debug_events = true;
+        let mut result = run_from_config(seed, &config).expect("generation must succeed");
+        let tape = result.qc_tape.take().expect("debug_events must produce a QC tape");
+        let events = tape
+            .iter()
+            .filter(|e| {
+                matches!(
+                    e,
+                    QcEvent::ScenarioPlacementAttempted { .. }
+                        | QcEvent::ScenarioPlacementSkipped { .. }
+                        | QcEvent::ScenarioNodeEventsPlaced { .. }
+                        | QcEvent::ScenarioPassageEventsPlaced { .. }
+                        | QcEvent::ScenarioPassageConditionPlaced { .. }
+                        | QcEvent::StartSet(_)
+                        | QcEvent::FinishSet(_)
+                )
+            })
+            .cloned()
+            .collect();
+        (result, events)
+    }
+
+    /// The one exact-sequence test: no components, so the stage tries just the start and the finish.
+    #[test]
+    fn the_default_stage_narrates_the_start_and_the_finish() {
+        let (result, events) = scenario_events(base_config(), 3);
+        let (start, finish) = (result.start.unwrap() as u64, result.finish.unwrap() as u64);
+        assert_eq!(
+            events,
+            vec![
+                QcEvent::ScenarioPlacementAttempted { component: "start", index: 0, selection: "random" },
+                QcEvent::StartSet(start as _),
+                QcEvent::ScenarioPlacementAttempted { component: "finish", index: 0, selection: "random" },
+                QcEvent::FinishSet(finish as _),
+            ]
+        );
+    }
+
+    /// Every attempt is followed by exactly one outcome of the same component.
+    #[test]
+    fn every_attempt_is_followed_by_its_outcome() {
+        let mut config = base_config();
+        config.scenario_components.node_events = node_events(3);
+        config.scenario_components.passage_events = vec![
+            PassageEventsRequestDto {
+                from: None,
+                to: None,
+                zone_cells: None,
+                kind: EdgeKindDto::Basic,
+                kinds: None,
+                one_way: false,
+                events: vec![event()],
+            },
+            PassageEventsRequestDto {
+                from: None,
+                to: None,
+                zone_cells: None,
+                kind: EdgeKindDto::Elevator,
+                kinds: None,
+                one_way: false,
+                events: vec![event()],
+            },
+        ];
+        let (result, events) = scenario_events(config, 11);
+        let mut attempts = 0;
+        let mut iter = events.iter();
+        while let Some(event) = iter.next() {
+            let QcEvent::ScenarioPlacementAttempted { component, index, .. } = event else {
+                panic!("an outcome without an attempt: {event:?}");
+            };
+            attempts += 1;
+            let outcome = iter.next().expect("an attempt has an outcome");
+            assert!(
+                matches!(
+                    (component, outcome),
+                    (&"start", QcEvent::StartSet(_))
+                        | (&"finish", QcEvent::FinishSet(_))
+                        | (&"node_event", QcEvent::ScenarioNodeEventsPlaced { .. })
+                        | (&"passage_event", QcEvent::ScenarioPassageEventsPlaced { .. })
+                        | (_, QcEvent::ScenarioPlacementSkipped { .. })
+                ),
+                "{component} #{index}: {outcome:?}"
+            );
+            if let QcEvent::ScenarioNodeEventsPlaced { index: placed, .. }
+            | QcEvent::ScenarioPassageEventsPlaced { index: placed, .. }
+            | QcEvent::ScenarioPlacementSkipped { index: placed, .. } = outcome
+            {
+                assert_eq!(placed, index);
+            }
+        }
+        // start + finish + 3 node events + 2 passage events.
+        assert_eq!(attempts, 7);
+        assert_eq!(result.scenario_warnings.len(), 1, "the elevator passage event is skipped");
+        let skipped: Vec<_> = events
+            .iter()
+            .filter_map(|e| match e {
+                QcEvent::ScenarioPlacementSkipped { component, index, reason } => Some((*component, *index, *reason)),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(skipped, vec![("passage_event", 1, "no_candidate")]);
+    }
+
+    /// A fixed position that is not in the maze is `position_missing`, a fixed passage on a wall too.
+    #[test]
+    fn a_skipped_fixed_passage_says_its_position_is_missing() {
+        let (_, events) = scenario_events(fixed_passage_config(Some(PresetConnectionStateDto::Wall)), 2);
+        assert!(events.contains(&QcEvent::ScenarioPlacementAttempted {
+            component: "passage_event",
+            index: 0,
+            selection: "fixed"
+        }));
+        assert!(events.contains(&QcEvent::ScenarioPlacementSkipped {
+            component: "passage_event",
+            index: 0,
+            reason: "position_missing"
+        }));
+    }
+
+    /// Placed events match what the final scenario holds; only the scenario events and the
+    /// start / finish are mutating among the stage's events.
+    #[test]
+    fn placed_events_match_the_final_scenario() {
+        let mut config = base_config();
+        config.scenario_components.node_events = node_events(2);
+        config.scenario_components.passage_conditions = vec![PassageConditionRequestDto {
+            from: None,
+            to: None,
+            zone_cells: None,
+            kind: EdgeKindDto::Basic,
+            kinds: None,
+            one_way: false,
+            condition: ConditionDto {
+                nodes: vec![ConditionNodeDto::Compare { var: 0, op: CmpOpDto::Ge, value: 0 }],
+                root: 0,
+            },
+        }];
+        let (result, events) = scenario_events(config, 11);
+        let node_events_placed = events
+            .iter()
+            .filter(|e| matches!(e, QcEvent::ScenarioNodeEventsPlaced { .. }))
+            .count();
+        let conditions_placed = events
+            .iter()
+            .filter(|e| matches!(e, QcEvent::ScenarioPassageConditionPlaced { .. }))
+            .count();
+        let event_count: usize = result.scenario_config.node_events.iter().map(|n| n.events.len()).sum();
+        assert_eq!(node_events_placed, 2);
+        assert_eq!(event_count, 2);
+        assert_eq!(conditions_placed, result.scenario_config.passage_conditions.len());
+        for event in &events {
+            let mutating = event.is_mutating();
+            let expected = !matches!(
+                event,
+                QcEvent::ScenarioPlacementAttempted { .. } | QcEvent::ScenarioPlacementSkipped { .. }
+            );
+            assert_eq!(mutating, expected, "{event:?}");
+        }
+    }
+}

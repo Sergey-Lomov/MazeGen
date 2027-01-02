@@ -2,7 +2,6 @@ import { SCENARIO_KIND_UI } from "../../scenario/scenarioKindUi";
 import { cardSizeForContent, type CardSize } from "../../scenario/scenarioGeometry";
 import type { ScenarioCell, ScenarioComponent, ScenarioVariable } from "../../scenario/scenarioModel";
 import { spacing, typography } from "../../styles/theme";
-import { WHOLE_MAZE_ZONE_ID } from "../../domain/scenarioZones";
 import { zoneDisplayName, zoneGroupDisplayName } from "../../domain/selectors/zoneSelectors";
 import type { Zone } from "../../wasm/mazeService";
 import type { ZoneGroup } from "../../store/zonesTypes";
@@ -39,7 +38,8 @@ export type ZoneLabelOf = (component: ScenarioComponent) => string | undefined;
 export function zoneLabelResolver(zones: readonly Zone[], groups: readonly ZoneGroup[], floors: Parameters<typeof zoneDisplayName>[1]): ZoneLabelOf {
   return (c) => {
     if (!c.unplaced) return undefined;
-    const target = c.zone ?? { kind: "zone" as const, id: WHOLE_MAZE_ZONE_ID };
+    const target = c.zone;
+    if (!target) return undefined;
     if (target.kind === "group") {
       const group = groups.find((g) => g.id === target.id);
       return group ? `${m["zones.group_prefix"]()} ${zoneGroupDisplayName(group)}` : m["scenario_map.zone_deleted"]();

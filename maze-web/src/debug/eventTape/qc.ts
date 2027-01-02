@@ -25,6 +25,57 @@ export function mutatingQcEvents(tape: ParsedTape, limit?: number, startIndex = 
   return mutatingQcEventsWithIndex(tape, limit, startIndex, endIndex).map((e) => e.event);
 }
 
+/** A passage a scenario component of the scenario stage went on (GitHub issue #1178): the direction
+ *  the graph has an edge for. */
+export interface ScenarioPassageRef {
+  from: bigint;
+  to: bigint;
+}
+
+/** The scenario components the scenario stage has placed by some step (GitHub issue #1178): the
+ *  nodes with node events, the passages with passage events and with passage conditions. The
+ *  components themselves are in the final scenario (`state.scenario`); this says which of them a
+ *  replay has reached. */
+export interface ScenarioPlacements {
+  nodeEvents: bigint[];
+  passageEvents: ScenarioPassageRef[];
+  passageConditions: ScenarioPassageRef[];
+}
+
+export function emptyScenarioPlacements(): ScenarioPlacements {
+  return { nodeEvents: [], passageEvents: [], passageConditions: [] };
+}
+
+function cloneScenarioPlacements(from: ScenarioPlacements): ScenarioPlacements {
+  return { nodeEvents: [...from.nodeEvents], passageEvents: [...from.passageEvents], passageConditions: [...from.passageConditions] };
+}
+
+/** Folds one scenario placement event into `into`; any other event is ignored. */
+function foldScenarioPlacement(into: ScenarioPlacements, event: QcEvent): void {
+  switch (event.kind) {
+    case "ScenarioNodeEventsPlaced":
+      into.nodeEvents.push(event.node);
+      break;
+    case "ScenarioPassageEventsPlaced":
+      into.passageEvents.push({ from: event.from, to: event.to });
+      break;
+    case "ScenarioPassageConditionPlaced":
+      into.passageConditions.push({ from: event.from, to: event.to });
+      break;
+    default:
+      break;
+  }
+}
+
+/** Every scenario component the scenario stage places over the whole QC source starting at
+ *  `startNodeIndex` (GitHub issue #1178) — what `selectDebugMazeView` needs to tell a component the
+ *  stage has not placed yet from one that was always there (a preset's). */
+export function collectScenarioPlacements(tape: ParsedTape, startNodeIndex: number, endIndex?: number): ScenarioPlacements {
+  const all = emptyScenarioPlacements();
+  for (const { event } of mutatingQcEventsWithIndex(tape, undefined, startNodeIndex, endIndex)) foldScenarioPlacement(all, event);
+  return all;
+}
+
 export interface QcApplyResult {
   /** `edges`/`removedEdges` — QC's own contribution, expressed as an add/remove patch rather than
    *  a full edge list (unlike every generation adapter's `ApplyResult.edges`, which is a
@@ -48,6 +99,8 @@ export interface QcApplyResult {
   createdNodes: bigint[];
   start: bigint | null;
   finish: bigint | null;
+  /** Scenario components the scenario stage has placed up to this step (GitHub issue #1178). */
+  scenario: ScenarioPlacements;
   step: number;
   nodeIndex: number;
 }
@@ -85,7 +138,7 @@ export function applyQc(tape: ParsedTape, targetStep: number, from?: QcApplyResu
       throw new Error(`applyQc: from.step ${from.step} is ahead of targetStep ${targetStep}`);
     }
     if (from.step === targetStep) {
-      return { edges: [...from.edges], removedEdges: [...from.removedEdges], removedNodes: [...from.removedNodes], createdNodes: [...from.createdNodes], start: from.start, finish: from.finish, step: targetStep, nodeIndex: from.nodeIndex };
+      return { edges: [...from.edges], removedEdges: [...from.removedEdges], removedNodes: [...from.removedNodes], createdNodes: [...from.createdNodes], start: from.start, finish: from.finish, scenario: cloneScenarioPlacements(from.scenario), step: targetStep, nodeIndex: from.nodeIndex };
     }
   }
 
@@ -109,6 +162,7 @@ export function applyQc(tape: ParsedTape, targetStep: number, from?: QcApplyResu
   const createdNodes = new Set<bigint>(from?.createdNodes);
   let start: bigint | null = from?.start ?? null;
   let finish: bigint | null = from?.finish ?? null;
+  const scenario = from ? cloneScenarioPlacements(from.scenario) : emptyScenarioPlacements();
 
   const add = (from: bigint, to: bigint, kind: "basic" | "teleport" | "vertical_passage" | "elevator") => {
     const key = `${from}:${to}`;
@@ -175,6 +229,11 @@ export function applyQc(tape: ParsedTape, targetStep: number, from?: QcApplyResu
       case "FinishSet":
         finish = event.id;
         break;
+      case "ScenarioNodeEventsPlaced":
+      case "ScenarioPassageEventsPlaced":
+      case "ScenarioPassageConditionPlaced":
+        foldScenarioPlacement(scenario, event);
+        break;
       case "NodeRemoved":
         removedNodes.add(event.id);
         break;
@@ -211,5 +270,5 @@ export function applyQc(tape: ParsedTape, targetStep: number, from?: QcApplyResu
     return { from: BigInt(from), to: BigInt(to) };
   });
 
-  return { edges, removedEdges, removedNodes: [...removedNodes], createdNodes: [...createdNodes], start, finish, step: targetStep, nodeIndex: events[events.length - 1].nodeIndex };
+  return { edges, removedEdges, removedNodes: [...removedNodes], createdNodes: [...createdNodes], start, finish, scenario, step: targetStep, nodeIndex: events[events.length - 1].nodeIndex };
 }

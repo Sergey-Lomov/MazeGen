@@ -2040,3 +2040,7 @@ are not wire-format mirrors — codegen has no opinion on them and never will.
 ## Scenario cleanup is not narrated (#1156)
 
 `apply_commands_scoped` drops the scenario data of a removed edge or node from `MazeMeta.conditions` (`maze-meta.md`) without emitting a `QcEvent`: the scenario is outside the debug tape, so a replay shows no cleanup step.
+
+## Scenario stage events (#1178)
+
+The scenario stage narrates every placement attempt: trace `ScenarioPlacementAttempted` / `ScenarioPlacementSkipped` and mutating `ScenarioNodeEventsPlaced` / `ScenarioPassageEventsPlaced` / `ScenarioPassageConditionPlaced` (start and finish reuse `StartSet` / `FinishSet`). Details, emit order and the web replay: `quality_control.md` ("Scenario stage debug events").

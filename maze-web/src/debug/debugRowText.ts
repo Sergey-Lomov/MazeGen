@@ -49,7 +49,8 @@ export function bubbleLabel(
     case "edge": return `${fmt(token.from)} ${token.bidirectional ? "<->" : "->"} ${fmt(token.to)}`;
     case "cycle": return token.edges.map(([f, t]) => `${fmt(f)}-${fmt(t)}`).join(", ");
     case "region": return token.nodes.map(fmt).join(", ");
-    case "issue": return resolveIssue(token.issueKind).label;
+    case "zone": return `${token.target.kind} ${token.target.id}`;
+    case "issue": return token.label ?? resolveIssue(token.issueKind).label;
   }
 }
 

@@ -339,6 +339,43 @@ export function narrationTokensForVertexBased(event: VertexBasedEvent): Token[] 
   }
 }
 
+/** The scenario component a `ScenarioPlacementAttempted` / `ScenarioPlacementSkipped` event is about (GitHub issue #1178): the wire kind (`PlacedKind::as_str`) and its 0-based `index` within the kind. */
+function scenarioComponentLabel(component: string, index: number): string {
+  const number = index + 1;
+  switch (component) {
+    case "start": return m["debug.tree.qc.scenario_component_start"]();
+    case "finish": return m["debug.tree.qc.scenario_component_finish"]();
+    case "node_event": return m["debug.tree.qc.scenario_component_node_event"]({ number });
+    case "passage_event": return m["debug.tree.qc.scenario_component_passage_event"]({ number });
+    case "passage_condition": return m["debug.tree.qc.scenario_component_passage_condition"]({ number });
+    default: return component;
+  }
+}
+
+/** What the log calls a scenario component: its name on the scenario map, else the kind and number (a component the map no longer holds). */
+function scenarioComponentName(component: string, index: number, titleLookup?: ScopeTitleLookup): string {
+  return titleLookup?.scenarioComponent?.(component, index)?.name ?? scenarioComponentLabel(component, index);
+}
+
+/** The headline of a skipped placement: what went wrong for the component. */
+function scenarioSkipHeadline(reason: string, component: string): string {
+  switch (reason) {
+    case "position_missing": return m["debug.tree.qc.scenario_skipped_position_missing"]({ component });
+    case "no_candidate": return m["debug.tree.qc.scenario_skipped_no_candidate"]({ component });
+    case "refused": return m["debug.tree.qc.scenario_skipped_refused"]({ component });
+    default: return reason;
+  }
+}
+
+function scenarioSkipReasonLabel(reason: string): string {
+  switch (reason) {
+    case "position_missing": return m["debug.tree.qc.scenario_skip_position_missing"]();
+    case "no_candidate": return m["debug.tree.qc.scenario_skip_no_candidate"]();
+    case "refused": return m["debug.tree.qc.scenario_skip_refused"]();
+    default: return reason;
+  }
+}
+
 /** QC's counterpart to `narrationTokensForRb`/etc. (GitHub issue #147). `issueKind` is a plain
  *  wire string (not localized) — a stable core identifier; the `issue` token narrates it via
  *  `resolveIssue` (see `issueHighlightTarget`'s call site) rather than showing it raw, mirroring
@@ -482,6 +519,27 @@ export function narrationTokensForQc(event: QcEvent, titleLookup?: ScopeTitleLoo
       return [{ kind: "text", text: m["debug.tree.qc.node_remove_proposed"]() + " " }, { kind: "node", id: event.id }];
     case "StrategyFailed":
       return [{ kind: "text", text: m["debug.tree.qc.strategy_failed"]({ strategyId: quoted(resolveStrategyLabel(event.strategyId)) }) }];
+    case "ScenarioPlacementAttempted": {
+      const component = scenarioComponentName(event.component, event.index, titleLookup);
+      if (event.selection === "fixed") return [{ kind: "text", text: m["debug.tree.qc.scenario_attempted_fixed"]({ component }) }];
+      // A random pick always happens in a zone (the whole maze is one too) and shows it as its standard bubble (hover lights it, a click goes to its floor).
+      const zone = titleLookup?.scenarioComponent?.(event.component, event.index)?.zone;
+      return zone
+        ? [{ kind: "text", text: m["debug.tree.qc.scenario_attempted_random"]({ component }) + " " }, { kind: "zone", target: zone }]
+        : [{ kind: "text", text: m["debug.tree.qc.scenario_attempted_anywhere"]({ component }) }];
+    }
+    case "ScenarioPlacementSkipped":
+      // A skipped component is an issue of the run like a failed check's: the same red bubble, with the reason in its details.
+      return [{
+        kind: "issue", issueKind: "scenario_placement_skipped", target: null, reasons: [scenarioSkipReasonLabel(event.reason)],
+        label: scenarioSkipHeadline(event.reason, scenarioComponentName(event.component, event.index, titleLookup)),
+      }];
+    case "ScenarioNodeEventsPlaced":
+      return [{ kind: "text", text: m["debug.tree.qc.scenario_placed"]({ component: scenarioComponentName("node_event", event.index, titleLookup) }) + " " }, { kind: "node", id: event.node }];
+    case "ScenarioPassageEventsPlaced":
+      return [{ kind: "text", text: m["debug.tree.qc.scenario_placed"]({ component: scenarioComponentName("passage_event", event.index, titleLookup) }) + " " }, { kind: "edge", from: event.from, to: event.to, bidirectional: false }];
+    case "ScenarioPassageConditionPlaced":
+      return [{ kind: "text", text: m["debug.tree.qc.scenario_placed"]({ component: scenarioComponentName("passage_condition", event.index, titleLookup) }) + " " }, { kind: "edge", from: event.from, to: event.to, bidirectional: false }];
     case "PointNodesReplaced":
       return [{ kind: "text", text: m["debug.tree.qc.point_nodes_replaced"]({ count: event.newNodes.length }) + " " }, { kind: "node", id: event.at }];
     case "PointNodesReplaceDeclined":

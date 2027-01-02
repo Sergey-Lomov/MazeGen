@@ -331,7 +331,7 @@ export class GenerationRenderer {
     });
     // Scenario variable events: the default look of the export (see `editorScenarioEvents.ts`), laid out with the other markers.
     const scenarioEvents = placeEditorScenarioEvents({
-      scenario: state.scenario, allNodes: unscopedNodes, splitPoints: {}, nodeById, edges: view.edges, cfg, fieldCells: cells,
+      scenario: state.scenario, pending: debugMazeView?.scenarioPending, allNodes: unscopedNodes, splitPoints: {}, nodeById, edges: view.edges, cfg, fieldCells: cells,
       endpointNodes: [view.start, view.finish], teleportEdges: this.geometryCache.teleportEdges,
       verticalMarkers: this.geometryCache.verticalConnectionMarkers, wallEdges: this.geometryCache.wallEdges,
       variableOverrides: variableIconOverrides(state.scenarioVariables),

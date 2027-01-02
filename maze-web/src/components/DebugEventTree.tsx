@@ -13,6 +13,9 @@ import { buildDebugRowText, normalizeSearchText, bubbleLabel } from "../debug/de
 import type { EventedEventKind } from "../wasm/mazeService";
 import type { HoveredDebugRef } from "../store/storeTypes";
 import { DebugRefBubble } from "./DebugRefBubble";
+import { ZoneTargetBubble } from "./features/ScenarioZoneRows";
+import { scenarioGenerationInputOf } from "../store/scenarioGenerationInput";
+import { scenarioComponentLookup } from "../scenario/scenarioSources";
 import { IconActionButton } from "./IconActionButton";
 import { SearchInput } from "./SearchInput";
 import { ui, typography, muted, spacing, indent } from "../styles/theme";
@@ -118,6 +121,12 @@ export function DebugEventTree() {
   const setDebugStep = useMazeStore((s) => s.setDebugStep);
   const stages = useMazeStore((s) => s.stages);
   const rules = useMazeStore((s) => s.rules);
+  const scenarioComponents = useMazeStore((s) => s.scenarioComponents);
+  // The request order skips components of a deleted zone, with an undefined variable or with a cell outside the field (`floors`), so these move the indices a placement event names.
+  const floors = useMazeStore((s) => s.floors);
+  const scenarioVariables = useMazeStore((s) => s.scenarioVariables);
+  const zones = useMazeStore((s) => s.zones);
+  const zoneGroups = useMazeStore((s) => s.zoneGroups);
   const multiFloor = useMazeStore((s) => s.floors.length > 1);
   const { locale } = useLocale();
   // Resolved live from the current store config, not from the tape (core has no concept of a
@@ -133,14 +142,17 @@ export function DebugEventTree() {
     const checkTypeIds = new Map<string, string>(
       rules.flatMap((r) => (r.checks ?? []).map((c) => [`${r.id}:${c.localId}`, c.typeId] as [string, string])),
     );
+    // A placement event names its component by kind and index in the order the stage tries the requests; the same order the live scenario map builds them in (GitHub issue #1178).
+    // The order is built on the first placement event only (most tapes have none), so the lookup is stale-proof only through the dependencies below.
     return {
+      scenarioComponent: scenarioComponentLookup(scenarioComponents, () => scenarioGenerationInputOf(useMazeStore.getState()).sources),
       stageTitle: (id) => stageTitles.get(id),
       ruleTitle: (id) => ruleTitles.get(id),
       checkTypeId: (instanceId) => checkTypeIds.get(instanceId),
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps -- `locale` isn't read directly, but
     // `resolveIssueLabel` reads the current paraglide locale internally.
-  }, [stages, rules, locale]);
+  }, [stages, rules, scenarioComponents, scenarioVariables, floors, zones, zoneGroups, locale]);
 
   const [expanded, setExpanded] = useState<Set<number>>(() => new Set());
   const scrollRef = useRef<HTMLDivElement>(null);
@@ -205,7 +217,6 @@ export function DebugEventTree() {
   // Bubble click -> floor switch (GitHub issue #350): resolved from the same `coordIndex` used for
   // bubble labels, against `activeFloorId`'s own array position (`floors` is bottom-to-top, per
   // `Specs/floors.md` — `activeFloorIndex` here matches `NodeDto.level`'s own convention).
-  const floors = useMazeStore((s) => s.floors);
   const activeFloorId = useMazeStore((s) => s.activeFloorId);
   const setActiveFloorId = useMazeStore((s) => s.setActiveFloorId);
   const activeFloorIndex = floors.findIndex((f) => f.id === activeFloorId);
@@ -533,6 +544,8 @@ export function DebugEventTree() {
                   {tokens.map((token, i) =>
                     token.kind === "text"
                       ? <React.Fragment key={i}>{token.text}</React.Fragment>
+                      : token.kind === "zone"
+                      ? <ZoneTargetBubble key={i} target={token.target} />
                       : <DebugRefBubble
                           key={i}
                           target={token}
